@@ -195,48 +195,19 @@ def _generated_symbols(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [_symbol_declaration(sigil, grouped[sigil]) for sigil in sorted(grouped)]
 
 
-def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
-    """Serialize a JSON/dict document to CORTEX text.
-
-    No dependency on CODEC-CORTEX. Uses ArqUX's own serialization
-    primitives from :mod:`arqux.formats`.
-
-    When ``strict`` is true, legacy glossary data and ``$0.1`` metadata are
-    normalized into a document accepted by CODEC-CORTEX 1.0.0rc1. The
-    default preserves ArqUX's historical JSON round-trip contract.
-
-    Parameters
-    ----------
-    doc:
-        The JSON/dict document model (see module docstring for schema).
-
-    Returns
-    -------
-    str
-        Valid CORTEX text string.
-
-    Raises
-    ------
-    ValueError
-        If *doc* is not a dict, or if any section/entry is malformed
-        (missing required keys, wrong types).
-    """
-    # --- OBS-003: Input validation ---
+def _validate_document(doc: dict) -> None:
+    """OBS-003: reject ``None`` / non-dict documents."""
     if doc is None:
         raise ValueError("Document cannot be None")
     if not isinstance(doc, dict):
         raise ValueError(f"Expected dict, got {type(doc).__name__}")
 
-    lines: list[str] = []
 
-    # --- Glossary ($0) ---
-    glossary = doc.get("glossary", {})
-    header = glossary.get("header", "$0")
-    comments = glossary.get("comments", [])
-    symbols = glossary.get("symbols", [])
-    sections = doc.get("sections", [])
-
-    lines.append(header)
+def _emit_glossary_header(
+    lines: list[str], glossary: dict[str, Any], sections: list[Any]
+) -> None:
+    """Emit ``$0``, its dialect declaration and the glossary comments."""
+    lines.append(glossary.get("header", "$0"))
 
     # Re-emit the dialect declaration verbatim (BLP-001 T-1.22). The reader keeps
     # it as ``format_decl`` on the ``$0`` section; without this the line is lost
@@ -264,12 +235,16 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
         lines.append("$0:format{cortex:1.0, encoding:UTF-8}")
         lines.append("")
     lines.append("")  # blank line after header
-    for comment in comments:
+    for comment in glossary.get("comments", []):
         lines.append(comment)
 
-    # Re-emit the sigil declarations kept by the reader (BLP-001 T-1.22/B). They
-    # are executable glossary metadata, not entries: dropping them on write left
-    # every artifact undeclared (I001_UNDECLARED_SYMBOL).
+
+def _emit_sigil_declarations(lines: list[str], glossary: dict[str, Any]) -> None:
+    """Re-emit the sigil declarations kept by the reader (BLP-001 T-1.22/B).
+
+    They are executable glossary metadata, not entries: dropping them on write
+    left every artifact undeclared (I001_UNDECLARED_SYMBOL).
+    """
     for declaration in glossary.get("declarations") or []:
         if not isinstance(declaration, dict):
             continue
@@ -280,9 +255,16 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
             lines.append(_format_entry({"sigil": sigil, "name": name, "attrs": attrs}))
             lines.append("")
 
-    # CODEC-CORTEX 1.0.0rc1 requires executable declarations such as
-    # ``LNG:lesson{type:attrs,...}``. Older ArqUX documents stored these as
-    # ``GSIG:LNG{...}``; strict mode upgrades those declarations.
+
+def _split_glossary_symbols(
+    symbols: list[Any], strict: bool
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Classify glossary symbols into emittable and legacy-migratable ones.
+
+    Legacy ``GSIG:LNG{...}`` declarations are upgraded to executable 1.0
+    declarations (or dropped when they name no target sigil); in strict mode
+    non-declaration glossary data is set aside for a migrated section.
+    """
     strict_symbols: list[dict[str, Any]] = []
     legacy_glossary_data: list[dict[str, Any]] = []
     for entry in symbols:
@@ -307,14 +289,20 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
             legacy_glossary_data.append(entry)
             continue
         strict_symbols.append(entry)
+    return strict_symbols, legacy_glossary_data
 
-    # T-024: glossary entries serialize after the comments.
-    for entry in strict_symbols:
+
+def _emit_symbols(lines: list[str], entries: list[dict[str, Any]]) -> None:
+    """Emit glossary entries, each followed by a blank line (T-024)."""
+    for entry in entries:
         lines.append(_format_entry(entry))
         lines.append("")  # blank line after each entry
 
-    # CODEC-CORTEX validates that every sigil used outside the glossary has a
-    # strict declaration. Legacy GSIG declarations were normalized above.
+
+def _collect_declared(
+    glossary: dict[str, Any], strict_symbols: list[dict[str, Any]]
+) -> set[str]:
+    """Return the sigils already declared by the glossary."""
     declared: set[str] = set()
     # Declarations re-emitted above are already in the glossary. Recording them
     # here stops the strict pass from generating a second copy for the same sigil
@@ -328,10 +316,19 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
         attrs = entry["attrs"]
         if {"type", "weight", "focus", "desc"}.issubset(attrs):
             declared.add(str(entry.get("sigil")))
-    # BLP-005: under the 1.0 pin every sigil used outside the glossary must be
-    # declared (I001_UNDECLARED_SYMBOL). Auto-generate declarations for any
-    # sigil the sections use that has not been declared above — no longer
-    # gated on strict, since non-strict output was unparseable under v1.
+    return declared
+
+
+def _emit_generated_declarations(
+    lines: list[str], sections: list[Any], declared: set[str]
+) -> None:
+    """Emit a declaration for every section sigil not declared yet.
+
+    CODEC-CORTEX validates that every sigil used outside the glossary has a
+    strict declaration. BLP-005: under the 1.0 pin this is unconditional —
+    non-strict output was unparseable under v1 without it. ``declared`` is
+    updated so the strict recomputation pass stays idempotent.
+    """
     for entry in _generated_symbols(sections):
         if entry["sigil"] in declared:
             continue
@@ -339,30 +336,42 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
         lines.append("")
         declared.add(entry["sigil"])
 
-    if strict and legacy_glossary_data:
-        sections = list(sections)
-        used_ids = {
-            int(str(section.get("id", "")).lstrip("$").split(".", 1)[0])
-            for section in sections
-            if str(section.get("id", "")).lstrip("$").split(".", 1)[0].isdigit()
-        }
-        sections.insert(0, {
-            "id": f"${max(used_ids or {0}) + 1}",
-            "title": "MIGRATED GLOSSARY DATA",
-            "comments": ["# Entries moved from the legacy glossary during CODEC migration."],
-            "entries": legacy_glossary_data,
-        })
 
-    # BLP-005: ``$0.1`` can never be emitted as a section header under the
-    # 1.0 grammar — inside the glossary span it parses as a malformed
-    # declaration (G004). Normalizing legacy ``$0.1`` metadata into ``$19``
-    # (BLP-041) is therefore unconditional, not strict-only. ``$0.1`` and
-    # ``$19`` coalesce into a single metadata section regardless of order:
-    # the first one encountered wins the position, later ones merge in.
-    # GRADIENT-12 note: ``$19`` stays untouched here — the writer preserves
-    # existing document structure. Canonical placement of ``ARQX:artifact``
-    # inside ``$1 IDENTITY`` is the job of creators (templates,
-    # ``brain_from_model``, ``migrator``), not of the generic serializer.
+def _with_legacy_glossary_section(
+    sections: list[Any], legacy_glossary_data: list[dict[str, Any]], strict: bool
+) -> list[Any]:
+    """Insert the ``MIGRATED GLOSSARY DATA`` section when one is needed."""
+    if not (strict and legacy_glossary_data):
+        return sections
+    sections = list(sections)
+    used_ids = {
+        int(str(section.get("id", "")).lstrip("$").split(".", 1)[0])
+        for section in sections
+        if str(section.get("id", "")).lstrip("$").split(".", 1)[0].isdigit()
+    }
+    sections.insert(0, {
+        "id": f"${max(used_ids or {0}) + 1}",
+        "title": "MIGRATED GLOSSARY DATA",
+        "comments": ["# Entries moved from the legacy glossary during CODEC migration."],
+        "entries": legacy_glossary_data,
+    })
+    return sections
+
+
+def _normalise_metadata_sections(sections: list[Any]) -> list[Any]:
+    """Coalesce legacy ``$0.1`` metadata into a single ``$19`` section.
+
+    BLP-005: ``$0.1`` can never be emitted as a section header under the
+    1.0 grammar — inside the glossary span it parses as a malformed
+    declaration (G004). Normalizing legacy ``$0.1`` metadata into ``$19``
+    (BLP-041) is therefore unconditional, not strict-only. ``$0.1`` and
+    ``$19`` coalesce into a single metadata section regardless of order:
+    the first one encountered wins the position, later ones merge in.
+    GRADIENT-12 note: ``$19`` stays untouched here — the writer preserves
+    existing document structure. Canonical placement of ``ARQX:artifact``
+    inside ``$1 IDENTITY`` is the job of creators (templates,
+    ``brain_from_model``, ``migrator``), not of the generic serializer.
+    """
     normalized_sections: list[dict[str, Any]] = []
     metadata_section: dict[str, Any] | None = None
     for section in sections:
@@ -391,84 +400,135 @@ def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
                     section.get("entries", []))
             continue
         normalized_sections.append(section)
-    sections = normalized_sections
+    return normalized_sections
 
-    if strict:
-        # Recompute declarations after legacy glossary data has been moved
-        # into a numeric section.
-        #
-        # The first pass above emitted each undeclared sigil but did NOT record
-        # it in `declared`, so this second pass emitted every generated symbol
-        # a second time. The result was a glossary with each declaration
-        # duplicated — CODEC-CORTEX rejects that as E008_DUPLICATE_ENTRY, and
-        # it is why `atomic_write_json` (strict=True) produced a different,
-        # invalid document than `write_cortex_from_json` (strict=False).
-        # `declared` is updated here as well, which makes the recomputation
-        # idempotent for sigils that were genuinely added by the migration.
-        for entry in _generated_symbols(sections):
-            if entry["sigil"] in declared:
-                continue
-            lines.append(_format_entry(entry))
-            lines.append("")
-            declared.add(entry["sigil"])
 
-    # --- Sections ---
-    for i, section in enumerate(sections):
-        # OBS-003: validate section structure
-        if not isinstance(section, dict):
+def _emit_section(lines: list[str], i: int, section: Any) -> None:
+    """Validate and emit one numbered section with its entries."""
+    # OBS-003: validate section structure
+    if not isinstance(section, dict):
+        raise ValueError(
+            f"Section {i} must be a dict, got {type(section).__name__}"
+        )
+    if "id" not in section:
+        raise ValueError(f"Section {i} missing required 'id' key")
+
+    sid = section["id"]
+    title = section.get("title")
+    section_comments = section.get("comments", [])
+    entries = section.get("entries", [])
+
+    # Section separator: ensure two blank lines before each section.
+    # The previous content may already end with one blank line (e.g.
+    # the trailing blank after the last entry), so we top up to two.
+    if lines and lines[-1] == "":
+        lines.append("")  # one more → two total
+    else:
+        lines.append("")
+        lines.append("")
+
+    # Section header
+    if title is not None:
+        lines.append(f"{sid}: {title}")
+    else:
+        lines.append(sid)
+    lines.append("")  # blank line after header
+
+    # Comments within section
+    for comment in section_comments:
+        lines.append(comment)
+
+    # Entries — each followed by a blank line
+    for j, entry in enumerate(entries):
+        # OBS-003: validate entry structure
+        if not isinstance(entry, dict):
             raise ValueError(
-                f"Section {i} must be a dict, got {type(section).__name__}"
+                f"Entry {j} in section {sid} must be a dict, "
+                f"got {type(entry).__name__}"
             )
-        if "id" not in section:
-            raise ValueError(f"Section {i} missing required 'id' key")
+        if "sigil" not in entry:
+            raise ValueError(
+                f"Entry {j} in section {sid} missing required 'sigil' key"
+            )
+        if "name" not in entry:
+            raise ValueError(
+                f"Entry {j} in section {sid} missing required 'name' key"
+            )
+        entry_text = _format_entry(entry)
+        lines.append(entry_text)
+        lines.append("")  # blank line after each entry
 
-        sid = section["id"]
-        title = section.get("title")
-        section_comments = section.get("comments", [])
-        entries = section.get("entries", [])
 
-        # Section separator: ensure two blank lines before each section.
-        # The previous content may already end with one blank line (e.g.
-        # the trailing blank after the last entry), so we top up to two.
-        if lines and lines[-1] == "":
-            lines.append("")  # one more → two total
-        else:
-            lines.append("")
-            lines.append("")
-
-        # Section header
-        if title is not None:
-            lines.append(f"{sid}: {title}")
-        else:
-            lines.append(sid)
-        lines.append("")  # blank line after header
-
-        # Comments within section
-        for comment in section_comments:
-            lines.append(comment)
-
-        # Entries — each followed by a blank line
-        for j, entry in enumerate(entries):
-            # OBS-003: validate entry structure
-            if not isinstance(entry, dict):
-                raise ValueError(
-                    f"Entry {j} in section {sid} must be a dict, "
-                    f"got {type(entry).__name__}"
-                )
-            if "sigil" not in entry:
-                raise ValueError(
-                    f"Entry {j} in section {sid} missing required 'sigil' key"
-                )
-            if "name" not in entry:
-                raise ValueError(
-                    f"Entry {j} in section {sid} missing required 'name' key"
-                )
-            entry_text = _format_entry(entry)
-            lines.append(entry_text)
-            lines.append("")  # blank line after each entry
-
-    # Ensure trailing newline
+def _finalise_document(lines: list[str]) -> str:
+    """Join the emitted lines, guaranteeing a trailing newline."""
     result = "\n".join(lines)
     if not result.endswith("\n"):
         result += "\n"
     return result
+
+
+def write_cortex_from_json(doc: dict, *, strict: bool = False) -> str:
+    """Serialize a JSON/dict document to CORTEX text.
+
+    No dependency on CODEC-CORTEX. Uses ArqUX's own serialization
+    primitives from :mod:`arqux.formats`.
+
+    When ``strict`` is true, legacy glossary data and ``$0.1`` metadata are
+    normalized into a document accepted by CODEC-CORTEX 1.0.0rc1. The
+    default preserves ArqUX's historical JSON round-trip contract.
+
+    Parameters
+    ----------
+    doc:
+        The JSON/dict document model (see module docstring for schema).
+
+    Returns
+    -------
+    str
+        Valid CORTEX text string.
+
+    Raises
+    ------
+    ValueError
+        If *doc* is not a dict, or if any section/entry is malformed
+        (missing required keys, wrong types).
+    """
+    # --- OBS-003: Input validation ---
+    _validate_document(doc)
+
+    lines: list[str] = []
+
+    # --- Glossary ($0) ---
+    glossary = doc.get("glossary", {})
+    sections = doc.get("sections", [])
+
+    _emit_glossary_header(lines, glossary, sections)
+    _emit_sigil_declarations(lines, glossary)
+
+    strict_symbols, legacy_glossary_data = _split_glossary_symbols(
+        glossary.get("symbols", []), strict
+    )
+    _emit_symbols(lines, strict_symbols)
+
+    declared = _collect_declared(glossary, strict_symbols)
+    _emit_generated_declarations(lines, sections, declared)
+
+    sections = _with_legacy_glossary_section(
+        sections, legacy_glossary_data, strict
+    )
+    sections = _normalise_metadata_sections(sections)
+
+    if strict:
+        # Recompute declarations after legacy glossary data has been moved
+        # into a numeric section. ``declared`` is shared with the first pass,
+        # which makes the recomputation idempotent for sigils that were
+        # genuinely added by the migration (see the history note in
+        # ``_emit_generated_declarations``).
+        _emit_generated_declarations(lines, sections, declared)
+
+    # --- Sections ---
+    for i, section in enumerate(sections):
+        _emit_section(lines, i, section)
+
+    # Ensure trailing newline
+    return _finalise_document(lines)

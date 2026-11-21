@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.4 — remediación determinista (BLP-007)
+
+- **“Analizar y remediar (N)”** en el panel de error del preview y como
+  CodeAction/`cortex.remediateFile`: abre un plan de hallazgos con código,
+  línea, causa, riesgo y confianza — sin LLM.
+- **Catálogo determinista**: G006 (`$0:format` duplicado), G010 (dialecto
+  ausente/BOM), G015 (símbolo duplicado; poda de declaraciones legacy),
+  I001 (sigilo no declarado con declaración canónica conocida) e
+  I002/I006 (dirección de idea duplicada → renombre `_001`).
+- **Gate obligatorio**: `validate` exit 0 + `loss-report` reversible y sin
+  pérdidas de contenido nuevas + diferencia de entradas exactamente la
+  declarada por la transformación. El diff se muestra antes de aplicar y
+  se crea `.bak`.
+- **Sin transformación segura** el hallazgo queda como análisis
+  (`applicable=false`) con “Ir a la línea y editar”; nunca se inventa un
+  auto-fix. Los códigos desconocidos se explican y se editan a mano.
+- **L405 editorial no bloquea**: `loss-report` marca el orden de attrs de
+  sigilos abiertos incluso en documentos sanos; el gate solo rechaza
+  pérdidas de contenido nuevas.
+
 ## 0.4.3 — edición de celdas legible
 
 - **Cell editor es ahora `<textarea>` auto-expansible** (antes `<input>`

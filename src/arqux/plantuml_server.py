@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import http.server
+import os
 import subprocess
 import sys
 import tempfile
@@ -148,7 +149,9 @@ Java: str | None = None
 def _render(source: str, fmt: str) -> tuple[bool, bytes | str]:
     """Render PUML to bytes."""
 
-    puml_file = Path(tempfile.mktemp(suffix=".puml"))
+    fd, tmp_name = tempfile.mkstemp(suffix=".puml")
+    os.close(fd)
+    puml_file = Path(tmp_name)
     out_dir = Path(tempfile.mkdtemp())
     puml_file.write_text(f"@startuml\n{source}\n@enduml", encoding="utf-8")
 
@@ -169,7 +172,11 @@ def _render(source: str, fmt: str) -> tuple[bool, bytes | str]:
             puml_file.unlink()
 
 
-def start_server(port: int = 9876, setup: bool = True) -> http.server.HTTPServer:
+def start_server(
+    port: int = 9876,
+    setup: bool = True,
+    host: str = "127.0.0.1",
+) -> http.server.HTTPServer:
     """Start the PlantUML rendering server.
 
     Args:
@@ -203,9 +210,9 @@ def start_server(port: int = 9876, setup: bool = True) -> http.server.HTTPServer
         sys.exit(1)
 
     PlantUMLHandler.jar_path = Jar
-    server = http.server.HTTPServer(("0.0.0.0", port), PlantUMLHandler)
+    server = http.server.HTTPServer((host, port), PlantUMLHandler)
 
-    print(f"[Arqux PlantUML Server] Running on http://localhost:{port}")
+    print(f"[Arqux PlantUML Server] Running on http://{host}:{port}")
     print(f"  Health:    http://localhost:{port}/health")
     print(f"  Render:    http://localhost:{port}/plantuml/svg/<encoded>")
     print(f"  Configure: markdown-preview-enhanced.plantumlServer: http://localhost:{port}/plantuml/svg")
@@ -223,10 +230,11 @@ if __name__ == "__main__":
 
     p = argparse.ArgumentParser(description="Arqux PlantUML Server")
     p.add_argument("--port", type=int, default=9876)
+    p.add_argument("--host", default="127.0.0.1", help="Bind address (default loopback)")
     p.add_argument("--no-setup", action="store_true", help="Skip plantuml.jar auto-download")
     args = p.parse_args()
 
-    srv = start_server(port=args.port, setup=not args.no_setup)
+    srv = start_server(port=args.port, setup=not args.no_setup, host=args.host)
     try:
         import time
 

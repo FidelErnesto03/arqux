@@ -9,7 +9,7 @@ from arqux.core.learning.sections import section_for_sigil
 
 def test_section_for_sigil_vigente_real_brain():
     # Vigente: real project brain resolves by existing section titles.
-    doc = load_brain_document(Path("/home/vatrox/workspace/ARQUX"))
+    doc = load_brain_document(Path(__file__).resolve().parents[1])
     assert doc is not None
     assert section_for_sigil("LNG", doc) == "$8"  # $8: LESSONS in canon brain
     assert section_for_sigil("KNW", doc) == "$3"  # $3: KNOWLEDGE in canon brain

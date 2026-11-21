@@ -15,6 +15,7 @@ from pathlib import Path
 from ...constants import ARQUX_DIR, BRAIN_CORTEX
 from ...core.state import find_workspace_root
 from ...core.state._crud import crud_section_id_for_title
+from ...core.timeutil import now_iso as _now_iso
 from ...cortex_out import CortexOUT
 from ...execution import authoritative_execution_key
 from ...permissions import PermissionContext
@@ -347,11 +348,6 @@ def _write_wrk_entry(brain_path: Path, value: dict[str, str], ac_section: str = 
         cortex_write(path=str(brain_path), content="\n".join(new_lines) + "\n")
     else:
         cortex_write(path=str(brain_path), content=text.rstrip() + f"\n\n{ac_section}: ACTIVE_CONTEXT\n\n{line}")
-
-
-def _now_iso() -> str:
-    import time as _time
-    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
 
 
 handler_schemas = [

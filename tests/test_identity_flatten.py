@@ -14,10 +14,11 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, "/home/vatrox/workspace/ARQUX/scripts")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 
 
-IDENTITIES = Path("/home/vatrox/workspace/ARQUX/src/arqux/identities")
+IDENTITIES = ROOT / "src" / "arqux" / "identities"
 
 MULTILINE = '''$0
 

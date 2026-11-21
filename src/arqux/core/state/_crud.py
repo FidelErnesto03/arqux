@@ -374,9 +374,15 @@ def cortex_write(
                         "error": f"Validation failed ({len(errors)} errors). Use force=True to override.",
                         "diagnostics": [f"[{d.get('code','?')}] {d.get('message','')} (line {d.get('line','?')})" for d in errors],
                     }
-            except Exception:
-                # The validator itself is best-effort — proceed with write.
-                pass
+            except Exception as exc:
+                # silent_corruption: a validator that cannot run must not be
+                # treated as approval. Fail closed unless force is explicit.
+                if not force:
+                    return {
+                        "path": path,
+                        "error": f"Validator unavailable or failed ({exc}). Use force=True to override.",
+                        "diagnostics": [f"[VALIDATION_UNAVAILABLE] {exc}"],
+                    }
 
         # REQ-04: loss-report gate — a brain write must round-trip through
         # our own serializer with loss_count == 0 (no entry dropped when
@@ -690,9 +696,14 @@ def _write_mutated(path: Path, doc: dict, *, force: bool, dry_run: bool) -> dict
                         "error": f"Validation failed ({len(errors)} errors). Use force=True to override.",
                         "diagnostics": [f"[{d.get('code','?')}] {d.get('message','')}" for d in errors],
                     }
-            except Exception:
-                # The validator itself is best-effort — proceed with write.
-                pass
+            except Exception as exc:
+                # silent_corruption: a validator that cannot run must not be
+                # treated as approval. Fail closed unless force is explicit.
+                if not force:
+                    return {
+                        "error": f"Validator unavailable or failed ({exc}). Use force=True to override.",
+                        "diagnostics": [f"[VALIDATION_UNAVAILABLE] {exc}"],
+                    }
 
     if dry_run:
         return {"dry_run": True, "path": str(path), "diagnostics": []}

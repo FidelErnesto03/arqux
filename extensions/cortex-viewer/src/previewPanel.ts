@@ -17,6 +17,7 @@ export interface PreviewCallbacks {
   onCopyHash(hash: string): void;
   onRevealSection(sectionId: string): void;
   onApplyHcortexEdit(newHcortex: string): void;
+  onRemediate(): void;
 }
 
 export class PreviewPanel {
@@ -86,6 +87,9 @@ export class PreviewPanel {
             break;
           case 'applyHcortexEdit':
             callbacks.onApplyHcortexEdit(String(msg.hcortex ?? ''));
+            break;
+          case 'remediate':
+            callbacks.onRemediate();
             break;
           case 'ready':
             if (this.lastPayload) { this.postUpdate(this.lastPayload); }

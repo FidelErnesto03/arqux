@@ -14,6 +14,8 @@ import {
   TOKEN_TYPES, TOKEN_MODIFIERS,
 } from '../../cortexModel';
 import { parseCodecErrors, sectionAtLine, lineOfSection } from '../../diagnostics';
+import { buildPlan } from '../../remediation';
+import { gateFinding, GateResult } from '../../remediationGate';
 import {
   buildCspMeta, buildHtmlShell, generateNonce, renderHcortexBody,
   stripHcortexComments, takeDiagramQueue,
@@ -786,5 +788,227 @@ describe('diagrams 0.4.2 — preview render', () => {
     renderHcortexBody(
       '<!-- schema:1 -->\n### CTX:ctx\nbody:"solo texto"\n<!-- /schema:1 -->\n');
     assert.strictEqual(takeDiagramQueue().length, 0);
+  });
+});
+
+// ── BLP-007: deterministic remediation ─────────────────────────────────────
+
+function diag(code: string, line: number, message: string) {
+  return { code, line, col: 0, severity: 'error' as const, message: `${code}: ${message}` };
+}
+
+const G006_DOC =
+  '$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+  '$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+  '$1: TASK\n\n' +
+  'WRK:task{id:"T-001", status:"done", cycle:"CYCLE-01"}\n';
+
+const G010_DOC =
+  '$0\n\n$1: TASK\n\n' +
+  'WRK:task{id:"T-001", status:"done", cycle:"CYCLE-01"}\n';
+
+const G015_DOC =
+  '$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+  'ARQX:arqx_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"legacy", open:true}\n\n' +
+  'ARQX:artifact{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"canonical", open:true}\n\n' +
+  '$1: TASK\n\n' +
+  'WRK:task{id:"T-001", status:"done", cycle:"CYCLE-01"}\n';
+
+const I006_DOC =
+  '$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+  'HND:handoff{type:"attrs", weight:"M", fields:"value:any?", focus:"value", desc:"handoff", open:true}\n\n' +
+  '$1: ACTIVE_CONTEXT\n\n' +
+  'HND:heimdall{from:"alfred"}\n\n' +
+  'HND:heimdall{from:"jarvis"}\n';
+
+describe('remediation (BLP-007)', () => {
+  it('G006 propone un único $0:format y es determinista', () => {
+    const plan = buildPlan(G006_DOC, [diag('G006_DUPLICATE_FORMAT', 3, 'Duplicate $0:format')]);
+    assert.strictEqual(plan.findings.length, 1);
+    const f = plan.findings[0];
+    assert.strictEqual(f.applicable, true);
+    assert.ok(f.candidateText);
+    assert.strictEqual(
+      (f.candidateText!.match(/^\s*\$0:format\{/gm) ?? []).length, 1);
+    assert.strictEqual(buildPlan(f.candidateText!, []).findings.length, 0);
+  });
+
+  it('G010 inserta dialecto y declaración del sigilo usado', () => {
+    const plan = buildPlan(G010_DOC, [diag('G010_FORMAT_REQUIRED', 0, 'Missing $0:format declaration')]);
+    const f = plan.findings[0];
+    assert.strictEqual(f.applicable, true);
+    assert.ok(f.candidateText!.includes('$0:format{cortex:1.0, encoding:UTF-8}'));
+    assert.ok(f.candidateText!.includes('WRK:work{type:"attrs"'));
+  });
+
+  it('G010 con BOM solo elimina el BOM cuando el formato ya existe', () => {
+    const bomDoc = '\ufeff' + G015_DOC;
+    const plan = buildPlan(bomDoc, [diag('G010_FORMAT_REQUIRED', 0, 'Missing $0:format declaration')]);
+    const f = plan.findings[0];
+    assert.strictEqual(f.applicable, true);
+    assert.strictEqual(f.candidateText!.charCodeAt(0) === 0xFEFF, false);
+  });
+
+  it('G015 poda la declaración legacy y conserva la canónica', () => {
+    const plan = buildPlan(G015_DOC, [diag('G015_DUPLICATE_SYMBOL', 2, 'Duplicate symbol ARQX')]);
+    const f = plan.findings[0];
+    assert.strictEqual(f.applicable, true);
+    assert.ok(!f.candidateText!.includes('arqx_contract'));
+    assert.ok(f.candidateText!.includes('ARQX:artifact{type:'));
+  });
+
+  it('I006 renombra el duplicado con sufijo determinista y declara el delta', () => {
+    const plan = buildPlan(I006_DOC, [
+      diag('I006_DUPLICATE_FIELD', 6, 'Duplicate idea address $1:HND:heimdall'),
+    ]);
+    const f = plan.findings[0];
+    assert.strictEqual(f.applicable, true);
+    assert.ok(f.candidateText!.includes('HND:heimdall_001'));
+    assert.deepStrictEqual(f.expectedEntryDelta?.removed, ['1|HND|heimdall']);
+    assert.deepStrictEqual(f.expectedEntryDelta?.added, ['1|HND|heimdall_001']);
+  });
+
+  it('un código desconocido queda como análisis, no como auto-fix', () => {
+    const plan = buildPlan(G006_DOC, [diag('G042_GLOSSARY_HEADER_INVALID', 0, 'weird')]);
+    assert.strictEqual(plan.findings.length, 1);
+    assert.strictEqual(plan.findings[0].applicable, false);
+    assert.ok(plan.findings[0].reason);
+  });
+
+  it('codeActions ofrece la remediación determinista', () => {
+    const actions = lsp.codeActions('file:///x.cortex', G006_DOC, [{
+      range: { start: { line: 3, character: 0 }, end: { line: 3, character: 10 } },
+      severity: 1,
+      source: 'codec-cortex',
+      code: 'G006_DUPLICATE_FORMAT',
+      message: 'Duplicate $0:format',
+    }]);
+    const remediation = actions.find(
+      (action) => action.command?.command === 'cortex.remediateFile');
+    assert.ok(remediation, 'expected the deterministic remediation code action');
+  });
+
+  it('el gate acepta un candidato validado sin pérdida y con delta esperado', async () => {
+    const finding = buildPlan(G006_DOC, [
+      diag('G006_DUPLICATE_FORMAT', 3, 'Duplicate $0:format'),
+    ]).findings[0];
+    const invoke = async (command: string): Promise<GateResult> => {
+      if (command === 'validate') { return { ok: true, exitCode: 0, stdout: 'valid', stderr: '' }; }
+      if (command === 'loss-report') {
+        return { ok: true, exitCode: 0, stdout: '{"reversible":true,"losses":[]}', stderr: '' };
+      }
+      return { ok: true, exitCode: 0, stdout: '{}', stderr: '' };
+    };
+    const verdict = await gateFinding(G006_DOC, finding, invoke);
+    assert.strictEqual(verdict.ok, true, verdict.reason);
+  });
+
+  it('el gate rechaza validate fallido y pérdidas', async () => {
+    const finding = buildPlan(G006_DOC, [
+      diag('G006_DUPLICATE_FORMAT', 3, 'Duplicate $0:format'),
+    ]).findings[0];
+    const invalid = async (): Promise<GateResult> => ({
+      ok: false, exitCode: 1, stdout: '', stderr: 'ParseError: G006_DUPLICATE_FORMAT',
+    });
+    const v1 = await gateFinding(G006_DOC, finding, invalid);
+    assert.strictEqual(v1.ok, false);
+    assert.match(v1.reason ?? '', /validate/);
+
+    const lossy = async (command: string, text: string): Promise<GateResult> => {
+      if (command === 'validate') { return { ok: true, exitCode: 0, stdout: 'valid', stderr: '' }; }
+      if (text === G006_DOC) {
+        return { ok: false, exitCode: 1, stdout: '', stderr: 'unparseable original' };
+      }
+      return {
+        ok: true, exitCode: 0,
+        stdout: '{"reversible":true,"losses":[{"code":"L999_CONTENT"}]}', stderr: '',
+      };
+    };
+    const v2 = await gateFinding(G006_DOC, finding, lossy);
+    assert.strictEqual(v2.ok, false);
+    assert.match(v2.reason ?? '', /Pérdidas/);
+  });
+});
+
+describe('remediation + codec real (BLP-007)', function () {
+  this.timeout(30000);
+  const bridge = new CodecBridge();
+  // The Go `cortex` CLI keeps priority 1 for the viewer, but it diverges on
+  // G010 (accepts) and reports duplicate addresses under $0. The reference
+  // implementation for diagnostics is codec-cortex; the catalog also infers
+  // the real section, covered by the unit I006 case.
+  bridge.setCustomCommand('codec-cortex');
+  const invoke = (command: 'validate' | 'parse' | 'loss-report', text: string) =>
+    bridge.invoke(command, text);
+
+  const REAL_BASE =
+    '$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+    'WRK:work{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Current execution state", open:true}\n\n' +
+    '$1: TASK\n\n' +
+    'WRK:task{id:"T-001", status:"done", cycle:"CYCLE-01"}\n';
+
+  async function planFor(text: string) {
+    const validation = await bridge.invoke('validate', text);
+    assert.strictEqual(validation.exitCode, 1, 'fixture must start invalid');
+    return buildPlan(text, parseCodecErrors(validation.stderr));
+  }
+
+  it('G006 real: candidato validado sin pérdida y idempotente', async () => {
+    const fmt = '$0:format{cortex:1.0, encoding:UTF-8}';
+    const bad = REAL_BASE.replace(fmt, `${fmt}\n\n${fmt}`);
+    const plan = await planFor(bad);
+    const finding = plan.findings[0];
+    assert.ok(finding?.applicable, finding?.reason);
+    const verdict = await gateFinding(bad, finding, invoke);
+    assert.strictEqual(verdict.ok, true, verdict.reason);
+    const again = await bridge.invoke('validate', finding.candidateText!);
+    assert.strictEqual(again.exitCode, 0, again.stderr);
+    const replan = buildPlan(finding.candidateText!, parseCodecErrors(again.stderr));
+    assert.strictEqual(replan.findings.length, 0);
+  });
+
+  it('G010 real: inserta dialecto+declaraciones y valida', async function () {
+    const bad = REAL_BASE.replace('$0:format{cortex:1.0, encoding:UTF-8}\n\n', '');
+    const probe = await bridge.invoke('validate', bad);
+    if (probe.exitCode === 0) {
+      // Both Go CLIs (cortex / codec-cortex) accept a missing $0:format; the
+      // strict Python codec reports G010. The transform itself is covered by
+      // the unit case above.
+      this.skip();
+      return;
+    }
+    const finding = (await planFor(bad)).findings[0];
+    assert.ok(finding?.applicable, finding?.reason);
+    const verdict = await gateFinding(bad, finding, invoke);
+    assert.strictEqual(verdict.ok, true, verdict.reason);
+  });
+
+  it('G015 real: poda legacy y valida', async () => {
+    const bad = REAL_BASE.replace(
+      '$1: TASK',
+      'ARQX:arqx_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"legacy", open:true}\n\n' +
+      'ARQX:artifact{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"canonical", open:true}\n\n' +
+      '$1: TASK'
+    );
+    const finding = (await planFor(bad)).findings[0];
+    assert.ok(finding?.applicable, finding?.reason);
+    const verdict = await gateFinding(bad, finding, invoke);
+    assert.strictEqual(verdict.ok, true, verdict.reason);
+  });
+
+  it('I006 real: renombra duplicado, valida y conserva las entradas', async () => {
+    const bad =
+      '$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n' +
+      'HND:handoff{type:"attrs", weight:"M", fields:"value:any?", focus:"value", desc:"handoff", open:true}\n\n' +
+      '$1: ACTIVE_CONTEXT\n\n' +
+      'HND:heimdall{from:"alfred"}\n\n' +
+      'HND:heimdall{from:"jarvis"}\n';
+    const plan = await planFor(bad);
+    const finding = plan.findings.find((f) => f.expectedEntryDelta);
+    assert.ok(finding, 'expected a duplicate-address finding');
+    assert.ok(finding!.applicable, finding!.reason);
+    const verdict = await gateFinding(bad, finding!, invoke);
+    assert.strictEqual(verdict.ok, true, verdict.reason);
+    assert.ok(finding!.candidateText!.includes('HND:heimdall_001'));
   });
 });

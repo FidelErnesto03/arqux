@@ -372,7 +372,8 @@ class BaseSpeaker:
                     self._procs.add(proc)
             proc = self._playback[key][0]
         try:
-            assert proc.stdin is not None
+            if proc.stdin is None:
+                raise OSError("tts process stdin unavailable")
             proc.stdin.write(pcm)
             proc.stdin.flush()
         except (BrokenPipeError, OSError) as exc:

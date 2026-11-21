@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ...core.primitives import parse_attrs as _parse_attrs
 from ...cortex.sigils import get_sigil
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext
@@ -125,58 +126,6 @@ def _cortex_to_hcortex(text: str) -> str:
             blank_run = 0
             cleaned.append(line)
     return "\n".join(cleaned).strip() + "\n"
-
-
-def _parse_attrs(body: str) -> dict[str, str]:
-    """Parse a ``{key:val, key2:val2}`` body into a dict (permissive)."""
-    if not body:
-        return {}
-    body = body.strip()
-    if body.startswith("{") and body.endswith("}"):
-        body = body[1:-1]
-    out: dict[str, str] = {}
-    for part in _split_top_level(body, ","):
-        part = part.strip()
-        if not part or ":" not in part:
-            continue
-        k, _, v = part.partition(":")
-        k = k.strip().strip('"').strip("'")
-        v = v.strip()
-        if len(v) >= 2 and v[0] in ('"', "'") and v[-1] == v[0]:
-            v = v[1:-1]
-        if k:
-            out[k] = v
-    return out
-
-
-def _split_top_level(text: str, sep: str) -> list[str]:
-    """Split ``text`` on ``sep`` at top level (not inside quotes/brackets)."""
-    parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    quote: str | None = None
-    for c in text:
-        if quote:
-            buf.append(c)
-            if c == quote:
-                quote = None
-        elif c in ('"', "'"):
-            quote = c
-            buf.append(c)
-        elif c in "[{(":
-            depth += 1
-            buf.append(c)
-        elif c in "]})":
-            depth = max(0, depth - 1)
-            buf.append(c)
-        elif c == sep and depth == 0:
-            parts.append("".join(buf))
-            buf = []
-        else:
-            buf.append(c)
-    if buf:
-        parts.append("".join(buf))
-    return parts
 
 
 # ---------------------------------------------------------------------------

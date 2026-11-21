@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ...concurrency import reentrant_file_lock as _reentrant_file_lock
+from ...core.primitives import split_top_level as _split_top_level
 
 # BLP-005: Use ArqUX's own atomic writer instead of CODEC-CORTEX transactions.
 from ...cortex.atomic import atomic_write_json
@@ -134,48 +135,6 @@ def _quote_attr(val: Any) -> str:
         escaped = s.replace('"', '\\"')
         return f'"{escaped}"'
     return s
-
-
-def _split_top_level(s: str, delim: str, maxsplit: int = -1) -> list[str]:
-    """Split *s* on *delim* at top level, ignoring separators inside quotes
-    and ``{}``/``[]``/``()`` nesting (BLP-014)."""
-    parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    quote: str | None = None
-    splits = 0
-    i = 0
-    while i < len(s):
-        c = s[i]
-        if quote:
-            buf.append(c)
-            if c == "\\" and i + 1 < len(s):
-                buf.append(s[i + 1])
-                i += 2
-                continue
-            if c == quote:
-                quote = None
-            i += 1
-            continue
-        if c in "\"'":
-            quote = c
-            buf.append(c)
-            i += 1
-            continue
-        if c in "[{(":
-            depth += 1
-        elif c in "]})":
-            depth = max(0, depth - 1)
-        if c == delim and depth == 0 and (maxsplit < 0 or splits < maxsplit):
-            parts.append("".join(buf))
-            buf = []
-            splits += 1
-            i += 1
-            continue
-        buf.append(c)
-        i += 1
-    parts.append("".join(buf))
-    return parts
 
 
 def _quotes_balanced(s: str) -> bool:

@@ -19,7 +19,7 @@ $2: PHASE 1 — CONSULT AND CREATE
 
 STP:phase1{
   1:"Identify what the diagram needs to express: architecture, sequence, state, or context.",
-  2:"If syntax reference needed: consult PlantUML guide or existing Arqux diagrams (BLP-001, workflows.skill.md).",
+  2:"If syntax reference needed: consult PlantUML guide or existing Arqux diagrams (BLP-001).",
   3:"Write the PUML following Arqux conventions (see §5).",
   output:"PUML block ready for validation.",
 }
@@ -134,5 +134,5 @@ IDN:canonical_diagrams{
   execute_flow:"BLP-001 §5b — activity diagram with task loop and AC validation",
   operational:"BLP-001 §8 — sequence diagram with 5 phases and explicit handler calls",
   technical:"BLP-001 §9 — component diagram with 3 handlers and BLP document",
-  state_machine:"workflows.skill.md §8 — state transition diagram for Blueprint lifecycle",
+  state_machine:"blueprint lifecycle: see blueprint-synthesize.skill.md and blueprint.* handlers",
 }

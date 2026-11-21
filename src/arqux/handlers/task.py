@@ -12,6 +12,7 @@ Handlers:
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,8 @@ from ..constants import (
     TASK_TRANSITIONS,
     TASKS_DIR,
 )
+from ..core.task_body import parse_task_body as _parse_task_body
+from ..core.timeutil import now_iso as _now_iso
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
 from ..state import (
@@ -38,6 +41,8 @@ from ..state import (
 )
 from ..sync import reconcile_cycle, sync_brain
 from .execution import ExecutionError, execute_action
+
+logger = logging.getLogger(__name__)
 
 
 def create_task(
@@ -211,6 +216,10 @@ def claim_task(task_id: str, path: str | None = None, ctx: PermissionContext | N
     if path is None:
         return _task_lookup_error(task_id, fm)
 
+    incomplete = _require_task_metadata(task_id, fm)
+    if incomplete:
+        return incomplete
+
     # BLP-022 invariante A: reject before mutating when this project has session
     # identity but none is bound to this execution (E-1805).
     from ..timelog_capture import require_bound_session
@@ -274,6 +283,10 @@ def update_task(
     if path is None:
         return _task_lookup_error(task_id, fm)
 
+    incomplete = _require_task_metadata(task_id, fm)
+    if incomplete:
+        return incomplete
+
     if status and status != fm.get("status"):
         allowed = TASK_TRANSITIONS.get(fm.get("status", ""), ())
         if status not in allowed:
@@ -317,6 +330,10 @@ def complete_task(
     path, fm, body = _load_task(root, task_id, cycle=_cycle_from_path(path), path=path)
     if path is None:
         return _task_lookup_error(task_id, fm)
+
+    incomplete = _require_task_metadata(task_id, fm)
+    if incomplete:
+        return incomplete
 
     # BLP-022 invariante A: same pre-write gate as task.claim (E-1805).
     from ..timelog_capture import require_bound_session
@@ -393,6 +410,10 @@ def fail_task(
     path, fm, body = _load_task(root, task_id, cycle=_cycle_from_path(path), path=path)
     if path is None:
         return _task_lookup_error(task_id, fm)
+
+    incomplete = _require_task_metadata(task_id, fm)
+    if incomplete:
+        return incomplete
 
     fm["status"] = TASK_BLOCKED
     fm["updated"] = _now_iso()
@@ -512,6 +533,7 @@ def list_tasks(
         return CortexOUT.work("no tasks", count=0)
 
     tasks: list[dict[str, Any]] = []
+    parse_errors: list[dict[str, str]] = []
     cycle_dirs = [cycles_base / cycle] if cycle else sorted(cycles_base.iterdir())
     for cdir in cycle_dirs:
         if not cdir.is_dir():
@@ -520,7 +542,15 @@ def list_tasks(
         if not tasks_dir.exists():
             continue
         for tpath in sorted(tasks_dir.glob("T-*.cortex")):
-            fm, _ = _parse_cortex_file(tpath)
+            try:
+                fm, _ = _parse_cortex_file(tpath)
+            except Exception as exc:  # noqa: BLE001
+                # One unparseable artifact must not take the whole listing down
+                # (audit O1, 2026-11-20). It is reported, not hidden.
+                fm = {}
+                parse_errors.append(
+                    {"id": tpath.stem, "cycle": cdir.name, "path": str(tpath), "error": str(exc)}
+                )
             if status and fm.get("status") != status:
                 continue
             if assignee and fm.get("assignee") != assignee:
@@ -552,6 +582,7 @@ def list_tasks(
         returned=len(page),
         offset=offset_i,
         next_offset=next_offset,
+        **({"parse_errors": parse_errors} if parse_errors else {}),
     )
 
 
@@ -587,11 +618,11 @@ def _current_cycle_id(root: Path, path: str | None = None) -> str | None:
         from .cycle import current_cycle as _current_cycle
 
         _cc = _current_cycle(path=path or str(root))
-        _open = _cc.data.get("open_cycles", []) if hasattr(_cc, "data") else []
+        _open = _cc.fields.get("open_cycles", []) if hasattr(_cc, "fields") else []
         if _open:
             return _open[-1]
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("current cycle resolution failed for %s: %s", root, exc)
     cycles_base = root / CYCLES_DIR
     if cycles_base.exists():
         names = [c.name for c in sorted(cycles_base.iterdir()) if c.is_dir()]
@@ -654,6 +685,17 @@ def _resolve_task_file(
 
 def _task_lookup_error(task_id: str, fm: dict[str, Any]) -> CortexOUT:
     """Build the lookup error for ``_load_task`` callers (BLP-006)."""
+    parse_error = fm.get("_parse_error") if isinstance(fm, dict) else None
+    if parse_error:
+        return CortexOUT.error(
+            f"task {task_id} is not parseable ({parse_error}); refusing to rewrite it",
+            code="TASK_PARSE_ERROR",
+            remediation=(
+                "Repair the artifact (id/cycle can be recovered from the filename "
+                "and cycle dir). Use cortex.restore_backup only after "
+                "cortex.verify validates the candidate generation."
+            ),
+        )
     ambiguous = fm.get("_ambiguous_cycles") if isinstance(fm, dict) else None
     if ambiguous:
         return CortexOUT.error(
@@ -662,6 +704,26 @@ def _task_lookup_error(task_id: str, fm: dict[str, Any]) -> CortexOUT:
             code="TASK_AMBIGUOUS",
         )
     return CortexOUT.error(f"task {task_id} not found", code="NOT_FOUND")
+
+
+def _require_task_metadata(task_id: str, fm: dict[str, Any]) -> CortexOUT | None:
+    """Refuse to rewrite a task whose identity is already incomplete.
+
+    A write with ``id``/``cycle`` missing turns a recoverable artifact into an
+    anonymous one (issue 2026-11-20): the next reader cannot resolve it and
+    ``task.list`` loses its status. Fail closed instead.
+    """
+    if fm.get("id") and fm.get("cycle"):
+        return None
+    return CortexOUT.error(
+        f"task {task_id} has incomplete metadata (id/cycle); refusing to rewrite it",
+        code="TASK_METADATA_INCOMPLETE",
+        remediation=(
+            "Repair the artifact metadata first (id from the filename, cycle from "
+            "the cycle directory). Use cortex.restore_backup only when "
+            "cortex.verify accepts the backup."
+        ),
+    )
 
 
 def _load_task(
@@ -683,16 +745,14 @@ def _load_task(
     """
     chosen, matches = _resolve_task_file(root, task_id, cycle, _current_cycle_id(root, path))
     if chosen is not None:
-        fm, body = _parse_cortex_file(chosen)
+        try:
+            fm, body = _parse_cortex_file(chosen)
+        except Exception as exc:  # noqa: BLE001
+            return None, {"_parse_error": str(exc)}, ""
         return chosen, fm, body
     if len(matches) > 1:
         return None, {"_ambiguous_cycles": sorted({m.parent.parent.name for m in matches})}, ""
     return None, {}, ""
-
-
-def _now_iso() -> str:
-    import time
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 # ---------------------------------------------------------------------------
@@ -721,128 +781,85 @@ def _step_execution_spec(step: str) -> tuple[str, dict[str, Any]] | None:
     return match.group(1), params
 
 
-def run_task(
-    task_id: str,
-    *,
-    content: str | None = None,
-    dry_run: bool = False,
-    path: str | None = None,
-    ctx: PermissionContext | None = None,
-) -> CortexOUT:
-    """Run a governed task: verify preconditions, execute procedure, mark done.
-
-    BLP-010 meta-handler. Reads the task from cycles/<cycle>/tasks/<id>.cortex,
-    verifies preconditions (PRE), executes procedure steps (PROC), and
-    reports the outcome.
-
-    Args:
-        task_id: Task ID (e.g. ``"T-001"``).
-        content: Optional CORTEX content payload with keys:
-            ``task_id, evidence, fail_reason``. Parsed values override
-            individual params.
-        dry_run: If True, report what would happen without modifying state.
-        path: Path to project root. Defaults to cwd.
-        ctx: Permission context.
-    """
-    from ..cortex.parse_content import parse_content_entry
-
-    # Merge content CORTEX.
+def _merge_run_content(
+    task_id: str, content: str | None
+) -> tuple[str, str | None, str | None]:
+    """Merge content CORTEX into the run params (parsed values win)."""
     evidence_override: str | None = None
     fail_reason_override: str | None = None
     if content:
+        from ..cortex.parse_content import parse_content_entry
+
         parsed = parse_content_entry(content)
         if parsed:
             task_id = parsed.get("task_id", task_id)
             evidence_override = parsed.get("evidence")
             fail_reason_override = parsed.get("fail_reason")
+    return task_id, evidence_override, fail_reason_override
 
-    if not task_id:
-        return CortexOUT.error("task_id is required", code="INVALID_ARGS")
 
-    arqux_root = find_write_project_root(start=path)
-    if arqux_root is None:
-        return CortexOUT.error(
-            "no project could be resolved for writing: pass path= explicitly or bind a "
-            "session with session.context_set. The workspace pointer is not a valid "
-            "source for writes.",
-            code="NOT_FOUND",
-        )
+def _resolve_run_task_path(
+    root: Path, task_id: str, path: str | None
+) -> tuple[Path | None, CortexOUT | None]:
+    """Resolve the task file, reporting ambiguity/absence as an OUT error.
 
-    # find_project_root returns the ``.arqux/`` directory, which the rest of
-    # this handler expects (it searches cycles/ beneath it). Execution is
-    # separately confined to the project directory above it, so that a task
-    # step cannot write outside the project (BLP-005 CA-18).
-    root = arqux_root
-    exec_root = arqux_root.parent
-
-    # REQ-02 / BLP-022 invariante A: reject before executing when this project
-    # has session identity but none is bound to this execution (E-1805).
-    # dry_run reports the plan without mutating state, so it stays ungated.
-    from ..timelog_capture import require_bound_session
-
-    if not dry_run:
-        rejection = require_bound_session(root, ctx, action="task.run")
-        if rejection:
-            return CortexOUT.error(
-                rejection["message"], code=rejection["code"],
-                remediation=rejection["remediation"],
-            )
-
-    # Find the task file (BLP-006: same deterministic resolution as
-    # _load_task/read_task — no arbitrary first-match across cycles).
+    BLP-006: same deterministic resolution as ``_load_task``/``read_task``
+    — no arbitrary first-match across cycles.
+    """
     task_path, matches = _resolve_task_file(
         root, task_id, _cycle_from_path(path), _current_cycle_id(root, path)
     )
-    if task_path is None:
-        if len(matches) > 1:
-            cycles = sorted({m.parent.parent.name for m in matches})
-            return CortexOUT.error(
-                f"task {task_id} is ambiguous — exists in cycles "
-                f"{', '.join(cycles)}; pass a cycle-scoped path",
-                code="TASK_AMBIGUOUS",
-            )
-        return CortexOUT.error(
-            f"task {task_id} not found in any cycle",
-            code="NOT_FOUND",
+    if task_path is not None:
+        return task_path, None
+    if len(matches) > 1:
+        cycles = sorted({m.parent.parent.name for m in matches})
+        return None, CortexOUT.error(
+            f"task {task_id} is ambiguous — exists in cycles "
+            f"{', '.join(cycles)}; pass a cycle-scoped path",
+            code="TASK_AMBIGUOUS",
         )
+    return None, CortexOUT.error(
+        f"task {task_id} not found in any cycle",
+        code="NOT_FOUND",
+    )
 
-    try:
-        task_text = task_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return CortexOUT.error(str(exc), code="READ_ERROR")
 
-    parsed_task = _parse_task_body(task_text)
-    preconditions = parsed_task.get("pre", [])
-    procedure_steps = parsed_task.get("proc", [])
-
-    if dry_run:
-        # A dry run reports the plan and touches nothing.
-        preconditions_report: list[dict[str, Any]] = [
-            {"precondition": p, "status": "parsed"} for p in preconditions
-        ]
-        execution_report: list[dict[str, Any]] = [
-            {"step": i + 1, "description": step, "status": "parsed"}
-            for i, step in enumerate(procedure_steps)
-        ]
-        return CortexOUT.work(
-            f"task.run dry_run task_id={task_id} steps={len(procedure_steps)}",
-            task_id=task_id,
-            dry_run=True,
-            outcome="dry_run",
-            preconditions=preconditions_report,
-            execution=execution_report,
-            evidence="dry run: no state was modified",
-        )
-
-    # BLP-005: preconditions are reported as unchecked. They are not
-    # machine-verifiable, so claiming them "verified" was a lie.
-    preconditions_report = [
-        {"precondition": p, "status": "unchecked"} for p in preconditions
+def _run_dry_run_result(task_id: str, parsed_task: dict[str, Any]) -> CortexOUT:
+    """Report the plan for ``dry_run=True`` without touching anything."""
+    preconditions: list[str] = parsed_task.get("pre", [])
+    procedure_steps: list[str] = parsed_task.get("proc", [])
+    preconditions_report: list[dict[str, Any]] = [
+        {"precondition": p, "status": "parsed"} for p in preconditions
     ]
+    execution_report: list[dict[str, Any]] = [
+        {"step": i + 1, "description": step, "status": "parsed"}
+        for i, step in enumerate(procedure_steps)
+    ]
+    return CortexOUT.work(
+        f"task.run dry_run task_id={task_id} steps={len(procedure_steps)}",
+        task_id=task_id,
+        dry_run=True,
+        outcome="dry_run",
+        preconditions=preconditions_report,
+        execution=execution_report,
+        evidence="dry run: no state was modified",
+    )
 
-    # Run each procedure step through the real execution mechanism. A step
-    # is executable only when it declares an action, using the same
-    # ``[exec:action k=v ...]`` marker as blueprint.execute.
+
+def _execute_steps(
+    procedure_steps: list[str],
+    exec_root: Path,
+    ctx: PermissionContext | None,
+) -> tuple[list[dict[str, Any]], str]:
+    """Run each procedure step through the real execution mechanism.
+
+    A step is executable only when it declares an action, using the same
+    ``[exec:action k=v ...]`` marker as ``blueprint.execute``. A failure
+    stops the run; later steps are not attempted.
+
+    Returns the per-step report and the first failure reason (empty when
+    every step executed).
+    """
     execution_report: list[dict[str, Any]] = []
     failure_reason = ""
     for i, step in enumerate(procedure_steps, start=1):
@@ -882,30 +899,129 @@ def run_task(
                 "role": result.role,
             }
         )
+    return execution_report, failure_reason
 
+
+def _compute_run_outcome(
+    task_id: str,
+    execution_report: list[dict[str, Any]],
+    failure_reason: str,
+    evidence_override: str | None,
+    fail_reason_override: str | None,
+) -> tuple[str, str]:
+    """Derive (outcome, evidence) from what actually happened.
+
+    BLP-005 CA-11: the outcome follows the execution. It is no longer
+    "complete" by default, and a run with no executable steps cannot claim
+    success.
+    """
     steps_ok = bool(execution_report) and all(
         s["status"] == "executed" for s in execution_report
     )
 
-    # BLP-005 CA-11: the outcome follows the execution. It is no longer
-    # "complete" by default, and a run with no executable steps cannot
-    # claim success.
     if fail_reason_override:
-        outcome = "fail"
-        evidence = fail_reason_override
-    elif failure_reason:
-        outcome = "fail"
-        evidence = failure_reason
-    elif steps_ok:
-        outcome = "complete"
+        return "fail", fail_reason_override
+    if failure_reason:
+        return "fail", failure_reason
+    if steps_ok:
         refs = [s.get("evidence_ref") for s in execution_report if s.get("evidence_ref")]
-        evidence = evidence_override or (
+        return "complete", evidence_override or (
             f"Task {task_id} executed {len(execution_report)} steps; "
             f"evidence={refs[0] if refs else 'none'}"
         )
-    else:
-        outcome = "fail"
-        evidence = f"Task {task_id}: no executable steps produced evidence."
+    return "fail", f"Task {task_id}: no executable steps produced evidence."
+
+
+def run_task(
+    task_id: str,
+    *,
+    content: str | None = None,
+    dry_run: bool = False,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Run a governed task: verify preconditions, execute procedure, mark done.
+
+    BLP-010 meta-handler. Reads the task from cycles/<cycle>/tasks/<id>.cortex,
+    verifies preconditions (PRE), executes procedure steps (PROC), and
+    reports the outcome.
+
+    Args:
+        task_id: Task ID (e.g. ``"T-001"``).
+        content: Optional CORTEX content payload with keys:
+            ``task_id, evidence, fail_reason``. Parsed values override
+            individual params.
+        dry_run: If True, report what would happen without modifying state.
+        path: Path to project root. Defaults to cwd.
+        ctx: Permission context.
+    """
+    # Merge content CORTEX.
+    task_id, evidence_override, fail_reason_override = _merge_run_content(
+        task_id, content
+    )
+
+    if not task_id:
+        return CortexOUT.error("task_id is required", code="INVALID_ARGS")
+
+    arqux_root = find_write_project_root(start=path)
+    if arqux_root is None:
+        return CortexOUT.error(
+            "no project could be resolved for writing: pass path= explicitly or bind a "
+            "session with session.context_set. The workspace pointer is not a valid "
+            "source for writes.",
+            code="NOT_FOUND",
+        )
+
+    # find_project_root returns the ``.arqux/`` directory, which the rest of
+    # this handler expects (it searches cycles/ beneath it). Execution is
+    # separately confined to the project directory above it, so that a task
+    # step cannot write outside the project (BLP-005 CA-18).
+    root = arqux_root
+    exec_root = arqux_root.parent
+
+    # REQ-02 / BLP-022 invariante A: reject before executing when this project
+    # has session identity but none is bound to this execution (E-1805).
+    # dry_run reports the plan without mutating state, so it stays ungated.
+    from ..timelog_capture import require_bound_session
+
+    if not dry_run:
+        rejection = require_bound_session(root, ctx, action="task.run")
+        if rejection:
+            return CortexOUT.error(
+                rejection["message"], code=rejection["code"],
+                remediation=rejection["remediation"],
+            )
+
+    task_path, lookup_error = _resolve_run_task_path(root, task_id, path)
+    if lookup_error is not None:
+        return lookup_error
+
+    try:
+        task_text = task_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return CortexOUT.error(str(exc), code="READ_ERROR")
+
+    parsed_task = _parse_task_body(task_text)
+    preconditions = parsed_task.get("pre", [])
+    procedure_steps = parsed_task.get("proc", [])
+
+    if dry_run:
+        return _run_dry_run_result(task_id, parsed_task)
+
+    # BLP-005: preconditions are reported as unchecked. They are not
+    # machine-verifiable, so claiming them "verified" was a lie.
+    preconditions_report = [
+        {"precondition": p, "status": "unchecked"} for p in preconditions
+    ]
+
+    execution_report, failure_reason = _execute_steps(
+        procedure_steps, exec_root, ctx
+    )
+
+    outcome, evidence = _compute_run_outcome(
+        task_id, execution_report, failure_reason,
+        evidence_override, fail_reason_override,
+    )
 
     _record_run_pulse(root, ctx, task_id=task_id, outcome=outcome)
 
@@ -927,63 +1043,6 @@ def run_task(
     )
 
 
-def _parse_task_body(text: str) -> dict[str, Any]:
-    """Parse a task file into sections.
-
-    Two formats are in the wild. ``create_task`` writes canonical
-    CODEC-CORTEX (``$3: PROCEDURE`` holding ``STP:stepN`` entries), while
-    older files use legacy markdown (``# PROC`` with a numbered list).
-    Only the legacy form was understood, so a freshly created task parsed
-    as having no procedure at all — and BLP-005's executor then had nothing
-    to run. Both are read here.
-    """
-    import re
-    out: dict[str, Any] = {
-        "obj": "",
-        "pre": [],
-        "proc": [],
-        "ac": [],
-        "blk": [],
-    }
-
-    # -- Canonical CORTEX -------------------------------------------------
-    cortex_obj = re.search(r'^OBJ:objective\{text:"(.*)"\}\s*$', text, re.MULTILINE)
-    if cortex_obj:
-        out["obj"] = cortex_obj.group(1)
-    for step in re.finditer(r'^STP:step\w*\{action:"(.*)"\}\s*$', text, re.MULTILINE):
-        out["proc"].append(step.group(1))
-    for sigil, key in (("PRE", "pre"), ("AC", "ac"), ("BLK", "blk")):
-        section = re.search(
-            rf'^\$\d+:\s*{sigil}\b(.*?)(?=^\$\d+:|\Z)', text, re.MULTILINE | re.DOTALL
-        )
-        if not section:
-            continue
-        for entry in re.finditer(r'^(\w+):\w+\{(.*)\}\s*$', section.group(1), re.MULTILINE):
-            attrs = entry.group(2)
-            match = re.search(r'(?:text|desc|value):"(.*?)"', attrs)
-            out[key].append(match.group(1) if match else attrs)
-
-    if out["obj"] or out["proc"]:
-        return out
-
-    # -- Legacy markdown --------------------------------------------------
-    current: str | None = None
-    for line in text.splitlines():
-        m = re.match(r"^#\s+(OBJ|PRE|PROC|AC|BLK)\s*$", line.strip())
-        if m:
-            current = m.group(1).lower()
-            continue
-        if current is None:
-            continue
-        line = line.strip()
-        if not line:
-            continue
-        if current == "obj":
-            out["obj"] = (out["obj"] + " " + line).strip() if out["obj"] else line
-        else:
-            cleaned = re.sub(r"^[-\d.]+\s*", "", line)
-            out[current].append(cleaned)
-    return out
 
 
 def _record_run_pulse(

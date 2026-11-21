@@ -133,6 +133,19 @@ blockquote {
   color: var(--hc-err);
   white-space: pre-wrap;
 }
+.hc-error p { margin: 0 0 8px 0; }
+.hc-remediate {
+  font: inherit;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: none;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.hc-remediate:hover {
+  background: var(--vscode-button-hoverBackground);
+}
 
 /* ── Glossary panel (0.2.1) ─────────────────────────────────── */
 .hc-glossary {

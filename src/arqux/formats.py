@@ -37,11 +37,11 @@ Design (sigil mapping, GRADIENT-12 brain canon):
 """
 from __future__ import annotations
 
-import contextlib
 import logging
 import re
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +52,8 @@ from .constants import (
     ArtifactUsage,
     CortexLevel,
 )
+from .core.primitives import parse_attrs, render_cortex
+from .core.task_body import parse_task_body
 
 logger = logging.getLogger(__name__)
 
@@ -580,49 +582,7 @@ def _serialise_attrs(d: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def _parse_attrs(text: str) -> dict[str, Any]:
-    """Parse attrs string back to dict: key:value, key2:\"string\"."""
-    result: dict[str, Any] = {}
-    i = 0
-    while i < len(text):
-        while i < len(text) and (text[i] in ' ,'):
-            i += 1
-        if i >= len(text):
-            break
-        key_start = i
-        while i < len(text) and text[i] not in ':., ' and text[i] != ',':
-            i += 1
-        key = text[key_start:i]
-        if i >= len(text) or text[i] != ':':
-            break
-        i += 1
-        if i < len(text) and text[i] == '"':
-            i += 1
-            val_start = i
-            while i < len(text):
-                if text[i] == '\\':
-                    i += 2
-                    continue
-                if text[i] == '"':
-                    break
-                i += 1
-            value = text[val_start:i]
-            value = _unescape_attr_string(value)
-            i += 1
-        else:
-            val_start = i
-            while i < len(text) and text[i] not in ', ':
-                i += 1
-            value = text[val_start:i].strip()
-            if value == 'true':
-                value = True
-            elif value == 'false':
-                value = False
-            else:
-                with contextlib.suppress(ValueError, TypeError):
-                    value = float(value) if '.' in value else int(value)
-        result[key] = value
-    return result
+_parse_attrs = partial(parse_attrs, coerce=True)
 
 
 # --- Public conversion API ---------------------------------------------------
@@ -915,7 +875,7 @@ def task_to_cortex(frontmatter: dict, body: str) -> str:
         "cycle": frontmatter.get("cycle", ""), "created": frontmatter.get("created", ""),
         "updated": frontmatter.get("updated", ""),
     })]))
-    sections = _parse_task_body(body)
+    sections = _parse_task_sections(body)
     sec_num = 2
     sec_map = {
         "OBJ": ("OBJECTIVE", "OBJ"), "PRE": ("PRECONDITIONS", "CNST"),
@@ -971,8 +931,16 @@ def task_to_cortex(frontmatter: dict, body: str) -> str:
     for key in ("NOTE", "EVIDENCE"):
         content = sections.get(key, "")
         if content:
-            parts.append(_fmt_section(sec_num, key, [_fmt_entry("AUD", key.lower(), {"text": content})]))
-            sec_num += 1
+            text = " ".join(
+                _strip_attr_prefix(line.strip().lstrip("-* "), "text")
+                for line in content.splitlines()
+                if line.strip()
+            )
+            if text:
+                parts.append(
+                    _fmt_section(sec_num, key, [_fmt_entry("AUD", key.lower(), {"text": text})])
+                )
+                sec_num += 1
     return "\n".join(parts) + "\n"
 
 
@@ -1027,53 +995,12 @@ def _normalize_section_content(key: str, content: str) -> str:
     return "\n".join(f"- {v}" for v in vals)
 
 
-def _parse_task_body(body: str) -> dict[str, str]:
-    sections: dict[str, str] = {}
-    title_map = {
-        "OBJECTIVE": "OBJ", "PRECONDITIONS": "PRE", "PROCEDURE": "PROC",
-        "ACCEPTANCE": "AC", "BLOCKERS": "BLK",
-        "NOTE": "NOTE", "EVIDENCE": "EVIDENCE",
-    }
-    current_key: str | None = None
-    current_lines: list[str] = []
-
-    def _flush() -> None:
-        if current_key and current_lines:
-            sections[current_key] = "\n".join(current_lines).strip()
-
-    for line in body.splitlines():
-        md = re.match(r"^#\s*(\w+)", line)
-        cx = re.match(r"^\$\d+:\s*([A-Za-z ]+?)\s*$", line)
-        if md:
-            _flush()
-            current_key = md.group(1).upper()
-            current_lines = []
-        elif cx:
-            _flush()
-            current_key = title_map.get(cx.group(1).strip().upper())
-            current_lines = []
-        elif current_key:
-            current_lines.append(line)
-    _flush()
-
+def _parse_task_sections(body: str) -> dict[str, str]:
+    """Render view of the shared task-body parser."""
+    sections = parse_task_body(body)["sections"]
     for key in list(sections):
         sections[key] = _normalize_section_content(key, sections[key])
     return sections
 
 
-def _render_cortex(frontmatter: dict, body: str) -> str:
-    """Render legacy YAML-frontmatter format."""
-    parts = ["---"]
-    for k, v in frontmatter.items():
-        if isinstance(v, bool):
-            parts.append(f"{k}: {'true' if v else 'false'}")
-        elif isinstance(v, (list, tuple)):
-            import json
-            parts.append(f"{k}: {json.dumps(v)}")
-        else:
-            parts.append(f"{k}: {v}")
-    parts.append("---")
-    if body:
-        parts.append("")
-        parts.append(body)
-    return "\n".join(parts) + "\n"
+_render_cortex = partial(render_cortex, json_lists=True)

@@ -130,15 +130,8 @@ def init_workspace(
             if not dst.exists():
                 dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
 
-    # Copy skills/workflows/*.md to .arqux/skills/workflows/ (BLP-025).
-    workflows_src = Path(__file__).resolve().parent.parent / "skills" / "workflows"
-    if workflows_src.is_dir():
-        workflows_dst = gov_dir / "skills" / "workflows"
-        workflows_dst.mkdir(exist_ok=True)
-        for src in workflows_src.glob("*.md"):
-            dst = workflows_dst / src.name
-            if not dst.exists():
-                dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    # Workflows library archived 2026-11-20 (dormant + redundant with
+    # protocol/blueprint skills and handler guides); not copied to new workspaces.
 
     profile = OUT_AUDIT if verbose else OUT_MIN
     return CortexOUT.profile(
@@ -191,11 +184,6 @@ def lessons(project: str | None = None, path: str | None = None, ctx: Permission
         path=str(meta_brain_path),
         filter_project=project or "*",
     )
-
-
-def _now_iso() -> str:
-    import time
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 handler_schemas = [

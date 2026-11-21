@@ -19,7 +19,7 @@ AXM:context_first{ The brain is read through MCP handlers only (cortex.read, cor
 WRK:detect{
   1:"Check if .arqux/ exists in or above cwd. Walk UP the directory tree until you find .arqux/ or hit the filesystem root.",
   2_workspace:"If at workspace root (no project .arqux/ above): use MCP cortex.read(.arqux/meta-brain.cortex). Present workspace overview: projects, agents, active cycles per project.",
-  3_verify_arqux:"IF handlers already work (tools.list OK): SKIP step 3. ELSE: configure MCP per mcp.skill.md or use CLI fallback. If neither works, HALT and report to Architect.",
+  3_verify_arqux:"IF handlers already work (tools.list OK): SKIP step 3. ELSE: configure MCP following your platform's documentation or use the CLI fallback. If neither works, HALT and report to Architect.",
   4_project:"If inside a project (.arqux/brain.cortex exists): use MCP cortex.read(.arqux/brain.cortex). Present project context: cycle, blueprints, focus.",
   5_no_arqux:"If no .arqux/ found anywhere: enter adoption protocol ($5). Ignore loose files (brain.cortex, GOVERNANCE.md) without .arqux/ — they are not entry points.",
 }
@@ -46,8 +46,6 @@ AXM:visible_header{ TODA respuesta debe comenzar con una línea de contexto visi
 
 $3: CANONICAL RULES
 
-AXM:workflows_govern_operations{ workflows.skill.md is the SOURCE of TRUTH for all canonical workflows (w01-w10). The skill governs the flow, not memory. }
-
 LIM:no_direct_edit{severity:"blocking", limit:"Never edit governance files directly. Use MCP handlers or CLI."}
 
 LIM:no_auto_init{severity:"blocking", limit:"Never initialize Arqux without Architect approval."}
@@ -65,12 +63,9 @@ AXM:skill_resolution{ Skills live in the workspace .arqux/skills/ directory. To 
 
 WRK:available_skills{
   skill:"protocol.skill.md", purpose:"Session start, interaction protocol, HCORTEX discipline, decision frameworks, blockers.",
-  skill:"handlers.skill.md", purpose:"Handler architecture, discovery (live from REGISTRY), role model, MCP wire protocol, how to extend.",
   skill:"cortex.skill.md", purpose:"CORTEX format, HCORTEX output, native memory, PUML diagrams.",
-  skill:"mcp.skill.md", purpose:"MCP server configuration (platform-agnostic JSON).",
   skill:"diagram.skill.md", purpose:"PUML diagram creation, validation, and publishing — 3-phase protocol with checklist.",
   skill:"learning.skill.md", purpose:"3 levels of learning (conductual, contextual, procedimental), classification, recording, elevation engine.",
-  skill:"workflows.skill.md", purpose:"10 canonical workflows with PlantUML diagrams.",
 }
 
 

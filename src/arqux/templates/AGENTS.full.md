@@ -17,7 +17,7 @@ WK:handler_discovery{handler.list(tier):Dynamic handler discovery from MCP regis
 WK:skill_cortex{cortex.skill.md:CORTEX format, HCORTEX output, native memory, PUML diagrams}
 WK:skill_diagram{diagram.skill.md:PUML diagram creation, validation, publishing}
 WK:skill_learning{learning.skill.md:3 levels—conductual, contextual, procedimental}
-WK:skill_workflows{workflows.skill.md:10 canonical workflows with PlantUML diagrams}
+# Workflows library archived 2026-11-20: protocol + blueprint-synthesize + handler.how_to govern flows.
 AXM:dogfood{Framework governs its own development. Every feature→governed task. Bug→handler missing. Iterate}
 WK:full_boot{procedure:(a)Load AGENTS.md (b)Load AGENTS.lite.md (c)Detect tier (d)If FULL:load this file (e)Call handler.list(tier=FULL) to discover handlers (f)Resolve ALL skills (g)Operate full arsenal}
 

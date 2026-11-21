@@ -136,7 +136,26 @@ Las **SKILL** no forman parte directa de este nivel — son **procedimentales**,
 | Tipo | Archivos | Ejemplo |
 |---|---|---|
 | Identidad | `<agent>.cortex` | `alfred.cortex`, `jarvis.cortex` |
-| Rol | Definido en la identidad o separado | `governor.cortex`, `executor.cortex` |
+| Rol (alias) | Contrato de rol separado, **no persona** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
+
+### Alias de rol (governor / executor / auditor)
+
+> **Decisión del Arquitecto (2026-11-20):** los archivos de rol se mantienen en
+> `identities/` como **alias de rol**, no como personas.
+
+- Existen para que un cliente que se conecte con el `agent_id` literal
+  `governor`, `executor` o `auditor` resuelva un contrato de rol.
+- El rol efectivo **no** se lee de ese archivo: lo decide el nombre del agente
+  activo (`_AGENT_ROLE_BY_NAME`) y los bindings (`protocol.adopt`,
+  `project.bind`). El archivo documenta el rol; no es la fuente de verdad.
+- No son personas ni agentes de trabajo: las sesiones reales usan
+  **Alfred / Jarvis / Heimdall / Seshat**. Las entradas `IDN:governor`,
+  `IDN:executor` e `IDN:auditor` del meta-brain son alias registrados.
+- **No escribirles aprendizaje conductual**: `identity.record` /
+  `identity.elevate` van a la identidad de la persona que ejecuta, nunca a un
+  alias de rol.
+- `identity.switch(agent_id=auditor)` es posible pero no recomendado: entrega
+  el contrato de rol, no una persona.
 
 ### Sistema de Aprendizaje por Identidad
 

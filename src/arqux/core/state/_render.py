@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from ... import formats
+from ...cortex.atomic import atomic_write_text
+from ..primitives import render_cortex as _render_cortex  # noqa: F401 — re-export
+from ..primitives import yaml_value as _yaml_value
 
 # BLP-fix (T-005/G-9): _HAS_CODEC_CORTEX / _cc_* are defined in
 # core.state.__init__ (as None when CODEC-CORTEX is absent), so a
@@ -56,7 +60,34 @@ def write_cortex_pair(
     if preserved_glossary is not None:
         cortex_content = _restore_glossary(cortex_content, preserved_glossary)
 
-    cortex_path.write_text(cortex_content, encoding="utf-8")
+    previous_text: str | None = None
+    if cortex_path.exists():
+        try:
+            previous_text = cortex_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            # Never unlink an artifact whose previous bytes could not be read.
+            raise RuntimeError(
+                f"cannot read existing {cortex_path} before rewriting it: {exc}"
+            ) from exc
+
+    atomic_write_text(cortex_content, str(cortex_path))
+
+    # AXM:silent_corruption — a write is not done until its artifact can be
+    # read back. A rendered file that does not re-parse is corruption in
+    # flight: restore the previous bytes and abort instead of reporting ok.
+    if _HAS_CODEC_CORTEX and cortex_content.lstrip("\ufeff \t\r\n").startswith("$0"):
+        try:
+            _cc_parser.parse_cortex(cortex_content, path=str(cortex_path))
+        except Exception as exc:  # noqa: BLE001
+            if previous_text is not None:
+                atomic_write_text(previous_text, str(cortex_path), keep_backup=False)
+            else:
+                cortex_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"write aborted: rendered {cortex_path.name} does not re-parse "
+                f"under codec-cortex ({exc})"
+            ) from exc
+
     return cortex_path, cortex_path  # Backward compat: returns (cortex, cortex)
 
 
@@ -88,8 +119,15 @@ def _existing_glossary(cortex_path: Path) -> dict[str, Any] | None:
 def _restore_glossary(content: str, preserved: dict[str, Any]) -> str:
     """Re-insert the preserved dialect declaration and sigil declarations.
 
-    They go immediately after the ``$0`` line, before the rendered comments, so
-    the document keeps the shape ``reader`` expects.
+    The rendered content already carries the current glossary. Preserved
+    declarations are appended to the ``$0`` block only when the same
+    ``SIGIL:name`` is not declared there yet, and always *after* the rendered
+    glossary (before the first ``$N:`` section). The dialect line is kept only
+    when the rendered content has none.
+
+    Re-inserting blindly produced two ``$0:format`` declarations (G006) on
+    every rewrite of an existing artifact, which made the file unparseable and,
+    on the next mutation, wiped the task metadata (issue 2026-11-20).
     """
     lines = content.split("\n")
     try:
@@ -97,10 +135,32 @@ def _restore_glossary(content: str, preserved: dict[str, Any]) -> str:
     except StopIteration:
         return content
 
+    # The $0 block ends at the first section header ($N:) after it. Glossary
+    # entries such as ``$0:format{...}`` also start with ``$0:`` and must not
+    # be mistaken for a section boundary.
+    block_end = len(lines)
+    for i in range(zero_index + 1, len(lines)):
+        stripped = lines[i].strip()
+        if re.match(r"^\$\d+:", stripped) and not stripped.startswith("$0:"):
+            block_end = i
+            break
+
+    declared = {
+        ln.strip().split("{")[0]
+        for ln in lines[zero_index + 1: block_end]
+        if not ln.lstrip().startswith("#") and "{" in ln
+    }
+    # A sigil may be declared only once. Legacy artifacts carry e.g.
+    # ``ARQX:arqx_contract`` while the rendered glossary declares the canonical
+    # ``ARQX:artifact``; key-level dedupe let both through and the codec then
+    # rejected the file with G015_DUPLICATE_SYMBOL (live probe 2026-11-20).
+    declared_sigils = {key.split(":", 1)[0] for key in declared}
+
     block: list[str] = []
     format_decl = preserved.get("format_decl")
-    if format_decl:
+    if format_decl and "$0:format" not in declared:
         block.append(str(format_decl))
+        declared.add("$0:format")
     for declaration in preserved.get("declarations") or []:
         if not isinstance(declaration, dict):
             continue
@@ -109,27 +169,23 @@ def _restore_glossary(content: str, preserved: dict[str, Any]) -> str:
         attrs = declaration.get("attrs")
         if not (sigil and name and isinstance(attrs, dict)):
             continue
+        key = f"{sigil}:{name}"
+        if key in declared or sigil in declared_sigils:
+            continue
         pairs = ", ".join(f'{k}:{json.dumps(v, ensure_ascii=False)}' for k, v in attrs.items())
-        block.append(f"{sigil}:{name}{{{pairs}}}")
+        block.append(f"{key}{{{pairs}}}")
+        declared.add(key)
+        declared_sigils.add(sigil)
 
     if not block:
         return content
 
-    # Skip only a declaration the renderer actually emitted. Comparing against the
-    # whole rendered text matched a sigil mentioned in a COMMENT (the glossary
-    # header lists every sigil), which silently dropped that declaration.
-    rendered_decls = {
-        ln.split("{")[0]
-        for ln in lines[zero_index + 1:]
-        if not ln.lstrip().startswith("#")
-        and ln.strip().split("{")[0] and "type:" in ln
-    }
-    block = [ln for ln in block if ln.split("{")[0] not in rendered_decls]
-    if not block:
-        return content
-
-    rest = lines[zero_index + 1:]
-    return "\n".join(lines[: zero_index + 1] + block + rest)
+    # Insert before the trailing blank lines of the $0 block so the next
+    # section keeps its separating line.
+    insert_at = block_end
+    while insert_at > zero_index + 1 and not lines[insert_at - 1].strip():
+        insert_at -= 1
+    return "\n".join(lines[:insert_at] + block + lines[insert_at:])
 
 
 def _render_governance_cortex(
@@ -174,18 +230,6 @@ def _write_md_twin(
     return False
 
 
-def _render_cortex(frontmatter: dict[str, Any], body: str) -> str:
-    """Render a CORTEX file: YAML frontmatter + body with # SECTION markers."""
-    lines: list[str] = ["---"]
-    for key, value in frontmatter.items():
-        lines.append(f"{key}: {_yaml_value(value)}")
-    lines.append("---")
-    lines.append("")
-    lines.append(body.rstrip())
-    lines.append("")
-    return "\n".join(lines)
-
-
 def _render_hcortex(frontmatter: dict[str, Any], body: str) -> str:
     """Render an HCORTEX file: human-readable markdown derived from CORTEX.
 
@@ -211,15 +255,3 @@ def _render_hcortex(frontmatter: dict[str, Any], body: str) -> str:
     lines.append(body.rstrip())
     lines.append("")
     return "\n".join(lines)
-
-
-def _yaml_value(value: Any) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (list, tuple)):
-        if not value:
-            return "[]"
-        return "[" + ", ".join(str(v) for v in value) + "]"
-    if isinstance(value, dict):
-        return json.dumps(value)
-    return str(value)

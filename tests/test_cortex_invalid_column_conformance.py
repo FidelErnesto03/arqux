@@ -42,9 +42,13 @@ _MISSING_COLUMNS = (
     "que clona codec-cortex en dos refs pineados, verifica el sha256 del "
     "manifest del corpus y exporta CODEC_ROOT, CODEC_062_PATH y "
     "CODEC_RC1_PATH. Antes de 2026-10-11 estos defaults apuntaban a rutas "
-    "absolutas bajo /home/vatrox/workspace, por lo que la suite solo podia "
+    "absolutas bajo el workspace, por lo que la suite solo podia "
     "correr en una maquina."
 )
+
+
+def _workspace_root() -> Path:
+    return Path(__file__).resolve().parents[2]
 
 
 def _resolve(env_var: str, local_default: str) -> Path:
@@ -55,7 +59,7 @@ def _resolve(env_var: str, local_default: str) -> Path:
     return default if default.exists() else Path(f"/nonexistent/{env_var}")
 
 
-CODEC_ROOT = _resolve("CODEC_ROOT", "/home/vatrox/workspace/CODEC-CORTEX")
+CODEC_ROOT = _resolve("CODEC_ROOT", str(_workspace_root() / "CODEC-CORTEX"))
 CORPUS = CODEC_ROOT / "conformance" / "corpus"
 MANIFEST = CORPUS / "manifest.json"
 TOOLS_PATH = CODEC_ROOT / "tools"
@@ -66,7 +70,7 @@ if not (TOOLS_PATH / "cortex01_validator.py").exists():
 
 COLUMN_A_PATH = _resolve(
     "CODEC_062_PATH",
-    "/home/vatrox/workspace/UTILS/codec-cortex-legacy/codec-cortex-legacy/src",
+    str(_workspace_root() / "UTILS" / "codec-cortex-legacy" / "codec-cortex-legacy" / "src"),
 )
 COLUMN_B_PATH = _resolve("CODEC_RC1_PATH", str(CODEC_ROOT))
 

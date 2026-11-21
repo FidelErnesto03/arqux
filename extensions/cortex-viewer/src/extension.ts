@@ -17,6 +17,8 @@ import { lineOfSection, parseCodecErrors, sectionAtLine } from './diagnostics';
 import { sigilTokenAt } from './cortexModel';
 import { inlineDecorationOptions } from './server/core';
 import { PreviewPanel } from './previewPanel';
+import { buildPlan, Finding } from './remediation';
+import { gateFinding } from './remediationGate';
 import { renderDiagram } from './diagramRenderer';
 import { renderHcortexBody, takeDiagramQueue } from './webviewKit';
 
@@ -192,6 +194,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('cortex.applyHumanEdit', applyHumanEditCommand),
     vscode.commands.registerCommand('cortex.exportPreview', exportPreview),
     vscode.commands.registerCommand('cortex.statusMenu', statusMenu),
+    vscode.commands.registerCommand('cortex.remediateFile', (uri?: vscode.Uri) =>
+      remediateFile(uri, context.extensionUri)),
     vscode.commands.registerCommand(
       'cortex.validateWorkspace', validateWorkspace),
     decoError, decoWarning, wsDiagCollection,
@@ -366,10 +370,15 @@ async function refreshDocument(
   if (panel) {
     previewedDoc = doc;
     panel.setDocumentTitle(doc.fileName);
+    const plan = result.hcortex.ok ? null : buildPlan(text, codecDiags);
+    const remediable = plan?.findings.length ?? 0;
+    const remediateButton = remediable > 0
+      ? ` <button class="hc-remediate" data-action="remediate">Analizar y remediar (${remediable})</button>`
+      : '';
     panel.update({
       bodyHtml: result.hcortex.ok
         ? await injectDiagrams(renderHcortexBody(result.hcortex.stdout))
-        : `<p class="hc-error">${escapeHtml(result.hcortex.stderr || 'to-hcortex failed')}</p>`,
+        : `<div class="hc-error"><p>${escapeHtml(result.hcortex.stderr || 'to-hcortex failed')}</p>${remediateButton}</div>`,
       hcortex: result.hcortex.stdout,
       badges,
     });
@@ -408,8 +417,143 @@ function openPreview(column: vscode.ViewColumn, extensionUri: vscode.Uri): void 
       void applyHcortexEdit(
         previewedDoc ?? editor.document, newHcortex, extensionUri);
     },
+    onRemediate: () => {
+      void remediateFile((previewedDoc ?? editor.document).uri, extensionUri);
+    },
   });
   scheduleRefresh(editor.document, extensionUri, 0);
+}
+
+interface RemediationPick extends vscode.QuickPickItem {
+  finding: Finding;
+}
+
+/**
+ * cortex.remediateFile — deterministic remediation for CORTEX format errors.
+ *
+ * Proposal → codec gate (parse/validate/loss-report) → diff → confirm →
+ * backup + apply + re-validate. Errors without a safe transform are shown
+ * for manual decision; no LLM participates.
+ */
+async function remediateFile(
+  target: vscode.Uri | undefined,
+  extensionUri: vscode.Uri
+): Promise<void> {
+  const doc = target
+    ? await vscode.workspace.openTextDocument(target)
+    : vscode.window.activeTextEditor?.document;
+  if (!doc || doc.languageId !== 'cortex') {
+    void vscode.window.showInformationMessage('Abre un documento .cortex primero.');
+    return;
+  }
+
+  const text = doc.getText();
+  const validation = await bridge.invoke('validate', text);
+  if (validation.exitCode === 0) {
+    void vscode.window.showInformationMessage(
+      'El documento no reporta errores de formato.');
+    return;
+  }
+
+  const plan = buildPlan(text, parseCodecErrors(validation.stderr));
+  if (plan.findings.length === 0) {
+    void vscode.window.showInformationMessage(
+      'Sin remediaciones deterministas para este archivo.');
+    return;
+  }
+
+  const items: RemediationPick[] = plan.findings.map((finding) => ({
+    label: `${finding.applicable ? '$(tools)' : '$(info)'} ${finding.code} — ${finding.cause}`,
+    description: `línea ${finding.line + 1}`,
+    detail: finding.reason ?? finding.message,
+    finding,
+  }));
+  const pick = await vscode.window.showQuickPick(items, {
+    placeHolder: 'Hallazgo a remediar (determinista, sin LLM)',
+    matchOnDetail: true,
+  });
+  if (!pick) { return; }
+  const finding = pick.finding;
+
+  const reveal = async (): Promise<void> => {
+    const editor = await vscode.window.showTextDocument(doc);
+    const line = Math.max(0, Math.min(finding.line, doc.lineCount - 1));
+    const range = new vscode.Range(line, 0, line, 0);
+    editor.selection = new vscode.Selection(range.start, range.end);
+    editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+  };
+
+  if (!finding.applicable || !finding.candidateText) {
+    await reveal();
+    void vscode.window.showInformationMessage(
+      `Sin reparación determinista: ${finding.reason ?? 'requiere decisión manual'}.`);
+    return;
+  }
+
+  const verdict = await gateFinding(text, finding, (command, candidate) =>
+    bridge.invoke(command, candidate));
+  if (!verdict.ok) {
+    await reveal();
+    void vscode.window.showErrorMessage(
+      `Remediación no aplicable: ${verdict.reason}`);
+    return;
+  }
+
+  const action = await vscode.window.showQuickPick(
+    ['Ver diff y aplicar', 'Copiar propuesta', 'Ir a la línea y editar'],
+    { placeHolder: `${finding.code}: ${finding.cause}` }
+  );
+  if (!action) { return; }
+  if (action === 'Copiar propuesta') {
+    await vscode.env.clipboard.writeText(finding.candidateText);
+    void vscode.window.showInformationMessage('Propuesta copiada al portapapeles.');
+    return;
+  }
+  if (action === 'Ir a la línea y editar') {
+    await reveal();
+    return;
+  }
+
+  const candidateDoc = await vscode.workspace.openTextDocument({
+    content: finding.candidateText,
+    language: 'cortex',
+  });
+  await vscode.commands.executeCommand(
+    'vscode.diff', doc.uri, candidateDoc.uri,
+    `Remediar ${finding.code}: antes ↔ después`);
+  const confirmation = await vscode.window.showWarningMessage(
+    `¿Aplicar ${finding.code}? Se creará ${path.basename(doc.fileName)}.bak y se revalidará.`,
+    { modal: true },
+    'Aplicar'
+  );
+  if (confirmation !== 'Aplicar') { return; }
+
+  if (doc.uri.scheme === 'file') {
+    const backup = vscode.Uri.file(`${doc.uri.fsPath}.bak`);
+    await vscode.workspace.fs.copy(doc.uri, backup, { overwrite: true });
+  }
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(
+    doc.uri,
+    new vscode.Range(doc.positionAt(0), doc.positionAt(text.length)),
+    finding.candidateText
+  );
+  if (!(await vscode.workspace.applyEdit(edit))) {
+    void vscode.window.showErrorMessage('No se pudo aplicar la edición.');
+    return;
+  }
+  await doc.save();
+
+  const post = await bridge.invoke('validate', doc.getText());
+  if (post.exitCode === 0) {
+    void vscode.window.showInformationMessage(
+      `${finding.code} remediado; el documento valida correctamente.`);
+  } else {
+    const residual = parseCodecErrors(post.stderr).map((d) => d.code);
+    void vscode.window.showWarningMessage(
+      `Aplicado, pero quedan errores: ${residual.join(', ') || 'validate falló'}.`);
+  }
+  scheduleRefresh(doc, extensionUri, 0);
 }
 
 /** cortex.verifyHash — compare doc's canonical hash with user input. */

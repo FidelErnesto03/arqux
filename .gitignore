@@ -58,6 +58,9 @@ coverage.xml
 # Migration backups written by scripts/migrate_dialect.py
 *.pre-migracion
 
+# Local demo fixtures (BLP-007 remediation probes) — never shipped
+.tmp/
+
 # ── Governance is private (corporate secret) ────────────────────────────────
 # The .arqux/ tree holds decisions, cycles, issues and lessons. It belongs in
 # the private repo `arqux-governance` (framework/ and platform/), never here.

@@ -354,9 +354,10 @@ class TestAc07ExplicitData:
                      for n in tree.body if isinstance(n, (ast.Import,))}
         top_level |= {n.module.split(".")[0]
                       for n in tree.body if isinstance(n, ast.ImportFrom) and n.module}
-        top_level |= {"concurrency", "session_identity"}  # relative, same package
+        top_level |= {"concurrency", "session_identity", "brain_paths"}  # relative, same package
         assert top_level <= {"os", "re", "time", "pathlib", "typing", "arqux",
-                             "__future__", "concurrency", "session_identity"}, top_level
+                             "__future__", "concurrency", "session_identity",
+                             "brain_paths"}, top_level
 
 
 def test_execution_slug_never_collides_for_distinct_keys(arqux_env):

@@ -121,7 +121,7 @@ $12:{
 
 ## §8: WORKFLOW UPDATES
 
-`workflows.skill.md` w08 (blueprint-lifecycle) should be updated to
-reference `blueprint.synthesize` instead of `blueprint.create` + 18×
-`blueprint.update` for programmatic authoring. The human-in-the-loop
-maturation flow (define → mature → ready) is unchanged.
+The former `workflows.skill.md` w08 was archived on 2026-11-20. The
+programmatic authoring flow lives here: `blueprint.synthesize` replaces
+`blueprint.create` + 18× `blueprint.update` for programmatic authoring.
+The human-in-the-loop maturation flow (define → mature → ready) is unchanged.

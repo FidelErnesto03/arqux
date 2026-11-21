@@ -47,14 +47,15 @@ Dominantes: `AXM`, `STP`, `IDN`, `HDL`, `FMT`, `LOOP`. Minoritarios:
 `WK` (5 ocurrencias), `REG` (0). El cuerpo markdown es opcional y su
 posición varía — en varios skills todo el contrato vive en secciones.
 
-### `skills/workflows/` — patrón índice+subdir
+### `skills/workflows/` — patrón índice+subdir (ARCHIVADO 2026-11-20)
 
-`workflows.skill.md` es índice (`IDN:wN{file:"workflows/wNN-*.md"}`)
-de archivos `wNN-*.md` planos (no `.skill.md`). Divergencias reales:
-ws porta 12 archivos (falta `w12` **y `w14`**), proyecto 13 (falta
-`w03`); el índice referencia `w00-triage.md` **inexistente** (ambos
-niveles) y a nivel proyecto además referencia `w03` colgante —
-dos referencias rotas + `w12`/`w14` no indexados (deuda de datos).
+La biblioteca de workflows se archivó por decisión del Arquitecto: estaba
+dormida (sin uso en SES001–SES023), era redundante con `protocol.skill.md`,
+`blueprint-synthesize.skill.md` y `handler.how_to`, y arrastraba drift
+(w00 inexistente, w12/w14 ausentes, índice desincronizado). El patrón
+índice+subdir sigue siendo válido como formato de skill, pero ya no se
+distribuye ni se copia en workspaces nuevos. Copia histórica:
+`archive/hygiene-20261120/workflows-skill/`.
 
 ## 3. Reglas
 

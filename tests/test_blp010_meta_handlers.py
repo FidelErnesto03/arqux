@@ -204,6 +204,62 @@ def test_task_run_not_found(tmp_path: Path) -> None:
     assert result.fields.get("code") == "NOT_FOUND"
 
 
+def test_task_run_content_fail_reason_overrides_outcome(tmp_path: Path) -> None:
+    """content fail_reason forces outcome=fail and becomes the evidence.
+
+    The override wins over whatever the steps actually produced (BLP-010
+    merge rule: parsed content values override individual params).
+    """
+    proj_root = _bootstrap_env(tmp_path)
+    artifact = proj_root / "override-out.txt"
+    create_result = create_task(
+        obj="Executable but reported as failed",
+        proc=[f"produce the artifact [exec:write_file path={artifact} content=done]"],
+        path=str(proj_root),
+        ctx=_CONTEXT,
+    )
+    task_id = create_result.fields["task_id"]
+
+    result = run_task(
+        task_id=task_id,
+        content=f'task_id:{task_id},fail_reason:"operator override"',
+        path=str(proj_root),
+        ctx=_CONTEXT,
+    )
+
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields.get("outcome") == "fail"
+    assert result.fields.get("evidence") == "operator override"
+    # The step still ran for real before the verdict was overridden.
+    assert artifact.exists()
+
+
+def test_task_run_content_evidence_overrides_generated_evidence(
+    tmp_path: Path,
+) -> None:
+    """content evidence replaces the auto-generated evidence on success."""
+    proj_root = _bootstrap_env(tmp_path)
+    artifact = proj_root / "evidence-out.txt"
+    create_result = create_task(
+        obj="Executable with explicit evidence",
+        proc=[f"produce the artifact [exec:write_file path={artifact} content=done]"],
+        path=str(proj_root),
+        ctx=_CONTEXT,
+    )
+    task_id = create_result.fields["task_id"]
+
+    result = run_task(
+        task_id=task_id,
+        content=f'task_id:{task_id},evidence:"explicit evidence"',
+        path=str(proj_root),
+        ctx=_CONTEXT,
+    )
+
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields.get("outcome") == "complete"
+    assert result.fields.get("evidence") == "explicit evidence"
+
+
 # ---------------------------------------------------------------------------
 # skill.install (BLP-010)
 # ---------------------------------------------------------------------------

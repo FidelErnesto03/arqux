@@ -80,7 +80,7 @@ jobs:
         run: |
           uv run arqux init --path /tmp/test-ws
           test -f /tmp/test-ws/AGENTS.md
-          test -d /tmp/test-ws/.arqux/skills/workflows
+          test ! -d /tmp/test-ws/.arqux/skills/workflows
           test -f /tmp/test-ws/.arqux/meta-brain.cortex
           grep -q "DOM:arqux" /tmp/test-ws/.arqux/meta-brain.cortex
 

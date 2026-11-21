@@ -118,7 +118,6 @@ The CORTEX codec (`codec-cortex`, required dependency) and the `core/state` vali
 | `E003_UNKNOWN_SIGIL` | codec | Sigil used but not declared in glossary | Declare the sigil or fix the typo |
 | `E007_ATTRS_POS_CONTRACT_MISSING` / `E027_ATTRS_POS_ARITY` | codec | Attrs position contract missing/invalid arity | Declare the contract `fields:` correctly |
 | `E008_DUPLICATE_ENTRY` | codec | Repeated entry in section | Remove the duplicate — check write handlers |
-| `E015_ATOMIC_WRITE_FAILED` | codec | Atomic write failed | Retry; check filesystem/locks |
 | `E023_LEVEL1_LIVE_STATE` | ArqUX `core/state` | Live state (WRK/FCS/LNG-runtime) in a level-1 artifact (identity) — unless a curated exemption | Move live state to a level-3 brain |
 | `E025_INVALID_SURVIVE` | ArqUX `core/state` | `survive:` field outside the allowed set | Correct the survive value |
 | `E031_SECRET_NOT_BYPASSABLE` | policy | Attempted bypass of a secret rule | Not recoverable by design — content cannot contain secrets |

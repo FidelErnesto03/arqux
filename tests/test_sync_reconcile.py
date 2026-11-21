@@ -68,6 +68,21 @@ def test_sync_creates_dom_entry_when_missing(workspace_root: Path, governor_ctx)
     assert dom["entries"], "sync must create DOM:mi_proyecto when absent"
 
 
+def test_reconcile_records_write_failure(workspace_root: Path, governor_ctx, monkeypatch) -> None:
+    """A failed governed write must surface in ``errors[]``, not vanish."""
+    proj = _ws_and_project(workspace_root, governor_ctx)
+
+    def _boom(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("arqux.cortex.atomic.atomic_write_json", _boom)
+    result = reconcile_brain(proj)
+
+    assert result["errors"], "reconcile_brain swallowed a write failure"
+    assert any("disk full" in e for e in result["errors"])
+    assert not result.get("reconciled"), "failed reconcile must not report success"
+
+
 def test_reconcile_tolerates_brain_without_obj(workspace_root: Path, governor_ctx) -> None:
     """``reconcile_brain`` must not abort when the brain §4 has no OBJ entry:
     it records the gap in ``errors[]`` and still syncs the meta-brain DOM."""
@@ -185,7 +200,7 @@ def test_reconcile_workspace_merges_semantic_duplicate_dom_entries(
         "manhattan_0001_0005",
         {
             "name": "Manhattan",
-            "path": "/home/vatrox/workspace/Manhattan",
+            "path": str(workspace_root / "Manhattan"),
             "domain": "legacy domain",
             "governor": "alfred",
             "updated": "2026-09-17T14:10:00Z",
@@ -199,7 +214,7 @@ def test_reconcile_workspace_merges_semantic_duplicate_dom_entries(
         "manhattan",
         {
             "name": "Manhattan",
-            "path": "/home/vatrox/workspace/Manhattan",
+            "path": str(workspace_root / "Manhattan"),
             "blueprints_done": "21",
             "updated": "2026-10-02T22:31:38Z",
         },
@@ -321,3 +336,53 @@ def test_reconcile_workspace_marks_orphan_dom_stale(
     again = reconcile_workspace_projects(workspace_root / ARQUX_DIR)
     assert again["stale"] == []
     assert again["created"] == []
+
+
+# ---------------------------------------------------------------------------
+# Guard branches (characterization for the P3 refactor)
+# ---------------------------------------------------------------------------
+
+
+def test_reconcile_brain_without_brain_file_skips_project_update(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """No brain.cortex: the project half is skipped (not reconciled, no
+    error) but the meta-brain DOM sync still happens."""
+    proj = _ws_and_project(workspace_root, governor_ctx)
+    (proj / ARQUX_DIR / "brain.cortex").unlink()
+
+    result = reconcile_brain(proj)
+
+    assert result["reconciled"] is False
+    assert result["errors"] == [], result["errors"]
+    assert result.get("meta_synced") is True
+
+
+def test_reconcile_cycle_missing_directory_reports_error(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """A cycle id with no directory on disk is reported, not crashed."""
+    from arqux.sync import reconcile_cycle
+
+    proj = _ws_and_project(workspace_root, governor_ctx)
+
+    result = reconcile_cycle(proj, "CYCLE-404")
+
+    assert result["reconciled"] is False
+    assert any("cycle directory not found" in e for e in result["errors"])
+    assert result["metrics"] == {}
+
+
+def test_reconcile_cycle_missing_manifest_reports_error(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """A cycle directory without MANIFEST.md is reported, not crashed."""
+    from arqux.sync import reconcile_cycle
+
+    proj = _ws_and_project(workspace_root, governor_ctx)
+    (proj / ARQUX_DIR / "cycles" / "CYCLE-EMPTY").mkdir(parents=True)
+
+    result = reconcile_cycle(proj, "CYCLE-EMPTY")
+
+    assert result["reconciled"] is False
+    assert any("MANIFEST.md not found" in e for e in result["errors"])

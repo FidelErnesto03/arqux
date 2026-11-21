@@ -1,8 +1,6 @@
 $0
-
-ARQX:arqx_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"ArqUX ARQX entry", open:true}
-GDE:gde_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"ArqUX GDE entry", open:true}
 $0:format{cortex:1.0, encoding:UTF-8}
+
 
 # -- $0: GUIDES GLOSSARY --
 # Sigil | Name  | Type  | Risk | Cognitive Layer | Description
@@ -12,6 +10,9 @@ $0:format{cortex:1.0, encoding:UTF-8}
 # Corpus unico versionado con el paquete (fuente unica — nunca duplicar
 # en .arqux/ del workspace). Espanol para guias, ingles para nombres
 # tecnicos. Consumido por el handler handler.how_to (BLP-012).
+ARQX:arqx_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"ArqUX ARQX entry", open:true}
+
+GDE:gde_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"ArqUX GDE entry", open:true}
 
 
 $1: GUIDES
@@ -28,7 +29,7 @@ GDE:tarea_blueprint_checkbox{name:"tarea_blueprint_checkbox", aliases:"marcar ta
 
 GDE:evidencia_pulse{name:"evidencia_pulse", aliases:"evidencia, pulse, registrar evidencia, auditar", steps:"1) evidence.record(task_id, kind, payload) tras cada tarea — task_id debe ser una tarea gobernada de ciclo existente (task.list para verla); 2) kinds: note, artifact, decision, metric, blocker; 3) si no esta en PULSE, no paso", example:"evidence.record task_id=T-001 kind=artifact payload=logro verificable", handlers:"evidence.record, evidence.list"}
 
-GDE:editar_skill_local{name:"editar_skill_local", aliases:"editar skill, skill local, modificar skill, workflows anidados, skill.edit", steps:"1) leer: skill.get(name); 2) escribir completo: skill.edit(name, content); 3) por seccion: skill.edit(name, content, section='$2'); 4) el resolver universal acepta nombre raiz, ruta relativa 'workflows/w10-x' o nombre unico anidado; ambiguedad -> candidatos; NUNCA edites el archivo directo", example:"skill.edit name=workflows/w10-identity-handoff section=$3 content=...", handlers:"skill.get, skill.edit, skill.list"}
+GDE:editar_skill_local{name:"editar_skill_local", aliases:"editar skill, skill local, modificar skill, skills anidados, skill.edit", steps:"1) leer: skill.get(name); 2) escribir completo: skill.edit(name, content); 3) por seccion: skill.edit(name, content, section='$2'); 4) el resolver universal acepta nombre raiz, ruta relativa tipo '<subdir>/<skill>' o nombre unico anidado; ambiguedad -> candidatos; NUNCA edites el archivo directo", example:"skill.edit name=protocol section=$2 content=...", handlers:"skill.get, skill.edit, skill.list"}
 
 GDE:checkpoint_wrk{name:"checkpoint_wrk", aliases:"checkpoint, memoria de trabajo, wrk, guardar estado", steps:"1) cortex.checkpoint(content='fcs:...,obj:...,tasks:...,state:...') al final de cada turno — persistencia inmediata, diferida prohibida; 2) WRK:current en brain seccion 5 es la fuente unica de verdad del estado del agente; 3) al reanudar, session.resume restaura desde el ultimo SES", example:"cortex.checkpoint content=fcs:soporte,obj:...,tasks:...,state:...", handlers:"cortex.checkpoint, session.resume"}
 

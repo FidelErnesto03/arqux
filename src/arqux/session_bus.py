@@ -43,7 +43,8 @@ class CanonicalEventLog:
             self._load()
 
     def _load(self) -> None:
-        assert self.path is not None
+        if self.path is None:
+            raise ValueError("session bus path is not configured")
         for line in self.path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue

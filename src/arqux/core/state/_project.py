@@ -25,6 +25,23 @@ CONTEXTS_DIR: str = "contexts"
 
 _SECTION_RE = re.compile(r"^# ([A-Z][A-Z_]+)\s*$", re.MULTILINE)
 
+_LEADING_GARBAGE = "\ufeff \t\r\n"
+
+
+class CortexParseError(RuntimeError):
+    """A sigil-format artifact that cannot be parsed by the strict codec.
+
+    Callers must not degrade to the legacy YAML parser: doing so returned an
+    empty document and let the next mutation wipe the artifact's metadata
+    (issue 2026-11-20).
+    """
+
+
+def _is_sigil_text(text: str) -> bool:
+    """True when *text* starts a sigil document, tolerating BOM/whitespace."""
+    lead = text.lstrip(_LEADING_GARBAGE)
+    return lead.startswith("$") and "$0" in lead[:40]
+
 
 def parse_cortex_file(path: Path) -> tuple[dict[str, Any], str]:
     """Parse a CORTEX file: YAML frontmatter + body.
@@ -37,17 +54,18 @@ def parse_cortex_file(path: Path) -> tuple[dict[str, Any], str]:
     text = path.read_text(encoding="utf-8")
 
     # Try CODEC-CORTEX parser first for canonical .cortex files.
-    if _HAS_CODEC_CORTEX and text.startswith("$") and "$0" in text[:40]:
+    if _HAS_CODEC_CORTEX and _is_sigil_text(text):
         try:
             doc = _cc_parser.parse_cortex(text, path=str(path))
             fm: dict[str, Any] = {"document": path.stem, "sections": len(doc.sections)}
             # Extract task metadata if this is a task file (has WRK:task entry).
             task_fm: dict[str, Any] = {}
+            found_task = False
             for sec in doc.sections:
                 for e in (sec.entries or []):
                     if e.sigil == "WRK" and e.name == "task":
                         task_fm = {
-                            "id": e.value.get("id", path.stem),
+                            "id": e.value.get("id", ""),
                             "status": e.value.get("status", ""),
                             "governor": e.value.get("governor", ""),
                             "assignee": e.value.get("assignee", ""),
@@ -57,10 +75,12 @@ def parse_cortex_file(path: Path) -> tuple[dict[str, Any], str]:
                             "created": e.value.get("created", ""),
                             "updated": e.value.get("updated", ""),
                         }
-                        if task_fm.get("id"):
-                            fm.update(task_fm)
-                            break
-                if task_fm.get("id"):
+                        if not task_fm["id"]:
+                            task_fm["id"] = path.stem
+                        fm.update(task_fm)
+                        found_task = True
+                        break
+                if found_task:
                     break
             # Fallback: try to extract id from filename
             if not fm.get("id"):
@@ -77,7 +97,7 @@ def parse_cortex_file(path: Path) -> tuple[dict[str, Any], str]:
                 "META-BRAIN": None, "PROJECTS": None, "CYCLE": None,
                 "PRECONDITIONS": "PRE", "PROCEDURE": "PROC",
                 "ACCEPTANCE": "AC", "BLOCKERS": "BLK",
-                "OBJECTIVE": "OBJ", "NOTE": None, "EVIDENCE": None,
+                "OBJECTIVE": "OBJ", "NOTE": "NOTE", "EVIDENCE": "EVIDENCE",
             }
             body_parts = []
             for sec in doc.sections:
@@ -98,9 +118,16 @@ def parse_cortex_file(path: Path) -> tuple[dict[str, Any], str]:
                         body_parts.append(str(val))
                 body_parts.append("")
             return fm, "\n".join(body_parts)
-        except Exception:  # noqa: BLE001
-            pass
-    elif text.startswith("$") and "$0" in text[:40]:
+        except Exception as exc:  # noqa: BLE001
+            # AXM:silent_corruption — a sigil artifact that the strict parser
+            # cannot read must NOT degrade to the legacy YAML parser, which
+            # returns {} and lets the next mutation rewrite the file with empty
+            # metadata (issue 2026-11-20, G006 duplicate format).
+            raise CortexParseError(
+                f"cannot parse sigil-format artifact {path}: {exc}. "
+                "Refusing to degrade to the legacy parser."
+            ) from exc
+    elif _is_sigil_text(text):
         # Sigil-format file but no codec: broken install — fail closed
         # instead of feeding sigil text to the legacy YAML parser.
         raise RuntimeError(

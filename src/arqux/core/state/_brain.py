@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +21,7 @@ from ...constants import (
     PRODUCT_NAME,
     TASKS_DIR,
 )
+from ..timeutil import now_iso as _now_iso
 
 # BLP-fix (T-005/G-9): _HAS_CODEC_CORTEX / _cc_* are defined in
 # core.state.__init__ (as None when CODEC-CORTEX is absent), so a
@@ -430,9 +430,5 @@ def next_cycle_id(project_root: Path) -> str:
 
 
 # --- Session/binding helpers (sessions live in the brain) -------------------
-
-
-def _now_iso() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 

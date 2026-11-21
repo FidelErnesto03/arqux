@@ -307,3 +307,72 @@ def test_switch_repeated_targets_do_not_duplicate_hnd(tmp_path: Path) -> None:
 
     diags = cortex_verify(brain_path).get("diagnostics", [])
     assert not any("I002" in d or "Duplicate" in d for d in diags), diags
+
+
+# ---------------------------------------------------------------------------
+# Unbound context + handoff failure (characterization for the P3 refactor)
+# ---------------------------------------------------------------------------
+
+
+def _bootstrap_without_context(tmp_path: Path) -> Path:
+    """Workspace + project with identities but NO bound session context.
+
+    Bootstraps normally (canonical files), then removes the per-execution
+    context pointer and the shared ``WRK:current`` workspace pointer.
+    """
+    import shutil
+
+    ws_root, proj_root = _bootstrap(tmp_path)
+    shutil.rmtree(ws_root / ARQUX_DIR / "contexts")
+    meta_brain = ws_root / ARQUX_DIR / "meta-brain.cortex"
+    kept = [
+        line
+        for line in meta_brain.read_text(encoding="utf-8").splitlines(keepends=True)
+        if not line.startswith("WRK:current")
+    ]
+    meta_brain.write_text("".join(kept), encoding="utf-8")
+    return proj_root
+
+
+def test_switch_without_session_context_returns_no_header(tmp_path: Path) -> None:
+    """No bound context: the switch still records the handoff but reports
+    ``header=None`` and ``context_updated=False`` (nothing to republish)."""
+    proj_root = _bootstrap_without_context(tmp_path)
+
+    result = switch("jarvis", path=str(proj_root), ctx=_ALFRED)
+
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields["agent_id"] == "jarvis"
+    assert result.fields["header"] is None
+    assert result.fields["context_updated"] is False
+    assert result.fields["context_owned"] is False
+    assert result.fields["session_rebound"] is False
+    # The handoff is still recorded even with nothing to republish.
+    brain = (proj_root / ARQUX_DIR / "brain.cortex").read_text(encoding="utf-8")
+    assert "HND:jarvis" in brain
+
+
+def test_switch_handoff_failure_reports_actionable_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A failed handoff aborts the switch with its code + remediation."""
+    import importlib
+
+    switch_mod = importlib.import_module("arqux.handlers.identity.switch")
+    _, proj_root = _bootstrap(tmp_path)
+
+    from arqux.cortex_out import CortexOUT
+
+    monkeypatch.setattr(
+        switch_mod,
+        "handoff",
+        lambda **kwargs: CortexOUT.error("boom", code="BRAIN_WRITE_ERROR"),
+    )
+
+    result = switch("jarvis", path=str(proj_root), ctx=_ALFRED)
+
+    assert result.profile == "OUT-ERROR"
+    assert result.fields["code"] == "BRAIN_WRITE_ERROR"
+    assert result.fields["target_agent"] == "jarvis"
+    assert "session.context_set" in result.fields["remediation"]
+    assert "boom" in result.message

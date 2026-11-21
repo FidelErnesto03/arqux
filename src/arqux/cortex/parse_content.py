@@ -31,6 +31,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..core.primitives import split_top_level as _split_top_level
+
 
 def parse_content_entry(content: str | None) -> dict[str, Any]:
     """Parse a CORTEX content entry string into a dict.
@@ -146,39 +148,6 @@ def _parse_kv(body: str | None) -> dict[str, Any]:
         val = val.strip()
         out[key] = _coerce_value(val)
     return out
-
-
-def _split_top_level(text: str, sep: str) -> list[str]:
-    """Split ``text`` on ``sep`` at top level (not inside quotes/brackets)."""
-    parts: list[str] = []
-    buf: list[str] = []
-    depth = 0
-    quote: str | None = None
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if quote:
-            buf.append(c)
-            if c == quote and (i == 0 or text[i - 1] != "\\"):
-                quote = None
-        elif c in ('"', "'"):
-            quote = c
-            buf.append(c)
-        elif c in "[{(":
-            depth += 1
-            buf.append(c)
-        elif c in "]})":
-            depth = max(0, depth - 1)
-            buf.append(c)
-        elif c == sep and depth == 0:
-            parts.append("".join(buf))
-            buf = []
-        else:
-            buf.append(c)
-        i += 1
-    if buf:
-        parts.append("".join(buf))
-    return parts
 
 
 def unused_content_keys(

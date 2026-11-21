@@ -348,6 +348,31 @@ class TestMigrationExecution:
         # File untouched
         assert bck.exists()
 
+    def test_migrate_reverts_when_verification_fails(self, tmp_path, monkeypatch):
+        """A rewrite that cannot be re-parsed is rolled back from the backup.
+
+        The original content must survive verbatim and the temporary
+        ``.bck`` must not be left behind (no silent corruption).
+        """
+        import arqux.core.state._migrate as migrate_mod
+
+        # No $0:format line → the source is unparseable and needs migration.
+        original = '$0\n\n$1: LEGACY\n\nAXM:test{name:"x"}\n'
+        temp = tmp_path / "legacy.cortex"
+        temp.write_text(original, encoding="utf-8")
+
+        monkeypatch.setattr(
+            migrate_mod,
+            "write_cortex_from_json",
+            lambda doc, strict=False: "$0\n\n$1 {{{ unparseable",
+        )
+
+        with pytest.raises(RuntimeError, match="verify failed"):
+            migrate_mod.migrate_cortex_file(temp, dry_run=False)
+
+        assert temp.read_text(encoding="utf-8") == original
+        assert not (tmp_path / "legacy.cortex.bck").exists()
+
     @_skip_no_workspace
     def test_migrate_dry_run_on_multiple_files(self, tmp_path):
         """OBS-004: Test dry-run on multiple files, not just brain."""

@@ -26,7 +26,8 @@ class MentionGate:
         self._res = [re.compile(p, re.IGNORECASE) for p in patterns]
 
     def set_mode(self, mode: str) -> None:
-        assert mode in ("always", "mention")
+        if mode not in ("always", "mention"):
+            raise ValueError(f"invalid gate mode: {mode!r}")
         self.mode = mode
 
     def check(self, text: str) -> dict:

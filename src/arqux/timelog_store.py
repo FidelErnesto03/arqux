@@ -32,8 +32,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .brain_paths import brain_lock, brain_path, register_timelog_ensurer, timelog_name
 from .concurrency import reentrant_file_lock
-from .session_identity import brain_lock, brain_path, timelog_name
 
 TIMLOG_DIR = "timelog"
 CANONICAL_RE = re.compile(r"^SES\d+_\d{8}_\d{6}\.cortex$")
@@ -624,6 +624,9 @@ def invalidate_pending(project_root: Path | str, session_id: str) -> dict[str, A
 
     return update(project_root, session_id, operation_ref="session.invalidate",
                   mutate=mutate)
+
+
+register_timelog_ensurer(ensure_timelog)
 
 
 __all__ = [

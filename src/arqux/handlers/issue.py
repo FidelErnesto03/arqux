@@ -435,7 +435,7 @@ def create_issue(
     issues_dir.mkdir(parents=True, exist_ok=True)
 
     agent = (ctx or PermissionContext.from_env()).agent_id
-    today = _dt.date.today().isoformat()
+    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     base = f"{today}-{_slugify(header_title)}"
     # Remote-first issues carry the gh- prefix so the local mirror reads
     # at a glance; `both` keeps the canonical name (local file leads).
@@ -578,7 +578,7 @@ def update_issue(
     new_severity = severity or header["severity"]
     new_status = status or old_status
     new_handler = header.get("handler") or ""
-    new_date = header.get("date") or _dt.date.today().isoformat()
+    new_date = header.get("date") or _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     # Preserve the channel tail (`| Channel: x | gh_repo:"…" | …`) — strict
     # end-of-header form only; a forged/malformed tail is dropped on rewrite
     # (sanitizes legacy forgeries instead of propagating them, audit N1).
@@ -600,7 +600,7 @@ def update_issue(
     if (note or "").strip():
         # T-027 (audit F-3): neutralize header-forgery lines in the note.
         clean_note = re.sub(r"(?m)^(#\s*Severity:)", r"> \1", note.strip())
-        text += f"\n## UPDATE {_dt.date.today().isoformat()}\n\n{clean_note}\n"
+        text += f"\n## UPDATE {_dt.datetime.now(_dt.timezone.utc).date().isoformat()}\n\n{clean_note}\n"
 
     agent = (ctx or PermissionContext.from_env()).agent_id
     payload = (

@@ -138,7 +138,26 @@ The attributions and limitations conferred on an identity at a given moment.
 | Type | Files | Example |
 |---|---|---|
 | Identity | `<agent>.cortex` | `alfred.cortex`, `jarvis.cortex` |
-| Role | Defined in the identity or separately | `governor.cortex`, `executor.cortex` |
+| Role (alias) | Separate role contract, **not a persona** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
+
+### Role aliases (governor / executor / auditor)
+
+> **Architect's decision (2026-11-20):** role files stay in `identities/` as
+> **role aliases**, not as personas.
+
+- They exist so a client connecting with the literal `agent_id`
+  `governor`, `executor` or `auditor` resolves a role contract.
+- The effective role is **not** read from that file: it is decided by the
+  active agent name (`_AGENT_ROLE_BY_NAME`) and bindings (`protocol.adopt`,
+  `project.bind`). The file documents the role; it is not the source of truth.
+- They are not personas or working agents: real sessions use
+  **Alfred / Jarvis / Heimdall / Seshat**. The meta-brain entries `IDN:governor`,
+  `IDN:executor` and `IDN:auditor` are registered aliases.
+- **Never write behavioral learning to them**: `identity.record` /
+  `identity.elevate` target the executing persona's identity, never a role
+  alias.
+- `identity.switch(agent_id=auditor)` is possible but not recommended: it
+  yields the role contract, not a persona.
 
 ### Identity Learning System
 

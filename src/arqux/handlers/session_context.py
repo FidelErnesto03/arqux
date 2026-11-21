@@ -1,0 +1,624 @@
+"""Session context pointer: the execution -> project/scope/session binding.
+
+Owns ``session.context.get`` / ``session.context.set`` and the machinery behind
+them:
+
+* the per-execution context document (``.arqux/contexts/<slug>.cortex``) and
+  the legacy workspace slot ``.arqux/context.cortex``;
+* project resolution from the workspace meta-brain — the workspace root is a
+  container, never a governed project;
+* ``WRK:current`` in the workspace meta-brain, the canonical shared pointer
+  (GRADIENT-12 retired ``context.cortex``);
+* ``register_context_getter``, so permissions can read the pointer without
+  importing the handler package.
+
+``context_set`` is where a session becomes real: it opens or re-attaches the
+session identity bound to this execution (CYCLE-14 / BLP-001).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
+from ..cortex_out import CortexOUT
+from ..execution import authoritative_execution_key
+from ..loops import dispatch_pending_loops
+from ..permissions import PermissionContext, register_context_getter
+from ..session_identity import (
+    ReentryAmbiguous,
+    SessionOpenExists,
+    open_session,
+    timelog_path,
+)
+from ..state import find_workspace_root
+from .session_facade import facade_attr
+from .session_ses import _escape_ses_value
+
+logger = logging.getLogger(__name__)
+
+
+def _authoritative_execution(ctx: PermissionContext | None) -> str | None:
+    """The execution key of *ctx*, but only when the transport supplied one.
+
+    ``PermissionContext.execution_key`` already carries only authoritative keys
+    (an implicit process key never populates it), so this is a straight read; it
+    stays a function so the rule has one place to live.
+    """
+    if ctx is not None and ctx.execution_key:
+        return ctx.execution_key
+    return authoritative_execution_key()
+
+
+def _is_project_root(path: Path) -> bool:
+    return (path / ARQUX_DIR / BRAIN_CORTEX).is_file()
+
+
+def _resolve_project_from_meta_brain(ws_root: Path, project_name: str) -> Path | None:
+    """Resolve a project root from workspace meta-brain or filesystem.
+
+    Distinguishes workspace container (``ws_root``) from project roots
+    (subdirs with ``.arqux/brain.cortex``). Never returns the workspace root
+    as a project.
+    """
+    meta_brain_path = ws_root / "meta-brain.cortex"
+    workspace_base = ws_root.parent
+    wanted = project_name.casefold()
+
+    # 1) Meta-brain DOM entries (authoritative registry), but only if they
+    # point to an actual project root.
+    if meta_brain_path.exists():
+        try:
+            raw = meta_brain_path.read_text(encoding="utf-8")
+            dom_re = re.compile(r'DOM:\w+\s*\{([^}]*)\}', re.IGNORECASE)
+            for dm in dom_re.finditer(raw):
+                body = dm.group(1)
+                name_m = re.search(r'name:"([^"]*)"', body)
+                path_m = re.search(r'path:"([^"]*)"', body)
+                if not name_m or not path_m:
+                    continue
+                if name_m.group(1).casefold() != wanted:
+                    continue
+                rel_path = path_m.group(1).strip()
+                if not rel_path:
+                    continue
+                resolved = (workspace_base / rel_path).resolve()
+                # Common misconfiguration: path "." points at workspace base.
+                if resolved == workspace_base and _is_project_root(workspace_base / project_name):
+                    return (workspace_base / project_name).resolve()
+                if _is_project_root(resolved):
+                    return resolved
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "project resolution from meta-brain failed for %s: %s",
+                project_name, exc,
+            )
+
+    # 2) Direct subdirectory by exact/common names.
+    for candidate_name in (project_name, project_name.upper(), project_name.lower()):
+        candidate = (workspace_base / candidate_name).resolve()
+        if _is_project_root(candidate):
+            return candidate
+
+    # 3) Case-insensitive directory scan (ergonomic fallback).
+    try:
+        for child in workspace_base.iterdir():
+            if not child.is_dir():
+                continue
+            if child.name.casefold() == wanted and _is_project_root(child):
+                return child.resolve()
+    except OSError:
+        pass
+    return None
+
+
+CONTEXT_CORTEX = "context.cortex"
+
+CONTEXTS_DIR = "contexts"
+
+#: $0 glossary declaring the CTX sigil so context.cortex is machine-readable
+#: for CODEC-CORTEX (verify, gc, render). Previously written with an empty
+#: glossary and a non-canonical ``CTX:agent key="val"`` line that the codec
+#: could not parse (issue 2026-10-18-higiene-workspace-t-032-arqux-context-cortex-pun).
+_CONTEXT_GLOSSARY = (
+    "$0\n"
+    "$0:format{cortex:1.0, encoding:UTF-8}\n\n"
+    "# -- $0: SESSION CONTEXT GLOSSARY --\n"
+    "# Sigil | Name    | Type  | Risk | Cognitive Layer | Description\n"
+    "# CTX   | context | attrs | B    | Working         | "
+    "Session context pointer (execution->project/scope/session binding)\n"
+    "# ARQX  | artifact | attrs | B   | Semantic        | "
+    "ArqUX artifact metadata\n"
+    "CTX:ctx_contract{type:\"attrs\", weight:\"M\", focus:\"value\", "
+    "fields:\"value:any?\", desc:\"ArqUX CTX entry\", open:true}\n"
+    "ARQX:arqx_contract{type:\"attrs\", weight:\"M\", focus:\"value\", "
+    "fields:\"value:any?\", desc:\"ArqUX ARQX entry\", open:true}\n"
+)
+
+
+def _context_document(
+    *,
+    agent: str,
+    project: str,
+    scope: str,
+    blp: str = "",
+    ses: str = "",
+    project_root: str = "",
+) -> str:
+    """Build a canonical context.cortex document: declared CTX sigil + attrs entry."""
+    fields = [
+        ("name", "context"),
+        ("project", project),
+        ("scope", scope),
+    ]
+    if blp:
+        fields.append(("blp", blp))
+    fields.append(("agent", agent))
+    if ses:
+        fields.append(("ses", ses))
+    fields.append(("project_root", project_root))
+    attrs = ",".join(f'{k}:"{_escape_ses_value(v)}"' for k, v in fields)
+    return (
+        f"{_CONTEXT_GLOSSARY}\n$1: CURRENT\nCTX:{agent}{{{attrs}}}\n\n"
+        "$19: ARQUX METADATA\n\n"
+        'ARQX:artifact{level:0, name:"context", usage:"state", kind:"native"}\n'
+    )
+
+
+def _resolve_context_identity(
+    ctx: PermissionContext | None, ws_root: Path
+) -> tuple[str, str | None]:
+    """Resolve the agent + execution bound to this call.
+
+    BLP-fix (T-004 / Heimdall audit): never silently fall back to the
+    default governor identity (alfred) when an explicit context agent is
+    available. Respect ``ctx.agent_id``; only fall back to ``from_env``
+    when no context is supplied, and surface the chosen identity instead
+    of masking it.
+    """
+    if ctx is not None:
+        return ctx.agent_id, _authoritative_execution(ctx)
+    ctx_env = PermissionContext.from_env(project_root=ws_root)
+    return ctx_env.agent_id, authoritative_execution_key()
+
+
+def _open_or_attach_session(
+    project_root: Path,
+    *,
+    agent: str,
+    project: str,
+    execution: str,
+    scope: str,
+    blp: str | None,
+    intent: str,
+    session_ref: str | None,
+) -> tuple[dict[str, Any] | None, CortexOUT | None]:
+    """Phase 4 — open or re-attach the real session for this execution.
+
+    Returns ``(session, None)`` on success, ``(None, error)`` when the
+    lifecycle refuses. Without an unambiguous execution binding the newest
+    global session is never borrowed: the caller rejects that case first
+    (AC-03).
+    """
+    # ``open_session`` is read back from the public facade so a patch applied to
+    # ``arqux.handlers.session.open_session`` reaches this call site.
+    try:
+        session = facade_attr("open_session", open_session)(
+            project_root,
+            agent=agent,
+            project=project,
+            execution=execution,
+            scope=scope,
+            blp=blp or "",
+            intent=intent,
+            session_ref=session_ref,
+        )
+    except PermissionError as exc:
+        return None, CortexOUT.error(str(exc), code="SESSION_IN_USE")
+    except SessionOpenExists as exc:
+        # Policy (Architect, 2026-10-28): an open session means the work is not
+        # finished. A new session on the same project requires closing that one
+        # or resuming it — present both commands, never decide for the user.
+        alternatives = [
+            (
+                f'{s["session_id"]} ({s.get("state", "?")}, {s.get("agent", "?")}, '
+                f'scope {s.get("scope", "") or "-"}, opened {s.get("date", "?")}) — '
+                f"resume: session.context_set(project, scope, intent='resumed', "
+                f"session_ref='{s['session_id']}') | "
+                f"close: session.close(session_ref='{s['session_id']}', summary='...')"
+            )
+            for s in exc.alternatives
+        ]
+        return None, CortexOUT.error(
+            "SESSION_OPEN_EXISTS: this project already has an open session. An "
+            "open session means the work is not finished: resume it, or close it "
+            "before opening a new one.",
+            code="SESSION_OPEN_EXISTS",
+            alternatives=alternatives,
+        )
+    except ReentryAmbiguous as exc:
+        alternatives = [
+            f'{s["session_id"]} ({s.get("state", "?")}, {s.get("agent", "?")}, '
+            f'scope {s.get("scope", "") or "-"}, opened {s.get("date", "?")})'
+            for s in exc.alternatives
+        ]
+        return None, CortexOUT.error(
+            "SESSION_REENTRY_AMBIGUOUS: more than one open session matches this "
+            "context (agent/project/scope). Decide explicitly — resume one, open "
+            "a new one, or close the previous one; no third session is stacked.",
+            code="SESSION_REENTRY_AMBIGUOUS",
+            alternatives=alternatives,
+        )
+    except ValueError as exc:
+        code = str(exc)
+        message = {
+            "SESSION_SELECTION_REQUIRED": (
+                "intent='resumed' requires an explicit session_ref (SESxxx); the "
+                "latest session of the project is never selected implicitly"
+            ),
+            "SESSION_NOT_FOUND": f"session {session_ref!r} not found in this project",
+        }.get(code, code)
+        return None, CortexOUT.error(message, code=code)
+    return session, None
+
+
+def _write_context_state(
+    ws_root: Path,
+    execution: str,
+    *,
+    agent: str,
+    project: str,
+    scope: str,
+    blp: str | None,
+    session_id: str,
+    project_root: Path,
+) -> None:
+    """Phase 5 — write the per-execution context and the workspace pointer.
+
+    The per-execution file is the real record — two executions of the same
+    agent in one workspace must not overwrite each other. The single
+    workspace slot is kept for callers that predate it.
+    """
+    document = _context_document(
+        agent=agent,
+        project=project,
+        scope=scope,
+        blp=blp or "",
+        ses=session_id,
+        project_root=str(project_root),
+    )
+    _write_context(ws_root, execution, document)
+    # Canon (GRADIENT-12): the workspace context pointer lives in meta-brain
+    # ACTIVE_CONTEXT as WRK:current — context.cortex is retired. The
+    # per-execution file above remains the multi-execution record.
+    try:
+        from ..core.state._crud import crud_section_id_for_title
+        from ..state import _now_iso, crud_add, crud_read, crud_update
+        meta_brain = ws_root / META_BRAIN_CORTEX
+        if meta_brain.exists():
+            ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
+            wrk_attrs = {
+                "name": "workspace", "agent": agent, "project": project,
+                "scope": scope, "blp": blp or "", "ses": session_id,
+                "project_root": str(project_root), "updated": _now_iso(),
+            }
+            if crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries"):
+                crud_update(str(meta_brain), f"{ac}/WRK:current", set_=wrk_attrs, force=True)
+            else:
+                crud_add(str(meta_brain), ac, "WRK", "current", wrk_attrs,
+                         create_section=True, force=True)
+    except Exception:
+        pass
+
+
+def _build_context_header(agent: str, project: str, scope: str, blp: str | None) -> str:
+    """HCORTEX header for a freshly bound context."""
+    header = f"⬡ {agent} | {project} | {scope}"
+    if blp:
+        header += f" | {blp}"
+    return header
+
+
+def _context_set_result(
+    *,
+    header: str,
+    project: str,
+    scope: str,
+    blp: str | None,
+    agent: str,
+    session: dict[str, Any],
+    session_id: str,
+    project_root: Path,
+    execution: str,
+    lifecycle: dict[str, Any],
+    project_brain: Path,
+    ctx: PermissionContext | None,
+) -> CortexOUT:
+    """OUT-WORK for a bound context (session opened or re-attached)."""
+    from ..timelog_capture import unbound_warning
+
+    return CortexOUT.work(
+        "session.context.set ok",
+        header=header,
+        project=project,
+        scope=scope,
+        blp=blp or "",
+        agent=agent,
+        session_ref=session_id,
+        opened_at=session.get("date", ""),
+        timelog=session.get("timelog", ""),
+        timelog_path=str(timelog_path(project_root, session_id, session.get("date", ""))),
+        execution=execution,
+        lifecycle=lifecycle,
+        pending_loop=dispatch_pending_loops(project_brain, claimant=execution),
+        warnings=[w for w in (unbound_warning(lifecycle, action="session.context_set"),) if w],
+    )
+
+
+def context_set(
+    project: str,
+    scope: str,
+    blp: str | None = None,
+    intent: str = "new",
+    session_ref: str | None = None,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Set the current session context pointer and open/attach the real session.
+
+    This is the natural mutating binding action, so it is where a session
+    becomes real (CYCLE-14 / BLP-001). It locates the workspace from *path*
+    (or CWD), resolves the target project from meta-brain.cortex, validates it
+    has a brain.cortex, opens or re-attaches the session identity bound to this
+    execution, and stores a lightweight context entry in the workspace's
+    ``.arqux/context.cortex``.
+
+    Args:
+        intent: ``new`` (default) opens or recovers this execution's session;
+            ``resumed`` re-attaches ``session_ref`` without changing its id or
+            its original start.
+        session_ref: explicit ``SESxxx`` reference, required by ``resumed``.
+    """
+    # Phase 1: locate workspace (from path or CWD)
+    ws_root = find_workspace_root(start=path)
+    if ws_root is None:
+        return CortexOUT.error("no workspace root found", code="NOT_FOUND")
+
+    agent, execution = _resolve_context_identity(ctx, ws_root)
+
+    # Phase 2: resolve target project (workspace container != project root).
+    project_root = _resolve_project_from_meta_brain(ws_root, project)
+    if project_root is None:
+        project_root_hint = (ws_root.parent / project).resolve()
+        return CortexOUT.error(
+            f"project {project!r} not found from workspace {ws_root.parent} "
+            f"(expected a project root with {ARQUX_DIR}/{BRAIN_CORTEX}, e.g. {project_root_hint}; "
+            "workspace root is a container, not a governed project). "
+            "Register the project in meta-brain/projects registry or pass the workspace root as path.",
+            code="NOT_FOUND",
+        )
+
+    # Phase 3: validate target project has a brain.cortex
+    project_brain = project_root / ARQUX_DIR / BRAIN_CORTEX
+    if not project_brain.exists():
+        return CortexOUT.error(
+            f"project {project!r} resolved to {project_root} but has no {ARQUX_DIR}/{BRAIN_CORTEX} "
+            "(governed project root required; workspace container is not valid here)",
+            code="NOT_FOUND",
+        )
+
+    # Phase 4: open or re-attach the real session for this execution.
+    # Without an unambiguous execution binding the newest global session is
+    # never borrowed: the call is rejected instead (AC-03).
+    if not execution:
+        return CortexOUT.error(
+            "no execution binding available for session identity — start the MCP "
+            "transport (or set ARQUX_EXECUTION_KEY) so the session can be tied to "
+            "this execution instead of the workspace's latest session",
+            code="SESSION_BINDING_REQUIRED",
+        )
+    session, session_error = _open_or_attach_session(
+        project_root,
+        agent=agent,
+        project=project,
+        execution=execution,
+        scope=scope,
+        blp=blp,
+        intent=intent,
+        session_ref=session_ref,
+    )
+    if session_error is not None:
+        return session_error
+
+    session_id = session["session_id"]
+
+    # Phase 5: write the context.
+    _write_context_state(
+        ws_root, execution,
+        agent=agent, project=project, scope=scope, blp=blp,
+        session_id=session_id, project_root=project_root,
+    )
+
+    header = _build_context_header(agent, project, scope, blp)
+
+    # CYCLE-14 / BLP-003: binding to a project opens the session block.
+    from ..timelog_capture import observe
+
+    lifecycle = observe(project_root, ctx, event="open",
+                        operation_ref=f"session:{session_id}", activity="session")
+
+    return _context_set_result(
+        header=header,
+        project=project,
+        scope=scope,
+        blp=blp,
+        agent=agent,
+        session=session,
+        session_id=session_id,
+        project_root=project_root,
+        execution=execution,
+        lifecycle=lifecycle,
+        project_brain=project_brain,
+        ctx=ctx,
+    )
+
+
+def _pending_autonomous_loop(brain_path: Path) -> dict[str, str] | None:
+    """Surface an unfinished autonomous loop declared in ``WRK:current``.
+
+    Kept for backward compatibility (BLP-020 tests); the live dispatcher is
+    :func:`arqux.loops.dispatch_pending_loops` (BLP-023).
+    """
+    from ..loops import _legacy_pending_loop
+
+    found = _legacy_pending_loop(Path(brain_path))
+    if not found:
+        return None
+    return {"loop": found["loop"], "phase": found["phase"],
+            "next": found.get("next", "")}
+
+
+def _execution_slug(execution: str | None) -> str:
+    """Filesystem-safe, collision-free name for an execution key.
+
+    The key comes from the environment or the transport. Sanitising alone is not
+    enough: ``a/b`` and ``a_b`` would both become ``a_b`` and two different
+    executions would share one context file. A short digest of the *full* key
+    disambiguates them, and truncation can no longer merge two long keys.
+    """
+    if not execution:
+        return ""
+    import hashlib
+
+    readable = re.sub(r"[^A-Za-z0-9._-]", "_", execution).strip("._")[:64] or "exec"
+    digest = hashlib.sha256(execution.encode("utf-8")).hexdigest()[:12]
+    return f"{readable}-{digest}"
+
+
+def _context_file(ws_root: Path, execution: str | None) -> Path:
+    """This execution's context file.
+
+    The workspace slot is a fallback only for workspaces that predate
+    per-execution contexts. Once any execution has its own file, reading
+    another execution's slot would hand it that execution's scope and session.
+    """
+    slug = _execution_slug(execution)
+    if slug:
+        scoped = ws_root / CONTEXTS_DIR / f"{slug}.cortex"
+        if scoped.exists():
+            return scoped
+    contexts = ws_root / CONTEXTS_DIR
+    if slug and contexts.exists() and any(contexts.glob("*.cortex")):
+        return ws_root / CONTEXTS_DIR / f"{slug}.cortex"  # absent: no context yet
+    return ws_root / CONTEXT_CORTEX
+
+
+def _write_context(ws_root: Path, execution: str | None, document: str) -> Path | None:
+    """Persist *document* under this execution's own context file.
+
+    GRADIENT-12: without an execution slug there is no file to write — the
+    retired shared ``context.cortex`` slot is no longer recreated; the
+    meta-brain ``WRK:current`` update the caller performs right after is
+    the canonical shared pointer. Returns the written path or ``None``.
+    """
+    slug = _execution_slug(execution)
+    if not slug:
+        return None
+    target = ws_root / CONTEXTS_DIR / f"{slug}.cortex"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(document, encoding="utf-8")
+    return target
+
+
+def context_get(
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Read the current context pointer.
+
+    Prefers this execution's own context file and falls back to the workspace
+    slot written by callers that predate it. Read-only.
+    """
+    ws_root = find_workspace_root(start=path)
+    if ws_root is None:
+        return CortexOUT.error("no workspace root found", code="NOT_FOUND")
+
+    execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
+    context_path = _context_file(ws_root, execution)
+
+    raw = ""
+    result: dict[str, str] = {}
+    if context_path.exists():
+        raw = context_path.read_text(encoding="utf-8")
+    elif context_path == ws_root / CONTEXT_CORTEX:
+        # Canon (GRADIENT-12): the retired global slot's replacement is
+        # meta-brain ACTIVE_CONTEXT (WRK:current). It applies ONLY when the
+        # resolution actually chose the global slot — when per-execution
+        # contexts exist, a missing scoped file must NOT leak another
+        # execution's pointer (N-06).
+        meta_brain = ws_root / META_BRAIN_CORTEX
+        if meta_brain.exists():
+            try:
+                from ..core.state._crud import crud_section_id_for_title
+                from ..state import crud_read
+                ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
+                ents = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
+                if ents:
+                    val = ents[0].get("value") or {}
+                    if isinstance(val, dict):
+                        result = {k: str(v) for k, v in val.items() if v is not None}
+            except Exception:
+                result = {}
+        if not result:
+            return CortexOUT.error("no context set", code="NOT_FOUND")
+    else:
+        return CortexOUT.error("no context set", code="NOT_FOUND")
+
+    # Canonical CTX:{agent_id}{k:"v"} entry; fall back to the pre-canonical
+    # CTX:{agent_id} k="v" line still found in older context files.
+    # The $0 glossary declares ``CTX:ctx_contract{...}`` — a *_contract
+    # sigil is a declaration, never the live entry, so it is skipped.
+    entry_match = None
+    for m in re.finditer(r"CTX:([^\s{]+)\{([^}]*)\}", raw):
+        if m.group(1).endswith("_contract"):
+            continue
+        entry_match = m
+        break
+    if entry_match is not None:
+        m = entry_match
+        result["agent"] = m.group(1)
+        for key, val in re.findall(r'(\w+):"([^"]*)"', m.group(2)):
+            result[key] = val
+    else:
+        for m in re.finditer(r"CTX:(\S+)\s+(.+)", raw):
+            agent_name = m.group(1)
+            if "{" in agent_name or agent_name.endswith("_contract"):
+                continue
+            result["agent"] = agent_name
+            pairs = m.group(2)
+            for pair in re.findall(r'(\w+)="([^"]*)"', pairs):
+                result[pair[0]] = pair[1]
+            break
+
+    if not result:
+        return CortexOUT.error("invalid context format", code="PARSE_ERROR")
+
+    header = (
+        f"⬡ {result.get('agent', '?')}"
+        f" | {result.get('project', '?')}"
+        f" | {result.get('scope', '?')}"
+    )
+    if result.get("blp"):
+        header += f" | {result['blp']}"
+
+    return CortexOUT.work(
+        "session.context.get ok",
+        header=header,
+        **result,
+    )
+
+
+register_context_getter(context_get)

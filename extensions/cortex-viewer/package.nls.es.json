@@ -8,6 +8,7 @@
   "cmd.exportPreview": "Exportar preview",
   "cmd.statusMenu": "Menú de estado",
   "cmd.validateWorkspace": "Validar workspace",
+  "cmd.remediate": "Remediar archivo (determinista)",
   "cfg.toolchainPath": "Comando explícito del toolchain codec-cortex (ej. /ruta/a/cortex). Vacío = cadena de prioridad automática.",
   "cfg.debounceMs": "Debounce en ms para refrescar preview y diagnósticos tras cada edición.",
   "cfg.formatOnSave": "Formatear a forma canónica (canonicalize) al guardar el documento.",

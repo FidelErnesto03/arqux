@@ -660,3 +660,57 @@ class TestIdentitySwitchStateTransitions:
             assert result.fields["session_rebound"] is False
         finally:
             reset_execution_key(token)
+
+
+class TestContextSetErrorMapping:
+    """session.context_set error mapping (characterization for the P3 refactor)."""
+
+    def test_reentry_ambiguous_maps_to_code_with_alternatives(
+        self, arqux_env, monkeypatch
+    ):
+        import importlib
+
+        from arqux.session_identity import ReentryAmbiguous
+
+        session_mod = importlib.import_module("arqux.handlers.session")
+        key = mint_execution_key()
+
+        def _raise(*_args, **_kwargs):
+            raise ReentryAmbiguous([
+                {"session_id": "SES002", "state": "open", "agent": "a",
+                 "scope": "S", "date": "2026-01-01T00:00:00Z"},
+                {"session_id": "SES003", "state": "open", "agent": "a",
+                 "scope": "S", "date": "2026-01-02T00:00:00Z"},
+            ])
+
+        monkeypatch.setattr(session_mod, "open_session", _raise)
+        out = session_mod.context_set(
+            "test-proj", "CYCLE-TEST",
+            path=str(arqux_env.proj_root), ctx=_ctx(key),
+        )
+
+        assert out.profile == "OUT-ERROR"
+        assert out.fields["code"] == "SESSION_REENTRY_AMBIGUOUS"
+        alts = out.fields["alternatives"]
+        assert len(alts) == 2
+        assert "SES002" in alts[0]
+        assert "SES003" in alts[1]
+
+    def test_permission_error_maps_to_session_in_use(self, arqux_env, monkeypatch):
+        import importlib
+
+        session_mod = importlib.import_module("arqux.handlers.session")
+        key = mint_execution_key()
+
+        def _raise(*_args, **_kwargs):
+            raise PermissionError("locked by another execution")
+
+        monkeypatch.setattr(session_mod, "open_session", _raise)
+        out = session_mod.context_set(
+            "test-proj", "CYCLE-TEST",
+            path=str(arqux_env.proj_root), ctx=_ctx(key),
+        )
+
+        assert out.profile == "OUT-ERROR"
+        assert out.fields["code"] == "SESSION_IN_USE"
+        assert "locked by another execution" in out.message

@@ -193,7 +193,9 @@ class PcmSource:
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self) -> None:
-        assert self._proc and self._proc.stdout
+        if not self._proc or not self._proc.stdout:
+            self._eof.set()
+            return
         while True:
             data = self._proc.stdout.read(_CHUNK * _BYTES_PER_SAMPLE)
             if not data:

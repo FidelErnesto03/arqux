@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -315,6 +316,258 @@ def _id_attr_updates(entry: dict, old_name: str, new_name: str) -> dict[str, str
     return updates
 
 
+@dataclass
+class _GcPlan:
+    """Mutation plan computed by the duplicate scan, applied after the gate."""
+
+    duplicates: list[dict] = field(default_factory=list)
+    matched_groups: int = 0
+    skipped_groups: int = 0
+    drop_by_section: dict[int, set[int]] = field(default_factory=dict)
+    rename_by_section: dict[int, dict[int, tuple[str, dict[str, str]]]] = field(
+        default_factory=dict
+    )
+
+
+def _validate_gc_args(
+    first_kept: Any, keep: str, mode: str
+) -> tuple[int, CortexOUT | None]:
+    """Validate ``first_kept``/``keep``/``mode``; return the coerced value.
+
+    The second element is the error OUT when validation fails (and the
+    caller must return it as-is).
+    """
+    try:
+        first_kept = max(1, int(first_kept))
+    except (TypeError, ValueError):
+        return 0, CortexOUT.error(
+            f"invalid first_kept={first_kept!r} (must be an integer >= 1)",
+            code="INVALID_ARGS",
+        )
+
+    if keep not in _VALID_KEEP:
+        return first_kept, CortexOUT.error(
+            f"invalid keep={keep!r} (must be 'first' or 'last')",
+            code="INVALID_ARGS",
+        )
+    if mode not in _VALID_MODE:
+        return first_kept, CortexOUT.error(
+            f"invalid mode={mode!r} (must be 'dedupe' or 'rename')",
+            code="INVALID_ARGS",
+        )
+    return first_kept, None
+
+
+def _normalise_filters(
+    section: str | None, sigil: str | None, name: str | None
+) -> tuple[str | None, dict[str, str]]:
+    """Normalise the section filter (accept both ``"$6"`` and ``"6"``)."""
+    f_section: str | None = None
+    if section is not None:
+        f_section = section if section.startswith("$") else f"${section}"
+
+    filters: dict[str, str] = {}
+    if f_section is not None:
+        filters["section"] = f_section
+    if sigil is not None:
+        filters["sigil"] = sigil
+    if name is not None:
+        filters["name"] = name
+    return f_section, filters
+
+
+def _resolve_gc_candidates(
+    doc: dict,
+    *,
+    first_kept: int,
+    keep: str,
+    mode: str,
+    f_section: str | None,
+    sigil: str | None,
+    name: str | None,
+) -> _GcPlan:
+    """Scan *doc* for duplicate groups and build the mutation plan."""
+    plan = _GcPlan()
+    ns_cache: dict[tuple[int, str], dict[str, Any]] = {}
+
+    for sec_i, sec in enumerate(doc.get("sections", [])):
+        sec_id = sec.get("id", "")
+        entries = sec.get("entries", [])
+        groups: dict[tuple[str, str], list[int]] = defaultdict(list)
+        for idx, entry in enumerate(entries):
+            e_sigil = entry.get("sigil", "")
+            e_name = entry.get("name", "")
+            if not e_sigil or not e_name:
+                continue
+            groups[(e_sigil, e_name)].append(idx)
+
+        for (g_sigil, g_name), idxs in groups.items():
+            if len(idxs) <= first_kept:
+                continue
+            if not _matches_filters(
+                sec_id, g_sigil, g_name, f_section, sigil, name
+            ):
+                plan.skipped_groups += 1
+                continue
+            plan.matched_groups += 1
+            if keep == "first":
+                kept_idxs = idxs[:first_kept]
+                extra_idxs = idxs[first_kept:]
+            else:
+                kept_idxs = idxs[len(idxs) - first_kept:]
+                extra_idxs = idxs[: len(idxs) - first_kept]
+            kept_names = [entries[i].get("name", g_name) for i in kept_idxs]
+            # Renames are assigned in file order (chronological
+            # preservation) regardless of which occurrences are kept.
+            for idx in extra_idxs:
+                item: dict[str, Any] = {
+                    "section": sec_id,
+                    "sigil": g_sigil,
+                    "name": g_name,
+                    "count": len(idxs),
+                    "first_kept": first_kept,
+                    "keep": keep,
+                    "kept_names": kept_names,
+                    "index": idx,
+                }
+                if mode == "dedupe":
+                    plan.drop_by_section.setdefault(sec_i, set()).add(idx)
+                    item["action"] = "removed"
+                else:
+                    ns = _namespace_state(ns_cache, sec_i, g_sigil, entries)
+                    new_name = _next_unique_name(ns, g_name)
+                    attr_updates = _id_attr_updates(
+                        entries[idx], g_name, new_name
+                    )
+                    plan.rename_by_section.setdefault(sec_i, {})[idx] = (
+                        new_name,
+                        attr_updates,
+                    )
+                    item["action"] = "renamed"
+                    item["new_name"] = new_name
+                    if attr_updates:
+                        item["event_updated"] = True
+                plan.duplicates.append(item)
+    return plan
+
+
+def _apply_gc_plan(doc: dict, plan: _GcPlan) -> None:
+    """Mutate *doc* in place according to *plan* (drops, then renames)."""
+    for sec_i, idxs in plan.drop_by_section.items():
+        sec = doc["sections"][sec_i]
+        entries = sec["entries"]
+        sec["entries"] = [
+            e for i, e in enumerate(entries) if i not in idxs
+        ]
+    for sec_i, renames in plan.rename_by_section.items():
+        entries = doc["sections"][sec_i]["entries"]
+        for idx, (new_name, attr_updates) in renames.items():
+            entries[idx]["name"] = new_name
+            attrs = entries[idx].get("attrs")
+            if attr_updates and isinstance(attrs, dict):
+                attrs.update(attr_updates)
+
+
+def _gc_common(
+    path: str,
+    mode: str,
+    keep: str,
+    plan: _GcPlan,
+    filters: dict[str, str],
+) -> dict[str, Any]:
+    """Build the OUT payload fields shared by every gc_handler response."""
+    common: dict[str, Any] = {
+        "path": path,
+        "mode": mode,
+        "keep": keep,
+        "matched_groups": plan.matched_groups,
+        "skipped_groups": plan.skipped_groups,
+    }
+    if filters:
+        common["filters"] = filters
+    return common
+
+
+def _gc_empty_result(
+    dry_run: bool, force: bool, plan: _GcPlan, common: dict[str, Any]
+) -> CortexOUT:
+    """OUT-WORK for a run that matched no duplicate group."""
+    skipped = (
+        f" — {plan.skipped_groups} duplicate group(s) skipped by filters"
+        if plan.skipped_groups
+        else ""
+    )
+    return CortexOUT.work(
+        f"cortex.gc ok — 0 duplicates matched in {common['path']}{skipped}",
+        dry_run=dry_run, force=force,
+        duplicates=[], removed=0, renamed=0,
+        **common,
+    )
+
+
+def _gc_dry_run_result(plan: _GcPlan, common: dict[str, Any]) -> CortexOUT:
+    """OUT-WORK preview listing every affected occurrence."""
+    mode = common["mode"]
+    if mode == "rename":
+        msg = (
+            f"cortex.gc dry_run — {len(plan.duplicates)} occurrence(s) "
+            f"would be renamed"
+        )
+    else:
+        msg = (
+            f"cortex.gc dry_run — {len(plan.duplicates)} duplicate(s) "
+            f"detected"
+        )
+    return CortexOUT.work(
+        msg,
+        dry_run=True, force=False,
+        duplicates=plan.duplicates, removed=0, renamed=0,
+        would_remove=len(plan.duplicates) if mode == "dedupe" else 0,
+        would_rename=len(plan.duplicates) if mode == "rename" else 0,
+        **common,
+    )
+
+
+def _record_gc_pulse(
+    path: str,
+    mode: str,
+    removed: int,
+    renamed: int,
+    failed: int,
+    ctx: PermissionContext | None,
+) -> None:
+    """Emit the ``cortex_gc`` PULSE event (best effort, never raises)."""
+    try:
+        root = find_project_root(start=path)
+        if root is not None:
+            agent = (ctx or PermissionContext.from_env()).agent_id
+            record_pulse(
+                root,
+                task_id="-",
+                kind="cortex_gc",
+                agent=agent,
+                payload=(
+                    f"[cortex.gc] mode={mode} removed={removed} "
+                    f"renamed={renamed} failed={failed}"
+                ),
+            )
+    except Exception:
+        pass
+
+
+def _gc_success_message(mode: str, removed: int, renamed: int, failed: int) -> str:
+    """Success message for a completed (non-preview) gc run."""
+    if mode == "rename":
+        return (
+            f"cortex.gc ok — {renamed} occurrence(s) renamed "
+            f"(failed={failed})"
+        )
+    return (
+        f"cortex.gc ok — {removed} duplicate(s) removed "
+        f"(failed={failed})"
+    )
+
+
 def gc_handler(
     path: str,
     *,
@@ -380,212 +633,52 @@ def gc_handler(
     except Exception as exc:
         return CortexOUT.error(str(exc), code="PARSE_ERROR")
 
-    try:
-        first_kept = max(1, int(first_kept))
-    except (TypeError, ValueError):
-        return CortexOUT.error(
-            f"invalid first_kept={first_kept!r} (must be an integer >= 1)",
-            code="INVALID_ARGS",
-        )
+    first_kept, arg_error = _validate_gc_args(first_kept, keep, mode)
+    if arg_error is not None:
+        return arg_error
 
-    if keep not in _VALID_KEEP:
-        return CortexOUT.error(
-            f"invalid keep={keep!r} (must be 'first' or 'last')",
-            code="INVALID_ARGS",
-        )
-    if mode not in _VALID_MODE:
-        return CortexOUT.error(
-            f"invalid mode={mode!r} (must be 'dedupe' or 'rename')",
-            code="INVALID_ARGS",
-        )
+    f_section, filters = _normalise_filters(section, sigil, name)
+    plan = _resolve_gc_candidates(
+        doc,
+        first_kept=first_kept,
+        keep=keep,
+        mode=mode,
+        f_section=f_section,
+        sigil=sigil,
+        name=name,
+    )
+    common = _gc_common(path, mode, keep, plan, filters)
 
-    # Normalise the section filter: accept both "$6" and "6".
-    f_section: str | None = None
-    if section is not None:
-        f_section = section if section.startswith("$") else f"${section}"
-
-    filters: dict[str, str] = {}
-    if f_section is not None:
-        filters["section"] = f_section
-    if sigil is not None:
-        filters["sigil"] = sigil
-    if name is not None:
-        filters["name"] = name
-
-    duplicates: list[dict] = []
-    matched_groups = 0
-    skipped_groups = 0
-    # Mutation plans — computed during the scan, applied only after the
-    # dry_run/force gate so previews never mutate the document.
-    drop_by_section: dict[int, set[int]] = {}
-    rename_by_section: dict[int, dict[int, tuple[str, dict[str, str]]]] = {}
-    ns_cache: dict[tuple[int, str], dict[str, Any]] = {}
-
-    for sec_i, sec in enumerate(doc.get("sections", [])):
-        sec_id = sec.get("id", "")
-        entries = sec.get("entries", [])
-        groups: dict[tuple[str, str], list[int]] = defaultdict(list)
-        for idx, entry in enumerate(entries):
-            e_sigil = entry.get("sigil", "")
-            e_name = entry.get("name", "")
-            if not e_sigil or not e_name:
-                continue
-            groups[(e_sigil, e_name)].append(idx)
-
-        for (g_sigil, g_name), idxs in groups.items():
-            if len(idxs) <= first_kept:
-                continue
-            if not _matches_filters(
-                sec_id, g_sigil, g_name, f_section, sigil, name
-            ):
-                skipped_groups += 1
-                continue
-            matched_groups += 1
-            if keep == "first":
-                kept_idxs = idxs[:first_kept]
-                extra_idxs = idxs[first_kept:]
-            else:
-                kept_idxs = idxs[len(idxs) - first_kept:]
-                extra_idxs = idxs[: len(idxs) - first_kept]
-            kept_names = [entries[i].get("name", g_name) for i in kept_idxs]
-            # Renames are assigned in file order (chronological
-            # preservation) regardless of which occurrences are kept.
-            for idx in extra_idxs:
-                item: dict[str, Any] = {
-                    "section": sec_id,
-                    "sigil": g_sigil,
-                    "name": g_name,
-                    "count": len(idxs),
-                    "first_kept": first_kept,
-                    "keep": keep,
-                    "kept_names": kept_names,
-                    "index": idx,
-                }
-                if mode == "dedupe":
-                    drop_by_section.setdefault(sec_i, set()).add(idx)
-                    item["action"] = "removed"
-                else:
-                    ns = _namespace_state(ns_cache, sec_i, g_sigil, entries)
-                    new_name = _next_unique_name(ns, g_name)
-                    attr_updates = _id_attr_updates(
-                        entries[idx], g_name, new_name
-                    )
-                    rename_by_section.setdefault(sec_i, {})[idx] = (
-                        new_name,
-                        attr_updates,
-                    )
-                    item["action"] = "renamed"
-                    item["new_name"] = new_name
-                    if attr_updates:
-                        item["event_updated"] = True
-                duplicates.append(item)
-
-    common: dict[str, Any] = {
-        "path": path,
-        "mode": mode,
-        "keep": keep,
-        "matched_groups": matched_groups,
-        "skipped_groups": skipped_groups,
-    }
-    if filters:
-        common["filters"] = filters
-
-    if not duplicates:
-        skipped = (
-            f" — {skipped_groups} duplicate group(s) skipped by filters"
-            if skipped_groups
-            else ""
-        )
-        return CortexOUT.work(
-            f"cortex.gc ok — 0 duplicates matched in {path}{skipped}",
-            dry_run=dry_run, force=force,
-            duplicates=[], removed=0, renamed=0,
-            **common,
-        )
+    if not plan.duplicates:
+        return _gc_empty_result(dry_run, force, plan, common)
 
     if dry_run:
-        if mode == "rename":
-            msg = (
-                f"cortex.gc dry_run — {len(duplicates)} occurrence(s) "
-                f"would be renamed"
-            )
-        else:
-            msg = (
-                f"cortex.gc dry_run — {len(duplicates)} duplicate(s) "
-                f"detected"
-            )
-        return CortexOUT.work(
-            msg,
-            dry_run=True, force=False,
-            duplicates=duplicates, removed=0, renamed=0,
-            would_remove=len(duplicates) if mode == "dedupe" else 0,
-            would_rename=len(duplicates) if mode == "rename" else 0,
-            **common,
-        )
+        return _gc_dry_run_result(plan, common)
 
     if not force:
         verb = "rename" if mode == "rename" else "remove"
         return CortexOUT.error(
-            f"{len(duplicates)} duplicates found — pass force=True to {verb}",
+            f"{len(plan.duplicates)} duplicates found — pass force=True to {verb}",
             code="CONFIRM_REQUIRED",
         )
 
     try:
-        for sec_i, idxs in drop_by_section.items():
-            sec = doc["sections"][sec_i]
-            entries = sec["entries"]
-            sec["entries"] = [
-                e for i, e in enumerate(entries) if i not in idxs
-            ]
-        for sec_i, renames in rename_by_section.items():
-            entries = doc["sections"][sec_i]["entries"]
-            for idx, (new_name, attr_updates) in renames.items():
-                entries[idx]["name"] = new_name
-                attrs = entries[idx].get("attrs")
-                if attr_updates and isinstance(attrs, dict):
-                    attrs.update(attr_updates)
+        _apply_gc_plan(doc, plan)
         result = atomic_write_json(doc, str(src_path))
-        removed = len(duplicates) if mode == "dedupe" else 0
-        renamed = len(duplicates) if mode == "rename" else 0
-        failed = 0
     except Exception:
         return CortexOUT.error(
-            f"cortex.gc failed — 0 of {len(duplicates)} duplicate(s) repaired",
+            f"cortex.gc failed — 0 of {len(plan.duplicates)} duplicate(s) repaired",
             code="GC_ERROR",
         )
 
-    # PULSE.
-    try:
-        root = find_project_root(start=path)
-        if root is not None:
-            agent = (ctx or PermissionContext.from_env()).agent_id
-            record_pulse(
-                root,
-                task_id="-",
-                kind="cortex_gc",
-                agent=agent,
-                payload=(
-                    f"[cortex.gc] mode={mode} removed={removed} "
-                    f"renamed={renamed} failed={failed}"
-                ),
-            )
-    except Exception:
-        pass
-
-    if mode == "rename":
-        msg = (
-            f"cortex.gc ok — {renamed} occurrence(s) renamed "
-            f"(failed={failed})"
-        )
-    else:
-        msg = (
-            f"cortex.gc ok — {removed} duplicate(s) removed "
-            f"(failed={failed})"
-        )
+    removed = len(plan.duplicates) if mode == "dedupe" else 0
+    renamed = len(plan.duplicates) if mode == "rename" else 0
+    failed = 0
+    _record_gc_pulse(path, mode, removed, renamed, failed, ctx)
     return CortexOUT.work(
-        msg,
+        _gc_success_message(mode, removed, renamed, failed),
         dry_run=False, force=True,
-        duplicates=duplicates, removed=removed, renamed=renamed,
+        duplicates=plan.duplicates, removed=removed, renamed=renamed,
         failed=failed,
         bytes_written=result.bytes_written,
         file_bytes=result.bytes_written,

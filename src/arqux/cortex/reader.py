@@ -25,6 +25,7 @@ The returned dict matches the input model expected by
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = ["cortex_to_dict"]
@@ -89,20 +90,179 @@ def _balanced_quotes(text: str) -> bool:
     return sum(1 for p, ch in enumerate(text) if ch == '"' and not _is_escaped(text, p)) % 2 == 0
 
 
+@dataclass
+class _FallbackState:
+    """Accumulators threaded through the regex fallback scanner."""
+
+    glossary_comments: list[str] = field(default_factory=list)
+    glossary_symbols: list[dict[str, Any]] = field(default_factory=list)
+    glossary_header: str = "$0"
+    glossary_format_decl: str | None = None
+    glossary_declarations: list[dict[str, Any]] = field(default_factory=list)
+    sections: list[dict[str, Any]] = field(default_factory=list)
+    current_section: dict[str, Any] | None = None
+    current_comments: list[str] = field(default_factory=list)
+
+
+def _open_section(st: _FallbackState, m: re.Match[str]) -> None:
+    """Open the section a ``$N`` header introduces, closing the previous one."""
+    sid = m.group("id")
+    title = m.group("title")
+    title = title.strip() if title else None
+
+    # First section ($0) is glossary
+    if sid == "$0" and not st.sections and st.current_section is None:
+        st.glossary_header = sid
+        # Comments before $0 are glossary comments
+        st.glossary_comments = list(st.current_comments)
+        st.current_comments = []
+        st.current_section = {
+            "id": sid,
+            "title": None,  # glossary has no title in our model
+            "entries": [],
+            "comments": [],
+        }
+        # Don't add glossary to sections — handled separately
+        # But we still need to track it for entry collection
+        return
+
+    # Close previous section
+    if st.current_section is not None:
+        if st.current_section.get("id") == "$0":
+            # Comments accumulated after $0 header are glossary comments
+            st.glossary_comments.extend(st.current_comments)
+            # T-024: glossary entries round-trip as symbols
+            st.glossary_symbols.extend(st.current_section.get("entries", []))
+        else:
+            # Append any pending comments to the section
+            st.current_section["comments"].extend(st.current_comments)
+            if st.current_section not in st.sections:
+                st.sections.append(st.current_section)
+
+    st.current_section = {
+        "id": sid,
+        "title": title,
+        "entries": [],
+        "comments": [],
+    }
+    st.sections.append(st.current_section)
+    st.current_comments = []
+
+
+def _consume_inline_entry(stripped: str, st: _FallbackState) -> bool:
+    """Consume a single-line ``SIGIL:name{...}`` entry.
+
+    Returns True when the line was handled by this branch.
+
+    Quote-parity guard: a match whose quotes are unbalanced is really a
+    multiline entry whose first fragment ends in `}` inside an open
+    string — fall through to the depth scanner instead of truncating.
+    """
+    m = _ATTRS_INLINE_RE.match(stripped)
+    if not (m and st.current_section is not None and _balanced_quotes(stripped)):
+        return False
+
+    sigil = m.group("sigil")
+    name = m.group("name")
+    body = m.group("body").strip()
+    attrs = _parse_attrs_fallback(body)
+    if attrs is not None:
+        # Strict CODEC-CORTEX symbol declarations are executable
+        # glossary metadata. They MUST round-trip (BLP-001 T-1.22/B):
+        # the writer regenerates the document from this model, so
+        # dropping them meant every governance write erased the
+        # declarations and the artifact fell back to I001
+        # UNDECLARED_SYMBOL. They are kept in a dedicated list, not as
+        # ordinary glossary entries, so callers that iterate entries do
+        # not see them as data.
+        if st.current_section.get("id") == "$0" and {
+            "type", "weight", "focus", "desc"
+        }.issubset(attrs):
+            st.glossary_declarations.append({
+                "sigil": sigil, "name": name, "attrs": attrs,
+            })
+            return True
+        st.current_section["entries"].append({
+            "sigil": sigil, "name": name, "attrs": attrs,
+        })
+    else:
+        # Can't parse attrs — treat as body
+        st.current_section["entries"].append({
+            "sigil": sigil, "name": name, "body": body,
+        })
+    return True
+
+
+def _scan_multiline_entry(
+    lines: list[str], i: int, stripped: str, m: re.Match[str]
+) -> tuple[str, int]:
+    """Consume a multi-line entry body, returning ``(body, next_index)``.
+
+    Content may follow the opening brace on the same line; the entry
+    closes when brace depth returns to 0, tracked outside quoted strings —
+    quotes may stay open across physical lines.
+    """
+    body_lines = [stripped[m.end():]]
+    i += 1
+    depth = 1
+    in_str = False
+    done = False
+    while i <= len(lines) and not done:
+        line_txt = body_lines[-1]
+        for pos, ch in enumerate(line_txt):
+            if ch == '"' and not _is_escaped(line_txt, pos):
+                in_str = not in_str
+            elif not in_str and ch == "{":
+                depth += 1
+            elif not in_str and ch == "}":
+                depth -= 1
+                if depth == 0:
+                    body_lines[-1] = line_txt[:pos].rstrip()
+                    done = True
+                    break
+        if not done:
+            if i >= len(lines):
+                break
+            body_lines.append(lines[i])
+            i += 1
+    return "\n".join(body_lines).strip("\n"), i
+
+
+def _append_multiline_entry(
+    st: _FallbackState, sigil: str, name: str, body: str
+) -> None:
+    """Append a multiline entry — as attrs when the body is an attrs map."""
+    attrs = _parse_attrs_fallback(body)
+    if attrs is not None and attrs:
+        st.current_section["entries"].append({
+            "sigil": sigil, "name": name, "attrs": attrs,
+        })
+    else:
+        st.current_section["entries"].append({
+            "sigil": sigil, "name": name, "body": body,
+        })
+
+
+def _finalise_fallback(st: _FallbackState) -> None:
+    """Attach trailing comments and flush a trailing glossary section."""
+    if st.current_comments:
+        if st.current_section is not None and st.current_section.get("id") == "$0":
+            st.glossary_comments.extend(st.current_comments)
+        elif st.sections:
+            st.sections[-1]["comments"].extend(st.current_comments)
+
+    # T-024: glossary entries at end-of-input round-trip as symbols
+    if st.current_section is not None and st.current_section.get("id") == "$0":
+        st.glossary_symbols.extend(st.current_section.get("entries", []))
+
+
 def _parse_fallback(text: str) -> dict:
     """Regex-based fallback parser for CORTEX text.
 
     Best-effort: handles common patterns but may not cover all edge cases.
     """
     lines = text.split("\n")
-    glossary_comments: list[str] = []
-    glossary_symbols: list[dict[str, Any]] = []
-    glossary_header = "$0"
-    glossary_format_decl: str | None = None
-    glossary_declarations: list[dict[str, Any]] = []
-    sections: list[dict[str, Any]] = []
-    current_section: dict[str, Any] | None = None
-    current_comments: list[str] = []
+    st = _FallbackState()
     i = 0
 
     while i < len(lines):
@@ -116,7 +276,7 @@ def _parse_fallback(text: str) -> dict:
 
         # Comment line
         if _COMMENT_RE.match(stripped):
-            current_comments.append(stripped)
+            st.current_comments.append(stripped)
             i += 1
             continue
 
@@ -130,167 +290,45 @@ def _parse_fallback(text: str) -> dict:
         # G010_FORMAT_REQUIRED. The declaration is preserved as glossary
         # metadata and re-emitted verbatim.
         if _FORMAT_DECL_RE.match(stripped):
-            glossary_format_decl = stripped
+            st.glossary_format_decl = stripped
             i += 1
             continue
 
         # Section header
         m = _SECTION_RE.match(stripped)
         if m:
-            sid = m.group("id")
-            title = m.group("title")
-            title = title.strip() if title else None
-
-            # First section ($0) is glossary
-            if sid == "$0" and not sections and current_section is None:
-                glossary_header = sid
-                # Comments before $0 are glossary comments
-                glossary_comments = list(current_comments)
-                current_comments = []
-                current_section = {
-                    "id": sid,
-                    "title": None,  # glossary has no title in our model
-                    "entries": [],
-                    "comments": [],
-                }
-                # Don't add glossary to sections — handled separately
-                # But we still need to track it for entry collection
-                i += 1
-                continue
-
-            # Close previous section
-            if current_section is not None:
-                if current_section.get("id") == "$0":
-                    # Comments accumulated after $0 header are glossary comments
-                    glossary_comments.extend(current_comments)
-                    # T-024: glossary entries round-trip as symbols
-                    glossary_symbols.extend(current_section.get("entries", []))
-                else:
-                    # Append any pending comments to the section
-                    current_section["comments"].extend(current_comments)
-                    if current_section not in sections:
-                        sections.append(current_section)
-
-            current_section = {
-                "id": sid,
-                "title": title,
-                "entries": [],
-                "comments": [],
-            }
-            sections.append(current_section)
-            current_comments = []
+            _open_section(st, m)
             i += 1
             continue
 
         # GSIG/GCON declarations — parse as ordinary entries so they round-trip
         # (BLP-020: skipping them silently destroyed the glossary on every
         # rewrite, the same corruption vector as T-032).
-
-        # Single-line attrs entry:  SIGIL:name{...}
-        # Quote-parity guard: a match whose quotes are unbalanced is really
-        # a multiline entry whose first fragment ends in `}` inside an open
-        # string — fall through to the depth scanner instead of truncating.
-        m = _ATTRS_INLINE_RE.match(stripped)
-        if m and current_section is not None and _balanced_quotes(stripped):
-            sigil = m.group("sigil")
-            name = m.group("name")
-            body = m.group("body").strip()
-            attrs = _parse_attrs_fallback(body)
-            if attrs is not None:
-                # Strict CODEC-CORTEX symbol declarations are executable
-                # glossary metadata. They MUST round-trip (BLP-001 T-1.22/B):
-                # the writer regenerates the document from this model, so
-                # dropping them meant every governance write erased the
-                # declarations and the artifact fell back to I001
-                # UNDECLARED_SYMBOL. They are kept in a dedicated list, not as
-                # ordinary glossary entries, so callers that iterate entries do
-                # not see them as data.
-                if current_section.get("id") == "$0" and {
-                    "type", "weight", "focus", "desc"
-                }.issubset(attrs):
-                    glossary_declarations.append({
-                        "sigil": sigil, "name": name, "attrs": attrs,
-                    })
-                    i += 1
-                    continue
-                current_section["entries"].append({
-                    "sigil": sigil, "name": name, "attrs": attrs,
-                })
-            else:
-                # Can't parse attrs — treat as body
-                current_section["entries"].append({
-                    "sigil": sigil, "name": name, "body": body,
-                })
+        if _consume_inline_entry(stripped, st):
             i += 1
             continue
 
-        # Multi-line entry start:  SIGIL:name{  (content may follow the
-        # opening brace on the same line; the entry closes when brace
-        # depth returns to 0, tracked outside quoted strings — quotes may
-        # stay open across physical lines)
+        # Multi-line entry start:  SIGIL:name{
         m = _ENTRY_START_RE.match(stripped)
-        if m and current_section is not None:
-            sigil = m.group("sigil")
-            name = m.group("name")
-            body_lines = [stripped[m.end() :]]
-            i += 1
-            depth = 1
-            in_str = False
-            done = False
-            while i <= len(lines) and not done:
-                line_txt = body_lines[-1]
-                for pos, ch in enumerate(line_txt):
-                    if ch == '"' and not _is_escaped(line_txt, pos):
-                        in_str = not in_str
-                    elif not in_str and ch == "{":
-                        depth += 1
-                    elif not in_str and ch == "}":
-                        depth -= 1
-                        if depth == 0:
-                            body_lines[-1] = line_txt[:pos].rstrip()
-                            done = True
-                            break
-                if not done:
-                    if i >= len(lines):
-                        break
-                    body_lines.append(lines[i])
-                    i += 1
-            body = "\n".join(body_lines).strip("\n")
-            # Try to parse as attrs first
-            attrs = _parse_attrs_fallback(body)
-            if attrs is not None and attrs:
-                current_section["entries"].append({
-                    "sigil": sigil, "name": name, "attrs": attrs,
-                })
-            else:
-                current_section["entries"].append({
-                    "sigil": sigil, "name": name, "body": body,
-                })
+        if m and st.current_section is not None:
+            body, i = _scan_multiline_entry(lines, i, stripped, m)
+            _append_multiline_entry(st, m.group("sigil"), m.group("name"), body)
             continue
 
         # Unrecognized line — skip
         i += 1
 
-    # Attach remaining comments
-    if current_comments:
-        if current_section is not None and current_section.get("id") == "$0":
-            glossary_comments.extend(current_comments)
-        elif sections:
-            sections[-1]["comments"].extend(current_comments)
-
-    # T-024: glossary entries at end-of-input round-trip as symbols
-    if current_section is not None and current_section.get("id") == "$0":
-        glossary_symbols.extend(current_section.get("entries", []))
+    _finalise_fallback(st)
 
     return {
         "glossary": {
-            "header": glossary_header,
-            "comments": glossary_comments,
-            "symbols": glossary_symbols,
-            "format_decl": glossary_format_decl,
-            "declarations": glossary_declarations,
+            "header": st.glossary_header,
+            "comments": st.glossary_comments,
+            "symbols": st.glossary_symbols,
+            "format_decl": st.glossary_format_decl,
+            "declarations": st.glossary_declarations,
         },
-        "sections": sections,
+        "sections": st.sections,
     }
 
 

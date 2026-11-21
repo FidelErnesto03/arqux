@@ -100,7 +100,6 @@ where = ["src"]
     "identities/*.cortex",
     "identities/*.md",
     "skills/*.skill.md",
-    "skills/workflows/*.md",
 ]
 
 [tool.pytest.ini_options]
@@ -126,8 +125,14 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "DTZ", "S101"]
 ignore = ["E501", "E741", "E402", "B904", "N811", "N814", "N818", "F403"]
+# P3 T-4.1: UTC (DTZ) and production asserts (S101) are enforced — both are
+# currently clean. ARG/TRY/T20 remain budgeted follow-ups: enabling them
+# wholesale would add ~100 findings (prints are mostly CLI output).
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # pytest assertions are the test oracle
 
 [tool.mypy]
 python_version = "3.10"

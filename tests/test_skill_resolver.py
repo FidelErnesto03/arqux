@@ -77,6 +77,53 @@ def test_edit_skill_section_on_nested(arqux: Path) -> None:
     assert "editado" in (arqux / "skills/workflows/w10-identity-handoff.md").read_text()
 
 
+def test_edit_skill_scope_selects_project_or_workspace(tmp_path: Path) -> None:
+    """scope=project/workspace must target the requested .arqux level."""
+    ws = tmp_path
+    (ws / ".arqux" / "skills").mkdir(parents=True)
+    (ws / ".arqux" / "meta-brain.cortex").write_text("$1: CORE\n", encoding="utf-8")
+    (ws / ".arqux" / "skills" / "shared.skill.md").write_text(
+        "$0\nworkspace\n", encoding="utf-8"
+    )
+
+    project = ws / "proj"
+    (project / ".arqux" / "skills").mkdir(parents=True)
+    (project / ".arqux" / "brain.cortex").write_text("$1: CORE\n", encoding="utf-8")
+    (project / ".arqux" / "skills" / "shared.skill.md").write_text(
+        "$0\nproject\n", encoding="utf-8"
+    )
+
+    out = edit_skill(
+        name="shared",
+        content="$0\nproject edited\n",
+        path=str(project),
+        scope="project",
+    )
+    assert out.profile == "OUT-WORK"
+    assert "project edited" in (
+        project / ".arqux" / "skills" / "shared.skill.md"
+    ).read_text(encoding="utf-8")
+    assert "workspace" in (
+        ws / ".arqux" / "skills" / "shared.skill.md"
+    ).read_text(encoding="utf-8")
+
+    out2 = edit_skill(
+        name="shared",
+        content="$0\nworkspace edited\n",
+        path=str(ws),
+        scope="workspace",
+    )
+    assert out2.profile == "OUT-WORK"
+    assert "workspace edited" in (
+        ws / ".arqux" / "skills" / "shared.skill.md"
+    ).read_text(encoding="utf-8")
+
+    got = get_skill(name="shared", path=str(project), scope="project")
+    assert got.profile == "OUT-WORK"
+    assert "project edited" in got.fields["content"]
+
+
+
 # ---------------------------------------------------------------------------
 # AC-11 — root names keep resolving to the same path (parity)
 # ---------------------------------------------------------------------------

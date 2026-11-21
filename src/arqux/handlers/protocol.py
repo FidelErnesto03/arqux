@@ -21,6 +21,7 @@ from pathlib import Path
 from ..constants import (
     PRODUCT_NAME_UPPER,
 )
+from ..core.timeutil import now_iso as _now_iso
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
 from ..state import find_workspace_root
@@ -169,11 +170,6 @@ def resume(ctx: PermissionContext | None = None) -> CortexOUT:
 def is_suspended() -> bool:
     """Check whether governance is currently paused."""
     return os.environ.get(f"{PRODUCT_NAME_UPPER}_SUSPENDED") == "1"
-
-
-def _now_iso() -> str:
-    import time
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 

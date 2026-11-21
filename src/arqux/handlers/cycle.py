@@ -19,6 +19,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..core.timeutil import now_iso as _now_iso
+
 logger = logging.getLogger(__name__)
 
 from ..constants import (
@@ -256,11 +258,6 @@ def _manifest_body_has_placeholders(text: str) -> list[str]:
     return filtered
 
 
-def _now_iso() -> str:
-    import time
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
 def _lesson_section(brain_path: Path) -> str:
     """Section that already holds lessons, or the canonical $8."""
     try:
@@ -487,44 +484,39 @@ def current_cycle(path: str | None = None, ctx: PermissionContext | None = None)
     )
 
 
-def close_cycle(
-    cycle_id: str,
-    summary: str | None = None,
-    path: str | None = None,
-    ctx: PermissionContext | None = None,
-) -> CortexOUT:
-    """Close a cycle with automatic lesson generation."""
-    ctx = enforce_ctx(ctx, "cycle.close")
-    root = _resolve_cycle_root(cycle_id, path)
-    if root[0] is None:
-        return CortexOUT.error(root[1], code="NOT_FOUND")
-    root = root[0]
+def _reject_draft_with_placeholders(
+    cdir: Path, cycle_id: str
+) -> CortexOUT | None:
+    """BLP-003: a draft cycle must be designed before it can be closed.
 
-    cdir = cycle_dir(root, cycle_id)
-    if not cdir.exists():
-        return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
-
-    # BLP-003: If cycle is in draft, validate no placeholders in manifest
+    Returns the error OUT when MANIFEST.md still carries template
+    placeholders, ``None`` when the close may proceed.
+    """
     mf_path = cdir / "MANIFEST.md"
-    if mf_path.exists():
-        mf_text = mf_path.read_text(encoding="utf-8")
-        mf_fm = _read_cycle_manifest(cdir)
-        if mf_fm and mf_fm.get("status", "") == CYCLE_DRAFT:
-            placeholders = _manifest_body_has_placeholders(mf_text)
-            if placeholders:
-                return CortexOUT.error(
-                    f"cycle {cycle_id} is in draft and MANIFEST.md still has template placeholders. "
-                    f"Complete the conversational design first via cycle.synthesize(). "
-                    f"Found: {placeholders}",
-                    code="INVALID_STATE",
-                )
+    if not mf_path.exists():
+        return None
 
-    tasks_dir = cdir / TASKS_DIR
-    now = _now_iso()
+    mf_text = mf_path.read_text(encoding="utf-8")
+    mf_fm = _read_cycle_manifest(cdir)
+    if mf_fm and mf_fm.get("status", "") == CYCLE_DRAFT:
+        placeholders = _manifest_body_has_placeholders(mf_text)
+        if placeholders:
+            return CortexOUT.error(
+                f"cycle {cycle_id} is in draft and MANIFEST.md still has template placeholders. "
+                f"Complete the conversational design first via cycle.synthesize(). "
+                f"Found: {placeholders}",
+                code="INVALID_STATE",
+            )
+    return None
 
-    open_tasks = []
-    completed = []
-    failed = []
+
+def _scan_tasks(
+    tasks_dir: Path,
+) -> tuple[list[str], list[str], list[str], list[Path]]:
+    """Split the cycle's task files into (open, completed, failed, all files)."""
+    open_tasks: list[str] = []
+    completed: list[str] = []
+    failed: list[str] = []
     task_list = sorted(tasks_dir.iterdir()) if tasks_dir.exists() else []
 
     for tfile in task_list:
@@ -542,16 +534,13 @@ def close_cycle(
                 failed.append(tid)
         except Exception:
             continue
+    return open_tasks, completed, failed, task_list
 
-    if open_tasks and not summary:
-        return CortexOUT.work(
-            f"cycle {cycle_id} has {len(open_tasks)} open tasks: {', '.join(open_tasks)}. "
-            f"Close or complete them first, or provide a summary to force close.",
-            cycle_id=cycle_id,
-            open_tasks=open_tasks,
-            hint="Provide a summary to force-close with open tasks.",
-        )
 
+def _build_lesson_entries(
+    cycle_id: str, failed: list[str], completed: list[str]
+) -> list[tuple[str, dict[str, str]]]:
+    """Auto-generate the lessons a closed cycle leaves behind."""
     lesson_entries: list[tuple[str, dict[str, str]]] = []
     if failed:
         lesson_entries.append((
@@ -575,31 +564,49 @@ def close_cycle(
                 "status": "current",
             },
         ))
+    return lesson_entries
 
-    if lesson_entries:
-        # CYCLE-12 / BLP-024: lessons are added entry by entry. Writing them as
-        # free-text lines and rebuilding the brain from the legacy sections
-        # model renamed them to a slug of their first words and destroyed the
-        # structured entries already in the file.
-        try:
-            from ..state import crud_add
 
-            project_dir = root.parent
-            brain_path = project_dir / ".arqux" / "brain.cortex"
-            section = _lesson_section(brain_path)
-            for name, attrs in lesson_entries:
-                crud_add(brain_path, section, "LNG", name, attrs,
-                         create_section=True, force=True)
-            record_pulse(
-                project_dir, task_id="-", kind="cycle",
-                agent=(ctx.agent_id if ctx else "alfred"),
-                payload=f"{cycle_id} closed: {summary or 'no summary'} "
-                        f"({len(completed)} completed, {len(failed)} failed)",
-                cycle=cycle_id,
-            )
-        except Exception:
-            pass
+def _record_cycle_lessons(
+    root: Path,
+    cycle_id: str,
+    summary: str | None,
+    lesson_entries: list[tuple[str, dict[str, str]]],
+    completed: list[str],
+    failed: list[str],
+    ctx: PermissionContext | None,
+) -> None:
+    """Persist the generated lessons and the cycle PULSE (best effort).
 
+    CYCLE-12 / BLP-024: lessons are added entry by entry. Writing them as
+    free-text lines and rebuilding the brain from the legacy sections
+    model renamed them to a slug of their first words and destroyed the
+    structured entries already in the file.
+    """
+    if not lesson_entries:
+        return
+    try:
+        from ..state import crud_add
+
+        project_dir = root.parent
+        brain_path = project_dir / ".arqux" / "brain.cortex"
+        section = _lesson_section(brain_path)
+        for name, attrs in lesson_entries:
+            crud_add(brain_path, section, "LNG", name, attrs,
+                     create_section=True, force=True)
+        record_pulse(
+            project_dir, task_id="-", kind="cycle",
+            agent=(ctx.agent_id if ctx else "alfred"),
+            payload=f"{cycle_id} closed: {summary or 'no summary'} "
+                    f"({len(completed)} completed, {len(failed)} failed)",
+            cycle=cycle_id,
+        )
+    except Exception:
+        pass
+
+
+def _run_learning_scan(root: Path) -> dict[str, Any]:
+    """Run the learning scan for the closed cycle; degrade to a status."""
     learning_scan: dict[str, Any] = {
         "status": "not_run",
         "candidates": [],
@@ -635,7 +642,26 @@ def close_cycle(
             "error": str(exc),
             "candidates": [],
         }
+    return learning_scan
 
+
+def _write_close_documents(
+    cdir: Path,
+    cycle_id: str,
+    summary: str | None,
+    now: str,
+    *,
+    task_list: list[Path],
+    open_tasks: list[str],
+    completed: list[str],
+    failed: list[str],
+    lesson_entries: list[tuple[str, dict[str, str]]],
+    learning_scan: dict[str, Any],
+) -> str | None:
+    """Write cycle.cortex, mark MANIFEST.md closed and seal the cycle.
+
+    Returns the root ``seal_sha256`` (``None`` when sealing is unavailable).
+    """
     fm = {
         "id": cycle_id,
         "status": CYCLE_CLOSED,
@@ -675,6 +701,61 @@ def close_cycle(
     if seal_sha256 and manifest_fm is not None:
         manifest_fm["seal_sha256"] = seal_sha256
         _write_cycle_manifest(cdir, manifest_fm)
+    return seal_sha256
+
+
+def close_cycle(
+    cycle_id: str,
+    summary: str | None = None,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Close a cycle with automatic lesson generation."""
+    ctx = enforce_ctx(ctx, "cycle.close")
+    root = _resolve_cycle_root(cycle_id, path)
+    if root[0] is None:
+        return CortexOUT.error(root[1], code="NOT_FOUND")
+    root = root[0]
+
+    cdir = cycle_dir(root, cycle_id)
+    if not cdir.exists():
+        return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
+
+    # BLP-003: If cycle is in draft, validate no placeholders in manifest
+    draft_error = _reject_draft_with_placeholders(cdir, cycle_id)
+    if draft_error is not None:
+        return draft_error
+
+    tasks_dir = cdir / TASKS_DIR
+    now = _now_iso()
+
+    open_tasks, completed, failed, task_list = _scan_tasks(tasks_dir)
+
+    if open_tasks and not summary:
+        return CortexOUT.work(
+            f"cycle {cycle_id} has {len(open_tasks)} open tasks: {', '.join(open_tasks)}. "
+            f"Close or complete them first, or provide a summary to force close.",
+            cycle_id=cycle_id,
+            open_tasks=open_tasks,
+            hint="Provide a summary to force-close with open tasks.",
+        )
+
+    lesson_entries = _build_lesson_entries(cycle_id, failed, completed)
+    _record_cycle_lessons(
+        root, cycle_id, summary, lesson_entries, completed, failed, ctx
+    )
+
+    learning_scan = _run_learning_scan(root)
+
+    seal_sha256 = _write_close_documents(
+        cdir, cycle_id, summary, now,
+        task_list=task_list,
+        open_tasks=open_tasks,
+        completed=completed,
+        failed=failed,
+        lesson_entries=lesson_entries,
+        learning_scan=learning_scan,
+    )
 
     sync_brain(root, "cycle.close", focus="Ciclo cerrado", metrics={"cycles_closed": 1}, detail=f"cycle {cycle_id} closed")
 

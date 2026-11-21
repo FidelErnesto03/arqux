@@ -2,7 +2,7 @@
   "name": "arqux-cortex-viewer",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "publisher": "arqux",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -116,6 +116,12 @@
         "title": "%cmd.validateWorkspace%",
         "category": "CORTEX",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "cortex.remediateFile",
+        "title": "%cmd.remediate%",
+        "category": "CORTEX",
+        "icon": "$(tools)"
       }
     ],
     "keybindings": [
@@ -185,6 +191,11 @@
       "editor/context": [
         {
           "command": "cortex.verifyHash",
+          "when": "editorLangId == 'cortex'",
+          "group": "cortex"
+        },
+        {
+          "command": "cortex.remediateFile",
           "when": "editorLangId == 'cortex'",
           "group": "cortex"
         }

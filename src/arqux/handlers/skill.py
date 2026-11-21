@@ -15,6 +15,7 @@ and $0 is updated accordingly.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -28,15 +29,28 @@ SKILL_DIR = "skills"
 ORIGINALS_DIR = "skills/originals"
 
 
-def _resolve_arqux_root(path: str | None = None) -> Path | None:
-    """Find the .arqux/ root from path (workspace or project)."""
+def _resolve_arqux_root(path: str | None = None, scope: str | None = None) -> Path | None:
+    """Find the .arqux/ root from path (workspace or project).
+
+    ``scope='project'`` and ``scope='workspace'`` force one level. Without
+    ``scope`` the deepest container that owns *path* wins: a path inside a
+    project edits the project copy; a path at the workspace root edits the
+    workspace copy. The old workspace-first order made project-level skills
+    unreachable from inside a project.
+    """
+    start = Path(path or os.getcwd()).resolve()
     ws = find_workspace_root(start=path)
-    if ws:
-        return ws  # find_workspace_root already returns .arqux/ path
     pr = find_write_project_root(start=path)
-    if pr:
-        return pr  # find_project_root already returns .arqux/ path
-    return None
+
+    if scope == "workspace":
+        return ws
+    if scope == "project":
+        return pr
+    if pr is not None and start.is_relative_to(pr.parent):
+        return pr
+    if ws is not None:
+        return ws
+    return pr
 
 
 def _skill_path(arqux: Path, name: str) -> Path:
@@ -70,7 +84,7 @@ def resolve_skill(arqux: Path, name: str) -> dict[str, Any]:
     Resolution order (root exact match always wins — backward compatible):
 
     1. Root exact: ``<name>.skill.md``, ``<name>.md``, ``<name>``.
-    2. Explicit relative path: ``workflows/w10-x`` (with/without suffix).
+    2. Explicit relative path: ``<subdir>/<name>`` (with/without suffix).
     3. Recursive unique match anywhere under ``skills/``.
 
     Ambiguity → ``AMBIGUOUS`` with candidates; nothing found →
@@ -534,6 +548,7 @@ def edit_skill(
     section: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    scope: str | None = None,
 ) -> CortexOUT:
     """Edit (read or write) a skill file in .arqux/skills/.
 
@@ -551,7 +566,7 @@ def edit_skill(
     content to write. Otherwise content is treated as raw text
     (retrocompatible).
     """
-    arqux = _resolve_arqux_root(path)
+    arqux = _resolve_arqux_root(path, scope)
     if arqux is None:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
 
@@ -656,12 +671,13 @@ def get_skill(
     content: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    scope: str | None = None,
 ) -> CortexOUT:
     """Read a skill file via the universal resolver (BLP-012, read-only).
 
     Explicit read counterpart to the read branch of ``skill.edit`` —
     no mutations, ever. Accepts root names (``protocol``), relative
-    subpaths (``workflows/w10-identity-handoff``) or unique nested names;
+    subpaths (``<subdir>/<name>``) or unique nested names;
     ambiguity and not-found return actionable guidance.
 
     ``content`` accepts a CORTEX entry string with key ``name``
@@ -676,7 +692,7 @@ def get_skill(
     if not name:
         return CortexOUT.error("name is required", code="INVALID_ARGS")
 
-    arqux = _resolve_arqux_root(path)
+    arqux = _resolve_arqux_root(path, scope)
     if arqux is None:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
 
@@ -687,7 +703,7 @@ def get_skill(
             code=resolved["code"] or "NOT_FOUND",
             candidates=resolved["candidates"] or None,
             available_skills=resolved["available_skills"] or None,
-            hint="Use skill.list (root skills) or a relative path like 'workflows/w10-x'.",
+            hint="Use skill.list (root skills) or a relative path like '<subdir>/<name>'.",
         )
 
     skill_path = resolved["path"]
@@ -920,8 +936,8 @@ handler_schemas = [
     {"name": "skill.convert", "fn": convert_skill, "description": "Convert a skill from original format to CORTEX ultra-dense.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "path": {"type": "string"}}, "required": ["name"]}},
     {"name": "skill.record", "fn": record_adaptation, "description": "Record a deviation (ADA) when a skill does not match the real context.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "expected": {"type": "string", "description": "What the skill says"}, "actual": {"type": "string", "description": "What was actually done"}, "reason": {"type": "string", "description": "Why the deviation occurred"}, "path": {"type": "string"}}, "required": ["name", "expected", "actual", "reason"]}},
     {"name": "skill.evolve", "fn": evolve_skill, "description": "Apply an approved adaptation to a skill. Default is dry-run.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "adaptation_id": {"type": "string", "description": "Adaptation entry selector"}, "apply": {"type": "boolean", "default": False, "description": "If true, apply the evolution"}, "path": {"type": "string"}}, "required": ["name", "adaptation_id"]}},
-    {"name": "skill.edit", "fn": edit_skill, "description": "Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009).", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name (e.g. handlers)"}, "content": {"type": "string", "description": "New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content."}, "section": {"type": "string", "description": "Section ID to replace (e.g. $0, $1, $2.1). Only valid with content."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
+    {"name": "skill.edit", "fn": edit_skill, "description": "Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009). scope=project|workspace selects the .arqux level when both exist.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name (e.g. handlers)"}, "content": {"type": "string", "description": "New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content."}, "section": {"type": "string", "description": "Section ID to replace (e.g. $0, $1, $2.1). Only valid with content."}, "scope": {"type": "string", "enum": ["project", "workspace"], "description": "Force project-level or workspace-level .arqux/skills."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
     {"name": "skill.list", "fn": list_skills, "description": "List all available skills in .arqux/skills/.", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}},
-    {"name": "skill.get", "fn": get_skill, "description": "Read a skill file via the universal resolver (BLP-012) — read-only counterpart of skill.edit. Accepts root names, relative subpaths ('workflows/w10-x') or unique nested names. NOT_FOUND/AMBIGUOUS return actionable guidance. Accepts content CORTEX with key name.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name or relative subpath (e.g. protocol, workflows/w10-identity-handoff)"}, "content": {"type": "string", "description": "CORTEX content with key name (BLP-010)."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
+    {"name": "skill.get", "fn": get_skill, "description": "Read a skill file via the universal resolver (BLP-012) — read-only counterpart of skill.edit. Accepts root names, relative subpaths ('<subdir>/<name>') or unique nested names. NOT_FOUND/AMBIGUOUS return actionable guidance. Accepts content CORTEX with key name; scope=project|workspace selects the .arqux level.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name or relative subpath (e.g. protocol, <subdir>/<skill>)"}, "content": {"type": "string", "description": "CORTEX content with key name (BLP-010)."}, "scope": {"type": "string", "enum": ["project", "workspace"], "description": "Force project-level or workspace-level .arqux/skills."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
     {"name": "skill.install", "fn": install_skill, "description": "Install a skill: import + validate + register in brain.cortex SKILLS/SKL (BLP-010 meta-handler). Supports dry_run mode.", "input_schema": {"type": "object", "properties": {"source": {"type": "string", "description": "Skill source."}, "name": {"type": "string", "description": "Skill name."}, "content": {"type": "string", "description": "CORTEX content with keys source, name, body."}, "dry_run": {"type": "boolean", "default": False, "description": "If true, report what would happen without modifying state."}, "path": {"type": "string"}}, "required": ["source", "name"]}},
 ]

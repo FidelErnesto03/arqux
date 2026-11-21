@@ -13,7 +13,11 @@ def _workspace(tmp_path: Path, agent: str = "jarvis") -> Path:
     arqux = tmp_path / ".arqux"
     (arqux / "identities").mkdir(parents=True)
     (arqux / "brain.cortex").write_text(
-        "$0\n\n"
+        "$0\n\n$0:format{cortex:1.0, encoding:UTF-8}\n\n"
+        'FCS:focus{type:"attrs", weight:"H", fields:"value:any?", '
+        'focus:"value", desc:"Active attention anchor", open:true}\n\n'
+        'OBJ:objective{type:"attrs", weight:"H", fields:"value:any?", '
+        'focus:"value", desc:"Active goal with success criterion", open:true}\n\n'
         "$2: FOCUS\n"
         'FCS:current{what:"tests", priority:"high", survive:"work", status:"current"}\n\n'
         'OBJ:current{goal:"tests", success:"ok", survive:"work", status:"current"}\n\n'

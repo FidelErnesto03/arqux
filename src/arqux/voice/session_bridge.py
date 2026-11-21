@@ -24,8 +24,8 @@ class VoiceSessionBridge:
     def attach(self, session_id: str) -> dict[str, Any]:
         state = self.bus.attach_voice(session_id, self.owner)
         session = self.bus.session
-        assert session is not None
-        assert session.bridge_lease is not None
+        if session is None or session.bridge_lease is None:
+            raise RuntimeError("voice bridge lease is not available")
         self._session_id = session_id
         self._lease_nonce = session.bridge_lease.nonce
         self._attached = True

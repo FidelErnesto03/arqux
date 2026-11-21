@@ -29,14 +29,19 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .concurrency import file_lock, reentrant_file_lock
-from .constants import ARQUX_DIR, BRAIN_CORTEX
-from .state import crud_add, crud_list, crud_update, find_project_root
+from .brain_paths import (
+    TIMELOG_DIR,
+    brain_lock,
+    brain_lock_path,  # noqa: F401 — re-export for callers
+    brain_path,
+    ensure_timelog_registered,
+    timelog_name,
+)
+from .concurrency import file_lock
+from .state import crud_add, crud_list, crud_update
 
 SESSION_SECTION = "$5"  # legacy position — retained for reference only
 SESSION_SIGIL = "SES"
@@ -49,23 +54,6 @@ SESSION_LOCK = ".sessions.lock"
 # Sidecar next to the artifact itself: brain.cortex -> brain.cortex.lock.
 # The CRUD read-modify-write takes the same path, so the two exclusions are one.
 BRAIN_LOCK_SUFFIX = ".lock"
-TIMELOG_DIR = "timelog"
-
-
-def brain_path(project_root: Path | str) -> Path:
-    """Resolve ``<project>/.arqux/brain.cortex`` for *project_root*.
-
-    A path that already points at a ``.arqux`` directory must not get a second
-    one: that fallback created ``.arqux/.arqux/brain.cortex.lock``, the nested
-    tree the doctor reports as FAIL (BLP-009 guard, residual path).
-    """
-    root = find_project_root(start=str(project_root))
-    if root is not None:
-        return root / "brain.cortex"
-    base = Path(project_root)
-    if base.name == ARQUX_DIR:
-        return base / BRAIN_CORTEX
-    return base / ".arqux" / "brain.cortex"
 
 
 def lock_path(project_root: Path | str) -> Path:
@@ -73,36 +61,9 @@ def lock_path(project_root: Path | str) -> Path:
     return brain_path(project_root).parent / SESSION_LOCK
 
 
-def brain_lock_path(project_root: Path | str) -> Path:
-    """Path of the brain-wide write lock shared by every brain writer."""
-    return brain_path(project_root).with_name(brain_path(project_root).name + BRAIN_LOCK_SUFFIX)
-
-
-@contextmanager
-def brain_lock(project_root: Path | str) -> Iterator[None]:
-    """Reentrant brain-wide write lock (see ``concurrency.reentrant_file_lock``)."""
-    with reentrant_file_lock(brain_lock_path(project_root)):
-        yield
-
-
 def now_utc() -> str:
     """Current UTC timestamp in the brain's ISO-8601 ``Z`` form."""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def timestamp_slug(opened_at: str) -> str:
-    """``2026-10-14T23:02:57Z`` -> ``20261014_230257``."""
-    digits = re.sub(r"[^0-9]", "", opened_at)
-    return f"{digits[0:8]}_{digits[8:14]}" if len(digits) >= 14 else digits
-
-
-def timelog_name(session_id: str, opened_at: str) -> str:
-    """Canonical timelog file name: ``SESXXX_yyyymmdd_hhmiss.cortex``.
-
-    Derived from the session id and the *original* UTC start. Numbers wider than
-    three digits are never truncated.
-    """
-    return f"{session_id}_{timestamp_slug(opened_at)}.cortex"
 
 
 def timelog_path(project_root: Path | str, session_id: str, opened_at: str) -> Path:
@@ -310,10 +271,10 @@ def open_session(
         # Second file: the canonical timelog (BLP-002). Opening is deliberately
         # not atomic across the two files; the phase is recorded so a retry can
         # complete the same session instead of opening a second one.
-        from .timelog_store import ensure_timelog
-
-        timelog = ensure_timelog(project_root, {"session_id": session_id, **value},
-                                   operation_ref="session.open")
+        timelog = ensure_timelog_registered(
+            project_root, {"session_id": session_id, **value},
+            operation_ref="session.open",
+        )
         value["timelog_state"] = timelog.get("state", "unknown")
         crud_update(path, f"{ses_sec}/{SESSION_SIGIL}:{session_id}",
                     set_={"timelog_state": value["timelog_state"],

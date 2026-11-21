@@ -7,9 +7,12 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import os
 import shutil
 import tarfile
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -85,6 +88,23 @@ def backup(path: str | None = None, ctx: Any = None) -> CortexOUT:
     )
 
 
+def _validated_members(tar: tarfile.TarFile, root: Path) -> list[tarfile.TarInfo]:
+    """Reject archive members that could escape *root* or add links."""
+    root_resolved = root.resolve()
+    members: list[tarfile.TarInfo] = []
+    for member in tar.getmembers():
+        rel = Path(member.name)
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError(f"unsafe archive member: {member.name}")
+        if member.issym() or member.islnk():
+            raise ValueError(f"archive links are not allowed: {member.name}")
+        target = (root_resolved / rel).resolve()
+        if not target.is_relative_to(root_resolved):
+            raise ValueError(f"archive member escapes workspace: {member.name}")
+        members.append(member)
+    return members
+
+
 def restore(
     backup_path_str: str,
     path: str | None = None,
@@ -94,8 +114,9 @@ def restore(
 
     Steps:
     1. Verify sha256 integrity
-    2. Back up current .arqux/ (if exists) to .arqux.prev/
-    3. Extract backup
+    2. Validate every archive member (no absolute paths, ``..`` or links)
+    3. Extract into a temporary directory inside the workspace
+    4. Swap the staged ``.arqux/`` into place, keeping ``.arqux.prev``
     """
     backup_path = Path(backup_path_str).resolve()
     if not backup_path.exists():
@@ -123,15 +144,39 @@ def restore(
         )
 
     arqux_dir = ws_root / ARQUX_DIR
-    if arqux_dir.is_dir():
-        prev_dir = ws_root / f"{ARQUX_DIR}.prev"
-        if prev_dir.exists():
-            shutil.rmtree(prev_dir)
-        shutil.copytree(arqux_dir, prev_dir)
-        shutil.rmtree(arqux_dir)
+    prev_dir = ws_root / f"{ARQUX_DIR}.prev"
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".{ARQUX_DIR}-restore-", dir=ws_root))
+    try:
+        with tarfile.open(backup_path, "r:gz") as tar:
+            members = _validated_members(tar, ws_root)
+            try:
+                tar.extractall(path=tmp_dir, members=members, filter="data")
+            except TypeError:  # Python without extraction filters
+                tar.extractall(path=tmp_dir, members=members)
 
-    with tarfile.open(backup_path, "r:gz") as tar:
-        tar.extractall(path=ws_root)
+        staged = tmp_dir / ARQUX_DIR
+        if not staged.is_dir():
+            raise ValueError(f"backup does not contain {ARQUX_DIR}/")
+
+        if arqux_dir.is_dir():
+            if prev_dir.exists():
+                shutil.rmtree(prev_dir)
+            os.replace(arqux_dir, prev_dir)
+        os.replace(staged, arqux_dir)
+    except Exception as exc:  # noqa: BLE001
+        # Never leave the workspace without its governance directory: if the
+        # swap already moved the original aside, put it back.
+        if not arqux_dir.exists() and prev_dir.exists():
+            with contextlib.suppress(OSError):
+                os.replace(prev_dir, arqux_dir)
+        return CortexOUT.error(
+            f"restore failed: {exc}",
+            code="RESTORE_UNSAFE_ARCHIVE"
+            if isinstance(exc, ValueError)
+            else "RESTORE_FAILED",
+        )
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
     if not arqux_dir.is_dir():
         return CortexOUT.error("restore failed: .arqux/ not found after extraction", code="RESTORE_FAILED")
@@ -140,5 +185,5 @@ def restore(
         f"restore ok from {backup_path.name}",
         backup=backup_path.name,
         restored=str(arqux_dir),
-        previous_backup=str(ws_root / f"{ARQUX_DIR}.prev") if (ws_root / f"{ARQUX_DIR}.prev").exists() else None,
+        previous_backup=str(prev_dir) if prev_dir.exists() else None,
     )

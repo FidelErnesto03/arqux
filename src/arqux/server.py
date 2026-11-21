@@ -24,6 +24,7 @@ from .constants import (
     PRODUCT_NAME,
     PRODUCT_NAME_TITLE,
 )
+from .core.state._project import CortexParseError
 from .cortex_out import CortexOUT
 from .execution import (
     authoritative_execution_key,
@@ -145,6 +146,15 @@ def _wrap_handler(name: str, handler: Any) -> Any:
             elif hasattr(result, "message"):
                 return str(result.message)
             return str(result)
+        except CortexParseError as exc:
+            # A sigil artifact that cannot be parsed strictly is a governed
+            # condition, not an internal failure: report the actionable code.
+            return CortexOUT.profile(
+                OUT_ERROR,
+                f"ERROR code=PARSE_ERROR handler={name} message={exc} "
+                "remediation=cortex.verify the artifact; repair metadata from "
+                "filename/cycle or restore a validated backup",
+            ).to_text()
         except Exception as exc:  # noqa: BLE001
             return CortexOUT.profile(
                 OUT_ERROR,

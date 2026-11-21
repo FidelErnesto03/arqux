@@ -38,7 +38,7 @@ _HAS_CORTEX_PARSER = False
 _parse_cortex = None
 
 # The codec may resolve to the local dev repo — that's intentional.
-_CODEC_PATH = Path("/home/vatrox/workspace/CODEC-CORTEX")
+_CODEC_PATH = Path(__file__).resolve().parents[2] / "CODEC-CORTEX"
 if _CODEC_PATH.is_dir() and str(_CODEC_PATH) not in sys.path:
     sys.path.insert(0, str(_CODEC_PATH))
 

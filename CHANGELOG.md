@@ -2,6 +2,18 @@
 
 All notable changes to ArqUX are documented here.
 
+## [Unreleased]
+
+### Removed
+
+- **Biblioteca de workflows archivada** (`workflows.skill.md` +
+  `skills/workflows/*.md`) por decisión del Arquitecto (2026-11-20):
+  estaba dormida (sin uso en SES001–SES023), era redundante con
+  `protocol.skill.md`, `blueprint-synthesize.skill.md` y `handler.how_to`,
+  y arrastraba drift (w00 inexistente, w12/w14 ausentes, índice
+  desincronizado). Ya no se empaqueta ni se copia en `workspace.init`.
+  Copia histórica: `archive/hygiene-20261120/workflows-skill/`.
+
 ## [1.0.0] — estable (spec nicho.md completa: 13/13 REQs)
 
 > Primera versión **1.0** de ArqUX. Los 13 requisitos ejecutables de

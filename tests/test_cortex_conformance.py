@@ -28,7 +28,7 @@ from arqux.cortex.reader import cortex_to_dict
 from arqux.cortex.writer import write_cortex_from_json
 
 ARQUX_ROOT = Path(__file__).resolve().parent.parent
-CODEC_ROOT = Path("/home/vatrox/workspace/CODEC-CORTEX")
+CODEC_ROOT = Path(__file__).resolve().parents[2] / "CODEC-CORTEX"
 
 # Legacy 0.6.x codec — kept as an optional equivalence oracle. Under the
 # codec-cortex>=1.0 pin ``cortex.core`` no longer exists; tests assert the

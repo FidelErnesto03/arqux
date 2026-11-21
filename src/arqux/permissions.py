@@ -637,6 +637,15 @@ def deny(role: str, handler: str, reason: str = "not_allowed") -> PermissionDeni
     )
 
 
+_CONTEXT_GETTER: Callable[..., Any] | None = None
+
+
+def register_context_getter(getter: Callable[..., Any]) -> None:
+    """Inject the session context reader without importing handlers.session."""
+    global _CONTEXT_GETTER
+    _CONTEXT_GETTER = getter
+
+
 def resolve_active_role(path: str | None = None) -> str | None:
     """Governance role of the ACTIVE identity, from the session context pointer.
 
@@ -645,9 +654,10 @@ def resolve_active_role(path: str | None = None) -> str | None:
     agent named in the context pointer, or ``None`` when there is no pointer or
     the agent is unknown (the caller then keeps the env role).
     """
+    if _CONTEXT_GETTER is None:
+        return None
     try:
-        from .handlers.session import context_get  # lazy: handlers import permissions
-        out = context_get(path=path)
+        out = _CONTEXT_GETTER(path=path)
     except Exception:  # noqa: BLE001 — resolution is best-effort
         return None
     if getattr(out, "profile", "") == OUT_ERROR:

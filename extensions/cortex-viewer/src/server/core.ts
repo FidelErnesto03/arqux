@@ -304,6 +304,18 @@ export function codeActions(
       }
     }
   }
+  // Deterministic remediation entry point (viewer-side catalog).
+  // Available whenever the codec reports at least one error; the command
+  // builds the plan, gates every candidate and asks for confirmation.
+  if (diagnostics.some((d) => String(d.source) === 'codec-cortex' && d.severity === 1)) {
+    actions.push(CodeAction.create(
+      'Remediar archivo (determinista)',
+      Command.create(
+        'Remediar archivo (determinista)',
+        'cortex.remediateFile',
+        [uri]),
+      CodeActionKind.QuickFix));
+  }
   return actions;
 }
 

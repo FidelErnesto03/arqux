@@ -12,6 +12,8 @@ import re
 logger = logging.getLogger(__name__)
 from pathlib import Path
 
+from ...core.primitives import split_top_level as _split_top_level
+
 
 def no_sections_hint(content: str) -> str:
     """Actionable hint when parse_content_sections() found nothing.
@@ -109,36 +111,6 @@ def _extract_brace_body(text: str, start: int) -> str | None:
                 return text[start + 1 : i]
         i += 1
     return None
-
-
-def _split_top_level(text: str, sep: str) -> list[str]:
-    """Split *text* on *sep* but not inside ``{…}`` or ``"…"`` blocks."""
-    parts: list[str] = []
-    depth = 0
-    in_quote = False
-    current: list[str] = []
-    for ch in text:
-        if ch in ('"', "'") and not in_quote:
-            in_quote = True
-            current.append(ch)
-        elif in_quote and ch in ('"', "'"):
-            in_quote = False
-            current.append(ch)
-        elif ch == "{" and not in_quote:
-            depth += 1
-            current.append(ch)
-        elif ch == "}" and not in_quote:
-            depth -= 1
-            current.append(ch)
-        elif ch == sep and depth == 0 and not in_quote:
-            parts.append("".join(current).strip())
-            current = []
-        else:
-            current.append(ch)
-    remaining = "".join(current).strip()
-    if remaining:
-        parts.append(remaining)
-    return parts
 
 
 # ---------------------------------------------------------------------------

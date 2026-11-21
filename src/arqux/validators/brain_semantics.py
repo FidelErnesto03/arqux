@@ -16,6 +16,7 @@ job (start a new planning cycle).
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import Any
 
 from ..constants import (
@@ -25,6 +26,7 @@ from ..constants import (
     VALID_STATUSES,
     BrainSection,
 )
+from ..core.primitives import parse_attrs
 from .base import BaseValidator, ValidationResult
 
 # Regex matching a sigil entry: SIGIL:name{attrs}
@@ -34,22 +36,7 @@ _SIGIL_ENTRY_RE = re.compile(
 )
 
 
-def _parse_attrs(attrs_text: str) -> dict[str, str]:
-    """Parse ``key:"value", key2:'value2', key3:bar`` into a dict.
-
-    Values may be quoted (single or double) or bare strings. Bare numeric
-    values are returned as strings (callers do their own coercion).
-    """
-    result: dict[str, str] = {}
-    for m in re.finditer(r'(\w+)\s*:\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[^,}\s]+)', attrs_text):
-        key = m.group(1)
-        val = m.group(2)
-        if (val.startswith('"') and val.endswith('"')) or (
-            val.startswith("'") and val.endswith("'")
-        ):
-            val = val[1:-1]
-        result[key.lower()] = val.lower()
-    return result
+_parse_attrs = partial(parse_attrs, lower=True)
 
 
 def _extract_sigils_from_section(payload: str, section_id: str,

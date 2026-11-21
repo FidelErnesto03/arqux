@@ -79,7 +79,10 @@ def update_blueprint(
     bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
-    assert body is not None  # _find_blueprint guarantees body on success
+    if body is None:
+        return CortexOUT.error(
+            f"blueprint {bp_id} has no body", code="INTERNAL_STATE"
+        )
 
     fm["updated_at"] = _now_iso()
     markers_before = frozenset(re.findall(_BLP_OPEN_RE, body))

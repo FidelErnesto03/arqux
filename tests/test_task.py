@@ -113,3 +113,82 @@ def test_task_read_returns_content(workspace_root: Path, governor_ctx) -> None:
         assert "task.read ok" in result.to_text()
     finally:
         os.chdir(cwd)
+
+
+def test_task_update_refuses_unparseable_artifact(workspace_root: Path, governor_ctx) -> None:
+    """A corrupted task must fail closed instead of being rewritten empty."""
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        tfile = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-001.cortex"
+        )
+        text = tfile.read_text(encoding="utf-8")
+        corrupted = text.replace(
+            "$0\n", "$0\n$0:format{cortex:1.0, encoding:UTF-8}\n", 1
+        )
+        assert corrupted != text
+        tfile.write_text(corrupted, encoding="utf-8")
+
+        result = task.update_task(task_id="T-001", note="should fail", ctx=governor_ctx)
+        assert "TASK_PARSE_ERROR" in result.to_text()
+        # The artifact is untouched: no empty metadata was written over it.
+        assert 'id:"T-001"' in tfile.read_text(encoding="utf-8")
+    finally:
+        os.chdir(cwd)
+
+
+def test_task_list_survives_unparseable_artifact(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """One corrupt task must not take down the whole listing (audit O1)."""
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Healthy", ctx=governor_ctx)
+        task.create_task(obj="Broken", ctx=governor_ctx)
+        tfile = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-002.cortex"
+        )
+        text = tfile.read_text(encoding="utf-8")
+        tfile.write_text(
+            text.replace("$0\n", "$0\n$0:format{cortex:1.0, encoding:UTF-8}\n", 1),
+            encoding="utf-8",
+        )
+
+        result = task.list_tasks(cycle="CYCLE-01")
+        assert result.fields["total"] == 2
+        assert result.fields["parse_errors"][0]["id"] == "T-002"
+        statuses = {t["id"]: t["status"] for t in result.fields["tasks"]}
+        assert statuses["T-001"] == "draft"
+        assert statuses["T-002"] is None
+    finally:
+        os.chdir(cwd)
+
+
+def test_task_update_preserves_note_and_evidence(
+    workspace_root: Path, governor_ctx, executor_ctx
+) -> None:
+    """A rewrite must not drop NOTE/EVIDENCE sections (audit O8)."""
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", assignee="test-executor", ctx=governor_ctx)
+        task.claim_task(task_id="T-001", ctx=executor_ctx)
+        task.complete_task(
+            task_id="T-001", evidence="evidencia preservada", ctx=executor_ctx
+        )
+        task.update_task(task_id="T-001", note="nota posterior", ctx=governor_ctx)
+        task.update_task(task_id="T-001", note="nota final", ctx=governor_ctx)
+        text = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-001.cortex"
+        ).read_text(encoding="utf-8")
+        assert "evidencia preservada" in text
+        assert "nota posterior" in text
+        assert "nota final" in text
+    finally:
+        os.chdir(cwd)

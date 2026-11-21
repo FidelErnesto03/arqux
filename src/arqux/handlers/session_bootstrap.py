@@ -1,0 +1,495 @@
+"""``session.bootstrap`` — workspace/project bootstrap in STANDBY (BLP-008).
+
+AXM:standby_first: a bootstrap presents the workspace (or the nearest project)
+without auto-selecting a project or a cycle, and answers on two channels:
+
+* ``cortex_context`` — machine-readable context (canal I);
+* ``hcortex_dashboard`` — markdown dashboard (canal E).
+
+The nearest ``.arqux/`` wins, so a path inside a governed project binds that
+project even when a workspace encloses it (issue:
+session-bootstrap-resolves-upward). The identity contract travels as a bounded
+reference — resolved path, source and a sigil -> entry-names summary — never as
+the whole ``<agent>.cortex`` file (issue: session-bootstrap-embeds).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
+from ..cortex_out import CortexOUT
+from ..execution import authoritative_execution_key
+from ..permissions import PermissionContext
+from ..pulse import record_pulse
+from ..session_identity import current_session_ref
+from ..state import find_workspace_root
+
+
+def _resolve_bootstrap_scope(start: Path) -> tuple[str, Path] | None:
+    """Nearest ``.arqux/`` at or above *start*, classified project vs workspace.
+
+    A ``.arqux/`` holding ``brain.cortex`` is a governed project; one holding
+    only ``meta-brain.cortex`` is a workspace. The CLOSEST ancestor wins, so
+    an explicit path inside a project binds that project even when a
+    workspace encloses it — the workspace level is reached only from
+    genuinely workspace-level paths (issue: session-bootstrap-resolves-upward;
+    previously find_workspace_root ran first and every project path inside a
+    workspace resolved to the workspace).
+    """
+    cursor = start
+    # Path already inside a .arqux/ directory (BC-6 parity with
+    # find_project_root: never double-nest).
+    if cursor.name == ARQUX_DIR:
+        if (cursor / BRAIN_CORTEX).exists():
+            return ("project", cursor)
+        if (cursor / META_BRAIN_CORTEX).exists():
+            return ("workspace", cursor)
+        return None
+    while True:
+        candidate = cursor / ARQUX_DIR
+        if (candidate / BRAIN_CORTEX).exists():
+            return ("project", candidate)
+        if (candidate / META_BRAIN_CORTEX).exists():
+            return ("workspace", candidate)
+        if cursor.parent == cursor:
+            return None
+        cursor = cursor.parent
+
+
+#: Cap on entry heads included in the bootstrap identity contract summary.
+_IDENTITY_SUMMARY_CAP = 100
+
+#: Head of a CORTEX entry — ``SIGIL:name`` at line start.
+_IDENTITY_ENTRY_RE = re.compile(r"(?m)^([A-Z][A-Z0-9]{1,11}):([^\s{:]+)")
+
+
+def _identity_summary(content: str) -> dict[str, list[str]]:
+    """sigil → entry names — a bounded contract summary of an identity file.
+
+    GSIG glossary declarations are schema, not contract, and are skipped.
+    """
+    summary: dict[str, list[str]] = {}
+    count = 0
+    for m in _IDENTITY_ENTRY_RE.finditer(content):
+        sigil, name = m.group(1), m.group(2)
+        if sigil == "GSIG":
+            continue
+        names = summary.setdefault(sigil, [])
+        if name not in names:
+            names.append(name)
+            count += 1
+            if count >= _IDENTITY_SUMMARY_CAP:
+                break
+    return summary
+
+
+def _identity_reference(
+    agent_id: str,
+    bases: list[tuple[Path, str]],
+) -> tuple[dict[str, Any], str]:
+    """Bounded identity reference for the bootstrap ``cortex_context``.
+
+    The bootstrap payload used to embed the whole ``<agent>.cortex`` file as
+    escaped text — several KB per call (issue: session-bootstrap-embeds).
+    The reference carries just enough to locate and gauge the contract:
+    resolved ``path``, ``source`` and a sigil → entry-names ``contracts``
+    summary. Returns ``(reference, source)``; ``source`` is "" when no
+    identity file resolved under *bases*.
+    """
+    for base, source in bases:
+        candidate = base / f"{agent_id}.cortex"
+        if not candidate.exists():
+            continue
+        try:
+            content = candidate.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        return {
+            "agent_id": agent_id,
+            "source": source,
+            "path": str(candidate),
+            "contracts": _identity_summary(content),
+        }, source
+    return {
+        "agent_id": agent_id,
+        "source": None,
+        "path": None,
+        "contracts": {},
+    }, ""
+
+
+def _list_projects_from_meta(ws_root: Path) -> list[dict[str, str]]:
+    """Extract project DOM entries from the workspace meta-brain.cortex."""
+    meta_path = ws_root / "meta-brain.cortex"
+    if not meta_path.exists():
+        return []
+    try:
+        text = meta_path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    projects: list[dict[str, str]] = []
+    for m in re.finditer(
+        r'DOM:(\w+)\s*\{[^}]*?(?:name:"([^"]*)"[^}]*?path:"([^"]*)"'
+        r'|[^}]*?path:"([^"]*)"[^}]*?name:"([^"]*)")[^}]*?\}',
+        text,
+    ):
+        name = m.group(2) or m.group(5) or m.group(1)
+        path_rel = m.group(3) or m.group(4) or ""
+        projects.append({"name": name, "path": path_rel})
+    # Fallback: scan subdirectories with .arqux/brain.cortex
+    if not projects:
+        for child in sorted(ws_root.parent.iterdir()):
+            if (child / ARQUX_DIR / BRAIN_CORTEX).exists():
+                projects.append({"name": child.name, "path": child.name})
+    return projects
+
+
+def _bootstrap_workspace(
+    ws_root: Path,
+    start: Path,
+    agent_id: str,
+    ctx: PermissionContext | None,
+) -> CortexOUT:
+    """Build a workspace-level bootstrap (no project auto-binding)."""
+    from ..constants import IDENTITIES_DIR as _IDENTITIES_DIR
+
+    # 1. List projects from meta-brain.
+    projects = _list_projects_from_meta(ws_root)
+    project_names = [p["name"] for p in projects]
+
+    # 2. List skills.
+    skills_dir = ws_root / "skills"
+    skills: list[str] = []
+    if skills_dir.exists():
+        for f in sorted(skills_dir.iterdir()):
+            if f.is_file() and f.name.endswith(".skill.md"):
+                skills.append(f.stem.removesuffix(".skill"))
+
+    # 3. Resolve the identity contract as a REFERENCE (agent_id + path +
+    # contract summary) — embedding the raw file cost several KB per call
+    # (issue: session-bootstrap-embeds).
+    identity_ref, identity_source = _identity_reference(
+        agent_id,
+        [
+            (ws_root / "identities", "workspace"),
+            (_IDENTITIES_DIR, "package"),
+        ],
+    )
+
+    # 4. Build cortex_context (workspace-level, no project/cycle binding).
+    cortex_context: dict[str, Any] = {
+        "found": True,
+        "kind": "workspace",
+        "start": str(start),
+        "arqux_path": str(ws_root),
+        "project": None,
+        "project_path": None,
+        "governor": None,
+        "cycle": None,
+        "cycles": [],
+        "projects": project_names,
+        "agents": [],
+        "skills": skills,
+        "brain": {},
+        "identity": identity_ref,
+        "identity_source": identity_source,
+        "agent_id": agent_id,
+    }
+
+    # 5. Build workspace dashboard.
+    dashboard_parts: list[str] = []
+    dashboard_parts.append("# Session Bootstrap — Workspace")
+    dashboard_parts.append("")
+    dashboard_parts.append("**STANDBY** — no project auto-selected.")
+    dashboard_parts.append(f"**Workspace:** `{ws_root.parent}`")
+    dashboard_parts.append(f"**Agent:** `{agent_id}`")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Available Projects")
+    if projects:
+        for p in projects:
+            dashboard_parts.append(f"- `{p['name']}`")
+    else:
+        dashboard_parts.append("_No projects registered._")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Skills Available")
+    if skills:
+        for s in skills:
+            dashboard_parts.append(f"- `{s}`")
+    else:
+        dashboard_parts.append("_No skills installed._")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Identity")
+    dashboard_parts.append(f"Source: `{identity_source or 'none'}`")
+    dashboard_parts.append("")
+    dashboard_parts.append(
+        "**Choose a project** with `session.context.set` "
+        "or `project.status` to begin working."
+    )
+
+    hcortex_dashboard = "\n".join(dashboard_parts)
+
+    # PULSE.
+    _record_bootstrap_pulse(ws_root, ctx, agent_id=agent_id, project="")
+
+    return CortexOUT.work(
+        f"session.bootstrap ok kind=workspace projects={len(projects)} "
+        f"skills={len(skills)}",
+        found=True,
+        kind="workspace",
+        start=str(start),
+        agent_id=agent_id,
+        cortex_context=cortex_context,
+        hcortex_dashboard=hcortex_dashboard,
+        warnings=[
+            "TIMELOG_UNBOUND: bootstrap at workspace level binds no session — "
+            "no timelog is recording. When the Architect names a project, call "
+            "session.context_set(project, scope) to open the SES before work starts."
+        ],
+    )
+
+
+def _bootstrap_project(
+    project_arqux: Path,
+    start: Path,
+    agent_id: str,
+    ctx: PermissionContext | None,
+) -> CortexOUT:
+    """Build a project-level bootstrap.
+
+    Fires when the start path resolves to a project ``.arqux/`` — either a
+    standalone project or one nested inside a workspace (the project wins
+    over its enclosing workspace; issue: session-bootstrap-resolves-upward).
+    """
+    from ..constants import CYCLES_DIR as _CYCLES_DIR
+    from ..constants import IDENTITIES_DIR as _IDENTITIES_DIR
+    from ..state import read_brain as _read_brain
+
+    project_root_parent = project_arqux.parent
+
+    # 1. Read brain.
+    fm, sections, raw = _read_brain(project_root_parent)
+    project_name = fm.get("project", "") or project_root_parent.name
+    governor = fm.get("governor", "")
+
+    # 2. List cycles (no auto-selection).
+    cycles_base = project_arqux / _CYCLES_DIR
+    cycles: list[dict[str, Any]] = []
+    if cycles_base.exists():
+        for cdir in sorted(cycles_base.iterdir()):
+            if not cdir.is_dir():
+                continue
+            manifest = cdir / "MANIFEST.md"
+            cycle_status = ""
+            if manifest.exists():
+                try:
+                    mf_text = manifest.read_text(encoding="utf-8")
+                    m = re.search(r"status:\s*[\"']?(\w+)", mf_text)
+                    if m:
+                        cycle_status = m.group(1)
+                except OSError:
+                    pass
+            cycles.append({"id": cdir.name, "status": cycle_status})
+
+    # 3. Parse bound agents from SESSIONS.
+    agents: list[dict[str, str]] = []
+    sessions_text = sections.get("SESSIONS", "")
+    for line in sessions_text.splitlines():
+        line = line.strip()
+        if not line.startswith("-"):
+            continue
+        m = re.search(r"agent=([^\s]+)", line)
+        if m:
+            agents.append({"agent_id": m.group(1), "raw": line})
+
+    # 4. List skills.
+    skills_dir = project_arqux / "skills"
+    skills: list[str] = []
+    if skills_dir.exists():
+        for f in sorted(skills_dir.iterdir()):
+            if f.is_file() and f.name.endswith(".skill.md"):
+                skills.append(f.stem.removesuffix(".skill"))
+
+    # 5. Resolve the identity contract as a REFERENCE (bounded payload —
+    # issue: session-bootstrap-embeds). Identity contracts live at
+    # workspace level (AXM:identity_loading), so an enclosing workspace's
+    # identities dir is consulted between the project's and the package's.
+    identity_bases: list[tuple[Path, str]] = [
+        (project_arqux / "identities", "project"),
+    ]
+    enclosing_ws = find_workspace_root(start=project_root_parent)
+    if enclosing_ws is not None:
+        identity_bases.append((enclosing_ws / "identities", "workspace"))
+    identity_bases.append((_IDENTITIES_DIR, "package"))
+    identity_ref, identity_source = _identity_reference(agent_id, identity_bases)
+
+    # Build canal-I cortex_context dict.
+    cortex_context: dict[str, Any] = {
+        "found": True,
+        "kind": "project",
+        "start": str(start),
+        "arqux_path": str(project_arqux),
+        "project": project_name,
+        "project_path": str(project_root_parent),
+        "governor": governor,
+        "cycle": None,
+        "cycles": cycles,
+        "projects": [project_name],
+        "agents": agents,
+        "skills": skills,
+        "brain": {
+            "focus": sections.get("FOCUS", ""),
+            "objectives": sections.get("OBJECTIVES", ""),
+            "active_context": sections.get("ACTIVE_CONTEXT", ""),
+            "lessons": sections.get("LESSONS", ""),
+            "risks": sections.get("RISKS", ""),
+        },
+        "identity": identity_ref,
+        "identity_source": identity_source,
+        "agent_id": agent_id,
+    }
+
+    # Build canal-E hcortex_dashboard markdown.
+    dashboard_parts: list[str] = []
+    dashboard_parts.append(f"# Session Bootstrap — {project_name}")
+    dashboard_parts.append("")
+    dashboard_parts.append("**STANDBY** — no cycle auto-selected.")
+    dashboard_parts.append(f"**Project:** `{project_name}`")
+    dashboard_parts.append(f"**Path:** `{project_root_parent}`")
+    dashboard_parts.append(f"**Governor:** `{governor or '(unset)'}`")
+    dashboard_parts.append(f"**Agent:** `{agent_id}` (identity: `{identity_source or 'none'}`)")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Cycles")
+    if cycles:
+        for c in cycles:
+            dashboard_parts.append(
+                f"- `{c['id']}` — status: `{c.get('status', '?')}`"
+            )
+    else:
+        dashboard_parts.append("_No cycles yet._")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Bound Agents")
+    if agents:
+        for a in agents:
+            dashboard_parts.append(f"- `{a['agent_id']}`")
+    else:
+        dashboard_parts.append("_No agents bound._")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Skills Available")
+    if skills:
+        for s in skills:
+            dashboard_parts.append(f"- `{s}`")
+    else:
+        dashboard_parts.append("_No skills installed._")
+    dashboard_parts.append("")
+    dashboard_parts.append("## Brain Focus")
+    focus = sections.get("FOCUS", "").strip()
+    dashboard_parts.append(focus if focus else "_(no focus set)_")
+    dashboard_parts.append("")
+
+    hcortex_dashboard = "\n".join(dashboard_parts)
+
+    # PULSE.
+    _record_bootstrap_pulse(project_arqux, ctx, agent_id=agent_id, project=project_name)
+
+    return CortexOUT.work(
+        f"session.bootstrap ok kind=project project={project_name} "
+        f"cycles={len(cycles)} agents={len(agents)} skills={len(skills)}",
+        found=True,
+        kind="project",
+        start=str(start),
+        agent_id=agent_id,
+        cortex_context=cortex_context,
+        hcortex_dashboard=hcortex_dashboard,
+    )
+
+
+def bootstrap(
+    path: str | None = None,
+    *,
+    agent_id: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Bootstrap a session — workspace-first, no project/cycle auto-binding.
+
+    AXM:standby_first — the session begins in STANDBY. The bootstrap
+    presents the workspace dashboard and available projects without
+    auto-selecting any.
+
+    Returns TWO outputs:
+    - ``cortex_context`` (dict, canal I): machine-readable context.
+    - ``hcortex_dashboard`` (str, canal E): markdown dashboard.
+
+    If no ``.arqux/`` is found, returns an informative message.
+    """
+    import os as _os
+    from pathlib import Path as _Path
+
+    start = _Path(path or _os.getcwd()).resolve()
+
+    # The authenticated context is authoritative.  An explicit agent_id is
+    # presentation-only input and must not be allowed to impersonate another
+    # identity (BLP-002).
+    authenticated_agent = (ctx or PermissionContext.from_env()).agent_id or "alfred"
+    if agent_id and agent_id.casefold() != authenticated_agent.casefold():
+        return CortexOUT.error(
+            f"requested agent_id={agent_id!r} does not match authenticated agent={authenticated_agent!r}",
+            code="IDENTITY_MISMATCH",
+        )
+    agent_id = authenticated_agent.casefold()
+
+    # Nearest .arqux wins: a path inside a governed project bootstraps THAT
+    # project context; only a genuinely workspace-level path (or one inside
+    # the workspace but outside every project) binds the workspace level.
+    resolved = _resolve_bootstrap_scope(start)
+    if resolved is not None:
+        kind, arqux_root = resolved
+        if kind == "project":
+            return _bootstrap_project(arqux_root, start, agent_id, ctx)
+        return _bootstrap_workspace(arqux_root, start, agent_id, ctx)
+
+    # No .arqux/ found — informative message, NOT an error.
+    return CortexOUT.work(
+        f"session.bootstrap ok found=false start={start}",
+        found=False,
+        kind=None,
+        start=str(start),
+        cortex_context={"found": False, "start": str(start)},
+        hcortex_dashboard=(
+            f"# Session Bootstrap\n\n"
+            f"**Status:** No `.arqux/` directory found.\n\n"
+            f"**Start path:** `{start}`\n\n"
+            f"To bootstrap a session, initialise a workspace first:\n\n"
+            f"```\n"
+            f"arqux workspace init\n"
+            f"arqux project init --name <project-name>\n"
+            f"```\n"
+        ),
+        agent_id=agent_id,
+    )
+
+
+def _record_bootstrap_pulse(
+    arqux_root: Path,
+    ctx: PermissionContext | None,
+    *,
+    agent_id: str,
+    project: str,
+) -> None:
+    """Append a PULSE event for the bootstrap call (best-effort)."""
+    try:
+        agent = (ctx or PermissionContext.from_env()).agent_id
+        record_pulse(
+            arqux_root,
+            task_id="-",
+            kind="session_bootstrap",
+            agent=agent,
+            payload=f"[session.bootstrap] agent={agent_id} project={project}",
+            ses_ref=current_session_ref(
+                arqux_root, (ctx.execution_key if ctx else None) or authoritative_execution_key()
+            ) or None,
+        )
+    except Exception:  # noqa: BLE001
+        pass

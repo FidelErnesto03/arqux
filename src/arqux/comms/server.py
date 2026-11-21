@@ -39,7 +39,8 @@ def _ensure() -> tuple[TelegramChannel | None, Inbox, Bridge]:
             _channel = TelegramChannel(tok, _inbox, allowlist())
             _channel.start()
         _initialized = True
-    assert _inbox is not None and _bridge is not None
+    if _inbox is None or _bridge is None:
+        raise RuntimeError("comms bridge failed to initialize")
     return _channel, _inbox, _bridge
 
 

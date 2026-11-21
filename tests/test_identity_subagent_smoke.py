@@ -14,14 +14,16 @@ What this proves:
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/home/vatrox/workspace/ARQUX/src")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 from arqux.constants import CortexLevel  # noqa: E402
 from arqux.identity import IdentityManager  # noqa: E402
 
 AGENT = "alfred"
-PROJECT = "/home/vatrox/workspace/ARQUX"
+PROJECT = str(ROOT)
 failures: list[str] = []
 
 # --- 1. Level resolution -------------------------------------------------

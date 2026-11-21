@@ -45,6 +45,14 @@
     }
   });
 
+  // Deterministic remediation entry point (error panel button).
+  bodyEl.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target && target.closest && target.closest('[data-action="remediate"]')) {
+      vscode.postMessage({ type: 'remediate' });
+    }
+  });
+
   /** Open every ancestor <details> then scroll the element into view. */
   function revealElement(el) {
     if (!el) { return; }

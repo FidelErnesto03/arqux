@@ -108,105 +108,73 @@ def section_blocking_conditions(body: str) -> list[str]:
     return active
 
 
-def execute_blueprint(
-    bp_id: str,
-    *,
-    content: str | None = None,
-    dry_run: bool = False,
-    path: str | None = None,
-    ctx: PermissionContext | None = None,
-) -> CortexOUT:
-    """Execute a Blueprint: run tasks, certify ACs, then decide the state.
-
-    The order matters. Tasks run first, each one producing real evidence or
-    a real failure. Criteria are certified only by a role allowed to certify
-    and only when evidence exists. Only then is the verdict computed, and
-    only a fully clean verdict yields ``done``.
-
-    Args:
-        bp_id: Blueprint ID (e.g. ``"BLP-007"``).
-        content: Optional CORTEX content with keys ``bp_id, evidence, fail_reason``.
-        dry_run: If True, report what would happen without modifying state.
-        path: Path to project root.
-        ctx: Permission context. Its role decides whether it may certify.
-
-    Returns:
-        ``CortexOUT`` with ``outcome`` in ``dry_run``, ``complete``,
-        ``partial`` or ``blocked``.
-    """
-    # Merge content CORTEX.
+def _merge_execute_content(
+    bp_id: str, content: str | None
+) -> tuple[str, str]:
+    """Merge content CORTEX into the execute params (``fail_reason`` override)."""
+    fail_reason_override = ""
     if content:
         parsed = parse_content_entry(content)
         if parsed:
             bp_id = parsed.get("bp_id", bp_id)
             fail_reason_override = parsed.get("fail_reason", "") or ""
-        else:
-            fail_reason_override = ""
-    else:
-        fail_reason_override = ""
+    return bp_id, fail_reason_override
 
-    if not bp_id:
-        return CortexOUT.error("bp_id is required", code="INVALID_ARGS")
 
-    root = find_write_project_root(start=path)
-    if root is None:
-        return CortexOUT.error("no project initialized", code="NOT_FOUND")
-    # find_project_root returns the ``.arqux/`` directory, which blueprint
-    # lookup expects. Execution is separately confined to the project
-    # directory above it, so a task step cannot write outside the project
-    # (BLP-005 CA-18).
-    exec_root = root.parent
+def _dry_run_result(
+    bp_id: str,
+    bp_path: Path,
+    preconditions: list[str],
+    tasks: list[str],
+    ac_ids: list[str],
+) -> CortexOUT:
+    """Phase-less report for ``dry_run=True``.
 
-    # Find and read the BLP.
-    bp_path, fm, body = _find_blueprint(root, bp_id)
-    if bp_path is None:
-        return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+    A dry run reports the plan and touches nothing. It never claims
+    anything is done (BLP-005 rule 10).
+    """
+    return CortexOUT.work(
+        f"blueprint.execute dry_run bp_id={bp_id} tasks={len(tasks)} acs={len(ac_ids)}",
+        bp_id=bp_id,
+        path=str(bp_path),
+        dry_run=True,
+        outcome="dry_run",
+        preconditions=[{"precondition": p, "status": "parsed"} for p in preconditions],
+        tasks=[{"task": t, "status": "parsed"} for t in tasks],
+        acs=[{"ac": a, "status": "parsed"} for a in ac_ids],
+    )
 
-    # Extract §3 Preconditions, §14 Tasks, and AC items (by content, any
-    # section — BLP-004 D-03) from the body.
-    preconditions = _extract_section_items(body, 3)
-    tasks = _extract_section_items(body, 14)
-    ac_ids = _extract_ac_ids(body)
 
-    if dry_run:
-        # A dry run reports the plan and touches nothing. It never claims
-        # anything is done (BLP-005 rule 10).
-        return CortexOUT.work(
-            f"blueprint.execute dry_run bp_id={bp_id} tasks={len(tasks)} acs={len(ac_ids)}",
-            bp_id=bp_id,
-            path=str(bp_path),
-            dry_run=True,
-            outcome="dry_run",
-            preconditions=[{"precondition": p, "status": "parsed"} for p in preconditions],
-            tasks=[{"task": t, "status": "parsed"} for t in tasks],
-            acs=[{"ac": a, "status": "parsed"} for a in ac_ids],
-        )
+def _preflight_blocker(
+    fm: dict[str, Any], body: str, max_attempts: int
+) -> str | None:
+    """Phase 0 — the reason this run must stop before spending work.
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
-    role = (ctx or PermissionContext.from_env()).role
-
-    # -- Phase 0: budget and blocking conditions. ------------------------
-    # Checked before anything runs, so an exhausted budget or an active
-    # blocker never spends work.
-    max_attempts = DEFAULT_MAX_ATTEMPTS
+    Checked before anything runs, so an exhausted budget or an active
+    blocker never spends work.
+    """
     if budget_exhausted(fm, max_attempts):
-        reason = (
+        return (
             f"presupuesto de intentos agotado: {fm.get(ATTEMPTS_KEY, 0)}/"
             f"{max_attempts}; el blueprint queda bloqueado"
         )
-        return _blocked_result(bp_id, bp_path, reason, tasks, ac_ids, agent)
-
     blockers = section_blocking_conditions(body)
     if blockers:
-        reason = f"§16 declara condiciones de bloqueo activas: {blockers[0]}"
-        return _blocked_result(bp_id, bp_path, reason, tasks, ac_ids, agent)
+        return f"§16 declara condiciones de bloqueo activas: {blockers[0]}"
+    return None
 
-    # Consume one attempt up front. It is recorded even on failure: an
-    # attempt that produced no result is still an attempt.
-    fm[ATTEMPTS_KEY] = int(fm.get(ATTEMPTS_KEY, 0) or 0) + 1
 
-    # -- Phase 1: run every task through the real executor. --------------
-    # A failure stops the run. Later tasks are not attempted.
+def _run_tasks(
+    tasks: list[str],
+    exec_root: Path,
+    ctx: PermissionContext | None,
+    fail_reason_override: str,
+) -> tuple[list[dict[str, object]], str]:
+    """Phase 1 — run every task through the real executor.
+
+    A failure stops the run. Later tasks are not attempted. Returns the
+    per-task report and the first failure reason (empty when clean).
+    """
     tasks_report: list[dict[str, object]] = []
     failure_reason = fail_reason_override
     for index, task in enumerate(tasks, start=1):
@@ -257,16 +225,23 @@ def execute_blueprint(
                 "role": result.role,
             }
         )
+    return tasks_report, failure_reason
 
-    # A run is clean when at least one task actually executed and none of
-    # them failed. Template placeholders are skipped, not counted as work.
-    ran = [t for t in tasks_report if t["status"] == "executed"]
-    tasks_ok = bool(ran) and not any(
-        t["status"] in ("failed", "unavailable") for t in tasks_report
-    )
-    may_certify = role in CERTIFIER_ROLES
 
-    # -- Phase 2: certify criteria, only with evidence and only if allowed.
+def _certify_criteria(
+    ac_ids: list[str],
+    tasks_report: list[dict[str, object]],
+    body: str,
+    *,
+    tasks_ok: bool,
+    may_certify: bool,
+    role: str,
+    agent: str,
+) -> tuple[list[dict[str, object]], str]:
+    """Phase 2 — certify criteria, only with evidence and only if allowed.
+
+    Returns the AC report and the (possibly re-marked) blueprint body.
+    """
     acs_report: list[dict[str, object]] = []
     new_body = body
     for ac_id in ac_ids:
@@ -307,6 +282,142 @@ def execute_blueprint(
                 "evidence_ref": evidence_refs[0],
             }
         )
+    return acs_report, new_body
+
+
+def _write_verdict(
+    bp_path: Path,
+    fm: dict[str, Any],
+    new_body: str,
+    target_state: str,
+) -> None:
+    """Persist the verdict on the blueprint (state, timestamps, body)."""
+    fm["status"] = target_state
+    fm["updated_at"] = _now_iso()
+    if target_state == BP_DONE:
+        fm["closed_at"] = _now_iso()
+    _write_blueprint(bp_path, fm, new_body)
+
+
+def _execute_result(
+    bp_id: str,
+    bp_path: Path,
+    preconditions: list[str],
+    tasks_report: list[dict[str, object]],
+    acs_report: list[dict[str, object]],
+    ac_ids: list[str],
+    outcome: str,
+    target_state: str,
+    failure_reason: str,
+) -> CortexOUT:
+    """OUT-WORK for a completed (non-preview) execution."""
+    evidence = (
+        f"{len(tasks_report)} tareas ejecutadas, "
+        f"{sum(1 for a in acs_report if a['status'] == 'verified')}/{len(ac_ids)} ACs "
+        f"certificadas, veredicto={outcome}."
+    )
+    return CortexOUT.work(
+        f"blueprint.execute ok bp_id={bp_id} tasks={len(tasks_report)} "
+        f"acs={len(acs_report)} outcome={outcome} state={target_state}",
+        bp_id=bp_id,
+        path=str(bp_path),
+        dry_run=False,
+        preconditions=[{"precondition": p, "status": "unchecked"} for p in preconditions],
+        tasks=tasks_report,
+        acs=acs_report,
+        outcome=outcome,
+        state=target_state,
+        fail_reason=failure_reason,
+        evidence=evidence,
+    )
+
+
+def execute_blueprint(
+    bp_id: str,
+    *,
+    content: str | None = None,
+    dry_run: bool = False,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Execute a Blueprint: run tasks, certify ACs, then decide the state.
+
+    The order matters. Tasks run first, each one producing real evidence or
+    a real failure. Criteria are certified only by a role allowed to certify
+    and only when evidence exists. Only then is the verdict computed, and
+    only a fully clean verdict yields ``done``.
+
+    Args:
+        bp_id: Blueprint ID (e.g. ``"BLP-007"``).
+        content: Optional CORTEX content with keys ``bp_id, evidence, fail_reason``.
+        dry_run: If True, report what would happen without modifying state.
+        path: Path to project root.
+        ctx: Permission context. Its role decides whether it may certify.
+
+    Returns:
+        ``CortexOUT`` with ``outcome`` in ``dry_run``, ``complete``,
+        ``partial`` or ``blocked``.
+    """
+    # Merge content CORTEX.
+    bp_id, fail_reason_override = _merge_execute_content(bp_id, content)
+
+    if not bp_id:
+        return CortexOUT.error("bp_id is required", code="INVALID_ARGS")
+
+    root = find_write_project_root(start=path)
+    if root is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+    # find_project_root returns the ``.arqux/`` directory, which blueprint
+    # lookup expects. Execution is separately confined to the project
+    # directory above it, so a task step cannot write outside the project
+    # (BLP-005 CA-18).
+    exec_root = root.parent
+
+    # Find and read the BLP.
+    bp_path, fm, body = _find_blueprint(root, bp_id)
+    if bp_path is None:
+        return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    # Extract §3 Preconditions, §14 Tasks, and AC items (by content, any
+    # section — BLP-004 D-03) from the body.
+    preconditions = _extract_section_items(body, 3)
+    tasks = _extract_section_items(body, 14)
+    ac_ids = _extract_ac_ids(body)
+
+    if dry_run:
+        return _dry_run_result(bp_id, bp_path, preconditions, tasks, ac_ids)
+
+    agent = (ctx or PermissionContext.from_env()).agent_id
+    role = (ctx or PermissionContext.from_env()).role
+
+    # -- Phase 0: budget and blocking conditions. ------------------------
+    max_attempts = DEFAULT_MAX_ATTEMPTS
+    blocked_reason = _preflight_blocker(fm, body, max_attempts)
+    if blocked_reason is not None:
+        return _blocked_result(bp_id, bp_path, blocked_reason, tasks, ac_ids, agent)
+
+    # Consume one attempt up front. It is recorded even on failure: an
+    # attempt that produced no result is still an attempt.
+    fm[ATTEMPTS_KEY] = int(fm.get(ATTEMPTS_KEY, 0) or 0) + 1
+
+    # -- Phase 1: run every task through the real executor. --------------
+    tasks_report, failure_reason = _run_tasks(
+        tasks, exec_root, ctx, fail_reason_override
+    )
+
+    # A run is clean when at least one task actually executed and none of
+    # them failed. Template placeholders are skipped, not counted as work.
+    ran = [t for t in tasks_report if t["status"] == "executed"]
+    tasks_ok = bool(ran) and not any(
+        t["status"] in ("failed", "unavailable") for t in tasks_report
+    )
+    may_certify = role in CERTIFIER_ROLES
+
+    # -- Phase 2: certify criteria, only with evidence and only if allowed.
+    acs_report, new_body = _certify_criteria(
+        ac_ids, tasks_report, body,
+        tasks_ok=tasks_ok, may_certify=may_certify, role=role, agent=agent,
+    )
 
     # -- Phase 3: compute the verdict. Only now may state change. ---------
     all_ac_verified = bool(ac_ids) and all(a["status"] == "verified" for a in acs_report)
@@ -330,17 +441,7 @@ def execute_blueprint(
     if transition_err:
         return CortexOUT.error(transition_err, code="INVALID_STATE")
 
-    fm["status"] = target_state
-    fm["updated_at"] = _now_iso()
-    if target_state == BP_DONE:
-        fm["closed_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, new_body)
-
-    evidence = (
-        f"{len(tasks_report)} tareas ejecutadas, "
-        f"{sum(1 for a in acs_report if a['status'] == 'verified')}/{len(ac_ids)} ACs "
-        f"certificadas, veredicto={outcome}."
-    )
+    _write_verdict(bp_path, fm, new_body, target_state)
 
     # PULSE — telemetry never blocks the governance result.
     with suppress(Exception):
@@ -352,19 +453,9 @@ def execute_blueprint(
             payload=f"[blueprint.execute] bp_id={bp_id} outcome={outcome} state={target_state}",
         )
 
-    return CortexOUT.work(
-        f"blueprint.execute ok bp_id={bp_id} tasks={len(tasks_report)} "
-        f"acs={len(acs_report)} outcome={outcome} state={target_state}",
-        bp_id=bp_id,
-        path=str(bp_path),
-        dry_run=False,
-        preconditions=[{"precondition": p, "status": "unchecked"} for p in preconditions],
-        tasks=tasks_report,
-        acs=acs_report,
-        outcome=outcome,
-        state=target_state,
-        fail_reason=failure_reason,
-        evidence=evidence,
+    return _execute_result(
+        bp_id, bp_path, preconditions, tasks_report, acs_report, ac_ids,
+        outcome, target_state, failure_reason,
     )
 
 

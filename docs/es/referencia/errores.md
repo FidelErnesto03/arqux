@@ -116,7 +116,6 @@ El codec CORTEX (`codec-cortex`, dependencia requerida) y los validadores de `co
 | `E003_UNKNOWN_SIGIL` | codec | Sigil usado no declarado en glosario | Declarar el sigil o corregir el typo |
 | `E007_ATTRS_POS_CONTRACT_MISSING` / `E027_ATTRS_POS_ARITY` | codec | Contrato de posición de attrs ausente/aridad inválida | Declarar `fields:` del contrato correctamente |
 | `E008_DUPLICATE_ENTRY` | codec | Entrada repetida en sección | Eliminar el duplicado — verificar handlers de escritura |
-| `E015_ATOMIC_WRITE_FAILED` | codec | Escritura atómica falló | Reintentar; revisar filesystem/locks |
 | `E023_LEVEL1_LIVE_STATE` | ArqUX `core/state` | Estado vivo (WRK/FCS/LNG-runtime) en artefacto de nivel 1 (identidad) — salvo exención curada | Mover el estado vivo a un brain nivel 3 |
 | `E025_INVALID_SURVIVE` | ArqUX `core/state` | Campo `survive:` fuera del set permitido | Corregir el valor survive |
 | `E031_SECRET_NOT_BYPASSABLE` | política | Intento de bypass de regla de secretos | No es recuperable por diseño — el contenido no puede contener secretos |

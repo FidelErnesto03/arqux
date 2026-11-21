@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 
 from .config import meetings_dir
 
@@ -30,7 +30,7 @@ class TranscriptWriter:
                  arqx_context: dict[str, str] | None = None):
         base = meetings_dir()
         base.mkdir(parents=True, exist_ok=True)
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         session_suffix = f"-{_slug(session_id)}" if session_id else ""
         self.path = base / f"{now:%Y-%m-%d}_{_slug(name)}{session_suffix}.md"
         self._lock = threading.Lock()
@@ -64,7 +64,7 @@ class TranscriptWriter:
     def append(self, channel: str, text: str,
                ts: datetime | None = None) -> dict:
         label = CHANNEL_LABELS.get(channel, channel)
-        ts = ts or datetime.now()
+        ts = ts or datetime.now(timezone.utc)
         entry = {"ts": ts.isoformat(timespec="seconds"),
                  "channel": channel, "label": label, "text": text}
         with self._lock:
@@ -103,7 +103,7 @@ class TranscriptWriter:
             return redacted
 
     def footer(self, stats: dict) -> None:
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         with self._lock, open(self.path, "a", encoding="utf-8") as f:
             f.write("\n---\n\n")
             f.write(f"Fin: {now:%H:%M} | "

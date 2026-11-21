@@ -7,7 +7,6 @@ Private helpers, shared constants, and the read-only handler functions
 from __future__ import annotations
 
 import re
-import time as _time
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +16,7 @@ from ...constants import (
     CYCLES_DIR,
     is_name_component,
 )
+from ...core.timeutil import now_iso as _now_iso  # noqa: F401 — re-export
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_write_project_root, read_brain
@@ -100,10 +100,6 @@ def _learning_instruction(action: str) -> str:
         "lesson='<what changed or failed>', kind='process', "
         "cause='<blueprint evidence>') before closing this governance step."
     )
-
-
-def _now_iso() -> str:
-    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
 
 
 def _resolve_root(path: str | None = None) -> Path | None:

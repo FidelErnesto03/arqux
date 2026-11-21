@@ -17,6 +17,9 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +27,8 @@ from pathlib import Path
 
 _PLANTUML_JAR = "plantuml.jar"
 _BIN_DIR = Path.home() / ".arqux" / "bin"
+_PLANTUML_URL = "https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar"
+_PLANTUML_SHA256 = "3c551212da4aa421a2c2940b8cfae26951b3591f75d5b93e33775e930641c7db"
 
 
 def is_available() -> bool:
@@ -131,21 +136,41 @@ def render_blueprint_diagrams(blueprint_path: Path, output_dir: Path = None) -> 
 
 
 def setup_plantuml(force: bool = False) -> tuple[bool, str]:
-    """Download and install plantuml.jar to ~/.arqux/bin/."""
+    """Download and verify plantuml.jar into ~/.arqux/bin/."""
     _BIN_DIR.mkdir(parents=True, exist_ok=True)
     jar_path = _BIN_DIR / _PLANTUML_JAR
 
     if jar_path.exists() and not force:
-        return True, f"plantuml.jar already installed at {jar_path}"
+        digest = hashlib.sha256(jar_path.read_bytes()).hexdigest()
+        if not _PLANTUML_SHA256 or digest == _PLANTUML_SHA256:
+            return True, f"plantuml.jar already installed and verified at {jar_path}"
+        return False, (
+            f"plantuml.jar at {jar_path} does not match the pinned sha256; "
+            "run setup_plantuml(force=True) to replace it"
+        )
 
-    # Download plantuml.jar
     import urllib.request
 
-    url = "https://github.com/plantuml/plantuml/releases/download/v1.2024.5/plantuml-1.2024.5.jar"
+    fd, tmp_name = tempfile.mkstemp(prefix="plantuml-", suffix=".jar", dir=_BIN_DIR)
+    tmp_path = Path(tmp_name)
+    digest = hashlib.sha256()
     try:
-        print(f"Downloading plantuml.jar from {url}...")
-        urllib.request.urlretrieve(url, str(jar_path))
-        jar_path.chmod(0o755)
-        return True, f"plantuml.jar installed at {jar_path}"
+        print(f"Downloading plantuml.jar from {_PLANTUML_URL}...")
+        with os.fdopen(fd, "wb") as out, urllib.request.urlopen(
+            _PLANTUML_URL, timeout=60
+        ) as response:
+            while chunk := response.read(256 * 1024):
+                out.write(chunk)
+                digest.update(chunk)
+        actual = digest.hexdigest()
+        if _PLANTUML_SHA256 and actual != _PLANTUML_SHA256:
+            raise ValueError(
+                f"sha256 mismatch: expected {_PLANTUML_SHA256}, got {actual}"
+            )
+        tmp_path.chmod(0o644)
+        os.replace(tmp_path, jar_path)
+        return True, f"plantuml.jar installed and verified at {jar_path}"
     except Exception as e:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
         return False, f"Failed to download plantuml.jar: {e}. Please install manually from https://plantuml.com/download"

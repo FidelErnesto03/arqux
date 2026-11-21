@@ -80,7 +80,8 @@ class Meeting:
                  whisper_model: str = "auto", voice: str | None = None,
                  mic: str | None = None, session_id: str | None = None,
                  arqx_context: dict[str, str] | None = None):
-        assert mode in ("solo", "meet")
+        if mode not in ("solo", "meet"):
+            raise ValueError(f"invalid meeting mode: {mode!r}")
         self.name = name
         self.mode = mode
         self.agent = agent

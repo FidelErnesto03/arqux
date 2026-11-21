@@ -34,7 +34,7 @@ _MISSING_COLUMNS = (
     "que clona codec-cortex en dos refs pineados, verifica el sha256 del "
     "manifest del corpus y exporta CODEC_ROOT, CODEC_062_PATH y "
     "CODEC_RC1_PATH. Antes de 2026-10-11 estos defaults apuntaban a rutas "
-    "absolutas bajo /home/vatrox/workspace, por lo que la suite solo podia "
+    "absolutas bajo el workspace, por lo que la suite solo podia "
     "correr en una maquina."
 )
 
@@ -51,12 +51,12 @@ def _resolve(env_var: str, local_default: str) -> str:
 # _MISSING_COLUMNS, which names the fix. The previous behaviour was to fall
 # back to a hardcoded local path and fail with "canonical corpus not found
 # at /home/vatrox/..." — indistinguishable from a real conformance failure.
-CODEC_ROOT = Path(_resolve("CODEC_ROOT", "/home/vatrox/workspace/CODEC-CORTEX") or ".")
+CODEC_ROOT = Path(_resolve("CODEC_ROOT", str(Path(__file__).resolve().parents[2] / "CODEC-CORTEX")) or ".")
 CORPUS = CODEC_ROOT / "conformance" / "corpus"
 
 COLUMN_A_PATH = _resolve(
     "CODEC_062_PATH",
-    "/home/vatrox/workspace/UTILS/codec-cortex-legacy/codec-cortex-legacy/src",
+    str(Path(__file__).resolve().parents[2] / "UTILS" / "codec-cortex-legacy" / "codec-cortex-legacy" / "src"),
 )
 COLUMN_B_PATH = _resolve("CODEC_RC1_PATH", str(CODEC_ROOT))
 

@@ -67,19 +67,14 @@ def temp_project(tmp_path: Path):
     tmpl_dir = arqx_dir / "templates"
     tmpl_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy the template from the package if available, otherwise create minimal
-    # Try workspace first, then package templates, then minimal fallback
-    ws_tmpl = Path("/home/vatrox/workspace/.arqux/templates/CYCLE_MANIFEST_TEMPLATE.md")
-    if ws_tmpl.exists():
-        tmpl_text = ws_tmpl.read_text(encoding="utf-8")
+    # Copy the template from the package when available, otherwise use a
+    # minimal fallback. Never read a developer's live workspace template.
+    import arqux
+    pkg_tmpl = Path(arqux.__file__).resolve().parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
+    if pkg_tmpl.exists():
+        tmpl_text = pkg_tmpl.read_text(encoding="utf-8")
     else:
-        # Try package templates (available in CI via editable install)
-        import arqux
-        pkg_tmpl = Path(arqux.__file__).resolve().parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
-        if pkg_tmpl.exists():
-            tmpl_text = pkg_tmpl.read_text(encoding="utf-8")
-        else:
-            tmpl_text = _make_minimal_manifest_template()
+        tmpl_text = _make_minimal_manifest_template()
 
     (tmpl_dir / "CYCLE_MANIFEST_TEMPLATE.md").write_text(tmpl_text, encoding="utf-8")
 
@@ -448,6 +443,72 @@ cycle: "close-bp"
         manifest_after = (cdir / "MANIFEST.md").read_text(encoding="utf-8")
         assert "closed" in manifest_after.lower()
         assert result.fields.get("status") == CYCLE_CLOSED
+
+    # -- P3 refactor characterization: open tasks + lesson generation -------
+
+    def test_close_refuses_open_tasks_without_summary(
+        self, temp_project, monkeypatch
+    ):
+        """An open task blocks the close unless a summary forces it."""
+        from arqux.handlers.task import create_task
+        from arqux.permissions import PermissionContext
+
+        monkeypatch.chdir(temp_project)
+        ctx = PermissionContext(agent_id="test-gov", role="governor")
+        cycle_id, _cdir = self._setup_clean_cycle(temp_project, "open-task")
+
+        created = create_task(
+            obj="still open", path=str(temp_project), cycle=cycle_id, ctx=ctx
+        )
+        assert created.profile == "OUT-WORK", created.to_text()
+        task_id = created.fields["task_id"]
+
+        refused = close_cycle(cycle_id, path=str(temp_project), ctx=ctx)
+        assert refused.profile == "OUT-WORK"
+        assert refused.fields.get("open_tasks") == [task_id]
+        assert "open tasks" in refused.message
+        assert refused.fields.get("hint")
+        assert refused.fields.get("status") is None  # not closed
+
+        forced = close_cycle(
+            cycle_id, summary="forcing", path=str(temp_project), ctx=ctx
+        )
+        assert forced.profile == "OUT-WORK"
+        assert forced.fields.get("status") == CYCLE_CLOSED
+        assert forced.fields.get("tasks_completed") == 0
+
+    def test_close_generates_lessons_for_completed_tasks(
+        self, temp_project, monkeypatch
+    ):
+        """A completed task yields one auto-generated LNG lesson."""
+        from arqux.handlers.task import complete_task, create_task
+        from arqux.permissions import PermissionContext
+
+        monkeypatch.chdir(temp_project)
+        ctx = PermissionContext(agent_id="test-gov", role="governor")
+        cycle_id, _cdir = self._setup_clean_cycle(temp_project, "lesson-cycle")
+
+        created = create_task(
+            obj="done task", path=str(temp_project), cycle=cycle_id, ctx=ctx
+        )
+        task_id = created.fields["task_id"]
+        done = complete_task(
+            task_id, evidence="ok", path=str(temp_project), ctx=ctx
+        )
+        assert done.profile == "OUT-WORK", done.to_text()
+
+        result = close_cycle(
+            cycle_id, summary="all done", path=str(temp_project), ctx=ctx
+        )
+
+        assert result.profile == "OUT-WORK"
+        assert result.fields.get("status") == CYCLE_CLOSED
+        assert result.fields.get("tasks_completed") == 1
+        assert result.fields.get("lessons_generated") == 1
+        brain = (temp_project / ARQUX_DIR / "brain.cortex").read_text(
+            encoding="utf-8"
+        )
+        assert "LNG:lesson_cycle_completion" in brain
 
 
 # ---------------------------------------------------------------------------
