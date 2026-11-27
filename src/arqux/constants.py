@@ -257,7 +257,7 @@ def env(var: str, default: str | None = None) -> str | None:
 # ARQX:artifact is an attrs entry declaring:
 #   level  → architectural level (0=PACKAGE, 1=BEHAVIORAL, 2=SKILL, 3=BRAIN)
 #   name   → canonical artifact name (e.g. "brain", "jarvis", "owasp-top10")
-#   usage  → semantic role (state|skill|identity|lesson|config)
+#   usage  → semantic role (brain|state|skill|identity|lesson|config)
 #   kind   → provenance (native|inherited|adapted)
 #
 # It is declared (not inferred): every .cortex file MUST carry an ARQX:artifact
@@ -313,7 +313,8 @@ class ArtifactKind(Enum):
 
 class ArtifactUsage(Enum):
     """Semantic role of an artifact (BLP-035)."""
-    STATE = "state"        # project brain / live state
+    BRAIN = "brain"        # project brain / meta-brain (shared live mind)
+    STATE = "state"        # generic governed state artifact (task, cycle, …)
     SKILL = "skill"        # procedural skill file
     IDENTITY = "identity"  # agent identity contract
     LESSON = "lesson"      # raw lesson store (Nivel 0)
@@ -325,7 +326,7 @@ class ArtifactUsage(Enum):
             if u.value == value:
                 return u
         raise ValueError(
-            f"Invalid usage: {value!r}. Must be state|skill|identity|lesson|config."
+            f"Invalid usage: {value!r}. Must be brain|state|skill|identity|lesson|config."
         )
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_project_root
 
-VALID_TRANSFORMS = ("reseccionar", "resigilar", "legacy_task")
+VALID_TRANSFORMS = ("reseccionar", "resigilar", "legacy_task", "add-dialect")
 
 
 def _legacy_task(source_text: str) -> str:
@@ -31,6 +32,90 @@ def _legacy_task(source_text: str) -> str:
     doc = cortex_to_dict(STRIP_FRONTMATTER(source_text))
     migrated = migrate_legacy_task(doc)
     return write_cortex_from_json(migrated, strict=True)
+
+
+# --- add-dialect (G010 remediation, issue 2026-11-20-tareas-sigil) ----------
+
+_FORMAT_DECL_LINE = "$0:format{cortex:1.0, encoding:UTF-8}"
+
+#: Sigil used by a body entry: ``WRK:task{...}`` (attrs) or
+#: ``HDL:handoff|...`` (attrs-pos pipe cells — no braces).
+_SIGIL_USE_RE = re.compile(r"^([A-Z][A-Z0-9_]{1,9}):[\w.\-]+(?:\{|\|)", re.MULTILINE)
+#: Executable declaration (a contract always carries ``type:``).
+_SIGIL_DECLARED_RE = re.compile(
+    r"^([A-Z][A-Z0-9_]{1,9}):[\w.\-]+\{[^}\n]*\btype\s*:", re.MULTILINE
+)
+
+
+def _contract_line(sigil: str, sdef: dict) -> str:
+    """One executable ``SIGIL:<lower>_contract{...}`` declaration line.
+
+    Named ``<lower>_contract`` (the shape healthy artifacts carry) so the
+    declaration never collides with a data entry of the same sigil
+    (G015_DUPLICATE_SYMBOL — e.g. ``ARQX:artifact`` in $19).
+    """
+    decl = (
+        f'{sigil}:{sigil.lower()}_contract'
+        f'{{type:"{sdef["type"]}", weight:"{sdef["risk"]}", '
+        f'fields:"value:any?", focus:"value", desc:"ArqUX {sigil} entry", '
+        f'open:true}}'
+    )
+    if sdef["type"] == "attrs-pos":
+        # G022/G025: attrs-pos contracts carry the positional contract and
+        # focus names a pos field (same shape as formats._sigil_declarations).
+        decl = decl[:-1] + ', pos:"from:text|to:text|task:text|desc:text|date:text"}'
+        decl = decl.replace('focus:"value"', 'focus:"desc"')
+    return decl
+
+
+def add_dialect_transform(text: str) -> str:
+    """G010 remediation: add ``$0:format`` + missing sigil declarations.
+
+    Surgical: body entries and sections are untouched byte-for-byte; only
+    the ``$0`` block gains the dialect line and the executable contracts for
+    sigils used in the body but not yet declared. Raises ``ValueError``
+    when there is no ``$0`` header or a used sigil has no canonical
+    definition (auto-declaring an unknown sigil would be invention).
+    """
+    from ...formats import _SIGIL_DEFS
+
+    header = re.search(r"^\$0\b[^\n]*$", text, re.MULTILINE)
+    if header is None:
+        raise ValueError("no $0 section header found; cannot add dialect safely")
+
+    inserts: list[str] = []
+    if not re.search(r"^\$0:format\s*\{", text, re.MULTILINE):
+        inserts.append(_FORMAT_DECL_LINE)
+
+    # Declarations live INSIDE the $0 block only. Scanning the whole file
+    # miscounted data entries that legitimately carry a ``type:`` attr
+    # (LNG:...{type:"infrastructure"} lessons) as declarations, leaving
+    # their sigil undeclared (I001).
+    tail = text[header.end():]
+    # N >= 1: ``$0:format{...}``/``$0:sigil-map`` glossary lines belong to
+    # the $0 block and must not end it.
+    section = re.search(r"^\$[1-9]\d*:[^\n]*$", tail, re.MULTILINE)
+    insert_at = header.end() + section.start() if section else len(text.rstrip("\n"))
+    zero_block = text[:insert_at]
+    declared = {m.group(1) for m in _SIGIL_DECLARED_RE.finditer(zero_block)}
+    used = {m.group(1) for m in _SIGIL_USE_RE.finditer(text)}
+    missing = used - declared
+    known = {d["sigil"]: d for d in _SIGIL_DEFS}
+    unknown = missing - set(known)
+    if unknown:
+        raise ValueError(
+            f"unknown sigils cannot be auto-declared: {sorted(unknown)}"
+        )
+    inserts.extend(_contract_line(s, known[s]) for s in sorted(missing))
+
+    if not inserts:
+        return text
+
+    # Insert at the END of the $0 block (right before the first $N: section
+    # header), so the comment glossary stays contiguous.
+    before = text[:insert_at].rstrip("\n")
+    after = text[insert_at:].lstrip("\n")
+    return before + "\n\n" + "\n".join(inserts) + "\n\n" + after
 
 
 def migrate_handler(
@@ -90,6 +175,8 @@ def migrate_handler(
             migrated_text = _reseccionar(source_text)
         elif transform == "legacy_task":
             migrated_text = _legacy_task(source_text)
+        elif transform == "add-dialect":
+            migrated_text = add_dialect_transform(source_text)
         else:  # resigilar
             migrated_text = _resigilar(source_text)
     except Exception as exc:  # noqa: BLE001

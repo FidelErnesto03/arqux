@@ -391,6 +391,10 @@ _PROJ_DIRS = {
 }
 _RESIDUE_ALWAYS = (".bck", ".pre-")
 _RESIDUE_ORPHAN = (".bak", ".lock")  # residue only when the target is gone
+# Full backup-chain suffixes: <name>.bak (gen 0), <name>.bak.N (older
+# generations), <name>.bak.pre-restore (snapshot kept by a failed
+# restore rotation — restore.py). Orphan rule is the same as .bak.
+_RESIDUE_CHAIN = re.compile(r"\.bak(?:\.\d+|\.pre-restore)?$")
 
 
 def check_orphan_dirs(arqux_dir: Path, ctx: str = "both") -> CheckResult:
@@ -429,22 +433,36 @@ def check_residue(arqux_dir: Path) -> CheckResult:
         if not f.is_file() or "archive" in f.parts:
             continue
         name = f.name
-        if name.endswith(_RESIDUE_ALWAYS) or f.match("*.bak-*"):
+        if (
+            name.endswith(_RESIDUE_ALWAYS)
+            or f.match("*.bak-*")
+            or f.match("*.pre-migration-*")
+            or f.match("*.pre-migracion-*")
+            or f.match("*.tmp")
+        ):
             leftovers.append(str(f.relative_to(arqux_dir)))
             continue
-        for suffix in _RESIDUE_ORPHAN:
-            if name.endswith(suffix):
-                # Hidden sidecar locks (``.<name>.lock``) are concurrency
-                # infrastructure — the lock itself is the file; there is no
-                # ``.<name>`` target to orphan (concurrency.py contract).
-                if suffix == ".lock" and name.startswith("."):
-                    break
-                # A live atomic rotation sits next to its target — only an
-                # orphan (target deleted/never existed) is residue.
-                target = f.with_name(name[: -len(suffix)])
-                if not target.exists():
-                    leftovers.append(str(f.relative_to(arqux_dir)))
-                break
+        chain = _RESIDUE_CHAIN.search(name)
+        suffix = chain.group(0) if chain else next(
+            (s for s in _RESIDUE_ORPHAN if name.endswith(s)), None
+        )
+        if suffix:
+            # Hidden sidecar locks (``.<name>.lock``) are concurrency
+            # infrastructure — the lock itself is the file; there is no
+            # ``.<name>`` target to orphan (concurrency.py contract).
+            if suffix == ".lock" and name.startswith("."):
+                continue
+            # A live atomic rotation sits next to its target — only an
+            # orphan (target deleted/never existed) is residue. A bare
+            # chain suffix with no base name (".bak.1") has empty stem —
+            # flag it directly instead of crashing on with_name("").
+            stem = name[: -len(suffix)]
+            if not stem:
+                leftovers.append(str(f.relative_to(arqux_dir)))
+                continue
+            target = f.with_name(stem)
+            if not target.exists():
+                leftovers.append(str(f.relative_to(arqux_dir)))
     if leftovers:
         return CheckResult(
             name="residue files",

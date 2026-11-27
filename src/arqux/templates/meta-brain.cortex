@@ -44,7 +44,7 @@ OBJ:obj_contract{type:"attrs", weight:"H", focus:"value", fields:"value:any?", d
 
 $1: IDENTITY
 
-ARQX:artifact{level:3, name:"meta-brain", usage:"state", kind:"native", version:"0", revision:"0", last_writer:"__GOVERNOR__"}
+ARQX:artifact{level:3, name:"meta-brain", usage:"brain", kind:"native", version:"0", revision:"0", last_writer:"__GOVERNOR__"}
 IDN:workspace{name:"workspace", root:"<workspace-root>", governor:"alfred", created:"<timestamp>", projects:0, cycles_active:0, blueprints:"0", status:"current"}
 
 $2: AXIOMS

@@ -84,6 +84,14 @@ def test_task_fail_records_cause_in_brain(workspace_root: Path, governor_ctx, ex
         brain_text = (project_dir / ARQUX_DIR / BRAIN_CORTEX).read_text(encoding="utf-8")
         assert "task_block" in brain_text
         assert "missing dependency" in brain_text
+        # The BLOCK reason must also persist in the task artifact itself
+        # (folded into NOTE) and survive a later update.
+        tfile = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-001.cortex"
+        )
+        assert "missing dependency" in tfile.read_text(encoding="utf-8")
+        task.update_task(task_id="T-001", note="ping", ctx=governor_ctx)
+        assert "missing dependency" in tfile.read_text(encoding="utf-8")
     finally:
         os.chdir(cwd)
 
@@ -190,5 +198,67 @@ def test_task_update_preserves_note_and_evidence(
         assert "evidencia preservada" in text
         assert "nota posterior" in text
         assert "nota final" in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_task_update_preserves_artifact_name(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """ARQX:artifact{name:...} must survive rewrites (issue task-update-degrada).
+
+    fm comes from WRK:task which has no name field; without preservation the
+    metadata collapsed to the task id on every update.
+    """
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        tfile = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-001.cortex"
+        )
+        text = tfile.read_text(encoding="utf-8")
+        assert 'name:"T-001"' in text
+        tfile.write_text(text.replace('name:"T-001"', 'name:"task"'), encoding="utf-8")
+
+        task.update_task(task_id="T-001", note="first", ctx=governor_ctx)
+        task.update_task(task_id="T-001", note="second", ctx=governor_ctx)
+        out = tfile.read_text(encoding="utf-8")
+        assert 'name:"task"' in out
+        assert 'name:"T-001"' not in out
+    finally:
+        os.chdir(cwd)
+
+
+def test_task_update_warns_on_empty_metadata(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """Empty assignee/created must surface as warnings, not silent rewrites."""
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        tfile = (
+            project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "tasks" / "T-001.cortex"
+        )
+        text = tfile.read_text(encoding="utf-8")
+        # Simulate a repaired artifact: assignee already empty (no assignee
+        # at create) and created wiped.
+        import re as _re
+
+        broken = _re.sub(r'created:"[^"]*"', 'created:""', text)
+        assert broken != text
+        tfile.write_text(broken, encoding="utf-8")
+
+        result = task.update_task(task_id="T-001", note="ping", ctx=governor_ctx)
+        warnings = result.fields.get("warnings", [])
+        assert any("assignee is empty" in w for w in warnings)
+        assert any("created is empty" in w for w in warnings)
+        # Values are NOT fabricated — the file keeps them empty.
+        out = tfile.read_text(encoding="utf-8")
+        assert 'assignee:""' in out
+        assert 'created:""' in out
     finally:
         os.chdir(cwd)

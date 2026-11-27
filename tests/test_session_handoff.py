@@ -148,3 +148,186 @@ def test_handoff_accepts_canonical_agent_id(workspace_root: Path, governor_ctx) 
     )
     assert result.profile == "OUT-WORK", result.fields
     assert 'HND:jarvis' in _handoff_text(project_dir, "jarvis")
+
+
+def _count_hnd_lines(project_dir: Path, target_agent: str) -> int:
+    brain = project_dir / ".arqux" / "brain.cortex"
+    text = brain.read_text(encoding="utf-8") if brain.exists() else ""
+    return sum(
+        1 for ln in text.splitlines() if ln.startswith(f"HND:{target_agent}")
+    )
+
+
+def test_handoff_concurrent_same_target_single_entry(
+    workspace_root: Path, governor_ctx, monkeypatch
+) -> None:
+    """Issue 2026-11-20: N concurrent handoffs to the same target must
+    produce exactly ONE HND:<to> entry. crud_read is slowed to widen the
+    check-then-act window — without the brain sidecar lock every thread
+    observes "no existing" and crud_add duplicates the address."""
+    import threading
+    import time
+
+    import arqux.core.state._crud as crud_mod
+
+    project_dir = _setup_project(workspace_root, governor_ctx)
+    real_read = crud_mod.crud_read
+
+    def slow_read(*args, **kwargs):
+        try:
+            return real_read(*args, **kwargs)
+        finally:
+            time.sleep(0.05)
+
+    monkeypatch.setattr(crud_mod, "crud_read", slow_read)
+
+    results = []
+
+    def _go(i: int) -> None:
+        results.append(
+            session.handoff(
+                target_agent="jarvis",
+                content=(
+                    f'target_agent:"jarvis", summary:"c{i}", blps:"", tasks:""'
+                ),
+                path=str(project_dir),
+                ctx=_ctx("heimdall"),
+            )
+        )
+
+    threads = [threading.Thread(target=_go, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert all(r.profile == "OUT-WORK" for r in results), [
+        r.fields for r in results
+    ]
+    assert _count_hnd_lines(project_dir, "jarvis") == 1
+
+
+def test_handoff_rolls_back_when_error_check_raises(
+    workspace_root: Path, governor_ctx, monkeypatch
+) -> None:
+    """Issue 2026-11-20: cortex_error_diagnostics RAISING after the write
+    (codec ParseError on I002/I006) must restore the previous brain bytes —
+    the old code let the exception escape and kept the bad write."""
+    import arqux.core.state._crud as crud_mod
+
+    project_dir = _setup_project(workspace_root, governor_ctx)
+    brain = project_dir / ".arqux" / "brain.cortex"
+    before_bytes = brain.read_text(encoding="utf-8")
+    calls = {"n": 0}
+
+    def flaky_errors(path):
+        calls["n"] += 1
+        if calls["n"] == 2:  # post-write check
+            raise RuntimeError("simulated codec ParseError I006")
+        return []
+
+    monkeypatch.setattr(crud_mod, "cortex_error_diagnostics", flaky_errors)
+
+    result = session.handoff(
+        target_agent="jarvis",
+        content='target_agent:"jarvis", summary:"x", blps:"", tasks:""',
+        path=str(project_dir),
+        ctx=_ctx("heimdall"),
+    )
+    assert result.fields.get("code") == "WRITE_ERROR", result.fields
+    assert brain.read_text(encoding="utf-8") == before_bytes
+    assert _count_hnd_lines(project_dir, "jarvis") == 0
+
+
+def test_handoff_new_i_code_diagnostic_rolls_back(
+    workspace_root: Path, governor_ctx, monkeypatch
+) -> None:
+    """Issue 2026-11-20: a NEW codec I-code diagnostic (I002/I006 are
+    errors) introduced by the write must roll back. The old _error_codes
+    filtered "[I" prefixes and let it pass as ok."""
+    import arqux.core.state._crud as crud_mod
+
+    project_dir = _setup_project(workspace_root, governor_ctx)
+    brain = project_dir / ".arqux" / "brain.cortex"
+    before_bytes = brain.read_text(encoding="utf-8")
+    calls = {"n": 0}
+
+    def fake_errors(path):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return []
+        return ["[I002_DUPLICATE_IDEA_ADDRESS] duplicate entry (line 12)"]
+
+    monkeypatch.setattr(crud_mod, "cortex_error_diagnostics", fake_errors)
+
+    result = session.handoff(
+        target_agent="jarvis",
+        content='target_agent:"jarvis", summary:"x", blps:"", tasks:""',
+        path=str(project_dir),
+        ctx=_ctx("heimdall"),
+    )
+    assert result.fields.get("code") == "WRITE_ERROR", result.fields
+    assert brain.read_text(encoding="utf-8") == before_bytes
+    diagnostics = result.fields.get("diagnostics") or []
+    assert any("I002" in str(d) for d in diagnostics), result.fields
+
+
+def test_handoff_crud_error_result_aborts(
+    workspace_root: Path, governor_ctx, monkeypatch
+) -> None:
+    """crud_add reporting {'error': ...} (atomic write failure surfaced
+    as a dict, not an exception) must return WRITE_ERROR — a failed
+    write is never ok (Heimdall F3 / AXM:silent_corruption)."""
+    import arqux.state as state_mod
+
+    project_dir = _setup_project(workspace_root, governor_ctx)
+    brain = project_dir / ".arqux" / "brain.cortex"
+    before_bytes = brain.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(
+        state_mod,
+        "crud_add",
+        lambda *a, **k: {
+            "error": "Atomic write failed: disk full",
+            "non_bypassable": True,
+        },
+    )
+    result = session.handoff(
+        target_agent="jarvis",
+        content='target_agent:"jarvis", summary:"x", blps:"", tasks:""',
+        path=str(project_dir),
+        ctx=_ctx("heimdall"),
+    )
+    assert result.fields.get("code") == "WRITE_ERROR", result.fields
+    assert brain.read_text(encoding="utf-8") == before_bytes
+    assert _count_hnd_lines(project_dir, "jarvis") == 0
+
+
+def test_diagnostic_counts_multiset_semantics() -> None:
+    """_diagnostic_counts: line numbers normalize away (a moved
+    pre-existing diagnostic is not new), but occurrences count — a
+    SECOND instance of a pre-existing message still diffs as new."""
+    from arqux.handlers.session_handoff import _diagnostic_counts
+
+    before = _diagnostic_counts(
+        ["[E1] msg (line 1)", "[E1] msg (line 2)", "[E2] other (line ?)"]
+    )
+    shifted = _diagnostic_counts(
+        [
+            "[E1] msg (line 40)",
+            "[E1] msg (line 41)",
+            "[E2] other (line ?)",
+        ]
+    )
+    assert not (shifted - before)
+
+    extra = _diagnostic_counts(
+        [
+            "[E1] msg (line 1)",
+            "[E1] msg (line 2)",
+            "[E1] msg (line 3)",
+            "[E2] other (line ?)",
+        ]
+    )
+    diff = extra - before
+    assert list(diff) == ["[E1] msg"], diff

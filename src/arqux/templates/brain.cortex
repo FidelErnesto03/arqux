@@ -48,7 +48,7 @@ $0:format{cortex:1.0, encoding:UTF-8}
 
 $1: IDENTITY
 
-ARQX:artifact{level:2, name:"__PROJECT__", usage:"state", kind:"native", version:"0", revision:"0", last_writer:"__GOVERNOR__"}
+ARQX:artifact{level:2, name:"__PROJECT__", usage:"brain", kind:"native", version:"0", revision:"0", last_writer:"__GOVERNOR__"}
 
 IDN:project{name:"__PROJECT__", product:"__PROJECT__", version:"0.1.0", purpose:"New governed project"}
 

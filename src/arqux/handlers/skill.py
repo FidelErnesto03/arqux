@@ -158,34 +158,40 @@ def resolve_skill(arqux: Path, name: str) -> dict[str, Any]:
     return base
 
 
-def _append_ada_to_skill(skill_path: Path, name: str, line: str) -> None:
-    """Append an ADA entry to the skill file's $0: ADAPTATIONS section.
+_ADAPTATIONS_SECTION_RE = re.compile(r"^\$\d+:\s*ADAPTATIONS\s*$", re.MULTILINE)
 
-    If no $0 section exists, creates it before $1.
+
+def _adaptations_span(content: str) -> tuple[int, int] | None:
+    """Return (start, end) offsets of the ``$N: ADAPTATIONS`` section.
+
+    ``start`` is the offset right after the section header line; ``end`` the
+    start of the next ``$N:`` header (or EOF). ``None`` when absent.
+    """
+    header = _ADAPTATIONS_SECTION_RE.search(content)
+    if header is None:
+        return None
+    body_start = content.index("\n", header.start()) + 1
+    nxt = re.search(r"^\$\d+:", content[body_start:], re.MULTILINE)
+    body_end = body_start + nxt.start() + 1 if nxt else len(content)
+    return body_start, body_end
+
+
+def _append_ada_to_skill(skill_path: Path, name: str, line: str) -> None:
+    """Append an ADA entry to the skill file's ``$N: ADAPTATIONS`` section.
+
+    ADAs are operational entries — the codec forbids them in ``$0``
+    (E033), so they live in their own numbered section. If absent, the
+    section is appended at the end of the file.
     """
     content = skill_path.read_text(encoding="utf-8")
     ada_entry = f"ADA:{name}{{{line}}}\n"
 
-    # Look for existing $0: ADAPTATIONS section
-    adapt_marker = "$0: ADAPTATIONS"
-    if adapt_marker in content:
-        # Append after the $0 header
-        idx = content.index(adapt_marker)
-        insert_at = content.index("\n", idx) + 1  # end of $0 line
-        # Find end of $0 section (next $N:)
-        rest = content[insert_at:]
-        next_sec = re.search(r"\n\$1:", rest)
-        if next_sec:
-            insert_at += next_sec.start()
-        content = content[:insert_at] + ada_entry + content[insert_at:]
+    span = _adaptations_span(content)
+    if span is not None:
+        body_start, body_end = span
+        content = content[:body_end] + ada_entry + content[body_end:]
     else:
-        # Insert $0: ADAPTATIONS before $1: IDENTITY
-        sec1 = content.find("\n$1:")
-        if sec1 != -1:
-            insert_at = content.rfind("\n", 0, sec1) + 1
-            content = content[:insert_at] + f"$0: ADAPTATIONS\n\n{ada_entry}\n" + content[insert_at:]
-        else:
-            content += f"\n$0: ADAPTATIONS\n\n{ada_entry}\n"
+        content = content.rstrip("\n") + f"\n\n$4: ADAPTATIONS\n\n{ada_entry}\n"
 
     skill_path.write_text(content, encoding="utf-8")
 
@@ -315,10 +321,6 @@ def convert_skill(
     description = " ".join(l.lstrip("#").strip() for l in first_lines) or f"Imported skill: {name}"
 
     cortex_content = (
-        "$0: ADAPTATIONS\n"
-        "# ADA entries are appended here as deviations are recorded.\n"
-        "# When evolve is approved, entries move to the relevant section.\n"
-        "\n"
         "$1: IDENTITY\n"
         f"SKL:{name}{{source:\"imported\", format:\"cortex\", lines:{len(lines)}, file:\"{name}.skill.md\"}}\n"
         "\n"
@@ -329,6 +331,10 @@ def convert_skill(
         "DESC:original_canon{\n"
         f"{raw}\n"
         "}\n"
+        "\n"
+        "$4: ADAPTATIONS\n"
+        "# ADA entries are appended here as deviations are recorded.\n"
+        "# When evolve is approved, entries move to the relevant section.\n"
     )
 
     cortex_write(path=str(dst), content=cortex_content)
@@ -359,7 +365,7 @@ def record_adaptation(
 ) -> CortexOUT:
     """Record a deviation (ADA) from a skill.
 
-    Writes the ADA entry directly into the skill file's $0: ADAPTATIONS section.
+    Writes the ADA entry directly into the skill file's ADAPTATIONS section.
     Accumulated ADAs drive skill evolution via skill.evolve.
 
     Parameters:
@@ -395,7 +401,7 @@ def record_adaptation(
         actual=actual,
         reason=reason,
         agent=agent,
-        stored_in="$0: ADAPTATIONS",
+        stored_in="ADAPTATIONS section",
     )
 
 
@@ -433,16 +439,14 @@ def evolve_skill(
 
     content = skill_path.read_text(encoding="utf-8")
 
-    # Find the $0: ADAPTATIONS section
-    adapt_marker = "$0: ADAPTATIONS"
-    if adapt_marker not in content:
-        return CortexOUT.error(f"no $0: ADAPTATIONS section found in skill {name!r}", code="NOT_FOUND")
-
-    idx = content.index(adapt_marker)
-    sec_start = content.index("\n", idx) + 1
-    rest = content[sec_start:]
-    next_sec = re.search(r"\n\$1:", rest)
-    sec_end = sec_start + (next_sec.start() if next_sec else len(rest))
+    # Find the $N: ADAPTATIONS section (operational entries cannot live in
+    # $0 — E033 — so the section is numbered).
+    span = _adaptations_span(content)
+    if span is None:
+        return CortexOUT.error(
+            f"no ADAPTATIONS section found in skill {name!r}", code="NOT_FOUND"
+        )
+    sec_start, sec_end = span
     adapt_section = content[sec_start:sec_end]
 
     # Find the target ADA
@@ -483,7 +487,7 @@ def evolve_skill(
         name=name,
         adaptation=adaptation_id,
         mode="applied",
-        note="ADA marked as applied in $0: ADAPTATIONS. Entry preserved for history.",
+        note="ADA marked as applied in the ADAPTATIONS section. Entry preserved for history.",
     )
 
 

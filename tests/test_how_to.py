@@ -8,6 +8,9 @@ _TOPICS = {
     "sesion_boot", "cambiar_identidad", "ciclo_blueprint",
     "tarea_blueprint_checkbox", "evidencia_pulse", "editar_skill_local",
     "checkpoint_wrk", "cerrar_sesion", "registro_tiempo", "respaldos",
+    "loops_autonomos", "leer_evidencia", "lecciones", "ciclo_skill",
+    "pausa_reanudacion", "recuperar_blueprint", "buscar_corpus",
+    "registrar_issue", "sincronizar", "pares_handlers",
 }
 
 
@@ -16,7 +19,7 @@ _TOPICS = {
 # ---------------------------------------------------------------------------
 
 
-def test_corpus_loads_all_9_guides() -> None:
+def test_corpus_loads_all_guides() -> None:
     guides = _load_guides()
     topics = {g["topic"] for g in guides}
     assert topics == _TOPICS

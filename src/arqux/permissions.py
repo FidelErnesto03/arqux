@@ -2,11 +2,11 @@
 
 v0.4.3 model (patched, T-020 reconciled):
     - GOVERNOR: full access to all handlers.
-    - EXECUTOR: universal access except GOVERNOR_ONLY (init handlers).
+    - EXECUTOR: universal access except GOVERNOR_ONLY (init + blueprint.cancel).
     - AUDITOR: read-only — cannot mutate state. The model is a DENYLIST:
       auditor may call any handler except GOVERNOR_ONLY, MUTATING_HANDLERS,
       and CONDITIONAL_MUTATING invocations that actually mutate.
-    - GOVERNOR_ONLY = {workspace.init, project.init}
+    - GOVERNOR_ONLY = {workspace.init, project.init, blueprint.cancel}
     - MUTATING_HANDLERS: frozenset of handlers that mutate state/files
       unconditionally (or by default) — auditor is denied.
     - CONDITIONAL_MUTATING: dict of handler → param flag(s) gating the
@@ -148,10 +148,16 @@ class PermissionDenied(Exception):
         self.reason = reason
 
 
-# Governor-only handlers — only initialization is restricted.
+# Governor-only handlers — initialization plus destructive lifecycle ends.
+# blueprint.cancel joins the set per REQ-002: cancelled is a TERMINAL state
+# (VALID_TRANSITIONS/TERMINAL_STATES in handlers/blueprint/_helpers.py) —
+# killing work permanently is a governance decision, matching the handler's
+# own "Governor-only" description. blueprint.fail stays executor: it moves
+# to blocked, a recoverable state.
 GOVERNOR_ONLY: tuple[str, ...] = (
     "workspace.init",
     "project.init",
+    "blueprint.cancel",
 )
 
 # P0-B: Mutating handlers — auditor must NEVER call these.
@@ -237,6 +243,13 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     # setup mutations (T-020): downloads/installs plantuml.jar to
     # ~/.arqux/bin — writes outside the workspace, unconditional.
     "setup.plantuml",
+    # loop mutations (REQ-001): every state transition writes §LOOPS +
+    # timelog event — auditor is read-only on the loop registry.
+    # loop.deactivate included: active→paused is a mutation like the rest
+    # (the REQ listed 6 mutators; deactivate was an enumeration gap).
+    # loop.list and loop.suggest stay read-only.
+    "loop.register", "loop.activate", "loop.deactivate", "loop.advance",
+    "loop.complete", "loop.remove", "loop.wake",
     # workspace init (also GOVERNOR_ONLY)
     "workspace.init",
 })
@@ -523,7 +536,8 @@ class PermissionContext:
 
         v0.4.3+T-020 behavior:
             - GOVERNOR: can call any handler (full access).
-            - EXECUTOR: can call any handler except GOVERNOR_ONLY (init handlers).
+            - EXECUTOR: can call any handler except GOVERNOR_ONLY
+              (init handlers + blueprint.cancel).
             - AUDITOR: can call any handler EXCEPT GOVERNOR_ONLY,
               MUTATING_HANDLERS, and CONDITIONAL_MUTATING invocations that
               actually mutate. (Previously: fallthrough allowed all
@@ -538,7 +552,8 @@ class PermissionContext:
                 ``cortex.gc`` dry_run defaults True = preview;
                 ``cortex.patch`` dry_run defaults False = mutating).
 
-        GOVERNOR_ONLY is restricted to: workspace.init, project.init.
+        GOVERNOR_ONLY is restricted to: workspace.init, project.init,
+        blueprint.cancel.
 
         Backward compat:
             - If ARQUX_STRICT_ROLES is not set, role=GOVERNOR is the default

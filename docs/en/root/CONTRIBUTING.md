@@ -48,7 +48,7 @@ pytest -q                    # full suite
 pytest tests/e2e -q          # end-to-end only
 ruff check src/ tests/       # linter (CI mirror)
 mypy src/arqux/              # types (pip dev extra)
-python scripts/check_surfaces.py  # homologation: 115 handlers, version
+python scripts/check_surfaces.py  # homologation: handler count, version
 ```
 
 ## Contribution flow

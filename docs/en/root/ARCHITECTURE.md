@@ -44,13 +44,13 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
              ▼
 ┌─────────────────────────────────────────────────────────┐
 │         MCP Server (stdio) — src/arqux/server.py         │
-│  Exposes 115 handlers via Model Context Protocol         │
+│  Exposes handlers via MCP stdio                          │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼
 ┌─────────────────────────────────────────────────────────┐
 │      Handler Registry — src/arqux/handlers/ (18 modules) │
-│  blueprint 16 · cortex 23 · session 9 · loop 9 · task 8  │
+│  blueprint 16 · cortex 24 · session 9 · loop 9 · task 8  │
 │  cycle 6 · protocol 5 · project 5 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 3 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8                  │
@@ -106,18 +106,18 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
 Click interface. The 1.0.0 surface groups:
 
 - **Workspace/project:** `init`, `status`, `quickstart`, `doctor`, `project`, `cycle`, `validate`, `migrate`, `cortex-migrate`, `backup`, `restore`
-- **Direct handler access:** `call <handler>` (any handler without MCP), `handlers` (lists the 115), `cortex-verify` (SHA-256 integrity), `elevate`, `identity`, `skill`
+- **Direct handler access:** `call <handler>` (any handler without MCP), `handlers` (lists the registry), `cortex-verify` (SHA-256 integrity), `elevate`, `identity`, `skill`
 - **M2 — multi-harness ergonomics:** `sync-harnesses` projects `.arqux/` to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.opencode/instructions.md` with a common `source_hash`; `drift-check` detects manual edits (REQ-07). `wake --identity <role>` emits a <1500-token CORTEX payload with state, rules and active task (REQ-08). `review --cycle <id>` recompiles the cycle to HCORTEX with `loss_count == 0` (REQ-09).
 - **M3 — platform/compliance:** `evidence export` packages execution spans into `bundle.cortex` with `--redact-private` by default (REQ-11). `policy keygen|sign|verify` signs pure Ed25519 with no new dependencies (REQ-12). `push-delta`/`pull-policy` sync against the authoritative journal with optimistic locking (REQ-13).
 - **Servers:** `serve` (MCP core stdio), `serve-plantuml`, `session-bridge`, `loop-watch`, `comms-serve`, `voice-serve`, `voice-daemon`.
 
 ### 2.2 MCP Server (`src/arqux/server.py`)
 
-Exposes the 115 handlers over stdio (Model Context Protocol). Each handler validates its `input_schema` (jsonschema) and returns `CortexOUT` — parseable text output (`OUT-WORK`/`OUT-ERROR`/`OUT-MIN`). Clients: any harness that speaks MCP.
+Exposes the registered handlers over stdio (Model Context Protocol). Each handler validates its `input_schema` (jsonschema) and returns `CortexOUT` — parseable text output (`OUT-WORK`/`OUT-ERROR`/`OUT-MIN`). Clients: any harness that speaks MCP.
 
 ### 2.3 Handler Registry (`src/arqux/handlers/`)
 
-A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 18 modules, 115 handlers — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
+A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 18 domain modules — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
 
 ### 2.4 Permissions (`src/arqux/permissions.py`)
 
@@ -126,7 +126,7 @@ Three-role model:
 | Role | Identity | Access |
 |---|---|---|
 | **GOVERNOR** | Alfred | All handlers |
-| **EXECUTOR** | Jarvis | Everything except `workspace.init`/`project.init` |
+| **EXECUTOR** | Jarvis | Everything except `workspace.init`/`project.init`/`blueprint.cancel` |
 | **AUDITOR** | Heimdall, Seshat | Read-only — `MUTATING_HANDLERS` denied |
 
 `HMAC_REQUIRED` handlers demand verified identity before executing. `ARQUX_STRICT_ROLES=1` forces the role check; `ARQUX_STRICT_SECURITY=1` forces HMAC verification.
@@ -260,7 +260,7 @@ pull-policy — fetches consolidated policy in total order
 - [`EVIDENCE.md`](EVIDENCE.md) — evidence model
 - [`../explicacion/frontera-codec.md`](../explicacion/frontera-codec.md) — the codec-cortex boundary
 - [`../referencia/configuracion.md`](../referencia/configuracion.md) — env vars and paths
-- `../../../HANDLERS.md` — the 115 handlers with signature and permission (generated, ES canonical)
+- `../../../HANDLERS.md` — the handlers with signature and permission (generated, ES canonical)
 
 <!-- DOC-FOOT -->
 <hr>

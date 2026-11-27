@@ -422,7 +422,8 @@ def switch(
         contract=contract,
         contract_source=contract_source,
         available_identities=available,
-        handoff_path=handoff_fields.get("handoff_path", ""),
+        handoff_path=handoff_fields.get("handoff_ref")
+        or handoff_fields.get("handoff_path", ""),
         context_updated=context_updated,
         context_owned=owns_context,
         session_rebound=session_rebound,

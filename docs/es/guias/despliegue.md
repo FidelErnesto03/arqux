@@ -24,7 +24,7 @@ Guía de despliegue y operación para la versión **1.0.0**. Sustituye a `PILOT_
 | Modo | Qué es | Cuándo elegirlo |
 |---|---|---|
 | **Standalone local** | CLI `arqux` sobre un repo; gobierno en `.arqux/` | Un humano (o script) opera el gobierno directamente |
-| **Servidor MCP** | `arqux serve` expone 115 handlers por stdio | Un agente (Claude, Cursor, opencode) necesita handlers gobernados |
+| **Servidor MCP** | `arqux serve` expone los handlers registrados por stdio | Un agente (Claude, Cursor, opencode) necesita handlers gobernados |
 | **Multi-harness compartido** | MCP + `sync-harnesses` proyecta `AGENTS.md`/`CLAUDE.md`/`GEMINI.md`; journal compartido por el equipo | Varios agentes/personas trabajan sobre el mismo workspace |
 
 Los modos se acumulan: un equipo típico despliega standalone + MCP + proyección de harnesses.
@@ -72,7 +72,7 @@ Registra el servidor en el cliente MCP (mismo patrón en todos):
 {"mcpServers": {"arqux": {"command": "arqux", "args": ["serve"], "cwd": "/ruta/al/workspace"}}}
 ```
 
-Un `tools/list` debe devolver los 115 handlers. Si el agente se identifica, exporta `ARQUX_AGENT_ID` (ver tabla env) antes de lanzar el cliente.
+Un `tools/list` debe devolver todos los handlers registrados. Si el agente se identifica, exporta `ARQUX_AGENT_ID` (ver tabla env) antes de lanzar el cliente.
 
 ### 3. Multi-harness compartido
 
@@ -142,7 +142,7 @@ El producto es I/O sobre archivos `.cortex` planos: el coste dominante es parsea
 ## Checklist de go-live
 
 - [ ] `arqux doctor` verde en el workspace
-- [ ] `tools/list` devuelve 115 handlers desde el cliente MCP
+- [ ] `tools/list` devuelve todos los handlers registrados desde el cliente MCP
 - [ ] `ARQUX_AGENT_ID`/role exportados por agente
 - [ ] `sync-harnesses` ejecutado + `drift-check` en verde
 - [ ] Journal incluido en backup; claves fuera del repo

@@ -2,9 +2,9 @@
 
 v0.4.0 model:
     - GOVERNOR: full access to all handlers.
-    - EXECUTOR: universal access except GOVERNOR_ONLY (init handlers).
+    - EXECUTOR: universal access except GOVERNOR_ONLY (init + blueprint.cancel).
     - AUDITOR: read-only + governance handlers (universal).
-    - GOVERNOR_ONLY = {workspace.init, project.init}
+    - GOVERNOR_ONLY = {workspace.init, project.init, blueprint.cancel}
     - HMAC_REQUIRED enforced for identity.record, evidence.record,
       blueprint.re_delegate.
 """
@@ -114,6 +114,46 @@ class TestInitHandlersGovernorOnly:
         ctx = _ctx(ROLE_AUDITOR)
         with pytest.raises(PermissionDenied, match="governor-only"):
             ctx.check(handler)
+
+
+class TestBlueprintCancelGovernorOnly:
+    """REQ-002: blueprint.cancel is governor-only — cancelled is a terminal
+    state, so killing work is a governance decision (handler description
+    already promised "Governor-only")."""
+
+    HANDLER = "blueprint.cancel"
+
+    def test_governor_can_cancel(self) -> None:
+        ctx = _ctx(ROLE_GOVERNOR)
+        ctx.check(self.HANDLER)  # should not raise
+        assert ctx.can(self.HANDLER) is True
+
+    def test_executor_cannot_cancel(self) -> None:
+        ctx = _ctx(ROLE_EXECUTOR)
+        with pytest.raises(PermissionDenied, match="governor-only"):
+            ctx.check(self.HANDLER)
+        assert ctx.can(self.HANDLER) is False
+
+    def test_auditor_cannot_cancel(self) -> None:
+        ctx = _ctx(ROLE_AUDITOR)
+        with pytest.raises(PermissionDenied, match="governor-only"):
+            ctx.check(self.HANDLER)
+        assert ctx.can(self.HANDLER) is False
+
+    def test_cancel_still_in_mutating_handlers(self) -> None:
+        """cancel stays in MUTATING_HANDLERS too — defense in depth: even if
+        GOVERNOR_ONLY were bypassed, the auditor denylist still catches it."""
+        from arqux.permissions import MUTATING_HANDLERS
+
+        assert self.HANDLER in MUTATING_HANDLERS
+
+    def test_blueprint_fail_stays_executor(self) -> None:
+        """fail → blocked is recoverable; it must NOT become governor-only."""
+        from arqux.permissions import GOVERNOR_ONLY
+
+        assert "blueprint.fail" not in GOVERNOR_ONLY
+        ctx = _ctx(ROLE_EXECUTOR)
+        ctx.check("blueprint.fail")  # should not raise
 
 
 # ---------------------------------------------------------------------------

@@ -351,6 +351,23 @@ def _bootstrap_project(
         "agent_id": agent_id,
     }
 
+    # REQ-005: surface pending autonomous loops at bootstrap — the same
+    # fail-silent dispatcher the governed entry points use. A broken
+    # dispatcher must never break bootstrap.
+    try:
+        from ..loops import dispatch_pending_loops
+
+        cortex_context["pending_loop"] = dispatch_pending_loops(
+            project_arqux / "brain.cortex", claimant=agent_id
+        )
+    except Exception:  # noqa: BLE001
+        cortex_context["pending_loop"] = None
+
+    # REQ-007: a fresh agent gets the most relevant lessons at boot —
+    # project-brain lessons (local, most recent last) first, then lessons
+    # elevated to the workspace meta-brain. Bounded to 5 entries.
+    cortex_context["lessons_top"] = _top_lessons(project_arqux, enclosing_ws)
+
     # Build canal-E hcortex_dashboard markdown.
     dashboard_parts: list[str] = []
     dashboard_parts.append(f"# Session Bootstrap — {project_name}")
@@ -389,6 +406,19 @@ def _bootstrap_project(
     dashboard_parts.append(focus if focus else "_(no focus set)_")
     dashboard_parts.append("")
 
+    # REQ-012: discovery pointer — the agent learns what it can call without
+    # loading the whole registry; the tier×role matrix is versioned in docs.
+    role = cortex_context.get("identity", {}).get("role", "") or "governor"
+    dashboard_parts.append("## Discovery")
+    dashboard_parts.append(
+        f"- Capabilities: `handler.list(tier=NANO|LITE|FULL)` — role `{role}`; "
+        "tier×role matrix: `docs/<lang>/referencia/tiers.md`"
+    )
+    dashboard_parts.append(
+        "- Intent guides: `handler.how_to(intent='...')` — omit intent for topics"
+    )
+    dashboard_parts.append("")
+
     hcortex_dashboard = "\n".join(dashboard_parts)
 
     # PULSE.
@@ -404,6 +434,74 @@ def _bootstrap_project(
         cortex_context=cortex_context,
         hcortex_dashboard=hcortex_dashboard,
     )
+
+
+_LESSONS_TOP_N = 5
+#: A lesson bullet shorter than this is noise (stub/placeholder), not knowledge.
+_LESSON_MIN_CHARS = 40
+
+
+def _lessons_from_brain(brain_path: Path, source: str) -> list[dict[str, str]]:
+    """Extract lessons from a brain artifact.
+
+    Two shapes exist in the wild: proper ``LNG`` entries (attrs with a
+    ``lesson`` field) and legacy markdown bullet lists in the LESSONS
+    section (the ARQUX brain itself is one). Both are harvested; entries
+    whose text is empty or stub-length are skipped — surfacing ``la``/
+    ``los`` with no content is worse than surfacing nothing.
+    """
+    try:
+        text = brain_path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out: list[dict[str, str]] = []
+    try:
+        from ..cortex.reader import cortex_to_dict
+
+        doc = cortex_to_dict(text)
+        for sec in doc.get("sections") or []:
+            for entry in sec.get("entries") or []:
+                if entry.get("sigil") != "LNG":
+                    continue
+                value = entry.get("attrs") or entry.get("value") or {}
+                lesson = str(value.get("lesson") or value.get("content") or "").strip()
+                if len(lesson) < _LESSON_MIN_CHARS:
+                    continue
+                out.append({
+                    "source": source,
+                    "name": entry.get("name", ""),
+                    "lesson": lesson[:200],
+                })
+    except Exception:  # noqa: BLE001 — markdown fallback below still runs
+        pass
+    if out:
+        return out
+    # Legacy markdown bullets: "- - - - lesson text" lines in §LESSONS.
+    in_lessons = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("$") and ":" in stripped:
+            in_lessons = stripped.lower().lstrip("$0123456789.: ").startswith("lesson")
+            continue
+        if not in_lessons or not stripped.startswith("-"):
+            continue
+        lesson = stripped.lstrip("-").strip()
+        # Bullets may carry the "- - - - " serialization prefix.
+        lesson = lesson.lstrip("- ").strip()
+        if len(lesson) < _LESSON_MIN_CHARS:
+            continue
+        out.append({"source": source, "name": "", "lesson": lesson[:200]})
+    return out
+
+
+def _top_lessons(project_arqux: Path, workspace_root: Path | None) -> list[dict[str, str]]:
+    """Up to ``_LESSONS_TOP_N`` lessons: project brain first, meta-brain after."""
+    lessons = _lessons_from_brain(project_arqux / "brain.cortex", "project")
+    if workspace_root is not None:
+        lessons += _lessons_from_brain(
+            workspace_root / ".arqux" / "meta-brain.cortex", "workspace"
+        )
+    return lessons[-_LESSONS_TOP_N:]
 
 
 def bootstrap(

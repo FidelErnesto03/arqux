@@ -2,7 +2,7 @@
   "name": "arqux-cortex-viewer",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.4.4",
+  "version": "0.4.10",
   "publisher": "arqux",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -209,7 +209,7 @@
     "pretest": "npm run compile",
     "test": "mocha --timeout 30000 out/test/suite/*.js",
     "lint": "tsc -p ./ --noEmit",
-    "esbuild": "esbuild src/extension.ts src/server/server.ts src/test/suite/extension.test.ts --bundle --outbase=src --outdir=out --external:vscode --format=cjs --platform=node --sourcemap"
+    "esbuild": "esbuild src/extension.ts src/server/server.ts src/test/suite/*.test.ts --bundle --outbase=src --outdir=out --external:vscode --format=cjs --platform=node --sourcemap"
   },
   "dependencies": {},
   "devDependencies": {

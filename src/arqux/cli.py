@@ -19,6 +19,7 @@ Patches applied (vs 0.4.2):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -117,7 +118,59 @@ def _call_handler(name: str, raw_args: list[str]) -> str:
     return str(result)
 
 
-@click.group()
+# REQ-017: `arqux --help` groups commands by intent instead of alphabetical.
+_INTENT_GROUPS: dict[str, tuple[str, ...]] = {
+    "Bootstrap & status (lectura)": (
+        "init", "status", "project", "cycle", "context", "lessons",
+    ),
+    "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call"),
+    "Governed writes (escritura)": (
+        "blueprint", "migrate", "cortex-migrate", "migrate-dialect", "skill",
+    ),
+    "Autonomy (autonomía)": ("loop", "loop-watch", "protocol"),
+    "Sessions & runtime (sesiones)": (
+        "serve", "session-bridge", "comms-serve", "comms-doctor",
+        "voice-serve", "voice-doctor", "voice-daemon",
+    ),
+    "Diagnosis & maintenance (diagnóstico)": (
+        "validate", "render-diagram", "setup-plantuml", "viewer", "doctor",
+    ),
+}
+
+
+class _IntentGroup(click.Group):
+    """click.Group whose help lists commands grouped by intent (REQ-017)."""
+
+    def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
+        commands: list[tuple[str, click.Command]] = []
+        for name in self.list_commands(ctx):
+            cmd = self.get_command(ctx, name)
+            if cmd is None or cmd.hidden:
+                continue
+            commands.append((name, cmd))
+
+        grouped: set[str] = set()
+        commands_map = dict(commands)
+        for title, names in _INTENT_GROUPS.items():
+            rows = [commands_map[n] for n in names if n in commands_map]
+            if not rows:
+                continue
+            grouped.update(cmd.name for cmd in rows)
+            with formatter.section(title):
+                formatter.write_dl([
+                    (cmd.name, cmd.get_short_help_str(limit=formatter.width) or "")
+                    for cmd in sorted(rows, key=lambda c: c.name)
+                ])
+        rest = [(n, c) for n, c in commands if n not in grouped]
+        if rest:
+            with formatter.section("Other"):
+                formatter.write_dl([
+                    (n, c.get_short_help_str(limit=formatter.width) or "")
+                    for n, c in sorted(rest)
+                ])
+
+
+@click.group(cls=_IntentGroup)
 @click.version_option(version=__version__, prog_name=PRODUCT_NAME, message="%(prog)s %(version)s")
 def main():
     """Arqux — governance framework for AI agent teams."""
@@ -149,7 +202,8 @@ def cmd_init(path: str | None, verbose: bool, force: bool):
 @click.option("--path", default=None, help="Path to check.")
 @click.option("--verbose", is_flag=True, help="Verbose output.")
 @click.option("--dashboard", is_flag=True, help="Show visual workspace dashboard.")
-def cmd_status(path: str | None, verbose: bool, dashboard: bool):
+@click.option("--json", "as_json", is_flag=True, help="Emit machine-readable JSON (REQ-006).")
+def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
     """Print workspace + project + cycle status."""
     from .handlers.cycle import current_cycle
     from .handlers.project import status as pr_status
@@ -162,6 +216,15 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool):
         return
 
     ws = ws_status(verbose=verbose, path=path)
+    if as_json:
+        payload: dict[str, Any] = {"workspace": _out_fields(ws)}
+        with contextlib.suppress(Exception):
+            payload["project"] = _out_fields(pr_status(path=path))
+        with contextlib.suppress(Exception):
+            payload["cycle"] = _out_fields(current_cycle(path=path))
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        return
+
     click.echo(ws.to_text())
 
     # P1-C FIX: do not pass verbose to pr_status (it does not accept it).
@@ -178,6 +241,13 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool):
     except Exception as e:
         if verbose:
             click.echo(f"[cycle status unavailable: {e}]", err=True)
+
+
+def _out_fields(out: Any) -> dict[str, Any]:
+    """Extract the fields dict from a CortexOUT (REQ-006 JSON reads)."""
+    if hasattr(out, "fields"):
+        return dict(out.fields or {})
+    return {"message": str(out)}
 
 
 @main.command("serve")
@@ -391,6 +461,23 @@ def cmd_project(sub: str, args: tuple[str, ...]):
         arqux project lessons
     """
     _group_dispatch("project", sub, args)
+
+
+@main.command("blueprint",
+              context_settings={"ignore_unknown_options": True,
+                                "allow_extra_args": True})
+@click.argument("sub")
+@click.argument("args", nargs=-1, type=click.UNPROCESSED)
+def cmd_blueprint(sub: str, args: tuple[str, ...]):
+    """First-level shortcut for blueprint.* handlers.
+
+    Exception paths included (REQ-010):
+        arqux blueprint fail bp_id=BLP-001 reason='obstacle'
+        arqux blueprint cancel bp_id=BLP-001 reason='obsolete'
+        arqux blueprint block-for-architect bp_id=BLP-001
+        arqux blueprint re-delegate bp_id=BLP-001
+    """
+    _group_dispatch("blueprint", sub, args)
 
 
 @main.command("cycle",
@@ -799,6 +886,91 @@ def cmd_cortex_migrate(path: str, apply: bool, no_backup: bool):
     click.echo(json.dumps(results, ensure_ascii=False, indent=2, default=str))
 
 
+@main.command("migrate-dialect")
+@click.argument("root", type=click.Path(exists=True))
+@click.option("--apply", is_flag=True, help="Write changes; default is dry-run.")
+def cmd_migrate_dialect(root: str, apply: bool):
+    """Repair G010 artifacts: add $0:format + missing sigil declarations.
+
+    Scans ROOT recursively for .cortex files missing the dialect line or
+    the executable declarations for sigils they use. The default is a
+    non-mutating per-file report; --apply writes each fix atomically (with
+    .bak and sidecar lock) after verifying byte-level loss=0 and a
+    successful CODEC re-parse.
+    """
+    import re as _re
+
+    from .cortex.atomic import atomic_write_text
+    from .handlers.cortex.migrate import (
+        _SIGIL_DECLARED_RE,
+        _SIGIL_USE_RE,
+        add_dialect_transform,
+    )
+
+    # Data entries only — contract declarations carry ``type:`` and must not
+    # count on either side of the loss gate.
+    pattern_entry = _re.compile(
+        r"^([A-Z][A-Z0-9_]{1,9}:[\w.\-]+)\{(?![^}\n]*\btype\s*:)", _re.MULTILINE
+    )
+    scanned = migrated = failed = 0
+    for path in sorted(Path(root).rglob("*.cortex")):
+        name = path.name
+        if name.endswith(".bak") or ".tmp" in name:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not _re.search(r"^\$0\b[^\n]*$", text, _re.MULTILINE):
+            continue  # not a CORTEX artifact in the $0 shape
+        scanned += 1
+        if _re.search(r"^\$0:format\s*\{", text, _re.MULTILINE) and not (
+            {m.group(1) for m in _SIGIL_USE_RE.finditer(text)}
+            - {m.group(1) for m in _SIGIL_DECLARED_RE.finditer(text)}
+        ):
+            continue  # healthy
+        try:
+            migrated_text = add_dialect_transform(text)
+        except ValueError as exc:
+            failed += 1
+            click.echo(f"SKIP {path} ({exc})")
+            continue
+        # loss=0 gate: the entry set must be identical before and after.
+        before = sorted(pattern_entry.findall(text))
+        after = sorted(pattern_entry.findall(migrated_text))
+        if before != after:
+            failed += 1
+            click.echo(f"LOSS {path} — entry set changed, refusing")
+            continue
+        if not apply:
+            missing_fmt = "$0:format" not in text
+            added = len(migrated_text.splitlines()) - len(text.splitlines())
+            click.echo(
+                f"WOULD_MIGRATE {path} "
+                f"(format={'missing' if missing_fmt else 'ok'}, +{added} lines)"
+            )
+            migrated += 1
+            continue
+        # CODEC verification before the write (AXM:silent_corruption).
+        from .core.state import _HAS_CODEC_CORTEX, _cc_parser
+
+        if _HAS_CODEC_CORTEX and _cc_parser is not None:
+            try:
+                _cc_parser.parse_cortex(migrated_text, path=str(path))
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                click.echo(f"VERIFY_FAIL {path} ({exc})")
+                continue
+        atomic_write_text(migrated_text, str(path))
+        click.echo(f"MIGRATED {path}")
+        migrated += 1
+    mode = "applied" if apply else "dry-run"
+    click.echo(
+        f"migrate-dialect {mode}: scanned={scanned} "
+        f"{'migrated' if apply else 'would_migrate'}={migrated} failed={failed}"
+    )
+
+
 # === BLP-035: validate =====================================================
 
 @main.command("validate")
@@ -988,6 +1160,44 @@ def cmd_skill_list(arqux_root: str | None):
         click.echo(f"{s['name']:30s}  {s['kind']:10s}  {s['store']:10s}  {s['path']}")
 
 
+@cmd_skill_group.command("convert")
+@click.argument("name")
+@click.option("--arqux-root", default=None, help="Override .arqux/ root path")
+def cmd_skill_convert(name: str, arqux_root: str | None):
+    """Convert an imported skill to CORTEX ultra-dense (original kept in originals/)."""
+    from .handlers.skill import convert_skill
+
+    _loop_out(convert_skill(name=name, path=arqux_root))
+
+
+@cmd_skill_group.command("evolve")
+@click.argument("name")
+@click.argument("adaptation_id")
+@click.option("--apply", is_flag=True, help="Apply the evolution; default is dry-run.")
+@click.option("--arqux-root", default=None, help="Override .arqux/ root path")
+def cmd_skill_evolve(name: str, adaptation_id: str, apply: bool, arqux_root: str | None):
+    """Apply an approved ADA to a skill (dry-run shows the proposed change)."""
+    from .handlers.skill import evolve_skill
+
+    _loop_out(evolve_skill(name=name, adaptation_id=adaptation_id,
+                           path=arqux_root, apply=apply))
+
+
+@cmd_skill_group.command("record")
+@click.argument("name")
+@click.option("--expected", required=True, help="What the skill said to do.")
+@click.option("--actual", required=True, help="What was actually done.")
+@click.option("--reason", required=True, help="Why the deviation occurred.")
+@click.option("--arqux-root", default=None, help="Override .arqux/ root path")
+def cmd_skill_record(name: str, expected: str, actual: str, reason: str,
+                     arqux_root: str | None):
+    """Record a deviation (ADA) when a skill does not match the real context."""
+    from .handlers.skill import record_adaptation
+
+    _loop_out(record_adaptation(name=name, expected=expected, actual=actual,
+                                reason=reason, path=arqux_root))
+
+
 @cmd_skill_group.command("resolve")
 @click.argument("name")
 @click.option("--arqux-root", default=None, help="Override .arqux/ root path")
@@ -1009,3 +1219,373 @@ def cmd_skill_resolve(name: str, arqux_root: str | None):
     except Exception as exc:
         click.echo(f"ERROR: {type(exc).__name__}: {exc}", err=True)
         sys.exit(1)
+
+
+# === REQ-005: loop ==========================================================
+
+@main.group("loop")
+@click.option("--path", "loop_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Project root (defaults to cwd).")
+@click.pass_context
+def cmd_loop(ctx: click.Context, loop_path: str):
+    """Autonomous loop lifecycle against the brain §LOOPS registry."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = loop_path
+
+
+def _loop_out(out: Any) -> None:
+    text = out.to_text() if hasattr(out, "to_text") else str(out)
+    click.echo(text)
+    if "OUT-ERROR" in text:
+        sys.exit(1)
+
+
+@cmd_loop.command("list")
+@click.pass_context
+def cmd_loop_list(ctx: click.Context):
+    """List registered loops (name, state, recurrence, next)."""
+    from .handlers import loops as loops_handlers
+
+    _loop_out(loops_handlers.loop_list(path=ctx.obj["path"]))
+
+
+@cmd_loop.command("register")
+@click.argument("name")
+@click.option("--phases", default="", help="Comma-separated phase names.")
+@click.option("--recurrence", default="on_bootstrap", show_default=True,
+              help="on_bootstrap|every_bootstrap|cooldown:<n>h|on_heartbeat.")
+@click.option("--max-stall", default="60", show_default=True, help="Stall budget in minutes.")
+@click.option("--expected-duration", default="", help="Expected per-phase duration.")
+@click.option("--owner", default="", help="Owner agent id.")
+@click.option("--session", default="", help="Owning session ref.")
+@click.pass_context
+def cmd_loop_register(ctx: click.Context, name: str, phases: str, recurrence: str,
+                      max_stall: str, expected_duration: str, owner: str, session: str):
+    """Register a loop (state armed)."""
+    from .handlers import loops as loops_handlers
+
+    phase_list = [p.strip() for p in phases.split(",") if p.strip()]
+    _loop_out(loops_handlers.loop_register(
+        path=ctx.obj["path"], name=name, phases=phase_list,
+        recurrence=recurrence, max_stall=max_stall,
+        expected_duration=expected_duration, owner=owner, session=session,
+    ))
+
+
+def _loop_transition(ctx: click.Context, fn_name: str, name: str, **kwargs: Any) -> None:
+    from .handlers import loops as loops_handlers
+
+    fn = getattr(loops_handlers, fn_name)
+    _loop_out(fn(path=ctx.obj["path"], name=name, **kwargs))
+
+
+@cmd_loop.command("activate")
+@click.argument("name")
+@click.option("--claimant", default="", help="Claiming execution id.")
+@click.pass_context
+def cmd_loop_activate(ctx: click.Context, name: str, claimant: str):
+    """Arm a registered loop for dispatch (armed|paused|stalled → active)."""
+    _loop_transition(ctx, "loop_activate", name, claimant=claimant)
+
+
+@cmd_loop.command("deactivate")
+@click.argument("name")
+@click.option("--claimant", default="", help="Claiming execution id.")
+@click.pass_context
+def cmd_loop_deactivate(ctx: click.Context, name: str, claimant: str):
+    """Silence an active loop (→ paused) without removing it."""
+    _loop_transition(ctx, "loop_deactivate", name, claimant=claimant)
+
+
+@cmd_loop.command("advance")
+@click.argument("name")
+@click.option("--checkpoint", default="", help="Checkpoint note for this phase.")
+@click.option("--next", "next_", default="", help="What the next phase should do.")
+@click.option("--claimant", default="", help="Claiming execution id.")
+@click.pass_context
+def cmd_loop_advance(ctx: click.Context, name: str, checkpoint: str, next_: str, claimant: str):
+    """Advance the loop to the next phase (index+1, checkpoint persisted)."""
+    _loop_transition(ctx, "loop_advance", name, checkpoint=checkpoint,
+                     next_=next_, claimant=claimant)
+
+
+@cmd_loop.command("complete")
+@click.argument("name")
+@click.option("--summary", default="", help="Closing summary.")
+@click.option("--claimant", default="", help="Claiming execution id.")
+@click.pass_context
+def cmd_loop_complete(ctx: click.Context, name: str, summary: str, claimant: str):
+    """Close an active loop (→ done)."""
+    _loop_transition(ctx, "loop_complete", name, summary=summary, claimant=claimant)
+
+
+@cmd_loop.command("remove")
+@click.argument("name")
+@click.option("--claimant", default="", help="Claiming execution id.")
+@click.pass_context
+def cmd_loop_remove(ctx: click.Context, name: str, claimant: str):
+    """Tombstone a loop (requires deactivate first if active)."""
+    _loop_transition(ctx, "loop_remove", name, claimant=claimant)
+
+
+@cmd_loop.command("wake")
+@click.argument("name")
+@click.option("--checkpoint", default="", help="Checkpoint to carry into the wake.")
+@click.pass_context
+def cmd_loop_wake(ctx: click.Context, name: str, checkpoint: str):
+    """Manually queue a WAKE — the next governed call surfaces pending_loop."""
+    from .handlers import loops as loops_handlers
+
+    _loop_out(loops_handlers.loop_wake(path=ctx.obj["path"], name=name,
+                                       checkpoint=checkpoint))
+
+
+@cmd_loop.command("suggest")
+@click.argument("name", required=False)
+@click.pass_context
+def cmd_loop_suggest(ctx: click.Context, name: str | None):
+    """Suggest a recurrence from the observed pattern (read-only)."""
+    from .handlers import loops as loops_handlers
+
+    _loop_out(loops_handlers.loop_suggest(path=ctx.obj["path"], name=name or ""))
+
+
+# === REQ-006: read paths (evidence / task / issue / context) =================
+
+@main.group("evidence")
+@click.option("--path", "ev_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Project root (defaults to cwd).")
+@click.pass_context
+def cmd_evidence(ctx: click.Context, ev_path: str):
+    """Query the evidence trail (brain PULSE)."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = ev_path
+
+
+@cmd_evidence.command("show")
+@click.argument("event_id")
+@click.pass_context
+def cmd_evidence_show(ctx: click.Context, event_id: str):
+    """Read a single evidence event by ID."""
+    from .handlers.evidence import read_evidence
+
+    _loop_out(read_evidence(event_id=event_id, path=ctx.obj["path"]))
+
+
+@cmd_evidence.command("list")
+@click.option("--task", "task_id", default=None, help="Filter by task id.")
+@click.option("--cycle", "cycle", default=None, help="Filter by cycle.")
+@click.option("--since", default=None, help="ISO timestamp lower bound.")
+@click.option("--limit", default=100, show_default=True, type=int)
+@click.option("--offset", default=0, show_default=True, type=int)
+@click.pass_context
+def cmd_evidence_list(ctx: click.Context, task_id: str | None, cycle: str | None,
+                      since: str | None, limit: int, offset: int):
+    """List evidence events (paginated)."""
+    from .handlers.evidence import list_evidence
+
+    _loop_out(list_evidence(path=ctx.obj["path"], task_id=task_id, cycle=cycle,
+                            since=since, limit=limit, offset=offset))
+
+
+@main.group("task")
+@click.option("--path", "task_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Project root (defaults to cwd).")
+@click.pass_context
+def cmd_task(ctx: click.Context, task_path: str):
+    """Read governed tasks."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = task_path
+
+
+@cmd_task.command("show")
+@click.argument("task_id")
+@click.option("--format", "fmt", type=click.Choice(["cortex", "hcortex"]),
+              default="cortex", show_default=True)
+@click.pass_context
+def cmd_task_show(ctx: click.Context, task_id: str, fmt: str):
+    """Read a task artifact (CORTEX or HCORTEX)."""
+    from .handlers.task import read_task
+
+    _loop_out(read_task(task_id=task_id, format=fmt, path=ctx.obj["path"]))
+
+
+@main.group("issue")
+@click.option("--path", "issue_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Project root (defaults to cwd).")
+@click.pass_context
+def cmd_issue(ctx: click.Context, issue_path: str):
+    """Read tracked issues."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = issue_path
+
+
+@cmd_issue.command("show")
+@click.argument("issue_id")
+@click.option("--channel", type=click.Choice(["local", "github"]), default="local",
+              show_default=True)
+@click.pass_context
+def cmd_issue_show(ctx: click.Context, issue_id: str, channel: str):
+    """Read one issue verbatim (local registry or the GitHub mirror)."""
+    from .handlers.issue import read_issue
+
+    _loop_out(read_issue(issue_id=issue_id, channel=channel, path=ctx.obj["path"]))
+
+
+@main.group("context")
+@click.option("--path", "ctx_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Workspace root (defaults to cwd).")
+@click.pass_context
+def cmd_context(ctx: click.Context, ctx_path: str):
+    """Session context pointer operations."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = ctx_path
+
+
+@cmd_context.command("get")
+@click.pass_context
+def cmd_context_get(ctx: click.Context):
+    """Read the current session context pointer and header."""
+    from .handlers.session_context import context_get
+
+    _loop_out(context_get(path=ctx.obj["path"]))
+
+
+# === REQ-007: lessons ========================================================
+
+@main.command("lessons")
+@click.option("--workspace", "scope", flag_value="workspace", default=False,
+              help="List lessons elevated to the meta-brain.")
+@click.option("--project", "scope", flag_value="project", default=True,
+              help="List lessons local to the project (default).")
+@click.option("--project-filter", default=None,
+              help="Workspace scope: filter lessons by source project.")
+@click.option("--path", default=None, help="Workspace/project root (defaults to cwd).")
+def cmd_lessons(scope: str, project_filter: str | None, path: str | None):
+    """List learned lessons: --project (brain §LESSONS) or --workspace (meta-brain)."""
+    if scope == "workspace":
+        from .handlers.workspace import lessons as ws_lessons
+
+        _loop_out(ws_lessons(project=project_filter or "", path=path))
+    else:
+        from .handlers.project import lessons as pr_lessons
+
+        _loop_out(pr_lessons(path=path))
+
+
+# === REQ-009: protocol pause / resume =======================================
+
+@main.group("protocol")
+def cmd_protocol():
+    """Governance session lifecycle (adopt, pause, resume, release)."""
+
+
+@cmd_protocol.command("pause")
+def cmd_protocol_pause():
+    """Suspend governance for this session without losing state."""
+    from .handlers.protocol import pause
+
+    _loop_out(pause())
+
+
+@cmd_protocol.command("resume")
+def cmd_protocol_resume():
+    """Resume governance after a pause."""
+    from .handlers.protocol import resume
+
+    _loop_out(resume())
+
+
+@cmd_protocol.command("adopt")
+@click.argument("agent_id")
+@click.option("--role", type=click.Choice(["governor", "executor", "auditor"]),
+              required=True)
+@click.option("--path", default=None, help="Workspace root (defaults to cwd).")
+def cmd_protocol_adopt(agent_id: str, role: str, path: str | None):
+    """Onboard an agent with a role."""
+    from .handlers.protocol import adopt
+
+    _loop_out(adopt(agent_id=agent_id, role=role, path=path))
+
+
+@cmd_protocol.command("release")
+@click.argument("agent_id")
+@click.option("--path", default=None, help="Workspace root (defaults to cwd).")
+def cmd_protocol_release(agent_id: str, path: str | None):
+    """Fully detach an agent (clean exit, no orphans)."""
+    from .handlers.protocol import release
+
+    _loop_out(release(agent_id=agent_id, path=path))
+
+
+@cmd_protocol.command("unbind")
+@click.argument("agent_id")
+@click.option("--path", default=None, help="Project root (defaults to cwd).")
+def cmd_protocol_unbind(agent_id: str, path: str | None):
+    """Release an agent binding from the current project."""
+    from .handlers.project import unbind
+
+    _loop_out(unbind(agent_id=agent_id, path=path))
+
+
+# === REQ-011: corpus query and diagram rendering ============================
+
+@main.group("corpus")
+@click.option("--path", "corpus_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Root to scan (defaults to cwd).")
+@click.pass_context
+def cmd_corpus(ctx: click.Context, corpus_path: str):
+    """Cross-project .cortex corpus queries."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = corpus_path
+
+
+@cmd_corpus.command("list")
+@click.pass_context
+def cmd_corpus_list(ctx: click.Context):
+    """List .cortex files across the corpus root."""
+    from .handlers.cortex_corpus import corpus_list_handler
+
+    _loop_out(corpus_list_handler(path=ctx.obj["path"]))
+
+
+@cmd_corpus.command("query")
+@click.argument("pattern")
+@click.pass_context
+def cmd_corpus_query(ctx: click.Context, pattern: str):
+    """Query corpus .cortex files by path substring/pattern."""
+    from .handlers.cortex_corpus import corpus_query_handler
+
+    _loop_out(corpus_query_handler(pattern=pattern, path=ctx.obj["path"]))
+
+
+# === REQ-013: local handler telemetry =======================================
+
+@main.group("metrics")
+@click.option("--path", "metrics_path", default=None, help="Project root for the telemetry dir.")
+@click.pass_context
+def cmd_metrics(ctx: click.Context, metrics_path: str | None):
+    """Local telemetry reports (opt-in via ARQUX_TELEMETRY=1)."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = metrics_path
+
+
+@cmd_metrics.command("handlers")
+@click.option("--limit", default=20, show_default=True, type=int,
+              help="Top handlers to show.")
+@click.option("--export", "export_file", default=None,
+              help="Write the full report as JSON to this file.")
+@click.pass_context
+def cmd_metrics_handlers(ctx: click.Context, limit: int, export_file: str | None):
+    """Top handlers, error counts and latencies from handlers.jsonl."""
+    import json as _json
+
+    from .telemetry import report
+
+    data = report(ctx.obj["path"], limit=limit)
+    click.echo(_json.dumps(data, ensure_ascii=False, indent=2))
+    if export_file:
+        Path(export_file).write_text(
+            _json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        click.echo(f"exported: {export_file}")

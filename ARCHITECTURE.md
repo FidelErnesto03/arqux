@@ -42,13 +42,13 @@ ArqUX es una capa de gobernanza para equipos de agentes IA. Se sitúa entre el u
              ▼
 ┌─────────────────────────────────────────────────────────┐
 │         MCP Server (stdio) — src/arqux/server.py         │
-│  Expone 115 handlers via Model Context Protocol          │
+│  Expone los handlers via MCP stdio                       │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼
 ┌─────────────────────────────────────────────────────────┐
 │      Handler Registry — src/arqux/handlers/ (18 módulos) │
-│  blueprint 16 · cortex 23 · session 9 · loop 9 · task 8  │
+│  blueprint 16 · cortex 24 · session 9 · loop 9 · task 8  │
 │  cycle 6 · protocol 5 · project 5 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 3 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8                  │
@@ -104,18 +104,18 @@ ArqUX es una capa de gobernanza para equipos de agentes IA. Se sitúa entre el u
 Interfaz click. La superficie 1.0.0 agrupa:
 
 - **Workspace/proyecto:** `init`, `status`, `quickstart`, `doctor`, `project`, `cycle`, `validate`, `migrate`, `cortex-migrate`, `backup`, `restore`
-- **Acceso directo a handlers:** `call <handler>` (cualquier handler sin MCP), `handlers` (lista los 115), `cortex-verify` (integridad SHA-256), `elevate`, `identity`, `skill`
+- **Acceso directo a handlers:** `call <handler>` (cualquier handler sin MCP), `handlers` (lista el registro), `cortex-verify` (integridad SHA-256), `elevate`, `identity`, `skill`
 - **M2 — ergonomía multi-harness:** `sync-harnesses` proyecta `.arqux/` a `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` y `.opencode/instructions.md` con `source_hash` común; `drift-check` detecta ediciones manuales (REQ-07). `wake --identity <rol>` emite un payload CORTEX <1500 tokens con estado, reglas y tarea activa (REQ-08). `review --cycle <id>` recompila el ciclo a HCORTEX con `loss_count == 0` (REQ-09).
 - **M3 — plataforma/compliance:** `evidence export` empaqueta spans de ejecución en `bundle.cortex` con `--redact-private` por defecto (REQ-11). `policy keygen|sign|verify` firma Ed25519 pura sin dependencias nuevas (REQ-12). `push-delta`/`pull-policy` sincronizan contra el journal autoritativo con bloqueo optimista (REQ-13).
 - **Servidores:** `serve` (MCP core stdio), `serve-plantuml`, `session-bridge`, `loop-watch`, `comms-serve`, `voice-serve`, `voice-daemon`.
 
 ### 2.2 MCP Server (`src/arqux/server.py`)
 
-Expone los 115 handlers por stdio (Model Context Protocol). Cada handler valida su `input_schema` (jsonschema) y devuelve `CortexOUT` — salida textual parseable (`OUT-WORK`/`OUT-ERROR`/`OUT-MIN`). Clientes: cualquier harness que hable MCP.
+Expone los handlers registrados por stdio (Model Context Protocol). Cada handler valida su `input_schema` (jsonschema) y devuelve `CortexOUT` — salida textual parseable (`OUT-WORK`/`OUT-ERROR`/`OUT-MIN`). Clientes: cualquier harness que hable MCP.
 
 ### 2.3 Handler Registry (`src/arqux/handlers/`)
 
-Un `REGISTRY` único de nombre de handler a spec (función + JSON Schema + descripción). 18 módulos, 115 handlers — el registro vivo es la fuente canónica del conteo (lo verifica `scripts/check_surfaces.py`).
+Un `REGISTRY` único de nombre de handler a spec (función + JSON Schema + descripción). 18 módulos de dominio — el registro vivo es la fuente canónica del conteo (lo verifica `scripts/check_surfaces.py`).
 
 ### 2.4 Permisos (`src/arqux/permissions.py`)
 
@@ -124,7 +124,7 @@ Modelo de tres roles:
 | Rol | Identidad | Acceso |
 |---|---|---|
 | **GOVERNOR** | Alfred | Todos los handlers |
-| **EXECUTOR** | Jarvis | Todo excepto `workspace.init`/`project.init` |
+| **EXECUTOR** | Jarvis | Todo excepto `workspace.init`/`project.init`/`blueprint.cancel` |
 | **AUDITOR** | Heimdall, Seshat | Solo lectura — `MUTATING_HANDLERS` denegados |
 
 Los handlers `HMAC_REQUIRED` exigen identidad verificada antes de ejecutar. `ARQUX_STRICT_ROLES=1` fuerza chequeo de rol; `ARQUX_STRICT_SECURITY=1` fuerza verificación HMAC.
@@ -252,7 +252,7 @@ pull-policy — trae política consolidada en orden total
 ## 6. Referencias
 
 - [`README.md`](README.md) — puerta del producto
-- [`HANDLERS.md`](HANDLERS.md) — los 115 handlers con firma y permiso
+- [`HANDLERS.md`](HANDLERS.md) — los handlers con firma y permiso
 - [`PERMISSIONS.md`](PERMISSIONS.md) — permiso por handler, generado del registro
 - [`THREAT_MODEL.md`](THREAT_MODEL.md) — modelo de amenazas
 - [`EVIDENCE.md`](EVIDENCE.md) — modelo de evidencia

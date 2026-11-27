@@ -7,6 +7,9 @@
 (function () {
   const vscode = acquireVsCodeApi();
   let hcortexSource = '';
+  const undoStack = [];
+  let pendingUndo = null;
+  const UNDO_CAP = 20;
 
   const bodyEl = document.getElementById('hc-body');
   const badgeState = document.getElementById('badge-state');
@@ -19,6 +22,7 @@
   const editResult = document.getElementById('edit-result');
   const filterEl = document.getElementById('hc-filter');
   const gotoEl = document.getElementById('hc-goto');
+  const saveBtn = document.getElementById('hc-save');
 
   let lastHash = '';
 
@@ -40,6 +44,28 @@
         editResult.hidden = false;
         editResult.textContent = msg.detail;
         editResult.className = msg.ok ? 'ok' : 'err';
+        if (msg.ok && pendingUndo !== null) {
+          undoStack.push(pendingUndo);
+          if (undoStack.length > UNDO_CAP) { undoStack.shift(); }
+        }
+        if (msg.ok && saveBtn) { saveBtn.disabled = false; }
+        pendingUndo = null;
+        break;
+      }
+      case 'saveResult': {
+        if (saveBtn) {
+          const label = msg.ok ? 'Guardado' : 'Error al guardar';
+          saveBtn.title = label;
+          saveBtn.setAttribute('aria-label', label);
+          saveBtn.disabled = !!msg.ok;
+          saveBtn.classList.toggle('save-ok', !!msg.ok);
+          saveBtn.classList.toggle('save-err', !msg.ok);
+          setTimeout(() => {
+            saveBtn.title = 'Guardar .cortex en disco';
+            saveBtn.setAttribute('aria-label', 'Guardar .cortex en disco');
+            saveBtn.classList.remove('save-ok', 'save-err');
+          }, 1800);
+        }
         break;
       }
     }
@@ -105,6 +131,12 @@
     badgeLoss.className = 'badge ' + (n > 0 ? 'loss-warn' : 'loss-ok');
 
     badgeRuntime.textContent = 'Runtime: ' + (b.runtime || '—');
+    if (saveBtn) {
+      saveBtn.disabled = !msg.dirty;
+      saveBtn.title = 'Guardar .cortex en disco';
+      saveBtn.setAttribute('aria-label', 'Guardar .cortex en disco');
+      saveBtn.classList.remove('save-ok', 'save-err');
+    }
 
     wireInteractions();
     populateGoto();
@@ -154,6 +186,15 @@
     }
   });
 
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      saveBtn.disabled = true;
+      saveBtn.title = 'Guardando…';
+      saveBtn.setAttribute('aria-label', 'Guardando…');
+      vscode.postMessage({ type: 'saveCortex' });
+    });
+  }
+
   function wireInteractions() {
     // view → ext scroll sync: click a §N header to reveal the editor line.
     bodyEl.querySelectorAll('.hc-sec').forEach((h) => {
@@ -171,10 +212,22 @@
         if (rowIdx === 0) { return; }
         const dataRow = rowIdx - 1;
         tr.querySelectorAll('td').forEach((td, colIdx) => {
-          td.addEventListener('dblclick', () => {
+          td.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
             beginCellEdit(td, tableIdx, dataRow, colIdx);
           });
         });
+      });
+    });
+
+    // Entry edit (BLP-006 T-1): dblclick card head opens full entry editor.
+    bodyEl.querySelectorAll('.hc-card[data-entry]').forEach((card) => {
+      const head = card.querySelector('.hc-card-head');
+      if (!head) { return; }
+      head.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        const idx = Number(card.dataset.entry);
+        if (Number.isFinite(idx)) { beginEntryEdit(card, idx); }
       });
     });
   }
@@ -301,6 +354,7 @@
         if (colIdx < inner.length) {
           inner[colIdx] = ' ' + newValue.trim() + ' ';
           lines[i] = '|' + inner.join('|') + '|';
+          pendingUndo = hcortexSource;
           vscode.postMessage({
             type: 'applyHcortexEdit',
             hcortex: lines.join('\n'),
@@ -311,6 +365,201 @@
       row++;
     }
   }
+
+  function parseSchemaEntry(source, cardIdx) {
+    const lines = source.split('\n');
+    const headings = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (/^###\s+[A-Z][A-Z0-9_]*:[A-Za-z_][\w-]*\s*$/.test(lines[i])) headings.push(i);
+    }
+    if (cardIdx < 0 || cardIdx >= headings.length) return null;
+    const start = headings[cardIdx];
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (/^###\s+[A-Z][A-Z0-9_]*:[A-Za-z_][\w-]*\s*$/.test(lines[i])) { end = i; break; }
+      if (/^<!--\s*\/schema:\d+\s*-->/.test(lines[i])) { end = i; break; }
+      if (/^##\s+\S/.test(lines[i])) { end = i; break; }
+    }
+    const heading = lines[start];
+    const bodyLines = lines.slice(start + 1, end);
+    const fields = [];
+    const bodyOut = [];
+    let i = 0;
+    // skip leading blanks
+    while (i < bodyLines.length && !bodyLines[i].trim()) i++;
+    // parse markdown table if present
+    if (i < bodyLines.length && /^\s*\|/.test(bodyLines[i])) {
+      // header
+      i++;
+      // separator
+      if (i < bodyLines.length && /^\s*\|[\s:|-]+\|\s*$/.test(bodyLines[i])) i++;
+      while (i < bodyLines.length && /^\s*\|/.test(bodyLines[i])) {
+        const cells = bodyLines[i].split('|').slice(1, -1).map(c => c.trim());
+        if (cells.length >= 2) fields.push({ key: cells[0], value: cells.slice(1).join(' | ') });
+        i++;
+      }
+    }
+    // rest is body
+    while (i < bodyLines.length) { bodyOut.push(bodyLines[i]); i++; }
+    // trim trailing blank lines
+    while (bodyOut.length && !bodyOut[bodyOut.length - 1].trim()) bodyOut.pop();
+    while (bodyOut.length && !bodyOut[0].trim()) bodyOut.shift();
+    return { heading, fields, body: bodyOut.join('\n'), start, end };
+  }
+
+  function emitSchemaEditSource(source, cardIdx, fields, body) {
+    const lines = source.split('\n');
+    const headings = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (/^###\s+[A-Z][A-Z0-9_]*:[A-Za-z_][\w-]*\s*$/.test(lines[i])) headings.push(i);
+    }
+    if (cardIdx < 0 || cardIdx >= headings.length) return null;
+    const start = headings[cardIdx];
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (/^###\s+[A-Z][A-Z0-9_]*:[A-Za-z_][\w-]*\s*$/.test(lines[i])) { end = i; break; }
+      if (/^<!--\s*\/schema:\d+\s*-->/.test(lines[i])) { end = i; break; }
+      if (/^##\s+\S/.test(lines[i])) { end = i; break; }
+    }
+    const rebuilt = [lines[start]];
+    const cleanFields = fields.filter(f => String(f.key || '').trim() !== '');
+    if (cleanFields.length > 0) {
+      rebuilt.push('');
+      rebuilt.push('| key | value |');
+      rebuilt.push('| --- | --- |');
+      for (const f of cleanFields) {
+        const k = sanitizeCellValue(String(f.key || '').trim());
+        const v = sanitizeCellValue(String(f.value || '').trim());
+        rebuilt.push('| ' + k + ' | ' + v + ' |');
+      }
+    }
+    const bodyTrimmed = String(body || '').replace(/\r\n/g, '\n').trim();
+    if (bodyTrimmed.length > 0) {
+      rebuilt.push('');
+      rebuilt.push(bodyTrimmed);
+    }
+    rebuilt.push('');
+    return lines.slice(0, start).concat(rebuilt, lines.slice(end)).join('\n');
+  }
+
+  function beginEntryEdit(card, cardIdx) {
+    if (card.classList.contains('editing-entry')) return;
+    const parsed = parseSchemaEntry(hcortexSource, cardIdx);
+    if (!parsed) return;
+    card.classList.add('editing-entry');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'hc-entry-editor';
+
+    const title = document.createElement('div');
+    title.className = 'hc-entry-editor-title';
+    title.textContent = parsed.heading.replace(/^###\s+/, '');
+    overlay.appendChild(title);
+
+    const fieldsWrap = document.createElement('div');
+    fieldsWrap.className = 'hc-entry-fields';
+    const fieldRows = [];
+    function addFieldRow(k, v) {
+      const row = document.createElement('div');
+      row.className = 'hc-entry-field-row';
+      const kIn = document.createElement('input');
+      kIn.className = 'hc-entry-key';
+      kIn.value = k;
+      kIn.placeholder = 'campo';
+      const vIn = document.createElement('textarea');
+      vIn.className = 'hc-entry-val';
+      vIn.value = v;
+      vIn.rows = 1;
+      vIn.placeholder = 'valor';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'hc-entry-del';
+      del.textContent = '×';
+      del.title = 'Eliminar campo';
+      del.addEventListener('click', () => { row.remove(); });
+      row.appendChild(kIn);
+      row.appendChild(vIn);
+      row.appendChild(del);
+      fieldsWrap.appendChild(row);
+      fieldRows.push({ row, kIn, vIn });
+    }
+    for (const f of parsed.fields) addFieldRow(f.key, f.value);
+    overlay.appendChild(fieldsWrap);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'hc-entry-add';
+    addBtn.textContent = '+ campo';
+    addBtn.addEventListener('click', () => addFieldRow('', ''));
+    overlay.appendChild(addBtn);
+
+    const bodyLabel = document.createElement('div');
+    bodyLabel.className = 'hc-entry-label';
+    bodyLabel.textContent = 'Cuerpo';
+    overlay.appendChild(bodyLabel);
+    const bodyArea = document.createElement('textarea');
+    bodyArea.className = 'hc-entry-body';
+    bodyArea.value = parsed.body || '';
+    bodyArea.rows = Math.max(3, Math.min(14, (parsed.body || '').split('\n').length + 1));
+    overlay.appendChild(bodyArea);
+
+    const actions = document.createElement('div');
+    actions.className = 'hc-entry-actions';
+    const hint = document.createElement('span');
+    hint.className = 'hc-entry-hint';
+    hint.textContent = 'Ctrl/Cmd+Enter guarda · Esc cancela';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'hc-entry-cancel';
+    cancel.textContent = 'Cancelar';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'hc-entry-save';
+    save.textContent = 'Aplicar';
+    actions.appendChild(hint);
+    actions.appendChild(cancel);
+    actions.appendChild(save);
+    overlay.appendChild(actions);
+
+    const close = (commit) => {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      card.classList.remove('editing-entry');
+      document.removeEventListener('keydown', onKey, true);
+      if (!commit) return;
+      const fields = fieldRows
+        .filter(r => r.row.isConnected)
+        .map(r => ({ key: r.kIn.value, value: r.vIn.value }))
+        .filter(f => String(f.key || '').trim() !== '');
+      const next = emitSchemaEditSource(hcortexSource, cardIdx, fields, bodyArea.value);
+      if (next && next !== hcortexSource) {
+        pendingUndo = hcortexSource;
+        vscode.postMessage({ type: 'applyHcortexEdit', hcortex: next });
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); close(true); }
+    };
+    cancel.addEventListener('click', () => close(false));
+    save.addEventListener('click', () => close(true));
+    document.addEventListener('keydown', onKey, true);
+
+    card.appendChild(overlay);
+    const first = overlay.querySelector('input, textarea');
+    if (first) first.focus();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    if (undoStack.length === 0) return;
+    e.preventDefault();
+    const prev = undoStack.pop();
+    pendingUndo = hcortexSource;
+    vscode.postMessage({ type: 'applyHcortexEdit', hcortex: prev });
+  });
 
   vscode.postMessage({ type: 'ready' });
 })();

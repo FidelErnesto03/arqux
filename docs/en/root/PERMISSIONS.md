@@ -30,7 +30,7 @@ English twin of the canonical [`PERMISSIONS.md`](../../../PERMISSIONS.md). ArqUX
 
 | Role | Identities | Access |
 |---|---|---|
-| **GOVERNOR** | `alfred` | All 115 handlers. The only role that can run `GOVERNOR_ONLY` (`workspace.init`, `project.init`). |
+| **GOVERNOR** | `alfred` | All registered handlers. The only role that can run `GOVERNOR_ONLY` (`workspace.init`, `project.init`, `blueprint.cancel`). |
 | **EXECUTOR** | `jarvis` | Everything except `GOVERNOR_ONLY`. |
 | **AUDITOR** | `heimdall`, `seshat` | Read-only. The model is a **denylist**: any handler except `GOVERNOR_ONLY`, `MUTATING_HANDLERS`, and the mutating invocations of `CONDITIONAL_MUTATING` is callable. Previews and `dry_run` remain allowed. |
 
@@ -58,7 +58,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `PROMPT` | Rendered into the agent's context (AGENTS.md / `wake` payload) | Mechanism implemented in `policy_engine.py`; **no PROMPT rule deployed in this workspace today** (verified 2026-11-15). |
 | `HUMAN` | Explicit human gate — the runtime exposes it, never auto-applies | `POL:candidate_elevation` — `requires:"user_confirmation"` to elevate candidates into lessons. |
 
-## 4. Authorization table — 115 handlers
+## 4. Authorization table
 
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
@@ -68,7 +68,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.block_for_architect` | EXECUTOR | no | mutates — auditor denied |
-| `blueprint.cancel` | EXECUTOR | no | mutates — auditor denied |
+| `blueprint.cancel` | GOVERNOR | no | governor only |
 | `blueprint.claim` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.complete` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.create` | EXECUTOR | no | mutates — auditor denied |
@@ -127,15 +127,15 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `issue.list` | AUDITOR | no | read |
 | `issue.read` | AUDITOR | no | read |
 | `issue.update` | EXECUTOR | no | mutates — auditor denied |
-| `loop.activate` | AUDITOR | no | read |
-| `loop.advance` | AUDITOR | no | read |
-| `loop.complete` | AUDITOR | no | read |
-| `loop.deactivate` | AUDITOR | no | read |
+| `loop.activate` | EXECUTOR | no | mutates — auditor denied |
+| `loop.advance` | EXECUTOR | no | mutates — auditor denied |
+| `loop.complete` | EXECUTOR | no | mutates — auditor denied |
+| `loop.deactivate` | EXECUTOR | no | mutates — auditor denied |
 | `loop.list` | AUDITOR | no | read |
-| `loop.register` | AUDITOR | no | read |
-| `loop.remove` | AUDITOR | no | read |
+| `loop.register` | EXECUTOR | no | mutates — auditor denied |
+| `loop.remove` | EXECUTOR | no | mutates — auditor denied |
 | `loop.suggest` | AUDITOR | no | read |
-| `loop.wake` | AUDITOR | no | read |
+| `loop.wake` | EXECUTOR | no | mutates — auditor denied |
 | `project.bind` | EXECUTOR | no | mutates — auditor denied |
 | `project.init` | GOVERNOR | no | governor only |
 | `project.lessons` | AUDITOR | no | read |
@@ -223,7 +223,7 @@ python scripts/generate_permissions_md.py --write PERMISSIONS.md                
 python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md  # EN twin
 ```
 
-The script imports `arqux.handlers.REGISTRY` and the sets from `arqux.permissions` (`GOVERNOR_ONLY`, `MUTATING_HANDLERS`, `CONDITIONAL_MUTATING`, `HMAC_REQUIRED`) and emits the 115 rows in deterministic order. If the count differs from `handler.list`, the table is stale — regenerate, never patch by hand.
+The script imports `arqux.handlers.REGISTRY` and the sets from `arqux.permissions` (`GOVERNOR_ONLY`, `MUTATING_HANDLERS`, `CONDITIONAL_MUTATING`, `HMAC_REQUIRED`) and emits one row per handler in deterministic order. If the count differs from `handler.list`, the table is stale — regenerate, never patch by hand.
 
 ## References
 

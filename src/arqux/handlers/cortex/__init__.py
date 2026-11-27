@@ -183,27 +183,32 @@ handler_schemas = [
         "name": "cortex.restore_backup",
         "fn": restore_backup_handler,
         "description": (
-            "Restore a .cortex file from its .bak (generation=0, default) or "
+            "Restore a .cortex file from its .bak (generation=0) or "
             ".bak.1 (generation=1) backup — the ONLY sanctioned restore path "
-            "(manual copy/rename is forbidden, AXM:no_direct_edit). Validates "
-            "the backup first; dry_run=True (default) previews without "
-            "mutating; applying requires dry_run=False and force=True. The "
-            "pre-restore state is rotated into the backup chain, never lost. "
-            "Backups are a safety net for the last write, not history — for "
-            "history use PULSE/timelog or arqux backup tarballs."
+            "(manual copy/rename is forbidden, AXM:no_direct_edit). A "
+            ".bak/.bak.1 suffix in path selects the generation and overrides "
+            "the parameter (conflicts are rejected). Validates and hashes the "
+            "backup inside the writer lock; dry_run=True (default) previews "
+            "without mutating and reports source_sha256 — pass it back as "
+            "expected_sha256 to bind the apply to the reviewed bytes "
+            "(PREVIEW_MISMATCH on drift). Applying requires dry_run=False and "
+            "force=True; role checks run inside the handler, not only at "
+            "dispatch. The pre-restore state is rotated into the backup "
+            "chain only after the atomic swap succeeds — a failed restore is "
+            "a no-op. Backups are a safety net for the last write, not "
+            "history — for history use PULSE/timelog or arqux backup tarballs."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Path to the .cortex file (or to its .bak/.bak.1).",
+                    "description": "Path to the .cortex file (or to its .bak/.bak.1 — the suffix then picks the generation).",
                 },
                 "generation": {
                     "type": "integer",
                     "enum": [0, 1],
-                    "default": 0,
-                    "description": "0 = .bak (most recent), 1 = .bak.1.",
+                    "description": "0 = .bak (most recent), 1 = .bak.1. Derived from a .bak/.bak.1 path suffix when present; a conflicting explicit value is rejected.",
                 },
                 "dry_run": {
                     "type": "boolean",
@@ -214,6 +219,10 @@ handler_schemas = [
                     "type": "boolean",
                     "default": False,
                     "description": "Required (with dry_run=False) to apply the restore.",
+                },
+                "expected_sha256": {
+                    "type": "string",
+                    "description": "Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed.",
                 },
             },
             "required": ["path"],
@@ -505,15 +514,20 @@ handler_schemas = [
         "fn": migrate_handler,
         "description": (
             "Migrate a .cortex file by applying a named transform "
-            "(reseccionar|resigilar). Writes atomically (BLP-010 meta-handler). "
-            "Supports dry_run mode."
+            "(reseccionar|resigilar|legacy_task|add-dialect). add-dialect "
+            "repairs G010 artifacts (adds $0:format + missing sigil "
+            "declarations, byte-preserving). Writes atomically. Supports "
+            "dry_run mode."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "source_path": {"type": "string"},
                 "target_path": {"type": "string"},
-                "transform": {"type": "string", "enum": ["reseccionar", "resigilar"]},
+                "transform": {
+                    "type": "string",
+                    "enum": ["reseccionar", "resigilar", "legacy_task", "add-dialect"],
+                },
                 "content": {"type": "string", "description": "CORTEX content with keys source_path, target_path, transform."},
                 "dry_run": {"type": "boolean", "default": False},
             },

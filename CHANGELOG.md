@@ -4,6 +4,143 @@ All notable changes to ArqUX are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **`loop.*` mutantes fuera del alcance AUDITOR** (REQ-001, issue
+  `2026-11-22-req-001-*`): `loop.register`, `loop.activate`,
+  `loop.deactivate`, `loop.advance`, `loop.complete`, `loop.remove` y
+  `loop.wake` pasan a `MUTATING_HANDLERS` — un auditor ya no puede mutar
+  el registro §LOOPS ni el timelog de loops. `loop.list` y `loop.suggest`
+  siguen siendo lectura. `loop.deactivate` se incluyó aunque el REQ
+  listaba 6 mutantes: `active→paused` es una mutación de estado real
+  (precedente `protocol.pause`). Tests: `TestLoopHandlers` cubre los 9.
+- **`blueprint.cancel` pasa a GOVERNOR_ONLY** (REQ-002, issue
+  `2026-11-22-req-002-*`): `cancelled` es estado terminal
+  (`TERMINAL_STATES`), así que cancelar trabajo es una decisión de
+  gobierno — la descripción del handler ya lo prometía ("Governor-only")
+  pero la tabla de permisos y el código permitían EXECUTOR. Se mantiene
+  en `MUTATING_HANDLERS` (defensa en profundidad para AUDITOR).
+  `blueprint.fail` sigue siendo executor (→ blocked, recuperable).
+  HMAC evaluado y **no** añadido: `require_verified` no está cableado en
+  el dispatch path (`server._wrap_handler`/`cli._call_handler` solo
+  llaman `ctx.check`), así que `HMAC_REQUIRED` sería hoy cosmético; el
+  gate efectivo es el rol. Revisar cuando se cablee HMAC en dispatch.
+
+### Fixed
+
+- **`cortex.verify` — E032/E024/W002 ya no son ruido en artefactos
+  gobernados** (issue `2026-11-20-cortex-verify-e032-*`, severidad
+  medium): el validador aplicaba el contrato §6 de brain (campos
+  críticos `phase/current/blocked/survive`, etc.) y el vocabulario de
+  status de brain a TODOS los `.cortex`, produciendo 944 E032 en 98
+  tareas canónicas (`valid=false` en archivos sanos — erosión de la
+  señal del verificador). Ahora `_is_state_artifact()` detecta
+  `ARQX:artifact{usage:"state"}` (tasks, issues, cycles, timelogs,
+  blueprints) y: (a) `validate_level_policy` salta el bloque
+  E032/E034 de completitud crítica; (b) `infer_document_kind` devuelve
+  `generic` cuando FCS+WRK aparecerían como brain — los issue files
+  dejaban de heredar reglas Nivel-2 (E024 focus); (c) `validate()`
+  salta W002 para status vocab handler-owned (task: draft/open/
+  in_progress/…; issue: open/triaged/…). Documentos sin la declaración
+  o con `usage:"brain"` conservan el comportamiento legacy. Residual
+  conocido: W003_INVALID_SEVERITY sigue avisando en issue files
+  (severity low/medium/high es vocab de issue.*, no de brain) —
+  warning, no afecta `valid`. Verificado: T-001 task e issue file
+  ahora `valid=true`; brain.cortex intacto. Tests: 4 nuevos en
+  `TestArtifactScoping`.
+
+- **`cortex.restore_backup` — TOCTOU, rotación destructiva y gates
+  bypasseables** (issue `2026-11-20-cortex-restore-backup-toctou-*`,
+  severidad high): la validación y el stat del backup ahora ocurren
+  DENTRO del mismo `reentrant_file_lock` que usan los writers — el
+  archivo ya no puede cambiar entre preview y apply. La rotación se
+  reordenó: `os.replace(tmp→target)` ocurre ANTES de tocar la cadena
+  (`.bak→.bak.1`, snapshot→`.bak`), así un restore fallido es un no-op
+  real que preserva target y ambas generaciones (antes `.bak` y
+  `.bak.1` se destruían/rotaban antes del replace final). Todo el path
+  filesystem-sensible (`mkstemp`, lock, `stat`, copy, replace,
+  rotación) está envuelto → `RESTORE_FAILED` en vez de excepciones
+  crudas. Flags estrictos: `force="false"`/`"0"` ya no son truthy —
+  coerción explícita de bool/string con rechazo de valores no
+  booleanos (`INVALID_ARGS`). `generation` estricto: `True`/`1.0`/
+  `"2"` rechazados; un sufijo `.bak`/`.bak.1` en `path` es
+  autoritativo e implica la generación (conflicto con el parámetro
+  explícito → `INVALID_ARGS`, antes `.bak.1` restauraba gen 0 en
+  silencio). Binding preview→apply: el preview reporta
+  `source_sha256` y el apply acepta `expected_sha256` — si el backup
+  cambió bajo lock → `PREVIEW_MISMATCH` antes de mutar. Enforcement
+  de rol DENTRO del handler vía `ctx.check` (el auditor puede
+  previsualizar pero no aplicar aunque llame Python directo — antes
+  `ctx` se ignoraba). Deuda asociada: `backup.py` excluye ahora
+  `*.bak.*`, `*.lock`, `*.tmp`, `*.pre-migration-*` y
+  `*.pre-migracion-*`; el rollback de `identity.py` usa
+  `atomic_write_text` en vez de `bak.replace()` (no consume la
+  generación .bak). `doctor.check_residue` detecta ahora `.bak.N` y
+  `.bak.pre-restore` huérfanos, más `*.pre-migration-*`/`*.tmp`;
+  `HANDLERS.md` regenerado expone `expected_sha256`. Tests: 16 nuevos
+  en restore_backup (coerción, sufijos, binding sha256, enforcement
+  por rol, no-op ante fallo, fallo de rotación con preservación,
+  concurrencia) + 3 de residue en doctor.
+
+- **`session.handoff` — carrera check-then-act + rollback incompleto**
+  (issue `2026-11-20-session-handoff-*`, severidad high): la secuencia
+  read→mutate→verify→rollback del `HND:<to>` ahora corre bajo el lock
+  sidecar del brain (`reentrant_file_lock`, el mismo que `crud_*`
+  adquieren internamente) — dos handoffs concurrentes al mismo target
+  ya no duplican la entrada (I002/I006). `cortex_verify` podía lanzar
+  `ParseError` tras la escritura y el `except` solo cubría
+  diagnósticos devueltos, dejando el write malo sin revertir: ahora la
+  rama de raise restaura el snapshot (vía `atomic_write_text`) y
+  devuelve `WRITE_ERROR`. El diff before/after usa el nuevo
+  `cortex_error_diagnostics` (`_crud.py`, re-exportado en
+  `core.state`) — solo severidad `error`, así los diagnósticos
+  informativos family-I con contenido dinámico (I001/I002_PLACEHOLDER/
+  I003_EMPTY_SECTION) ya no provocan falsos rollback; la comparación es
+  multiset (`Counter`) sin números de línea: una segunda ocurrencia de
+  un mensaje preexistente sí cuenta como nueva, y los I-codes de error
+  del codec (I002_DUPLICATE_IDEA_ADDRESS, I006) ya no se filtran.
+  `crud_*` que reportan `{"error": ...}` sin lanzar ahora abortan con
+  `WRITE_ERROR` (antes devolvían ok sin escribir — silent_corruption).
+  `read_brain` fuera de try devolvía INTERNAL_ERROR opaco → ahora
+  `PARSE_ERROR`. `identity.switch` reportaba `handoff_path` siempre
+  vacío → lee `handoff_ref`. Tests: concurrencia (6 threads, ventana
+  amplificada), rollback ante raise, rollback ante I-code nuevo,
+  abort por `write_result["error"]`, multiset del diff, y familia-I
+  excluida de `cortex_error_diagnostics`.
+
+- **`task.update`/`claim`/`complete`/`fail` — degradación del cuerpo en
+  reescrituras** (issue `2026-11-20-task-update-degrada-*`, severidad
+  medium): cuatro fugas de fidelidad corregidas en el pipeline
+  parse→render. (a) **BLK duplicaba `action`**: la serialización
+  markdown emite `- condition=X, action=Y` y el renderer conservaba la
+  cola dentro del condition antes de añadir un `action:` nuevo — el
+  campo se duplicaba en cada update; ahora el renderer extrae los
+  `action=`/`action:` serializados del tail (el último gana), limpia
+  el condition de remanentes embebidos y respeta acciones no-default
+  (`ESCALATE` etc.) en vez de aplanar todo a `HALT_AND_REPORT`.
+  (b) **PROC se perdía en el segundo rewrite**: los steps se
+  serializan como `- action=X` pero el renderer solo aceptaba el
+  formato `N.` — ahora acepta bullets y `action=` prefijado con
+  numeración secuencial limpia. (c) **`# BLOCK` de `task.fail` se
+  descartaba**: no existe renderer BLOCK, así que el reason solo
+  sobrevivía en PULSE — ahora se pliega a NOTE y persiste como
+  `AUD:note`. (d) **`ARQX:artifact{name:...}` colapsaba al task id**:
+  fm viene de `WRK:task` (sin campo name) y el writer caía a
+  `fm["id"]` — `_load_task` ahora preserva el nombre declarado en el
+  artefacto existente (`name:"task"` ya no muta a `name:"T-095"`).
+  Además `assignee`/`created` vacíos (irreconstruibles en las ~90
+  tareas reparadas) ahora devuelven `warnings` explícitas en la
+  respuesta del handler en vez de reescribirse vacíos en silencio —
+  sin fabricar valores. `parse_task_body` extrae ahora los attrs
+  `condition`/`criterion`/`action` (antes solo `text|desc|value`,
+  las entries BLK/AC caían al blob crudo). Residual conocido: la
+  reescritura sigue siendo parse→markdown→render, no mutación AST —
+  campos no mapeados pueden seguir aplanándose; queda como follow-up.
+  Tests: 4 round-trip en `test_writer_roundtrip` (single-action,
+  acción custom, condición corrupta que sana, fidelidad
+  PRE/PROC/AC/BLK/NOTE/EVIDENCE) + 2 end-to-end en `test_task`
+  (nombre de artefacto, warnings de metadata vacía).
+
 ### Removed
 
 - **Biblioteca de workflows archivada** (`workflows.skill.md` +

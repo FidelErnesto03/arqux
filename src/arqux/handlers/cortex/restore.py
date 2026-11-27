@@ -10,25 +10,28 @@ Backup protocol (issue
   lives in PULSE/timelog and in ``arqux backup`` tarballs.
 - Manual copy/rename of a .bak over its target is FORBIDDEN
   (AXM:no_direct_edit). This handler is the only sanctioned restore path:
-  it validates the backup first, acquires the same lock the writers use,
-  rotates the current state into the backup chain, and replaces the
-  target atomically.
+  it validates and stages the backup INSIDE the same lock the writers
+  use, swaps the target atomically, and only then rotates the current
+  state into the backup chain — a failed restore is a true no-op.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
 from ...concurrency import reentrant_file_lock
+from ...constants import PERMISSION_DENIED
 from ...cortex_out import CortexOUT
-from ...permissions import PermissionContext
+from ...permissions import PermissionContext, PermissionDenied
 from ...state import cortex_read
 
-MAX_GENERATION = 1  # .bak (0) and .bak.1 (1) — matches atomic.py rotation.
+_TRUE_STRINGS = {"true", "1", "yes", "on"}
+_FALSE_STRINGS = {"false", "0", "no", "off", ""}
 
 
 def _mtime(path: Path) -> str:
@@ -37,37 +40,135 @@ def _mtime(path: Path) -> str:
     return ""
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _coerce_bool(value: object, name: str, default: bool) -> tuple[bool | None, str | None]:
+    """Strict boolean coercion for direct (non-MCP) callers.
+
+    ``"false"``/``"0"`` are falsy strings in Python but MUST mean False
+    here — the old truthiness check applied the restore on force="false".
+    """
+    if value is None:
+        return default, None
+    if isinstance(value, bool):
+        return value, None
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in _TRUE_STRINGS:
+            return True, None
+        if v in _FALSE_STRINGS:
+            return False, None
+    if isinstance(value, int) and value in (0, 1):  # bool already handled above
+        return bool(value), None
+    return None, f"{name} must be a boolean, got {value!r}"
+
+
+def _coerce_generation(value: object) -> tuple[int | None, str | None]:
+    """Strict generation coercion: int 0|1 or the strings "0"/"1".
+
+    ``True``/``1.0`` must NOT pass as generation=1 (bool is an int
+    subclass and 1.0 == 1 — issue 2026-11-20).
+    """
+    if value is None:
+        return None, None
+    if isinstance(value, bool):
+        return None, f"invalid generation={value!r} (must be 0 or 1)"
+    if isinstance(value, int) and value in (0, 1):
+        return value, None
+    if isinstance(value, str) and value.strip() in ("0", "1"):
+        return int(value.strip()), None
+    return None, f"invalid generation={value!r} (must be 0 for .bak or 1 for .bak.1)"
+
+
 def restore_backup_handler(
     path: str,
-    generation: int = 0,
+    generation: int | None = None,
     dry_run: bool = True,
     force: bool = False,
     ctx: PermissionContext | None = None,
+    expected_sha256: str | None = None,
 ) -> CortexOUT:
     """Restore a .cortex file from its .bak / .bak.1 generation.
 
     Default is a dry-run preview (no mutation). Pass dry_run=False and
-    force=True to apply. The current state is rotated into the backup
-    chain before the restore, so the pre-restore state is never lost.
+    force=True to apply. ``expected_sha256`` (from a prior preview's
+    ``source_sha256``) binds apply to the exact backup bytes reviewed —
+    the restore aborts with PREVIEW_MISMATCH if the backup changed.
+    The current state is rotated into the backup chain only AFTER the
+    target swap succeeds, so a failed restore never destroys a
+    generation.
     """
-    if generation not in (0, 1):
+    # Strict flag coercion — string callers must not sneak past the gates.
+    dry_run, err = _coerce_bool(dry_run, "dry_run", True)
+    if err:
+        return CortexOUT.error(err, code="INVALID_ARGS")
+    force, err = _coerce_bool(force, "force", False)
+    if err:
+        return CortexOUT.error(err, code="INVALID_ARGS")
+    gen_arg, err = _coerce_generation(generation)
+    if err:
+        return CortexOUT.error(err, code="INVALID_ARGS")
+    if expected_sha256 is not None and (
+        not isinstance(expected_sha256, str) or not expected_sha256.strip()
+    ):
         return CortexOUT.error(
-            f"invalid generation={generation} (must be 0 for .bak or 1 for .bak.1)",
+            f"expected_sha256 must be a non-empty sha256 hex string, got {expected_sha256!r}",
             code="INVALID_ARGS",
         )
 
+    # Resolve target + generation. A .bak/.bak.1 suffix in ``path`` is
+    # authoritative: it selects both the target and the generation, and a
+    # conflicting explicit generation is rejected instead of silently
+    # restoring from a different file than the one named.
     target = Path(path).resolve()
     name = target.name
-    for suffix in (".bak.1", ".bak"):
+    suffix_gen: int | None = None
+    for suffix, gen in ((".bak.1", 1), (".bak", 0)):
         if name.endswith(suffix):
+            suffix_gen = gen
             target = target.with_name(name[: -len(suffix)])
             break
-    bak = target.with_name(target.name + (".bak" if generation == 0 else ".bak.1"))
+    if gen_arg is not None and suffix_gen is not None and gen_arg != suffix_gen:
+        return CortexOUT.error(
+            f"generation={gen_arg} conflicts with the {name[name.rfind('.bak'):] if '.bak' in name else 'backup'} "
+            f"suffix in path (which implies generation={suffix_gen})",
+            code="INVALID_ARGS",
+        )
+    generation = (
+        suffix_gen if suffix_gen is not None
+        else gen_arg if gen_arg is not None
+        else 0
+    )
 
+    # Role enforcement INSIDE the handler: dispatch (server/cli) also
+    # runs ctx.check, but a direct Python caller must not bypass it —
+    # the auditor may preview (non-mutating) but never apply.
+    eff_ctx = ctx if ctx is not None else PermissionContext.from_env()
+    try:
+        eff_ctx.check(
+            "cortex.restore_backup",
+            path=str(path),
+            generation=generation,
+            dry_run=dry_run,
+            force=force,
+        )
+    except PermissionDenied as exc:
+        return CortexOUT.error(
+            getattr(exc, "reason", str(exc)), code=PERMISSION_DENIED
+        )
+
+    bak = target.with_name(target.name + (".bak" if generation == 0 else ".bak.1"))
     if not bak.exists():
         return CortexOUT.error(f"backup not found: {bak}", code="NOT_FOUND")
 
-    # Validate the backup parses before offering it as a restore source.
+    # Preview validation — no lock needed, nothing mutates. The apply
+    # path re-validates the staged bytes inside the lock.
     try:
         parsed = cortex_read(bak)
     except FileNotFoundError:
@@ -78,23 +179,35 @@ def restore_backup_handler(
             code="VALIDATION_FAILED",
         )
 
+    try:
+        source_sha256 = _file_sha256(bak)
+    except OSError:
+        source_sha256 = ""
     entry_count = sum(len(s.get("entries", [])) for s in parsed.get("sections", []))
     details = {
         "target": str(target),
         "source": str(bak),
         "generation": generation,
-        "source_bytes": bak.stat().st_size,
+        "source_bytes": bak.stat().st_size if bak.exists() else None,
         "source_mtime": _mtime(bak),
+        "source_sha256": source_sha256,
         "source_sections": len(parsed.get("sections", [])),
         "source_entries": entry_count,
         "target_exists": target.exists(),
         "target_bytes": target.stat().st_size if target.exists() else None,
     }
+    if expected_sha256 is not None:
+        details["expected_sha256"] = expected_sha256
+        details["sha256_matches"] = (
+            source_sha256 == expected_sha256.strip().lower()
+        )
 
     if dry_run:
         return CortexOUT.work(
             f"cortex.restore_backup preview target={target.name} source={bak.name} "
-            f"entries={entry_count} (dry_run — pass dry_run=False force=True to apply)",
+            f"entries={entry_count} sha256={source_sha256[:12]}… "
+            f"(dry_run — pass dry_run=False force=True to apply; "
+            f"expected_sha256 binds the apply to this preview)",
             dry_run=True,
             **details,
         )
@@ -110,38 +223,131 @@ def restore_backup_handler(
             code="NOT_FOUND",
         )
 
-    # Same lock the writers use (core/state/_crud.py), so a concurrent
-    # write cannot interleave with the rotation + replace.
-    with reentrant_file_lock(target.with_name(target.name + ".lock")):
-        fd, tmp_path = tempfile.mkstemp(
-            dir=target.parent, prefix=target.name + ".", suffix=".restore"
-        )
-        os.close(fd)
-        try:
-            # 1. Snapshot the backup we are about to restore from.
-            shutil.copy2(bak, tmp_path)
-            # 2. Rotate the current state into the chain (.bak -> .bak.1,
-            #    target -> .bak): the pre-restore state survives the restore.
-            current_bak = target.with_name(target.name + ".bak")
-            previous_bak = current_bak.with_name(current_bak.name + ".1")
-            if current_bak.exists():
-                with contextlib.suppress(OSError):
-                    os.replace(current_bak, previous_bak)
-            shutil.copy2(target, current_bak)
-            # 3. Atomic replace of the target with the backup content.
-            os.replace(tmp_path, target)
-        except OSError as exc:
-            with contextlib.suppress(OSError):
-                os.remove(tmp_path)
-            return CortexOUT.error(f"restore failed: {exc}", code="RESTORE_FAILED")
+    # Same lock the writers use (core/state/_crud.py). EVERYTHING that can
+    # fail — lock, stat, staging, parse, replace, rotation — lives inside
+    # this try so any OSError surfaces as RESTORE_FAILED, never raw.
+    try:
+        with reentrant_file_lock(target.with_name(target.name + ".lock")):
+            # TOCTOU fix: re-hash the backup INSIDE the lock and bind it to
+            # the preview when expected_sha256 was given — the bytes we are
+            # about to restore are the bytes that were reviewed.
+            try:
+                locked_sha256 = _file_sha256(bak)
+                details["source_bytes"] = bak.stat().st_size
+                details["source_mtime"] = _mtime(bak)
+            except OSError as exc:
+                return CortexOUT.error(
+                    f"cannot read backup under lock: {exc}", code="RESTORE_FAILED"
+                )
+            if (
+                expected_sha256 is not None
+                and locked_sha256 != expected_sha256.strip().lower()
+            ):
+                return CortexOUT.error(
+                    f"backup changed since preview: expected sha256="
+                    f"{expected_sha256.strip().lower()} actual={locked_sha256}",
+                    code="PREVIEW_MISMATCH",
+                )
 
-    return CortexOUT.work(
-        f"cortex.restore_backup ok target={target.name} restored_from={bak.name} "
-        f"entries={entry_count} (pre-restore state rotated to {current_bak.name})",
-        dry_run=False,
-        rotated_to=str(current_bak),
-        **details,
-    )
+            tmps: list[str] = []
+            try:
+                fd, tmp_restore = tempfile.mkstemp(
+                    dir=target.parent,
+                    prefix=target.name + ".",
+                    suffix=".tmp",
+                )
+                os.close(fd)
+                tmps.append(tmp_restore)
+                fd, tmp_target = tempfile.mkstemp(
+                    dir=target.parent,
+                    prefix=target.name + ".",
+                    suffix=".tmp",
+                )
+                os.close(fd)
+                tmps.append(tmp_target)
+
+                # 1. Stage the backup and validate THE STAGED BYTES — the
+                #    exact content that will land on the target.
+                shutil.copy2(bak, tmp_restore)
+                try:
+                    staged = cortex_read(tmp_restore)
+                except Exception as exc:  # noqa: BLE001
+                    return CortexOUT.error(
+                        f"backup is not parseable as CORTEX, restore aborted: {exc}",
+                        code="VALIDATION_FAILED",
+                    )
+                staged_entries = sum(
+                    len(s.get("entries", [])) for s in staged.get("sections", [])
+                )
+
+                # 2. Snapshot the current target (pre-restore state).
+                shutil.copy2(target, tmp_target)
+
+                # 3. Atomic restore. On failure NOTHING was rotated — the
+                #    chain and the target are untouched (true no-op; the
+                #    old code rotated .bak->.bak.1 and target->.bak BEFORE
+                #    this replace, so a failed restore destroyed a
+                #    generation — issue 2026-11-20).
+                os.replace(tmp_restore, target)
+
+                # 4. Rotate the chain best-effort: old .bak -> .bak.1,
+                #    snapshot -> .bak. The restore already succeeded, so a
+                #    rotation failure degrades the safety net but is
+                #    reported, not hidden.
+                current_bak = target.with_name(target.name + ".bak")
+                previous_bak = current_bak.with_name(current_bak.name + ".1")
+                rotated_to: str | None = None
+                rotation_warning: str | None = None
+                try:
+                    if current_bak.exists():
+                        os.replace(current_bak, previous_bak)
+                    # Atomic move: .bak lands whole or not at all; on
+                    # failure tmp_target survives for the preserve path.
+                    os.replace(tmp_target, current_bak)
+                    tmps.remove(tmp_target)
+                    rotated_to = str(current_bak)
+                except OSError as exc:
+                    # Rotation failed AFTER the restore succeeded. Roll the
+                    # chain back best-effort and preserve the pre-restore
+                    # snapshot as <target>.bak.pre-restore (covered by the
+                    # backup "*.bak.*" exclusion) so no state is lost.
+                    with contextlib.suppress(OSError):
+                        if previous_bak.exists() and not current_bak.exists():
+                            os.replace(previous_bak, current_bak)
+                    preserved: str | None = None
+                    with contextlib.suppress(OSError):
+                        keep = target.with_name(target.name + ".bak.pre-restore")
+                        os.replace(tmp_target, keep)
+                        tmps.remove(tmp_target)
+                        preserved = str(keep)
+                    rotation_warning = (
+                        f"restore applied but backup-chain rotation failed: {exc}"
+                        + (f"; pre-restore state preserved at {preserved}" if preserved else "")
+                    )
+            except OSError as exc:
+                return CortexOUT.error(f"restore failed: {exc}", code="RESTORE_FAILED")
+            finally:
+                for tmp in tmps:
+                    with contextlib.suppress(OSError):
+                        os.remove(tmp)
+
+            fields = {
+                "dry_run": False,
+                "rotated_to": rotated_to,
+                "source_sha256": locked_sha256,
+                "source_entries": staged_entries,
+            }
+            if rotation_warning:
+                fields["warning"] = rotation_warning
+            return CortexOUT.work(
+                f"cortex.restore_backup ok target={target.name} "
+                f"restored_from={bak.name} entries={staged_entries} "
+                f"sha256={locked_sha256[:12]}…"
+                + (f" rotated_to={current_bak.name}" if rotated_to else ""),
+                **{**details, **fields},
+            )
+    except (OSError, TimeoutError) as exc:
+        return CortexOUT.error(f"restore failed: {exc}", code="RESTORE_FAILED")
 
 
 handler_schemas = [
@@ -149,27 +355,33 @@ handler_schemas = [
         "name": "cortex.restore_backup",
         "fn": restore_backup_handler,
         "description": (
-            "Restore a .cortex file from its .bak (generation=0, default) or "
+            "Restore a .cortex file from its .bak (generation=0) or "
             ".bak.1 (generation=1) backup — the ONLY sanctioned restore path "
-            "(manual copy/rename is forbidden, AXM:no_direct_edit). Validates "
-            "the backup first; dry_run=True (default) previews without "
-            "mutating; applying requires dry_run=False and force=True. The "
-            "pre-restore state is rotated into the backup chain, never lost. "
-            "Backups are a safety net for the last write, not history — for "
-            "history use PULSE/timelog or arqux backup tarballs."
+            "(manual copy/rename is forbidden, AXM:no_direct_edit). A "
+            ".bak/.bak.1 suffix in path selects the generation and overrides "
+            "the parameter (conflicts are rejected). Validates the staged "
+            "backup bytes inside the writer lock; dry_run=True (default) "
+            "previews without mutating and reports source_sha256 — pass it "
+            "back as expected_sha256 to bind the apply to the reviewed "
+            "bytes (PREVIEW_MISMATCH on drift). Applying requires "
+            "dry_run=False and force=True; role checks run inside the "
+            "handler, not only at dispatch. The pre-restore state is "
+            "rotated into the backup chain only after the atomic swap "
+            "succeeds — a failed restore is a no-op. Backups are a safety "
+            "net for the last write, not history — for history use "
+            "PULSE/timelog or arqux backup tarballs."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Path to the .cortex file (or to its .bak/.bak.1).",
+                    "description": "Path to the .cortex file (or to its .bak/.bak.1 — the suffix then picks the generation).",
                 },
                 "generation": {
                     "type": "integer",
                     "enum": [0, 1],
-                    "default": 0,
-                    "description": "0 = .bak (most recent), 1 = .bak.1.",
+                    "description": "0 = .bak (most recent), 1 = .bak.1. Derived from a .bak/.bak.1 path suffix when present; a conflicting explicit value is rejected.",
                 },
                 "dry_run": {
                     "type": "boolean",
@@ -180,6 +392,10 @@ handler_schemas = [
                     "type": "boolean",
                     "default": False,
                     "description": "Required (with dry_run=False) to apply the restore.",
+                },
+                "expected_sha256": {
+                    "type": "string",
+                    "description": "Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed.",
                 },
             },
             "required": ["path"],

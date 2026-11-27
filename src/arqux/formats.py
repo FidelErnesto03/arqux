@@ -76,7 +76,7 @@ logger = logging.getLogger(__name__)
 #
 #     $19: ARQUX METADATA
 #
-#     ARQX:artifact{level:3, name:"brain", usage:"state", kind:"native"}
+#     ARQX:artifact{level:3, name:"brain", usage:"brain", kind:"native"}
 #
 # When the entry is missing, read_arqux_metadata() returns ArtifactMetadata.default(0)
 # and emits a W001_NO_METADATA warning — the framework degrades gracefully.
@@ -677,7 +677,7 @@ def _add_arqux_meta_section(parts: list[str], frontmatter: dict, default_name: s
     kind = frontmatter.get("kind", "native")
     vals: list[str] = []
     vals.append(f'level:{level}')
-    vals.append(f'name:"{name}"')
+    vals.append(f'name:"{_escape_attr_string(str(name))}"')
     vals.append(f'usage:"{usage}"')
     vals.append(f'kind:"{kind}"')
     parts.append("")
@@ -710,7 +710,7 @@ def brain_from_model(frontmatter: dict, sections: dict[str, str]) -> str:
     meta_vals = [
         f"level:{frontmatter.get('level', 2)}",
         f'name:"{frontmatter.get("name", "brain")}"',
-        f'usage:"{frontmatter.get("usage", "state")}"',
+        f'usage:"{frontmatter.get("usage", "brain")}"',
         f'kind:"{frontmatter.get("kind", "native")}"',
         f'version:"{version}"',
         f'last_writer:"{frontmatter.get("brain_last_writer", "")}"',
@@ -843,7 +843,9 @@ def manifest_to_cortex(manifest: dict) -> str:
 
 def meta_brain_to_cortex(brain: dict) -> str:
     parts = ["$0", "", _build_glossary(), ""]
-    _add_arqux_meta_section(parts, brain, "meta-brain")
+    meta_model = dict(brain)
+    meta_model.setdefault("usage", "brain")
+    _add_arqux_meta_section(parts, meta_model, "meta-brain")
     lessons = brain.get("lessons", [])
     parts.append(_fmt_section(1, "META-BRAIN", [_fmt_entry("KNW", "meta", {
         "topic": "cross-project knowledge",
@@ -899,12 +901,27 @@ def task_to_cortex(frontmatter: dict, body: str) -> str:
             obj_text = " ".join(obj_lines)
             entry_lines.append(_fmt_entry(sigil, "objective", {"text": obj_text}))
         elif sigil == "STP":
-            for i, line in enumerate(content.splitlines()):
+            step_n = 0
+            for line in content.splitlines():
                 line = line.strip()
-                if line and re.match(r'^\d+\.', line):
-                    action = re.sub(r'^\d+\.\s*', '', line)
-                    action = _strip_attr_prefix(action, "action")
-                    entry_lines.append(_fmt_entry(sigil, f"step{i+1}", {"action": action}))
+                if not line:
+                    continue
+                bullet = line.startswith("-")
+                body = line.lstrip("- ").strip() if bullet else line
+                if re.match(r"^\d+\.", body):
+                    action = re.sub(r"^\d+\.\s*", "", body)
+                elif bullet or body.startswith("action="):
+                    # k=v round-trips serialize steps as "- action=X"; plain
+                    # bullets are steps too — dropping them lost PROC on
+                    # every second rewrite (issue task-update-degrada).
+                    action = body
+                else:
+                    continue
+                action = _strip_attr_prefix(action, "action")
+                if not action:
+                    continue
+                step_n += 1
+                entry_lines.append(_fmt_entry(sigil, f"step{step_n}", {"action": action}))
         elif sigil == "CNST":
             for i, line in enumerate(content.splitlines()):
                 line = line.strip()
@@ -923,8 +940,27 @@ def task_to_cortex(frontmatter: dict, body: str) -> str:
             for i, line in enumerate(content.splitlines()):
                 line = line.strip()
                 if line and line.startswith("-"):
-                    cond = _strip_attr_prefix(line.lstrip("- "), "condition")
-                    entry_lines.append(_fmt_entry(sigil, f"b{i+1}", {"condition": cond, "action": "HALT_AND_REPORT"}))
+                    raw = _strip_attr_prefix(line.lstrip("- "), "condition")
+                    # Round-trips serialize sibling attrs as ", action=X"
+                    # tails (parse_cortex_file emits k=v pairs). Strip them
+                    # from the condition and honor the FIRST (rightmost)
+                    # match — that is the real serialized attr; deeper
+                    # remnants embedded inside the condition string are
+                    # corruption residue. \b blocks false positives on
+                    # words like "transaction:"/"interaction=" (Heimdall
+                    # SES024 audit, issue task-update-degrada).
+                    action: str | None = None
+                    while True:
+                        m = re.search(
+                            r',?\s*\baction\s*[:=]\s*"?([A-Za-z_]\w*)"?\s*$', raw
+                        )
+                        if not m:
+                            break
+                        if action is None:
+                            action = m.group(1)
+                        raw = raw[: m.start()].rstrip(" ,;")
+                    cond = _strip_attr_prefix(raw, "condition")
+                    entry_lines.append(_fmt_entry(sigil, f"b{i+1}", {"condition": cond, "action": action or "HALT_AND_REPORT"}))
         if entry_lines:
             parts.append(_fmt_section(sec_num, title, entry_lines))
             sec_num += 1
@@ -981,6 +1017,20 @@ def _normalize_section_content(key: str, content: str) -> str:
     if key not in spec:
         return content
     sigil, attr = spec[key]
+    if key == "BLK":
+        # BLK carries a second attr (action). Re-emit it in the k=v dialect
+        # the renderer parses so a custom action survives the round-trip
+        # instead of flattening to the HALT_AND_REPORT default.
+        lines = []
+        for a in _cortex_entries(content, sigil):
+            cond = _strip_attr_prefix(str(a.get(attr, "")), attr)
+            act = str(a.get("action", "") or "")
+            if not cond:
+                continue
+            lines.append(f"- condition={cond}" + (f", action={act}" if act else ""))
+        if lines:
+            return "\n".join(lines)
+        return content
     vals = [
         _strip_attr_prefix(str(a.get(attr, "")), attr)
         for a in _cortex_entries(content, sigil)

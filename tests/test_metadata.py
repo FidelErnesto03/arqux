@@ -243,3 +243,45 @@ class TestMigrator:
         p.write_text("$0\n", encoding="utf-8")
         with pytest.raises(ValueError, match="inherited skills require"):
             migrate_skill_file(p, name="owasp", kind="inherited")
+
+
+# --- REQ-004 / issue 2026-11-22: brains emit usage:"brain" -------------------
+
+
+class TestBrainUsageDiscriminator:
+    """Canonical brain writers emit usage:"brain" (not "state")."""
+
+    def test_enum_accepts_brain(self) -> None:
+        assert ArtifactUsage.from_str("brain") is ArtifactUsage.BRAIN
+        assert ArtifactUsage.from_str("state") is ArtifactUsage.STATE
+
+    def test_brain_from_model_defaults_to_brain_usage(self) -> None:
+        from arqux.formats import brain_from_model
+
+        text = brain_from_model({"project": "demo"}, {})
+        assert 'usage:"brain"' in text
+        assert 'usage:"state"' not in text
+
+    def test_meta_brain_defaults_to_brain_usage(self) -> None:
+        from arqux.formats import meta_brain_to_cortex
+
+        text = meta_brain_to_cortex({})
+        assert 'usage:"brain"' in text
+
+    def test_brain_metadata_parses_back(self) -> None:
+        text = VALID_ARQX_ENTRY.replace('usage:"state"', 'usage:"brain"')
+        meta = read_arqux_metadata(text)
+        assert meta.usage is ArtifactUsage.BRAIN
+
+    def test_migrate_brain_file_writes_brain_usage(self, tmp_path: Path) -> None:
+        from arqux.migrator import migrate_brain_file
+
+        p = tmp_path / "brain.cortex"
+        p.write_text("$0\n# Sigil | Name\n# ARQX  | artifact | attrs | B | Semantic | meta\n", encoding="utf-8")
+        assert migrate_brain_file(p) is True
+        meta = read_arqux_metadata(p.read_text(encoding="utf-8"))
+        assert meta.usage is ArtifactUsage.BRAIN
+
+    def test_state_artifact_is_still_state(self) -> None:
+        meta = read_arqux_metadata(VALID_ARQX_ENTRY)
+        assert meta.usage is ArtifactUsage.STATE

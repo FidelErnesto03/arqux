@@ -55,5 +55,5 @@ $0
 
 # $19: ARQUX METADATA
 
-ARQX:artifact{level:3, name:"brain", usage:"state", kind:"native"}
+ARQX:artifact{level:3, name:"brain", usage:"brain", kind:"native"}
 

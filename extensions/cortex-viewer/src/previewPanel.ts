@@ -11,6 +11,7 @@ export interface RenderPayload {
   bodyHtml: string;
   hcortex: string;
   badges: BadgeState;
+  dirty?: boolean;
 }
 
 export interface PreviewCallbacks {
@@ -18,6 +19,7 @@ export interface PreviewCallbacks {
   onRevealSection(sectionId: string): void;
   onApplyHcortexEdit(newHcortex: string): void;
   onRemediate(): void;
+  onSave(): void;
 }
 
 export class PreviewPanel {
@@ -91,6 +93,9 @@ export class PreviewPanel {
           case 'remediate':
             callbacks.onRemediate();
             break;
+          case 'saveCortex':
+            callbacks.onSave();
+            break;
           case 'ready':
             if (this.lastPayload) { this.postUpdate(this.lastPayload); }
             break;
@@ -113,6 +118,7 @@ export class PreviewPanel {
       bodyHtml: payload.bodyHtml,
       hcortex: payload.hcortex,
       badges: payload.badges,
+      dirty: !!payload.dirty,
     });
   }
 
@@ -141,6 +147,10 @@ export class PreviewPanel {
   /** Report the outcome of a bidirectional edit back to the preview. */
   reportEditResult(ok: boolean, detail: string): void {
     void this.panel.webview.postMessage({ type: 'editResult', ok, detail });
+  }
+
+  reportSaveResult(ok: boolean): void {
+    void this.panel.webview.postMessage({ type: 'saveResult', ok });
   }
 
   dispose(): void {

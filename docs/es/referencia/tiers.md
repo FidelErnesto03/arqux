@@ -1,0 +1,144 @@
+---
+doc_type: reference
+status: normative
+version: 1.0.0
+verified: 2026-11-23
+---
+
+<!-- DOC-BRAND -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/assets/brand/arqux-logo-primary-dark.svg">
+    <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
+  </picture>
+</p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<!-- /DOC-BRAND -->
+
+# Matriz tier × rol de handlers
+
+Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test_tier_matrix.py` — añadir un handler sin actualizar esta página rompe el test.
+
+| Handler | Módulo | Tier mínimo | Acceso por rol |
+|---|---|---|---|
+| `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.cancel` | blueprint | FULL | governor |
+| `blueprint.claim` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.complete` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.create` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.execute` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.fail` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.frontmatter.update` | blueprint | FULL | todos (lectura) |
+| `blueprint.list` | blueprint | NANO | todos (lectura) |
+| `blueprint.re_delegate` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.read` | blueprint | NANO | todos (lectura) |
+| `blueprint.ready` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.synthesize` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.task` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `blueprint.update` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `context.detect` | context | FULL | todos (lectura) |
+| `context.full` | context | FULL | todos (lectura) |
+| `cortex.checkpoint` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.corpus.list` | cortex | FULL | todos (lectura) |
+| `cortex.corpus.query` | cortex | FULL | todos (lectura) |
+| `cortex.entry.add` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.entry.delete` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.entry.get` | cortex | LITE | todos (lectura) |
+| `cortex.entry.list` | cortex | FULL | todos (lectura) |
+| `cortex.entry.move` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.entry.update` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.file.validate` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.format` | cortex | FULL | todos (lectura) |
+| `cortex.gc` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.learn` | cortex | FULL | todos (lectura) |
+| `cortex.learn.elevate` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.migrate` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.patch` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.read` | cortex | NANO | todos (lectura) |
+| `cortex.ref` | cortex | FULL | todos (lectura) |
+| `cortex.render` | cortex | FULL | todos (lectura) |
+| `cortex.render.diagram` | cortex | FULL | todos (lectura) |
+| `cortex.render.validate_file` | cortex | FULL | todos (lectura) |
+| `cortex.restore_backup` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.verify` | cortex | FULL | todos (lectura) |
+| `cortex.write` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cycle.close` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cycle.create` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cycle.current` | cycle | NANO | todos (lectura) |
+| `cycle.list` | cycle | LITE | todos (lectura) |
+| `cycle.reopen` | cycle | FULL | todos (lectura) |
+| `cycle.synthesize` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `evidence.list` | evidence | LITE | todos (lectura) |
+| `evidence.read` | evidence | FULL | todos (lectura) |
+| `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `handler.how_to` | handler | FULL | todos (lectura) |
+| `handler.list` | handler | NANO | todos (lectura) |
+| `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |
+| `identity.get` | identity | FULL | todos (lectura) |
+| `identity.record` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `identity.switch` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `issue.create` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `issue.list` | issue | FULL | todos (lectura) |
+| `issue.read` | issue | FULL | todos (lectura) |
+| `issue.update` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.activate` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.advance` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.complete` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.deactivate` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.list` | loop | NANO | todos (lectura) |
+| `loop.register` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.remove` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `loop.suggest` | loop | LITE | todos (lectura) |
+| `loop.wake` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `project.bind` | project | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `project.init` | project | FULL | governor |
+| `project.lessons` | project | FULL | todos (lectura) |
+| `project.status` | project | NANO | todos (lectura) |
+| `project.unbind` | project | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `protocol.adopt` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `protocol.onboard` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `protocol.pause` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `protocol.release` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `protocol.resume` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.bootstrap` | session | NANO | governor+executor (auditor: solo lectura/dry-run) |
+| `session.close` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.context.get` | session | FULL | todos (lectura) |
+| `session.context.set` | session | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `session.handoff` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.pulse.compact` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.pulse.gc` | session | FULL | todos (mutación condicional por flag) |
+| `session.resume` | session | LITE | todos (lectura) |
+| `session.status` | session | LITE | todos (lectura) |
+| `setup.plantuml` | setup | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `skill.convert` | skill | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `skill.edit` | skill | FULL | todos (mutación condicional por flag) |
+| `skill.evolve` | skill | FULL | todos (mutación condicional por flag) |
+| `skill.get` | skill | FULL | todos (lectura) |
+| `skill.import` | skill | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `skill.install` | skill | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `skill.list` | skill | FULL | todos (lectura) |
+| `skill.record` | skill | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `sync.reconcile` | sync | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `sync.run` | sync | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `task.claim` | task | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `task.complete` | task | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `task.create` | task | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `task.fail` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `task.list` | task | FULL | todos (lectura) |
+| `task.read` | task | FULL | todos (lectura) |
+| `task.run` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `task.update` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `timelog.project` | timelog | FULL | todos (mutación condicional por flag) |
+| `timelog.purge` | timelog | FULL | todos (mutación condicional por flag) |
+| `timelog.query` | timelog | LITE | todos (lectura) |
+| `timelog.review` | timelog | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `timelog.summary` | timelog | FULL | todos (lectura) |
+| `workspace.init` | workspace | FULL | governor |
+| `workspace.lessons` | workspace | FULL | todos (lectura) |
+| `workspace.status` | workspace | NANO | todos (lectura) |
+
+<!-- DOC-FOOT -->
+<hr>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<!-- /DOC-FOOT -->

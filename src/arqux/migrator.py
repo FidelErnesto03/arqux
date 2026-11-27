@@ -10,7 +10,7 @@ Usage as a library::
     from arqux.migrator import migrate_file, migrate_identity_files
 
     migrate_file(Path(".arqux/brain.cortex"),
-                 level=3, name="brain", usage="state", kind="native")
+                 level=3, name="brain", usage="brain", kind="native")
 
 Usage from the CLI::
 
@@ -211,7 +211,7 @@ def migrate_brain_file(brain_path: Path | str) -> bool:
         brain_path,
         level=3,
         name="brain",
-        usage="state",
+        usage="brain",
         kind="native",
     )
 
@@ -222,7 +222,7 @@ def migrate_meta_brain_file(meta_brain_path: Path | str) -> bool:
         meta_brain_path,
         level=3,
         name="meta-brain",
-        usage="state",
+        usage="brain",
         kind="native",
     )
 

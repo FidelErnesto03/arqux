@@ -14,6 +14,7 @@ The internal registry preserves the dotted names for handler lookup.
 
 from __future__ import annotations
 
+import re
 import sys
 from typing import Any
 
@@ -124,6 +125,12 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 f"ERROR code={PERMISSION_DENIED} handler={name} reason={exc.reason}",
             ).to_text()
 
+        # REQ-013: opt-in local telemetry — handler, duration, status, agent,
+        # role. No arguments, no payloads. Never changes behavior.
+        import time as _time
+
+        _t0 = _time.monotonic()
+        _status = "ok"
         try:
             try:
                 result = await handler(**kwargs, ctx=ctx) if _is_coro(handler) else handler(**kwargs, ctx=ctx)
@@ -142,13 +149,18 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 ).to_text()
             # Convert to plain string — MCP expects text output
             if hasattr(result, "to_text"):
-                return str(result.to_text())
+                text_out = str(result.to_text())
             elif hasattr(result, "message"):
-                return str(result.message)
-            return str(result)
+                text_out = str(result.message)
+            else:
+                text_out = str(result)
+            if "OUT-ERROR" in text_out:
+                _status = "error"
+            return text_out
         except CortexParseError as exc:
             # A sigil artifact that cannot be parsed strictly is a governed
             # condition, not an internal failure: report the actionable code.
+            _status = "parse_error"
             return CortexOUT.profile(
                 OUT_ERROR,
                 f"ERROR code=PARSE_ERROR handler={name} message={exc} "
@@ -156,10 +168,21 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 "filename/cycle or restore a validated backup",
             ).to_text()
         except Exception as exc:  # noqa: BLE001
+            _status = "internal_error"
             return CortexOUT.profile(
                 OUT_ERROR,
                 f"ERROR code={INTERNAL_ERROR} handler={name} message={exc!r}",
             ).to_text()
+        finally:
+            from .telemetry import record as _telemetry_record
+
+            _telemetry_record(
+                name,
+                (_time.monotonic() - _t0) * 1000,
+                _status,
+                agent_id=ctx.agent_id,
+                role=getattr(ctx, "role", "") or "",
+            )
 
     wrapped.__name__ = name
     wrapped.__doc__ = handler.__doc__ or f"{name} handler"
@@ -212,6 +235,60 @@ def _validate_arguments(handler: str, schema: dict[str, Any], arguments: dict[st
     except jsonschema.ValidationError as exc:
         return _schema_invalid_args(handler, exc)
     return None
+
+
+_INT_RE = re.compile(r"^[+-]?\d+$")
+_FLOAT_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+
+
+def _coerce_numeric_argument(schema: dict[str, Any], value: Any) -> Any:
+    """Coerce numeric strings (and integral floats) to their schema type.
+
+    REQ-004: MCP clients frequently serialize ``integer``/``number`` params
+    as strings (``limit="200"``), which jsonschema rejects with a type
+    error even though the handler coerces it internally. Coercion is
+    explicit and type-driven: a string is only converted when it parses
+    cleanly as the declared type; anything else (``"five"``, ``"1.2.3"``)
+    still reaches the validator and fails with the compact INVALID_ARGS.
+    """
+    if not isinstance(schema, dict):
+        return value
+    declared = schema.get("type")
+    types = declared if isinstance(declared, list) else [declared] if declared else []
+    if isinstance(value, str):
+        stripped = value.strip()
+        if "integer" in types and _INT_RE.match(stripped):
+            return int(stripped)
+        if "number" in types and _FLOAT_RE.match(stripped):
+            as_float = float(stripped)
+            return int(as_float) if as_float.is_integer() else as_float
+    elif isinstance(value, float) and "integer" in types and value.is_integer():
+        return int(value)
+    for combinator in ("anyOf", "oneOf", "allOf"):
+        for sub_schema in schema.get(combinator, []):
+            coerced = _coerce_numeric_argument(sub_schema, value)
+            if coerced is not value:
+                return coerced
+    if isinstance(value, dict):
+        properties = schema.get("properties")
+        if isinstance(properties, dict):
+            for key, sub_schema in properties.items():
+                if key in value:
+                    value[key] = _coerce_numeric_argument(sub_schema, value[key])
+        additional = schema.get("additionalProperties")
+        if isinstance(additional, dict) and not properties:
+            for key in value:
+                value[key] = _coerce_numeric_argument(additional, value[key])
+    if isinstance(value, list):
+        items = schema.get("items")
+        if isinstance(items, dict):
+            value = [_coerce_numeric_argument(items, item) for item in value]
+        elif isinstance(items, list):
+            value = [
+                _coerce_numeric_argument(sub_schema, item)
+                for sub_schema, item in zip(items, value, strict=False)
+            ]
+    return value
 
 
 def build_server() -> Any:
@@ -284,6 +361,9 @@ def build_server() -> Any:
         dotted = safe_to_dotted.get(resolved, resolved)
         spec = REGISTRY.get(dotted)
         if spec is not None and spec.input_schema:
+            arguments = _coerce_numeric_argument(
+                spec.input_schema, arguments or {}
+            )
             invalid = _validate_arguments(
                 dotted, spec.input_schema, arguments or {}
             )

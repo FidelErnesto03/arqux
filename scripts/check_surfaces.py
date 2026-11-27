@@ -68,6 +68,7 @@ def canonical_version() -> str:
 COUNT_SURFACES = [
     ("HANDLERS.md", r"Total:\s*\*\*(\d+)\*\*\s*handlers", "HANDLERS.md total", False),
     ("README.md", r"MCP%20Handlers-(\d+)-", "README handlers badge", False),
+    ("docs/en/root/README.md", r"MCP%20Handlers-(\d+)-", "EN README handlers badge", False),
     ("src/arqux/skills/comms.skill.md", r"(\d+)\s+handlers", "comms.skill (src)", False),
     ("../.arqux/skills/comms.skill.md", r"(\d+)\s+handlers", "comms.skill (workspace)", True),
     (

@@ -158,7 +158,7 @@ Lists all registered handlers (dotted names `workspace.status`, `blueprint.claim
 
 ```bash
 $ arqux handlers | wc -l
-115
+116
 ```
 
 ---

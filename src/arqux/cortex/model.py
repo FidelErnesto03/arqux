@@ -250,6 +250,11 @@ def _unwrap_scalar(v: Any) -> Any:
     """codec_cortex 1.0.x ``Scalar`` → plain Python value (recursive)."""
     kind = getattr(v, "kind", None)
     if kind is None:
+        # attrs-pos payloads arrive as a list of Scalar cells — unwrap each
+        # element, or the entry value stays JSON-unserializable (compute_
+        # entry_hash crashed on every pipe-shaped entry).
+        if isinstance(v, (list, tuple)):
+            return [_unwrap_scalar(x) for x in v]
         return v
     value = getattr(v, "value", v)
     if kind == "list" or isinstance(value, list):

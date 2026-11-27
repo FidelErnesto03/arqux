@@ -200,3 +200,78 @@ async def test_valid_call_still_dispatches(schema_registry: dict[str, Any]) -> N
     )
     text = _content(result)[0].text
     assert "OK picky status=closed limit=2 mode=b" in text
+
+
+# ---------------------------------------------------------------------------
+# Numeric coercion (REQ-004, issue 2026-11-22)
+#
+# MCP clients serialize ``integer``/``number`` params as strings (e.g.
+# handler.list(limit="200")), which jsonschema rejects even though the
+# handler coerces internally. call_tool now coerces numeric strings (and
+# integral floats) to the declared type before validating; non-numeric
+# strings still fail with the compact INVALID_ARGS.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio()
+async def test_numeric_string_limit_is_coerced(schema_registry: dict[str, Any]) -> None:
+    """limit='200' is coerced to int and reaches the handler."""
+    server = build_server()
+    call_tool = _extract_call_tool(server)
+    result = await call_tool(
+        _make_request("test_picky", {"status": "open", "limit": "200"})
+    )
+    text = _content(result)[0].text
+    assert "OK picky status=open limit=200 mode=a" in text
+
+
+@pytest.mark.asyncio()
+async def test_non_numeric_string_still_invalid(schema_registry: dict[str, Any]) -> None:
+    """limit='five' must NOT be coerced — compact INVALID_ARGS stands."""
+    server = build_server()
+    call_tool = _extract_call_tool(server)
+    result = await call_tool(
+        _make_request("test_picky", {"status": "open", "limit": "five"})
+    )
+    text = _content(result)[0].text
+    assert "INVALID_ARGS" in text
+    assert "limit" in text
+    assert "integer" in text
+
+
+@pytest.mark.asyncio()
+async def test_integral_float_is_coerced_to_int(schema_registry: dict[str, Any]) -> None:
+    """limit=200.0 (integral float) is coerced to int 200."""
+    server = build_server()
+    call_tool = _extract_call_tool(server)
+    result = await call_tool(
+        _make_request("test_picky", {"status": "open", "limit": 200.0})
+    )
+    text = _content(result)[0].text
+    assert "limit=200" in text
+
+
+def test_coercion_is_type_driven_and_nested() -> None:
+    """Direct unit checks: number type, nested properties, strict rejection."""
+    from arqux.server import _coerce_numeric_argument
+
+    schema_number = {"type": "number"}
+    assert _coerce_numeric_argument(schema_number, "1.5") == 1.5
+    assert _coerce_numeric_argument(schema_number, "2") == 2.0
+    assert _coerce_numeric_argument(schema_number, "abc") == "abc"
+
+    schema_nested = {
+        "type": "object",
+        "properties": {
+            "opts": {
+                "type": "object",
+                "properties": {"limit": {"type": "integer"}},
+            }
+        },
+    }
+    args: dict[str, Any] = {"opts": {"limit": "50"}}
+    coerced = _coerce_numeric_argument(schema_nested, args)
+    assert coerced["opts"]["limit"] == 50
+
+    # Bool is not a numeric string and must pass through untouched.
+    assert _coerce_numeric_argument({"type": "integer"}, True) is True

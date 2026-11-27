@@ -70,7 +70,7 @@ opencode --instructions "$(cat AGENTS.md)"
 
 | Capacidad | Hecho verificable |
 |---|---|
-| Gobernanza por MCP | 115 handlers: sesión, ciclo, blueprint, evidencia, identidad, timelog |
+| Gobernanza por MCP | Handlers MCP: sesión, ciclo, blueprint, evidencia, identidad, timelog |
 | Contratos de identidad | 7 identidades con axiomas y límites explícitos; `arqux wake --identity` entrega estado y reglas en <1500 tokens (REQ-08) |
 | Memoria CORTEX | Formato canónico certificado byte-exact en 5 runtimes |
 | Integridad sellada | `seal.cortex` con SHA-256 por artefacto; `arqux cortex-verify` detecta tampering (REQ-03) |

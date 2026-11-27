@@ -27,7 +27,11 @@ EXCLUDE_PATTERNS = (
     "*.pyo",
     ".pulse.jsonl",
     "*.bak",
+    "*.bak.*",
+    "*.lock",
     "*.tmp",
+    "*.pre-migration-*",
+    "*.pre-migracion-*",
     ".DS_Store",
 )
 

@@ -1,6 +1,6 @@
 # ArqUX
 
-> Governance infrastructure for AI-agent teams: workspaces, sessions, cycles, blueprints, evidence, and memory — 115 MCP handlers over stdio.
+> Governance infrastructure for AI-agent teams: workspaces, sessions, cycles, blueprints, evidence, and memory — MCP handlers over stdio.
 
 Primary human docs are Spanish (`docs/es/`); `docs/en/` is the complete 1:1 English mirror (same paths, English body), and `docs/en/root/` holds the English twins of the root documents. This index is curated by agent task, not by topic.
 
@@ -23,7 +23,7 @@ Primary human docs are Spanish (`docs/es/`); `docs/en/` is the complete 1:1 Engl
 
 - [Project to agents](docs/es/guias/proyectar-agentes.md) — [Guide] use when: generating `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` via `sync-harnesses` and detecting drift.
 - [Sync a team](docs/es/guias/sincronizar-equipo.md) — [Guide] use when: pushing/pulling policies between teammates.
-- [Permissions](PERMISSIONS.md) — [Reference] use when: checking which role can call which handler (115-row generated table, HMAC flags).
+- [Permissions](PERMISSIONS.md) — [Reference] use when: checking which role can call which handler (generated table, one row per handler, HMAC flags).
 
 ## Audit & verify
 

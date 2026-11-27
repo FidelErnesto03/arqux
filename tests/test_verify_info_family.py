@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from arqux.core.state import cortex_verify
+from arqux.core.state._crud import cortex_error_diagnostics
 
 _HEALTHY = """$0
 
@@ -87,3 +88,30 @@ def test_brain_with_only_info_diagnostics_stays_valid(tmp_path: Path) -> None:
     assert i_only, "expected at least one family-I diagnostic"
     if not e_or_w:
         assert result["valid"] is True
+
+
+def test_error_diagnostics_empty_on_healthy_and_info_only(tmp_path: Path) -> None:
+    """cortex_error_diagnostics feeds guarded writers' before/after diff:
+    family-I content (backend info, placeholders, empty sections) must
+    never surface there — it legitimately changes without being an error
+    (issue 2026-11-20 / Heimdall N1)."""
+    assert cortex_error_diagnostics(_brain(tmp_path, _HEALTHY)) == []
+
+    text = _HEALTHY.replace(
+        'name:"test"', 'name:"test", note:"pending <timestamp>"', 1
+    )
+    assert cortex_error_diagnostics(_brain(tmp_path, text)) == []
+
+    text = _HEALTHY + "\n$8: EMPTY SECTION\n\n"
+    assert cortex_error_diagnostics(_brain(tmp_path, text)) == []
+
+
+def test_error_diagnostics_reports_error_severity_only(tmp_path: Path) -> None:
+    """A real error-severity diagnostic (E024: no active FCS) is reported;
+    info/warning channels stay out of the list."""
+    text = _HEALTHY.replace('status:"current"', 'status:"bogus"', 1)
+    diags = cortex_error_diagnostics(_brain(tmp_path, text))
+    assert any("E024" in d for d in diags), diags
+    assert not any(
+        d.startswith(("[I001", "[I002_PLACEHOLDER", "[I003")) for d in diags
+    ), diags

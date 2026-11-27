@@ -26,6 +26,8 @@ NANO_HANDLERS: set[str] = {
     "cycle.current",
     "cortex.read",
     "handler.list",
+    # REQ-005: loop registry visibility at the smallest tier (read-only).
+    "loop.list",
 }
 
 LITE_EXTRA: set[str] = {
@@ -48,6 +50,17 @@ LITE_EXTRA: set[str] = {
     # CYCLE-14 / BLP-004: read-only consultation is safe at LITE; correction and
     # purge stay FULL-only (explicit control actions).
     "timelog.query",
+    # REQ-005: the full loop lifecycle for executors (loop.list already in
+    # NANO). Every mutation goes through the governed state machine with
+    # claim-lease checks, so LITE exposure is safe.
+    "loop.register",
+    "loop.activate",
+    "loop.deactivate",
+    "loop.advance",
+    "loop.complete",
+    "loop.remove",
+    "loop.wake",
+    "loop.suggest",
 }
 
 LITE_HANDLERS: set[str] = NANO_HANDLERS | LITE_EXTRA
@@ -59,6 +72,15 @@ _TIER_SETS: dict[str, set[str]] = {
 }
 
 DEFAULT_HANDLER_LIMIT = 50
+
+
+def _tier_of(name: str) -> str:
+    """Minimum tier that exposes *name* (REQ-012 tier matrix inline)."""
+    if name in NANO_HANDLERS:
+        return "NANO"
+    if name in LITE_HANDLERS:
+        return "LITE"
+    return "FULL"
 
 
 def list_handlers(
@@ -122,6 +144,9 @@ def list_handlers(
             by_module[module]["handlers"].append({
                 "name": name,
                 "description": REGISTRY[name].description,
+                # REQ-012: the tier matrix inline — an agent can see what a
+                # smaller tier would see without a second call.
+                "tier": _tier_of(name),
             })
         by_module[module]["count"] += 1
 

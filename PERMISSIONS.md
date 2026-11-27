@@ -30,7 +30,7 @@ ArqUX controla quién puede invocar cada handler con dos ejes independientes:
 
 | Rol | Identidades | Acceso |
 |---|---|---|
-| **GOVERNOR** | `alfred` | Los 115 handlers. Único que puede ejecutar `GOVERNOR_ONLY` (`workspace.init`, `project.init`). |
+| **GOVERNOR** | `alfred` | Todos los handlers registrados. Único que puede ejecutar `GOVERNOR_ONLY` (`workspace.init`, `project.init`, `blueprint.cancel`). |
 | **EXECUTOR** | `jarvis` | Todo excepto `GOVERNOR_ONLY`. |
 | **AUDITOR** | `heimdall`, `seshat` | Solo lectura. El modelo es **denylist**: puede llamar cualquier handler excepto `GOVERNOR_ONLY`, `MUTATING_HANDLERS`, y las invocaciones mutantes de `CONDITIONAL_MUTATING`. Previews y `dry_run` siguen permitidos. |
 
@@ -58,7 +58,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `PROMPT` | Se renderiza en el contexto del agente (AGENTS.md / payload de `wake`) | Mecanismo implementado en `policy_engine.py`; **sin regla PROMPT desplegada en este workspace hoy** (verificado 2026-11-15). |
 | `HUMAN` | Puerta humana explícita — el runtime la expone, nunca auto-aplica | `POL:candidate_elevation` — `requires:"user_confirmation"` para elevar candidatos a lecciones. |
 
-## 4. Tabla de autorización — 115 handlers
+## 4. Tabla de autorización
 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
@@ -68,7 +68,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.block_for_architect` | EXECUTOR | no | muta — auditor denegado |
-| `blueprint.cancel` | EXECUTOR | no | muta — auditor denegado |
+| `blueprint.cancel` | GOVERNOR | no | solo gobernador |
 | `blueprint.claim` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.complete` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.create` | EXECUTOR | no | muta — auditor denegado |
@@ -127,15 +127,15 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `issue.list` | AUDITOR | no | lectura |
 | `issue.read` | AUDITOR | no | lectura |
 | `issue.update` | EXECUTOR | no | muta — auditor denegado |
-| `loop.activate` | AUDITOR | no | lectura |
-| `loop.advance` | AUDITOR | no | lectura |
-| `loop.complete` | AUDITOR | no | lectura |
-| `loop.deactivate` | AUDITOR | no | lectura |
+| `loop.activate` | EXECUTOR | no | muta — auditor denegado |
+| `loop.advance` | EXECUTOR | no | muta — auditor denegado |
+| `loop.complete` | EXECUTOR | no | muta — auditor denegado |
+| `loop.deactivate` | EXECUTOR | no | muta — auditor denegado |
 | `loop.list` | AUDITOR | no | lectura |
-| `loop.register` | AUDITOR | no | lectura |
-| `loop.remove` | AUDITOR | no | lectura |
+| `loop.register` | EXECUTOR | no | muta — auditor denegado |
+| `loop.remove` | EXECUTOR | no | muta — auditor denegado |
 | `loop.suggest` | AUDITOR | no | lectura |
-| `loop.wake` | AUDITOR | no | lectura |
+| `loop.wake` | EXECUTOR | no | muta — auditor denegado |
 | `project.bind` | EXECUTOR | no | muta — auditor denegado |
 | `project.init` | GOVERNOR | no | solo gobernador |
 | `project.lessons` | AUDITOR | no | lectura |
@@ -222,7 +222,7 @@ Familias adicionales (no de autorización, listadas por completitud): `ARQUX_DIR
 python scripts/generate_permissions_md.py
 ```
 
-El script importa `arqux.handlers.REGISTRY` y los conjuntos de `arqux.permissions` (`GOVERNOR_ONLY`, `MUTATING_HANDLERS`, `CONDITIONAL_MUTATING`, `HMAC_REQUIRED`) y emite las 115 filas en orden determinista. Si el conteo difiere de `handler.list`, la tabla está obsoleta — regenerar, nunca parchear a mano.
+El script importa `arqux.handlers.REGISTRY` y los conjuntos de `arqux.permissions` (`GOVERNOR_ONLY`, `MUTATING_HANDLERS`, `CONDITIONAL_MUTATING`, `HMAC_REQUIRED`) y emite una fila por handler en orden determinista. Si el conteo difiere de `handler.list`, la tabla está obsoleta — regenerar, nunca parchear a mano.
 
 ## Referencias
 

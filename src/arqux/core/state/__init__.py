@@ -201,6 +201,7 @@ from ._brain import (
 )
 from ._crud import (
     _parse_and_mutate,
+    cortex_error_diagnostics,
     cortex_read,
     cortex_render,
     cortex_verify,

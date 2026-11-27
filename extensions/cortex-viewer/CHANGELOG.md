@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.4.10 — BLP-006: Guardar como icono + estado dirty
+
+- Botón Guardar como icono SVG con tooltip; gris/deshabilitado cuando no hay
+  cambios pendientes, activo tras edición aplicada, vuelve a gris tras guardar.
+- Feedback de estado por tooltip/clase (`Guardando…/Guardado/Error`).
+
+## 0.4.9 — BLP-006: botón Guardar en preview
+
+- **Botón Guardar** en la toolbar del preview: persiste el `.cortex` en
+  disco (`doc.save()`), con feedback `Guardando…/Guardado`.
+- Aclara el flujo: editar en preview aplica al buffer; Guardar escribe a disco.
+
+## 0.4.8 — BLP-006 Fase C: UX persistencia/diff
+
+- **Persistencia visible**: `editResult` aclara que la edición se aplica al
+  buffer `.cortex` y requiere `Ctrl+S` para persistir en disco.
+- **Diff legible**: `#edit-result` usa `white-space: pre-wrap`.
+
+## 0.4.7 — BLP-006 Fase C: undo + diff
+
+- **Undo (T-6)**: pila de snapshots `hcortexSource` (cap 20) en preview;
+  `Ctrl/Cmd+Z` revierte la última edición aplicada sin recargar.
+- **Diff en editResult (T-7)**: `extension.ts` calcula diff de líneas
+  antes/después y lo incluye en el `editResult` de éxito.
+- **Tests**: baseline 78 passing, 1 pending (sin regresiones).
+
+## 0.4.6 — BLP-006 Fase B: representación
+
+- **Secciones vacías (T-3)**: capítulos sin contenido se renderizan
+  colapsados con badge `vacía` (`.hc-empty`).
+- **JSON anidado (T-4)**: valores objeto/array en tablas key/value se
+  renderizan como estructura legible (`.hc-json-obj/.hc-json-list`), no
+  como string crudo.
+- **Layout ancho (T-5)**: tablas key/value con >5 campos usan layout
+  vertical campo-por-fila (`.hc-kv-layout`) para evitar scroll horizontal.
+- **Tests**: +3 casos (`phaseB.test.ts`); baseline 78 passing, 1 pending.
+
+## 0.4.5 — BLP-006 Fase A: editor de entrada (WIP)
+
+- **Editor de entrada completa (T-1)**: doble click en el encabezado de
+  una card (`.hc-card-head`) abre un editor in-preview con campos
+  `key/value` para attrs y `textarea` para cuerpo multi-línea. Guardar
+  con `Ctrl/Cmd+Enter`, cancelar con `Esc`. El cambio pasa por el gate
+  SEC-06 (`from-hcortex → validate → loss-report`) antes de tocar el
+  buffer.
+- **`data-entry`/`data-section`** en cards renderizadas para mapear la
+  edición al bloque schema fuente.
+- **`src/editCodec.ts`**: módulo puro (sin dependencia VS Code) con
+  `sanitizeCellValue`, `emitTableEdit`, `emitSchemaEdit`; cubierto por
+  tests mocha.
+- **Tests**: +7 casos (`editCodec.test.ts`); baseline 75 passing, 1 pending.
+- **Pendiente**: T-1.4 verificación manual del Arquitecto en VS Code.
+
 ## 0.4.4 — remediación determinista (BLP-007)
 
 - **“Analizar y remediar (N)”** en el panel de error del preview y como

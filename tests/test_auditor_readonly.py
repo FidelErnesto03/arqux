@@ -473,6 +473,46 @@ class TestCliRoleEnforcement:
         assert "PERMISSION_DENIED" in result.output
 
 
+class TestLoopHandlers:
+    """REQ-001: loop.* mutating handlers denied to auditor; the two
+    read-only handlers (list, suggest) stay allowed. Covers all 9."""
+
+    LOOP_MUTATING = [
+        "loop.register", "loop.activate", "loop.deactivate",
+        "loop.advance", "loop.complete", "loop.remove", "loop.wake",
+    ]
+    LOOP_READONLY = ["loop.list", "loop.suggest"]
+
+    def test_all_nine_covered(self) -> None:
+        from arqux.handlers import REGISTRY
+
+        registered = {n for n in REGISTRY if n.startswith("loop.")}
+        assert registered == set(self.LOOP_MUTATING) | set(self.LOOP_READONLY)
+
+    @pytest.mark.parametrize("handler", LOOP_MUTATING)
+    def test_auditor_denied(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR)
+        with pytest.raises(PermissionDenied, match="mutating handler"):
+            ctx.check(handler)
+        assert ctx.can(handler) is False
+
+    @pytest.mark.parametrize("handler", LOOP_READONLY)
+    def test_auditor_allowed_readonly(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR)
+        ctx.check(handler)  # should not raise
+        assert ctx.can(handler) is True
+
+    @pytest.mark.parametrize("handler", LOOP_MUTATING)
+    def test_executor_allowed(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="jarvis", role=ROLE_EXECUTOR)
+        ctx.check(handler)  # should not raise
+
+    @pytest.mark.parametrize("handler", LOOP_MUTATING)
+    def test_governor_allowed(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="alfred", role=ROLE_GOVERNOR)
+        ctx.check(handler)  # should not raise
+
+
 class TestAuditorCanRead:
     """Auditor must retain access to read-only handlers."""
 

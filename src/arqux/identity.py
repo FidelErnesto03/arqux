@@ -20,6 +20,7 @@ Architectural blocking rules (BLP-039 §16):
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 from dataclasses import dataclass, field
@@ -340,14 +341,21 @@ class IdentityManager:
 
         # silent_corruption guard: verify the artifact actually carries the
         # new contract before reporting success; on failure restore .bak.
+        # atomic_write_text keeps the .bak generation intact and replaces
+        # the target atomically — a manual bak.replace() would consume the
+        # only copy of the previous state (backup protocol, issue
+        # 2026-11-20).
         written = path.read_text(encoding="utf-8")
         if not re.search(rf"(?:^|\n){sigil}:{re.escape(lesson_id)}\{{", written):
             bak = Path(str(path) + ".bak")
             if bak.exists():
-                bak.replace(path)
+                # Best-effort: the RuntimeError below still reports the
+                # verification failure even if the rollback itself fails.
+                with contextlib.suppress(Exception):
+                    atomic_write_text(bak.read_text(encoding="utf-8"), str(path), keep_backup=False)
             raise RuntimeError(
                 f"post-write verification failed: {sigil}:{lesson_id} absent "
-                f"from {path} — backup restored"
+                f"from {path} — .bak restore attempted (best-effort)"
             )
 
         logger.info(

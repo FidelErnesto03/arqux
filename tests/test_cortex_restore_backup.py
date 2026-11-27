@@ -8,6 +8,7 @@ pre-restore state rotated into the chain.
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -132,3 +133,216 @@ class TestRestoreBackupApply:
     def test_accepts_bak_path_as_input(self, rotated_file: Path) -> None:
         result = restore_backup_handler(str(rotated_file.with_name("brain.cortex.bak")))
         assert result.fields["target"].endswith("brain.cortex")
+
+
+class TestFlagCoercion:
+    """Issue 2026-11-20 #4: string flags must coerce strictly —
+    force=\"false\" is falsy intent, not truthy Python."""
+
+    def test_force_false_string_does_not_apply(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(
+            str(rotated_file), dry_run="false", force="false"
+        )
+        assert not _ok(result), result.to_text()
+        assert _read_marker(rotated_file) == "version-3"
+
+    def test_dry_run_false_string_reaches_apply_gate(self, rotated_file: Path) -> None:
+        # dry_run="false" coerces to False → apply path → still needs force.
+        result = restore_backup_handler(
+            str(rotated_file), dry_run="false", force=True
+        )
+        assert _ok(result), result.to_text()
+        assert _read_marker(rotated_file) == "version-2"
+
+    def test_garbage_flag_rejected(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(str(rotated_file), force="maybe")
+        assert not _ok(result), result.to_text()
+
+
+class TestGenerationResolution:
+    """Issue 2026-11-20 #5: suffix is authoritative; bool/float rejected."""
+
+    def test_bak1_suffix_implies_generation_1(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(
+            str(rotated_file.with_name("brain.cortex.bak.1"))
+        )
+        assert result.fields["generation"] == 1
+        assert result.fields["source"].endswith("brain.cortex.bak.1")
+
+    def test_conflicting_generation_rejected(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(
+            str(rotated_file.with_name("brain.cortex.bak.1")), generation=0
+        )
+        assert not _ok(result), result.to_text()
+
+    def test_bool_and_float_generation_rejected(self, rotated_file: Path) -> None:
+        for bad in (True, 1.0, "2"):
+            result = restore_backup_handler(str(rotated_file), generation=bad)
+            assert not _ok(result), (bad, result.to_text())
+
+    def test_string_generation_accepted(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(str(rotated_file), generation="1")
+        assert result.fields["generation"] == 1
+
+
+class TestPreviewApplyBinding:
+    """Issue 2026-11-20 #6: expected_sha256 binds apply to the preview."""
+
+    def test_preview_reports_source_sha256(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(str(rotated_file))
+        assert len(result.fields["source_sha256"]) == 64
+
+    def test_apply_with_matching_sha256_ok(self, rotated_file: Path) -> None:
+        preview = restore_backup_handler(str(rotated_file))
+        sha = preview.fields["source_sha256"]
+        result = restore_backup_handler(
+            str(rotated_file), dry_run=False, force=True, expected_sha256=sha
+        )
+        assert _ok(result), result.to_text()
+        assert _read_marker(rotated_file) == "version-2"
+
+    def test_apply_with_stale_sha256_aborts(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(
+            str(rotated_file),
+            dry_run=False,
+            force=True,
+            expected_sha256="0" * 64,
+        )
+        assert not _ok(result), result.to_text()
+        assert _read_marker(rotated_file) == "version-3"
+        # Chain untouched — abort happened before any mutation.
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak")) == "version-2"
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak.1")) == "version-1"
+
+
+class TestInHandlerRoleEnforcement:
+    """Issue 2026-11-20 #7: ctx is enforced inside the handler — a direct
+    Python caller cannot bypass the dispatch gate."""
+
+    def test_auditor_cannot_apply_but_can_preview(
+        self, rotated_file: Path
+    ) -> None:
+        from arqux.permissions import ROLE_AUDITOR, PermissionContext
+
+        auditor = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR)
+        preview = restore_backup_handler(str(rotated_file), ctx=auditor)
+        assert _ok(preview), preview.to_text()
+
+        applied = restore_backup_handler(
+            str(rotated_file), dry_run=False, force=True, ctx=auditor
+        )
+        assert not _ok(applied), applied.to_text()
+        assert _read_marker(rotated_file) == "version-3"
+
+    def test_executor_can_apply(self, rotated_file: Path) -> None:
+        from arqux.permissions import ROLE_EXECUTOR, PermissionContext
+
+        executor = PermissionContext(agent_id="jarvis", role=ROLE_EXECUTOR)
+        result = restore_backup_handler(
+            str(rotated_file), dry_run=False, force=True, ctx=executor
+        )
+        assert _ok(result), result.to_text()
+        assert _read_marker(rotated_file) == "version-2"
+
+
+class TestFailedRestoreIsNoOp:
+    """Issue 2026-11-20 #2: rotation happens only AFTER the atomic swap —
+    a failed replace must leave target AND the whole chain untouched."""
+
+    def test_replace_failure_preserves_chain(
+        self, rotated_file: Path, monkeypatch
+    ) -> None:
+        import os as os_mod
+
+        real_replace = os_mod.replace
+        target_str = str(rotated_file)
+
+        def flaky_replace(src, dst):
+            if str(dst) == target_str:
+                raise OSError("injected replace failure")
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(os_mod, "replace", flaky_replace)
+        result = restore_backup_handler(
+            str(rotated_file), dry_run=False, force=True
+        )
+        assert not _ok(result), result.to_text()
+        # True no-op: target, .bak and .bak.1 all preserved.
+        assert _read_marker(rotated_file) == "version-3"
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak")) == "version-2"
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak.1")) == "version-1"
+
+    def test_rotation_failure_preserves_snapshot(
+        self, rotated_file: Path, monkeypatch
+    ) -> None:
+        """If rotation fails AFTER the swap, the pre-restore state must not
+        be lost — it is preserved as <target>.bak.pre-restore."""
+        import os as os_mod
+
+        real_replace = os_mod.replace
+
+        def flaky_replace(src, dst):
+            # Fail only the rotation step that lands the snapshot tmp as
+            # .bak (src is a *.tmp staging file, dst name is exactly
+            # "brain.cortex.bak"); the chain rollback src is .bak.1, so it
+            # still succeeds.
+            if (
+                Path(dst).name == "brain.cortex.bak"
+                and Path(src).name.endswith(".tmp")
+            ):
+                raise OSError("injected rotation replace failure")
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(os_mod, "replace", flaky_replace)
+        result = restore_backup_handler(
+            str(rotated_file), dry_run=False, force=True
+        )
+        assert _ok(result), result.to_text()
+        assert "warning" in result.fields
+        # Restore applied; chain rolled back; snapshot preserved.
+        assert _read_marker(rotated_file) == "version-2"
+        preserved = rotated_file.with_name("brain.cortex.bak.pre-restore")
+        assert preserved.exists()
+        assert _read_marker(preserved) == "version-3"
+
+
+class TestConcurrentRestore:
+    """Issue 2026-11-20 #1: restores serialize on the writer lock —
+    concurrent applies converge to a consistent chain, never corrupt."""
+
+    def test_two_threads_same_generation(self, rotated_file: Path) -> None:
+        results: list = []
+        barrier = threading.Barrier(2)
+
+        def worker() -> None:
+            barrier.wait()
+            results.append(
+                restore_backup_handler(
+                    str(rotated_file), dry_run=False, force=True
+                )
+            )
+
+        threads = [threading.Thread(target=worker) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+
+        assert len(results) == 2
+        assert all(_ok(r) for r in results), [r.to_text() for r in results]
+        # Serialized applies of the same generation converge deterministically:
+        # the second restore reads the post-first chain.
+        assert _read_marker(rotated_file) == "version-3"
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak")) == "version-2"
+        assert _read_marker(rotated_file.with_name("brain.cortex.bak.1")) == "version-3"
+
+
+class TestExpectedSha256Validation:
+    def test_non_string_sha_rejected(self, rotated_file: Path) -> None:
+        result = restore_backup_handler(
+            str(rotated_file),
+            dry_run=False,
+            force=True,
+            expected_sha256=12345,
+        )
+        assert not _ok(result), result.to_text()

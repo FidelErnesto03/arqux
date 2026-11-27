@@ -15,7 +15,7 @@ import pytest
 from arqux.handlers import project, workspace
 from arqux.handlers.blueprint._read import list_blueprints
 from arqux.handlers.cortex import entry_list_handler
-from arqux.handlers.handler import list_handlers
+from arqux.handlers.handler import NANO_HANDLERS, list_handlers
 from arqux.handlers.task import create_task, list_tasks
 from arqux.permissions import PermissionContext
 
@@ -167,8 +167,8 @@ def test_handler_list_compact_returns_names_only() -> None:
 
 def test_handler_list_nano_unchanged_default() -> None:
     out = list_handlers("NANO")
-    assert out["_total"] == 8
-    assert out["_returned"] == 8
+    assert out["_total"] == len(NANO_HANDLERS)
+    assert out["_returned"] == len(NANO_HANDLERS)
     assert out["_next_offset"] is None
 
 

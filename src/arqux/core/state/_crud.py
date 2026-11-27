@@ -577,6 +577,47 @@ def cortex_verify(path: str | Path) -> dict:
     }
 
 
+def cortex_error_diagnostics(path: str | Path) -> list[str]:
+    """Error-severity diagnostics for *path*, formatted like cortex_verify.
+
+    Same pipeline as :func:`cortex_verify` (strict parse → level-policy
+    validate → dialect false-positive filter) restricted to channels that
+    can invalidate: codec ``severity == "error"`` diagnostics, seal hash
+    drift, learn-policy enforce levels and round-trip ``loss_count``.
+    Informational/warning diagnostics are excluded on purpose — guarded
+    writers diff these lists around a mutation and info content (counts,
+    name lists) legitimately changes without being an error (issue
+    2026-11-20: diffing the flattened diagnostics let a valid handoff
+    roll back on a shifted I002_PLACEHOLDER_VALUE message).
+    """
+    requires_codec_cortex()
+    requires_capability("validate")
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    doc = _cc_parser.parse_cortex(text, path=str(path))
+    diags = _cc_validator.validate(doc)
+    diags = filter_dialect_false_positives(doc, diags)
+    diagnostics = [
+        f"[{d.get('code', '?')}] {d.get('message', '')} (line {d.get('line', '?')})"
+        for d in diags
+        if d.get("severity") == "error"
+    ]
+    if path.name == "seal.cortex":
+        diagnostics.extend(_seal_hash_errors(path))
+    if path.name == "learn-policies.cortex":
+        from ..policy_engine import validate_policy_text
+
+        # Unlike cortex_verify's display list, include the "[PARSE]"
+        # pseudo-diagnostics too: they count toward ``valid`` there, so a
+        # guarded writer's diff must see them (Heimdall F1, issue
+        # 2026-11-20).
+        diagnostics.extend(validate_policy_text(text))
+    loss_count = _roundtrip_loss_count(text)
+    if loss_count:
+        diagnostics.append(f"[E_LOSS] loss_count={loss_count} (line ?)")
+    return diagnostics
+
+
 def _seal_hash_errors(seal_path: Path) -> list[str]:
     """Recompute the SHA-256 of every artifact listed in a ``seal.cortex``.
 

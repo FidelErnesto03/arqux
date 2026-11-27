@@ -1,0 +1,165 @@
+---
+doc_type: reference
+status: normative
+version: 1.0.0
+verified: 2026-11-23
+---
+
+---
+doc_type: reference
+status: normative
+version: 1.0.0
+verified: 2026-11-23
+---
+
+---
+doc_type: reference
+status: normative
+version: 1.0.0
+verified: 2026-11-23
+---
+
+---
+doc_type: reference
+status: normative
+version: 1.0.0
+verified: 2026-11-23
+---
+
+<!-- DOC-BRAND -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/assets/brand/arqux-logo-primary-dark.svg">
+    <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
+  </picture>
+</p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<!-- /DOC-BRAND -->
+
+# Mapa handler → guía GDE
+
+Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `tests/test_guide_coverage.py`.
+
+| Handler | Tier | Guías (topics) |
+|---|---|---|
+| `blueprint.ac` | LITE | ciclo_blueprint |
+| `blueprint.block_for_architect` | FULL | recuperar_blueprint |
+| `blueprint.cancel` | FULL | recuperar_blueprint |
+| `blueprint.claim` | LITE | ciclo_blueprint |
+| `blueprint.complete` | LITE | ciclo_blueprint |
+| `blueprint.create` | LITE | pares_handlers |
+| `blueprint.execute` | FULL | ciclo_blueprint, pares_handlers, recuperar_blueprint, tarea_blueprint_checkbox |
+| `blueprint.fail` | FULL | recuperar_blueprint |
+| `blueprint.frontmatter.update` | FULL | ciclo_blueprint, pares_handlers, recuperar_blueprint, tarea_blueprint_checkbox |
+| `blueprint.list` | NANO | recuperar_blueprint, pares_handlers |
+| `blueprint.re_delegate` | FULL | recuperar_blueprint |
+| `blueprint.read` | NANO | recuperar_blueprint, pares_handlers |
+| `blueprint.ready` | LITE | ciclo_blueprint |
+| `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers |
+| `blueprint.task` | LITE | ciclo_blueprint, tarea_blueprint_checkbox |
+| `blueprint.update` | FULL | ciclo_blueprint |
+| `context.detect` | FULL | sesion_boot |
+| `context.full` | FULL | sesion_boot |
+| `cortex.checkpoint` | FULL | checkpoint_wrk |
+| `cortex.corpus.list` | FULL | buscar_corpus |
+| `cortex.corpus.query` | FULL | buscar_corpus |
+| `cortex.entry.add` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.entry.delete` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.entry.get` | LITE | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.entry.list` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.entry.move` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.entry.update` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.file.validate` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.format` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.gc` | FULL | respaldos |
+| `cortex.learn` | FULL | lecciones |
+| `cortex.learn.elevate` | FULL | lecciones |
+| `cortex.migrate` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.patch` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.read` | NANO | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.ref` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.render` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.render.diagram` | FULL | buscar_corpus |
+| `cortex.render.validate_file` | FULL | buscar_corpus |
+| `cortex.restore_backup` | FULL | respaldos |
+| `cortex.verify` | FULL | respaldos |
+| `cortex.write` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cycle.close` | FULL | ciclo_blueprint |
+| `cycle.create` | FULL | ciclo_blueprint |
+| `cycle.current` | NANO | ciclo_blueprint |
+| `cycle.list` | LITE | ciclo_blueprint |
+| `cycle.reopen` | FULL | ciclo_blueprint |
+| `cycle.synthesize` | FULL | ciclo_blueprint |
+| `evidence.list` | LITE | evidencia_pulse, leer_evidencia, pares_handlers |
+| `evidence.read` | FULL | leer_evidencia, pares_handlers |
+| `evidence.record` | LITE | evidencia_pulse |
+| `handler.how_to` | FULL | sesion_boot |
+| `handler.list` | NANO | sesion_boot |
+| `identity.elevate` | FULL | cambiar_identidad, lecciones |
+| `identity.get` | FULL | cambiar_identidad |
+| `identity.record` | FULL | lecciones |
+| `identity.switch` | FULL | cambiar_identidad |
+| `issue.create` | FULL | registrar_issue |
+| `issue.list` | FULL | registrar_issue |
+| `issue.read` | FULL | leer_evidencia, registrar_issue |
+| `issue.update` | FULL | registrar_issue |
+| `loop.activate` | LITE | loops_autonomos |
+| `loop.advance` | LITE | loops_autonomos |
+| `loop.complete` | LITE | loops_autonomos |
+| `loop.deactivate` | LITE | loops_autonomos |
+| `loop.list` | NANO | loops_autonomos |
+| `loop.register` | LITE | loops_autonomos |
+| `loop.remove` | LITE | loops_autonomos |
+| `loop.suggest` | LITE | loops_autonomos |
+| `loop.wake` | LITE | loops_autonomos |
+| `project.bind` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
+| `project.init` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
+| `project.lessons` | FULL | lecciones |
+| `project.status` | NANO | leer_evidencia, pares_handlers |
+| `project.unbind` | FULL | pausa_reanudacion |
+| `protocol.adopt` | FULL | pausa_reanudacion, pares_handlers |
+| `protocol.onboard` | FULL | pares_handlers |
+| `protocol.pause` | FULL | pausa_reanudacion |
+| `protocol.release` | FULL | pausa_reanudacion |
+| `protocol.resume` | FULL | pausa_reanudacion |
+| `session.bootstrap` | NANO | sesion_boot, lecciones |
+| `session.close` | FULL | cerrar_sesion |
+| `session.context.get` | FULL | leer_evidencia, pares_handlers |
+| `session.context.set` | LITE | sesion_boot |
+| `session.handoff` | FULL | pausa_reanudacion |
+| `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
+| `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
+| `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion |
+| `session.status` | LITE | cerrar_sesion, pares_handlers |
+| `setup.plantuml` | FULL | buscar_corpus |
+| `skill.convert` | FULL | ciclo_skill |
+| `skill.edit` | FULL | editar_skill_local, ciclo_skill |
+| `skill.evolve` | FULL | ciclo_skill |
+| `skill.get` | FULL | editar_skill_local |
+| `skill.import` | FULL | ciclo_skill |
+| `skill.install` | FULL | ciclo_skill |
+| `skill.list` | FULL | editar_skill_local, ciclo_skill |
+| `skill.record` | FULL | ciclo_skill |
+| `sync.reconcile` | FULL | sincronizar |
+| `sync.run` | FULL | sincronizar |
+| `task.claim` | LITE | leer_evidencia, pares_handlers |
+| `task.complete` | LITE | leer_evidencia, pares_handlers |
+| `task.create` | LITE | leer_evidencia, pares_handlers |
+| `task.fail` | FULL | leer_evidencia, pares_handlers |
+| `task.list` | FULL | pares_handlers |
+| `task.read` | FULL | leer_evidencia, pares_handlers |
+| `task.run` | FULL | leer_evidencia, pares_handlers |
+| `task.update` | FULL | leer_evidencia, pares_handlers |
+| `timelog.project` | FULL | registro_tiempo |
+| `timelog.purge` | FULL | registro_tiempo |
+| `timelog.query` | LITE | registro_tiempo |
+| `timelog.review` | FULL | registro_tiempo |
+| `timelog.summary` | FULL | registro_tiempo |
+| `workspace.init` | FULL | lecciones, leer_evidencia, pares_handlers |
+| `workspace.lessons` | FULL | lecciones |
+| `workspace.status` | NANO | leer_evidencia, pares_handlers |
+
+<!-- DOC-FOOT -->
+<hr>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<!-- /DOC-FOOT -->

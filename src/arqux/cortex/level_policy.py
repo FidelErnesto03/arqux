@@ -251,6 +251,12 @@ def infer_document_kind(doc: CortexDocument, path: str | None = None) -> Documen
             return DocumentKind(kind="package", source="filename")
     sigils_present = {e.sigil for _, e in doc.iter_entries()}
     if "WRK" in sigils_present and "FCS" in sigils_present:
+        # Governed artifacts (tasks, issues, cycles — ARQX:artifact
+        # usage:"state") may carry FCS/WRK sigils for their own schemas;
+        # they are not brains and must not inherit brain-level rules
+        # (E024 focus, live-state contracts — issue 2026-11-20-cortex-verify-e032).
+        if _is_state_artifact(doc):
+            return DocumentKind(kind="generic", source="artifact_usage")
         return DocumentKind(kind="brain", source="sigils")
     if "AXM" in sigils_present and "WRK" not in sigils_present:
         return DocumentKind(kind="skill", source="sigils")
@@ -321,6 +327,41 @@ def _scan_for_secrets(doc: CortexDocument) -> list[dict]:
                 continue
             break
     return findings
+
+
+def _is_state_artifact(doc: CortexDocument) -> bool:
+    """True when the doc self-declares ``ARQX:artifact`` with a non-brain
+    ``usage`` (``"state"`` etc.).
+
+    Governed artifacts — tasks, issues, cycles, timelogs, blueprints —
+    carry entry schemas owned by their handlers (``task.*``, ``issue.*``,
+    ``cycle.*``), not by the brain §6 critical-sigil contract. Applying
+    ``REQUIRED_FIELDS``/the brain status vocabulary to them produced
+    hundreds of false E032/W002 diagnostics on canonical files (issue
+    2026-11-20-cortex-verify-e032: 944 E032 on 98 task files).
+
+    Brains are NOT state artifacts even when they historically self-declared
+    ``usage:"state"`` (pre-REQ-004 writers). Canonical writers now emit
+    ``usage:"brain"`` (template/migrator/``brain_from_model``), so the usage
+    check below is the reliable discriminator; the filename carve-outs above
+    keep legacy ``usage:"state"`` brains (canonical paths) covered too.
+    Documents without the declaration keep the legacy behavior.
+    """
+    path = doc.meta.get("path")
+    if path:
+        base = os.path.basename(str(path)).lower()
+        if base in ("brain.cortex", "meta-brain.cortex") or base.startswith(
+            ("brain.", "meta-brain.")
+        ):
+            return False
+    for _sec, entry in doc.iter_entries():
+        if entry.sigil != "ARQX" or not isinstance(entry.value, dict):
+            continue
+        usage = entry.value.get("usage")
+        if isinstance(usage, str):
+            u = usage.strip().casefold()
+            return not (u == "brain" or u.endswith("brain"))
+    return False
 
 
 def validate_level_policy(
@@ -458,10 +499,15 @@ def validate_level_policy(
                 "severity": "error",
             })
 
-    # Critical-sigil completeness + semantic emptiness.
+    # Critical-sigil completeness + semantic emptiness — brain working
+    # memory contract only; state artifacts are handler-owned (see
+    # _is_state_artifact).
     resolver = SchemaResolver(doc.glossary)
     critical = frozenset(REQUIRED_FIELDS.keys())
-    for sec, entry in doc.iter_entries():
+    critical_entries = (
+        iter(()) if _is_state_artifact(doc) else doc.iter_entries()
+    )
+    for sec, entry in critical_entries:
         if entry.sigil not in critical or not isinstance(entry.value, dict):
             continue
         required = (resolver.required_fields(entry.sigil)[0]
@@ -559,6 +605,10 @@ def validate(
     resolver = SchemaResolver(doc.glossary)
     resolver_statuses = resolver.valid_statuses()
     resolver_types = resolver.valid_types()
+    # Brain status vocabulary does not apply to governed artifacts —
+    # task/issue/cycle statuses are handler-owned enums (issue
+    # 2026-11-20-cortex-verify-e032).
+    state_artifact = _is_state_artifact(doc)
 
     # 1. Sigil/type declaration checks.
     for sec, entry in doc.iter_entries():
@@ -656,7 +706,11 @@ def validate(
         if not isinstance(entry.value, dict):
             continue
         status = entry.value.get("status")
-        if isinstance(status, str) and status not in resolver_statuses:
+        if (
+            not state_artifact
+            and isinstance(status, str)
+            and status not in resolver_statuses
+        ):
             findings.append({
                 "code": "W002_INVALID_STATUS",
                 "message": (f"{entry.sigil}:{entry.name} status={status!r} "

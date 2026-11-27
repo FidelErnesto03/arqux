@@ -12,6 +12,7 @@ Total: 86 (was 73).
 from __future__ import annotations
 
 from arqux.handlers import REGISTRY, handler_count, list_handlers
+from arqux.handlers.handler import NANO_HANDLERS
 
 
 def test_handler_count_is_116() -> None:
@@ -26,7 +27,7 @@ def test_handler_list_accepts_mcp_context() -> None:
     """The MCP wrapper injects ctx into every registered handler."""
     result = REGISTRY["handler.list"].fn("NANO", ctx=object())
 
-    assert result["_total"] == 8
+    assert result["_total"] == len(NANO_HANDLERS)
     assert "handler" in result
     assert any(item["name"] == "handler.list" for item in result["handler"]["handlers"])
 
@@ -72,6 +73,100 @@ def test_each_handler_has_spec() -> None:
         assert isinstance(spec.description, str) and len(spec.description) > 0
         assert isinstance(spec.input_schema, dict)
         assert spec.input_schema.get("type") == "object"
+
+
+def test_docs_stay_in_sync_with_registry() -> None:
+    """REQ-003: PERMISSIONS.md (ES+EN) and HANDLERS.md must mirror REGISTRY.
+
+    The generated blocks carry the authoritative count; the prose must not
+    hardcode a stale number. Drift means someone edited by hand or forgot
+    to regenerate — this test is the tripwire.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    total = len(REGISTRY)
+
+    for rel in ("PERMISSIONS.md", "docs/en/root/PERMISSIONS.md"):
+        text = (root / rel).read_text(encoding="utf-8")
+        m = re.search(r"<!-- (\d+) handlers —", text)
+        assert m, f"{rel}: GENERATED count marker missing"
+        assert int(m.group(1)) == total, (
+            f"{rel}: generated table says {m.group(1)} handlers, "
+            f"registry has {total} — regenerate with "
+            "scripts/generate_permissions_md.py"
+        )
+        missing = [n for n in REGISTRY if f"| `{n}` |" not in text]
+        assert not missing, f"{rel}: table missing rows for {missing}"
+        # Prose outside the GENERATED block must not hardcode a handler or
+        # row count: the generated marker is authoritative and prose phrasing
+        # stays count-free so it cannot drift again. Two or more digits keeps
+        # legitimate singles ("3 handlers require HMAC") from tripping this.
+        begin = text.find("<!-- GENERATED:PERMISSIONS_TABLE")
+        end = text.find("<!-- /GENERATED:PERMISSIONS_TABLE -->")
+        assert begin != -1 and end != -1 and end > begin, (
+            f"{rel}: GENERATED:PERMISSIONS_TABLE markers missing"
+        )
+        block_start = text.rfind("\n", 0, begin) + 1
+        block_end = text.find("\n", end)
+        block_end = len(text) if block_end == -1 else block_end + 1
+        prose = text[:block_start] + text[block_end:]
+        stale = re.findall(
+            r"\b\d{2,}\s+handlers?\b|\b\d{2,}\s+rows?\b", prose, re.IGNORECASE
+        )
+        assert not stale, (
+            f"{rel}: prose hardcodes a handler/row count {stale} — "
+            "keep counts out of prose; the GENERATED block is authoritative"
+        )
+
+    handlers_md = (root / "HANDLERS.md").read_text(encoding="utf-8")
+    m = re.search(r"Total: \*\*(\d+)\*\* handlers", handlers_md)
+    assert m, "HANDLERS.md: total marker missing"
+    assert int(m.group(1)) == total, (
+        f"HANDLERS.md says {m.group(1)} handlers, registry has {total} — "
+        "regenerate with scripts/generate_handlers_md.py"
+    )
+    missing = [n for n in REGISTRY if f"### `{n}`" not in handlers_md]
+    assert not missing, f"HANDLERS.md missing sections for {missing}"
+
+
+def test_architecture_box_sums_to_registry() -> None:
+    """The ASCII box in ARCHITECTURE.md (ES+EN) lists per-module handler
+    counts between the 'Handler Registry' header and the box's bottom
+    border. Those counts must mirror the live registry — a stale number
+    there (e.g. 'cortex 23' when cortex has 24) silently drifts from
+    HANDLERS.md and the permissions table."""
+    import re
+    from collections import Counter
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    pair_re = re.compile(r"([a-z_]+)\s+(\d+)")
+    expected = Counter(name.split(".", 1)[0] for name in REGISTRY)
+
+    for rel in ("ARCHITECTURE.md", "docs/en/root/ARCHITECTURE.md"):
+        lines = (root / rel).read_text(encoding="utf-8").splitlines()
+        try:
+            anchor = next(
+                i
+                for i, line in enumerate(lines)
+                if "Handler Registry — src/arqux/handlers/" in line
+            )
+        except StopIteration:
+            raise AssertionError(f"{rel}: Handler Registry box not found")
+        counts: dict[str, int] = {}
+        for line in lines[anchor + 1 :]:
+            if not line.startswith("│"):
+                break
+            for name, num in pair_re.findall(line):
+                counts[name] = int(num)
+        assert counts, f"{rel}: no module counts found in Handler Registry box"
+        assert counts == dict(expected), (
+            f"{rel}: Handler Registry box {counts} != registry "
+            f"{dict(expected)} — update the box to match REGISTRY"
+        )
+        assert sum(counts.values()) == len(REGISTRY)
 
 
 def test_module_handler_counts() -> None:

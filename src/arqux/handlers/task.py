@@ -241,7 +241,11 @@ def claim_task(task_id: str, path: str | None = None, ctx: PermissionContext | N
     fm["status"] = TASK_IN_PROGRESS
     fm["assignee"] = caller
     fm["updated"] = _now_iso()
-    write_cortex_pair(path.parent, task_id, fm, body)
+    _write_task_mutation(
+        path,
+        task_id,
+        attr_updates={"status": TASK_IN_PROGRESS, "assignee": caller, "updated": fm["updated"]},
+    )
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:
@@ -258,7 +262,8 @@ def claim_task(task_id: str, path: str | None = None, ctx: PermissionContext | N
         status=TASK_IN_PROGRESS,
         assignee=caller,
         lifecycle=lifecycle,
-        warnings=[w for w in (unbound_warning(lifecycle, action="task.claim"),) if w],
+        warnings=_task_metadata_warnings(fm)
+        + [w for w in (unbound_warning(lifecycle, action="task.claim"),) if w],
     )
 
 
@@ -297,8 +302,17 @@ def update_task(
         fm["status"] = status
 
     fm["updated"] = _now_iso()
-    new_body = body.rstrip() + f"\n\n# NOTE ({_now_iso()})\n{note}\n"
-    write_cortex_pair(path.parent, task_id, fm, new_body)
+    attr_updates: dict[str, Any] = {"updated": fm["updated"]}
+    if status:
+        # After the transition check above, fm["status"] IS the requested
+        # status (either just applied or already current).
+        attr_updates["status"] = fm["status"]
+    _write_task_mutation(
+        path,
+        task_id,
+        attr_updates=attr_updates,
+        append=("NOTE", "note", note),
+    )
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:
@@ -308,6 +322,7 @@ def update_task(
         f"task.update ok id={task_id} status={fm['status']}",
         task_id=task_id,
         status=fm["status"],
+        warnings=_task_metadata_warnings(fm),
     )
 
 
@@ -350,8 +365,12 @@ def complete_task(
 
     fm["status"] = TASK_DONE
     fm["updated"] = _now_iso()
-    new_body = body.rstrip() + f"\n\n# EVIDENCE\n{evidence}\n" if evidence else body
-    write_cortex_pair(path.parent, task_id, fm, new_body)
+    _write_task_mutation(
+        path,
+        task_id,
+        attr_updates={"status": TASK_DONE, "updated": fm["updated"]},
+        append=("EVIDENCE", "evidence", evidence) if evidence else None,
+    )
 
     # Record in the brain's PULSE section (not a separate file).
     from ..pulse import record_pulse
@@ -387,7 +406,8 @@ def complete_task(
         status=TASK_DONE,
         pulse_event_id=event_id,
         lifecycle=lifecycle,
-        warnings=[w for w in (unbound_warning(lifecycle, action="task.complete"),) if w],
+        warnings=_task_metadata_warnings(fm)
+        + [w for w in (unbound_warning(lifecycle, action="task.complete"),) if w],
     )
 
 
@@ -417,8 +437,15 @@ def fail_task(
 
     fm["status"] = TASK_BLOCKED
     fm["updated"] = _now_iso()
-    new_body = body.rstrip() + f"\n\n# BLOCK ({_now_iso()})\n{reason}\n"
-    write_cortex_pair(path.parent, task_id, fm, new_body)
+    _write_task_mutation(
+        path,
+        task_id,
+        attr_updates={"status": TASK_BLOCKED, "updated": fm["updated"]},
+        # The old path appended "# BLOCK (ts)" and the next render folded it
+        # into a NOTE section (no BLOCK renderer exists) — emit the canonical
+        # form directly.
+        append=("NOTE", "note", reason),
+    )
 
     from ..pulse import record_pulse
     agent = (ctx or PermissionContext.from_env()).agent_id
@@ -446,7 +473,8 @@ def fail_task(
         status=TASK_BLOCKED,
         pulse_event_id=event_id,
         lifecycle=lifecycle,
-        warnings=[w for w in (unbound_warning(lifecycle, action="task.fail"),) if w],
+        warnings=_task_metadata_warnings(fm)
+        + [w for w in (unbound_warning(lifecycle, action="task.fail"),) if w],
     )
 
 
@@ -683,6 +711,47 @@ def _resolve_task_file(
     return None, matches
 
 
+def _write_task_mutation(
+    path: Path,
+    task_id: str,
+    *,
+    attr_updates: dict[str, Any],
+    append: tuple[str, str, str] | None = None,
+) -> None:
+    """Surgically mutate a task artifact in place (issue 2026-11-22-task).
+
+    Reads the ORIGINAL bytes under the ``<target>.lock`` sidecar, rewrites
+    only the ``WRK`` entry attrs and — optionally — appends one canonical
+    ``$N: TITLE`` / ``AUD:`` section, then writes through the locked atomic
+    writer. Untouched bytes (glossary, sections, ARQX metadata) survive
+    verbatim: no parse→serialize→render round-trip. The result must
+    re-parse under CODEC-CORTEX (AXM:silent_corruption); on failure the
+    previous bytes are restored and the write aborts.
+    """
+    from ..concurrency import reentrant_file_lock
+    from ..core.state import _HAS_CODEC_CORTEX, _cc_parser
+    from ..core.task_mutate import append_cortex_section, update_wrk_attrs
+    from ..cortex.atomic import atomic_write_text
+
+    with reentrant_file_lock(path.with_name(path.name + ".lock")):
+        raw = path.read_text(encoding="utf-8")
+        previous = raw
+        raw = update_wrk_attrs(raw, task_id, attr_updates)
+        if append is not None:
+            title, entry, value = append
+            raw = append_cortex_section(raw, title, entry, value)
+        atomic_write_text(raw, str(path))
+        if _HAS_CODEC_CORTEX and _cc_parser is not None:
+            try:
+                _cc_parser.parse_cortex(raw, path=str(path))
+            except Exception as exc:  # noqa: BLE001
+                atomic_write_text(previous, str(path), keep_backup=False)
+                raise RuntimeError(
+                    f"write aborted: mutated {path.name} does not re-parse "
+                    f"under codec-cortex ({exc})"
+                ) from exc
+
+
 def _task_lookup_error(task_id: str, fm: dict[str, Any]) -> CortexOUT:
     """Build the lookup error for ``_load_task`` callers (BLP-006)."""
     parse_error = fm.get("_parse_error") if isinstance(fm, dict) else None
@@ -726,6 +795,21 @@ def _require_task_metadata(task_id: str, fm: dict[str, Any]) -> CortexOUT | None
     )
 
 
+def _task_metadata_warnings(fm: dict[str, Any]) -> list[str]:
+    """Warn about task metadata that cannot be recovered from the artifact.
+
+    Issue 2026-11-20-task-update-degrada: ~90 repaired tasks carry empty
+    ``assignee``/``created`` and nothing in the file can restore them —
+    surface it explicitly on writes instead of silently rewriting empties.
+    """
+    warnings: list[str] = []
+    if not str(fm.get("assignee") or "").strip():
+        warnings.append("assignee is empty and cannot be recovered from the artifact")
+    if not str(fm.get("created") or "").strip():
+        warnings.append("created is empty and cannot be recovered from the artifact")
+    return warnings
+
+
 def _load_task(
     root: Path,
     task_id: str,
@@ -749,6 +833,20 @@ def _load_task(
             fm, body = _parse_cortex_file(chosen)
         except Exception as exc:  # noqa: BLE001
             return None, {"_parse_error": str(exc)}, ""
+        # Preserve the artifact's declared name across rewrites: fm comes
+        # from WRK:task which carries no name field, so without this every
+        # task.update collapsed ARQX:artifact{name:...} to the task id
+        # (issue 2026-11-20-task-update-degrada).
+        try:
+            from ..formats import has_arqux_metadata, read_arqux_metadata
+
+            raw = chosen.read_text(encoding="utf-8")
+            if has_arqux_metadata(raw):
+                artifact_name = read_arqux_metadata(raw).name
+                if artifact_name and artifact_name != "<unknown>":
+                    fm.setdefault("name", artifact_name)
+        except Exception:  # noqa: BLE001
+            pass
         return chosen, fm, body
     if len(matches) > 1:
         return None, {"_ambiguous_cycles": sorted({m.parent.parent.name for m in matches})}, ""

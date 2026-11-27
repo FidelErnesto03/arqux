@@ -91,6 +91,87 @@ class TestLevelPolicy:
         assert not any(d["code"] == "E023_LEVEL1_LIVE_STATE" for d in out)
 
 
+class TestArtifactScoping:
+    """Issue 2026-11-20-cortex-verify-e032: the brain §6 contracts —
+    E032/E034 critical-sigil completeness and the W002 status vocabulary —
+    apply to brain working memory, not to governed artifacts that declare
+    ``ARQX:artifact{usage:"state"}`` (tasks, issues, cycles, timelogs).
+    Their entry schemas are owned by their handlers."""
+
+    @staticmethod
+    def _doc(usage: str | None, path: str = "x.cortex") -> model.CortexDocument:
+        doc = model.CortexDocument()
+        doc.meta["path"] = path
+        if usage is not None:
+            doc.get_or_create_section("$0").entries.append(model.Entry(
+                section="$0", sigil="ARQX", name="artifact", type="attrs",
+                value={"level": 2, "name": "task", "usage": usage,
+                       "kind": "native"}))
+        doc.get_or_create_section("$1", "TASK").entries.append(model.Entry(
+            section="$1", sigil="WRK", name="task", type="attrs",
+            value={"id": "T-1", "status": "in_progress"}))
+        return doc
+
+    def test_state_artifact_skips_critical_and_status_checks(self):
+        out = level_policy.validate(self._doc("state"))
+        codes = {d["code"] for d in out}
+        assert "E032_CRITICAL_SIGIL_INCOMPLETE" not in codes
+        assert "E034_CRITICAL_REQUIRED_FIELD_EMPTY" not in codes
+        assert "W002_INVALID_STATUS" not in codes  # in_progress is task-owned
+
+    def test_brain_usage_keeps_critical_checks(self):
+        out = level_policy.validate(self._doc("brain"))
+        codes = {d["code"] for d in out}
+        assert "E032_CRITICAL_SIGIL_INCOMPLETE" in codes
+        assert "W002_INVALID_STATUS" in codes
+
+    def test_undeclared_doc_keeps_legacy_behavior(self):
+        out = level_policy.validate(self._doc(None))
+        codes = {d["code"] for d in out}
+        assert "E032_CRITICAL_SIGIL_INCOMPLETE" in codes
+        assert "W002_INVALID_STATUS" in codes
+
+    def test_state_artifact_with_fcs_wrk_is_not_brain_kind(self):
+        """Issue files carry FCS+WRK sigils; without the artifact gate they
+        inferred kind=brain and tripped E024 level-2 focus rules."""
+        doc = model.CortexDocument()
+        doc.meta["path"] = "x.cortex"
+        doc.get_or_create_section("$0").entries.append(model.Entry(
+            section="$0", sigil="ARQX", name="artifact", type="attrs",
+            value={"usage": "state", "kind": "native"}))
+        s1 = doc.get_or_create_section("$1", "ISSUE")
+        s1.entries.append(model.Entry(
+            section="$1", sigil="FCS", name="context", type="attrs",
+            value={"what": "issue context"}))
+        s1.entries.append(model.Entry(
+            section="$1", sigil="WRK", name="problem", type="attrs",
+            value={"desc": "the problem"}))
+        kind = level_policy.infer_document_kind(doc)
+        assert kind.kind == "generic"
+        assert kind.source == "artifact_usage"
+        out = level_policy.validate(doc)
+        codes = {d["code"] for d in out}
+        assert "E024_LEVEL2_MISSING_FOCUS" not in codes
+
+    def test_canonical_brain_with_state_usage_keeps_checks(self):
+        """Heimdall audit catch: canonical writers emit usage:"state" for
+        BRAINS too — the filename carve-out must keep §6 checks on them."""
+        for brain_name in ("brain.cortex", "meta-brain.cortex"):
+            doc = self._doc("state", path=f"/ws/PROJ/.arqux/{brain_name}")
+            assert not level_policy._is_state_artifact(doc)
+            out = level_policy.validate(doc)
+            codes = {d["code"] for d in out}
+            assert "E032_CRITICAL_SIGIL_INCOMPLETE" in codes, brain_name
+
+    def test_project_brain_usage_suffix_keeps_checks(self):
+        # Non-canonical filename: only the usage suffix marks it a brain.
+        doc = self._doc("project-brain", path="/ws/PROJ/.arqux/nex-brain.cortex")
+        assert not level_policy._is_state_artifact(doc)
+        out = level_policy.validate(doc)
+        codes = {d["code"] for d in out}
+        assert "E032_CRITICAL_SIGIL_INCOMPLETE" in codes
+
+
 class TestSelectors:
     def test_parse_and_select(self, brain_doc):
         hits = selectors.select(brain_doc, "FCS:*")

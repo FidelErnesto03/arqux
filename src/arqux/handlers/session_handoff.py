@@ -14,6 +14,8 @@ impossible.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from contextlib import suppress
 
 from ..constants import BRAIN_CORTEX, is_name_component
@@ -24,6 +26,25 @@ from ..pulse import record_pulse
 from ..session_identity import current_session_ref
 from ..state import find_project_root
 from .session_ses import _escape_ses_value
+
+# Trailing " (line N)" / " (line ?)" suffix on cortex_verify diagnostics.
+_DIAG_LINE_RE = re.compile(r"\s*\(line[^)]*\)\s*$")
+
+
+def _diagnostic_counts(diags: list[str]) -> Counter[str]:
+    """Multiset of normalized error diagnostics for before/after diff.
+
+    Input is already error-severity-only (``cortex_error_diagnostics``).
+    Line numbers are stripped so a pre-existing diagnostic that moved
+    lines is not a false positive, but the Counter keeps occurrences: a
+    SECOND instance of a pre-existing message still counts as new
+    (issue 2026-11-20 — the old set-based _error_codes masked exactly
+    that, and its "[I" prefix filter hid codec I-code errors).
+    """
+    counts: Counter[str] = Counter()
+    for d in diags:
+        counts[_DIAG_LINE_RE.sub("", d.strip())] += 1
+    return counts
 
 
 def handoff(
@@ -41,8 +62,8 @@ def handoff(
     1. Read the current session context (identity, cycle, last pulse).
     2. Serialize it as a CORTEX string.
     3. Write a PULSE event for the outgoing session.
-    4. Make the context accessible for the target agent (written to
-       ``.arqux/handoffs/<target_agent>.cortex``).
+    4. Make the context accessible for the target agent (``HND:<target>``
+       entry in the brain ACTIVE_CONTEXT).
 
     Args:
         target_agent: ID of the agent receiving the handoff.
@@ -81,7 +102,12 @@ def handoff(
 
     # Read current context.
     from ..state import read_brain
-    fm, sections, raw = read_brain(root.parent)
+    try:
+        fm, sections, raw = read_brain(root.parent)
+    except Exception as exc:
+        return CortexOUT.error(
+            f"cannot read brain for handoff: {exc}", code="PARSE_ERROR"
+        )
     project_name = fm.get("project", "") or root.parent.name
     # BLP-fix (T-004 / Heimdall audit): respect explicit ctx.agent_id;
     # never silently mask the active identity with the default fallback.
@@ -134,12 +160,14 @@ def handoff(
     # I002_DUPLICATE_IDEA_ADDRESS (AXM:silent_corruption).
     brain_path = root / BRAIN_CORTEX
     handoff_ref = ""
+    from ..concurrency import reentrant_file_lock
     from ..core.state._crud import (
-        cortex_verify,
+        cortex_error_diagnostics,
         crud_read,
         crud_section_id_for_title,
         crud_update,
     )
+    from ..cortex.atomic import atomic_write_text
     from ..state import _now_iso, crud_add
     handoff_attrs = {
         "date": _now_iso(), "from": agent_id, "to": target_agent,
@@ -147,51 +175,82 @@ def handoff(
         "tasks": tasks,
     }
     try:
-        ac = crud_section_id_for_title(brain_path, "ACTIVE_CONTEXT", fallback="$7")
-        previous = (
-            brain_path.read_text(encoding="utf-8")
-            if brain_path.exists() else None
-        )
-        # AXM:silent_corruption — no ok before validating what was written.
-        # Only NEW error diagnostics introduced by this write abort and roll
-        # back: a brain that was already malformed before the handoff must
-        # not make handoffs impossible (its errors are pre-existing state).
-        def _error_codes(diags: list[str]) -> set[str]:
-            return {
-                d.split("] ", 1)[1].rsplit(" (line", 1)[0]
-                for d in diags
-                if d.startswith("[") and not d.startswith("[I")
-            }
-
-        before = cortex_verify(brain_path) if previous is not None else {"diagnostics": []}
-        existing: dict | None = None
-        with suppress(Exception):
-            existing = crud_read(brain_path, f"{ac}/HND:{target_agent}")
-        if existing and existing.get("entries"):
-            crud_update(
-                brain_path, f"{ac}/HND:{target_agent}",
-                set_=handoff_attrs, force=True,
+        # Check-then-act under the brain sidecar lock: crud_* acquire the
+        # same reentrant lock internally, so read→mutate→verify→rollback is
+        # one critical section across processes. Without it two concurrent
+        # handoffs to the same target both saw "no existing" and both
+        # crud_add'ed — duplicate HND:<to> → I002/I006 (issue 2026-11-20).
+        with reentrant_file_lock(brain_path.with_name(brain_path.name + ".lock")):
+            ac = crud_section_id_for_title(brain_path, "ACTIVE_CONTEXT", fallback="$7")
+            previous = (
+                brain_path.read_text(encoding="utf-8")
+                if brain_path.exists() else None
             )
-        else:
-            crud_add(
-                brain_path, ac, "HND", target_agent, handoff_attrs,
-                create_section=True, force=True,
+            # AXM:silent_corruption — no ok before validating what was
+            # written. Only NEW error diagnostics introduced by this write
+            # abort and roll back: a brain that was already malformed before
+            # the handoff must not make handoffs impossible. The diff runs
+            # on error-severity diagnostics only — info/warning content
+            # legitimately shifts and must not roll back a valid write.
+            try:
+                before_diags = (
+                    cortex_error_diagnostics(brain_path)
+                    if previous is not None else []
+                )
+            except Exception as exc:
+                return CortexOUT.error(
+                    f"brain failed verification before handoff write: {exc}",
+                    code="PARSE_ERROR",
+                )
+            existing: dict | None = None
+            with suppress(Exception):
+                existing = crud_read(brain_path, f"{ac}/HND:{target_agent}")
+            if existing and existing.get("entries"):
+                write_result = crud_update(
+                    brain_path, f"{ac}/HND:{target_agent}",
+                    set_=handoff_attrs, force=True,
+                )
+            else:
+                write_result = crud_add(
+                    brain_path, ac, "HND", target_agent, handoff_attrs,
+                    create_section=True, force=True,
+                )
+            # crud_* report an atomic-write failure as a dict, not an
+            # exception — without this check a failed write returned ok
+            # (AXM:silent_corruption).
+            if isinstance(write_result, dict) and write_result.get("error"):
+                return CortexOUT.error(
+                    f"handoff write failed: {write_result['error']}",
+                    code="WRITE_ERROR",
+                )
+            # The codec may RAISE (ParseError) on a malformed write instead
+            # of reporting diagnostics — that branch must roll back too.
+            try:
+                after_diags = cortex_error_diagnostics(brain_path)
+            except Exception as exc:
+                if previous is not None:
+                    atomic_write_text(
+                        previous, str(brain_path), keep_backup=False
+                    )
+                return CortexOUT.error(
+                    "handoff write left the brain unreadable; reverted",
+                    code="WRITE_ERROR",
+                    diagnostics=[f"cortex_error_diagnostics raised: {exc}"],
+                )
+            new_errors = _diagnostic_counts(after_diags) - _diagnostic_counts(
+                before_diags
             )
-        # AXM:silent_corruption — validate after the write; roll back and
-        # fail only when this write introduced NEW error diagnostics.
-        verdict = cortex_verify(brain_path)
-        new_errors = _error_codes(verdict.get("diagnostics", [])) - _error_codes(
-            before.get("diagnostics", [])
-        )
-        if new_errors:
-            if previous is not None:
-                brain_path.write_text(previous, encoding="utf-8")
-            return CortexOUT.error(
-                "handoff write produced a malformed brain; reverted",
-                code="WRITE_ERROR",
-                diagnostics=sorted(new_errors),
-            )
-        handoff_ref = f"{ac}/HND:{target_agent}"
+            if new_errors:
+                if previous is not None:
+                    atomic_write_text(
+                        previous, str(brain_path), keep_backup=False
+                    )
+                return CortexOUT.error(
+                    "handoff write produced a malformed brain; reverted",
+                    code="WRITE_ERROR",
+                    diagnostics=sorted(new_errors),
+                )
+            handoff_ref = f"{ac}/HND:{target_agent}"
     except Exception as exc:
         return CortexOUT.error(f"handoff write failed: {exc}", code="WRITE_ERROR")
 

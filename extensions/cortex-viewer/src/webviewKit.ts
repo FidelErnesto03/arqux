@@ -197,17 +197,58 @@ function tableCells(row: string): string[] {
 }
 
 /** Emit an HCORTEX schema table as clean HTML (unquoted values). */
+function renderJsonValue(value: unknown, depth: number = 0): string {
+  if (depth > 4) return `<code>${escapeHtml(JSON.stringify(value))}</code>`;
+  if (value === null) return '<code>null</code>';
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '<code>[]</code>';
+    const items = value.map(v => `<li>${renderJsonValue(v, depth + 1)}</li>`).join('');
+    return `<ul class="hc-json-list">${items}</ul>`;
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return '<code>{}</code>';
+    const rows = entries.map(([k, v]) =>
+      `<div class="hc-json-row"><span class="hc-json-key">${escapeHtml(k)}</span><span class="hc-json-val">${renderJsonValue(v, depth + 1)}</span></div>`
+    ).join('');
+    return `<div class="hc-json-obj">${rows}</div>`;
+  }
+  if (typeof value === 'string') return `<code>${escapeHtml(value)}</code>`;
+  return `<code>${escapeHtml(String(value))}</code>`;
+}
+
+function renderCellValue(raw: string): string {
+  const val = unquote(raw);
+  const t = val.trim();
+  if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+    try {
+      const parsed = JSON.parse(t);
+      if (parsed && typeof parsed === 'object') return renderJsonValue(parsed);
+    } catch { /* not JSON */ }
+  }
+  return escapeHtml(val);
+}
+
 function renderSchemaTable(rows: string[]): string {
   const parsed = rows
     .map(tableCells)
     .filter((cells) => !cells.every((c) => /^:?-{2,}:?$/.test(c)));
   if (parsed.length === 0) { return ''; }
   const [head, ...body] = parsed;
+  const isKv = head.length === 2 && head[0].trim().toLowerCase() === 'key' && head[1].trim().toLowerCase() === 'value';
+  if (isKv && body.length > 5) {
+    const rowsHtml = body.map((r) => {
+      const k = escapeHtml(unquote(r[0] || ''));
+      const v = renderCellValue(r[1] || '');
+      return `<div class="hc-kv-row"><div class="hc-kv-key">${k}</div><div class="hc-kv-val">${v}</div></div>`;
+    }).join('');
+    return `<div class="hc-kv-layout">${rowsHtml}</div>`;
+  }
   return (
     `<table class="hc-table">` +
     `<thead><tr>${head.map((c) => `<th>${escapeHtml(unquote(c))}</th>`).join('')}</tr></thead>` +
     `<tbody>${body.map((r) =>
-      `<tr>${r.map((c) => `<td>${escapeHtml(unquote(c))}</td>`).join('')}</tr>`
+      `<tr>${r.map((c, i) => `<td>${(isKv && i === 1) ? renderCellValue(c) : escapeHtml(unquote(c))}</td>`).join('')}</tr>`
     ).join('')}</tbody></table>`);
 }
 
@@ -272,7 +313,9 @@ function emitDiagram(spec: DiagramSpec): string {
 function renderSchema(
   inner: string,
   info: Map<string, { type: string; weight: string }>,
-  md: MarkdownIt
+  md: MarkdownIt,
+  cardCtx: { index: number },
+  section: string,
 ): string {
   const chunks = inner.split(/(?=^### )/m).filter((c) => c.trim());
   const out: string[] = [];
@@ -311,8 +354,9 @@ function renderSchema(
       figures.join('') +
       (textLines.length ? md.render(textLines.join('\n')) : '');
 
+    const entryIdx = cardCtx.index++;
     out.push(
-      `<div class="hc-card ${wc}" data-sigil="${escapeHtml(hm[1])}">` +
+      `<div class="hc-card ${wc}" data-sigil="${escapeHtml(hm[1])}" data-entry="${entryIdx}" data-section="${escapeHtml(section)}">` +
       `<div class="hc-card-head"><code class="hc-card-sig">${escapeHtml(hm[1])}</code>` +
       (meta?.type ? `<span class="w-chip" title="type">${escapeHtml(meta.type)}</span>` : '') +
       (meta?.weight ? `<span class="w-chip w-${escapeHtml(meta.weight)}" title="weight">${escapeHtml(meta.weight)}</span>` : '') +
@@ -326,27 +370,73 @@ function renderSchema(
  * heading closes the previous `<details>` chapter and opens a new
  * collapsible one (cards/tables land inside the open chapter).
  */
+type ChapterState = {
+  chapterOpen: boolean;
+  section: string;
+  chapterBuf: string[] | null;
+  chapterHasContent: boolean;
+};
+
+function sectionIsEmpty(buf: string[]): boolean {
+  const html = buf.join('');
+  // ignore the opening summary/heading when judging emptiness
+  const content = html.replace(/^[\s\S]*<\/summary>/i, '');
+  if (/<(?:table|pre|figure|img)\b/i.test(content)) return false;
+  if (/class="hc-card\b/.test(content)) return false;
+  const text = content.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+  return text.length === 0;
+}
+
+function pushOut(state: ChapterState, out: string[], html: string): void {
+  if (!html) return;
+  if (state.chapterBuf) { state.chapterBuf.push(html); } else { out.push(html); }
+}
+
+function closeChapter(state: ChapterState, out: string[]): void {
+  if (!state.chapterOpen || !state.chapterBuf) return;
+  const empty = !state.chapterHasContent && sectionIsEmpty(state.chapterBuf);
+  let openTag = state.chapterBuf[0] || '';
+  if (empty) {
+    openTag = openTag.replace('<details class="hc-sec-block" open>', '<details class="hc-sec-block hc-empty">');
+    // inject badge into summary
+    openTag = openTag.replace(/<\/summary>/, ' <span class="hc-empty-badge">vacía</span></summary>');
+    state.chapterBuf[0] = openTag;
+  }
+  out.push(state.chapterBuf.join(''));
+  out.push('</details>');
+  state.chapterOpen = false;
+  state.chapterBuf = null;
+  state.chapterHasContent = false;
+}
+
 function emitMarkdownSegment(
   seg: string,
   md: MarkdownIt,
   out: string[],
-  state: { chapterOpen: boolean }
+  state: ChapterState
 ): void {
   const lines = seg.split(/\r?\n/);
   let buf: string[] = [];
   const flush = () => {
     const chunk = buf.join('\n');
-    if (chunk.trim()) { out.push(md.render(chunk)); }
+    if (chunk.trim()) {
+      pushOut(state, out, md.render(chunk));
+      state.chapterHasContent = true;
+    }
     buf = [];
   };
   for (const line of lines) {
     if (/^##\s+\S/.test(line)) {
       flush();
-      if (state.chapterOpen) { out.push('</details>'); }
+      closeChapter(state, out);
+      const secM = /^##\s+\$([0-9]+)/.exec(line);
+      if (secM) { state.section = secM[1]; }
       const headingHtml = md.render(line).trimEnd();
-      out.push(
-        `<details class="hc-sec-block" open><summary>${headingHtml}</summary>`);
+      state.chapterBuf = [
+        `<details class="hc-sec-block" open><summary>${headingHtml}</summary>`
+      ];
       state.chapterOpen = true;
+      state.chapterHasContent = false;
       continue;
     }
     buf.push(line);
@@ -358,7 +448,8 @@ export function renderHcortexBody(hcortex: string): string {
   diagramQueue = []; // fresh queue per render — drained by the host
   const md = createRenderer();
   const out: string[] = [];
-  const state = { chapterOpen: false };
+  const state: ChapterState = { chapterOpen: false, section: '', chapterBuf: null, chapterHasContent: false };
+  const cardCtx = { index: 0 };
   const re = /<!--\s*(glossary|schema:\d+)\s*-->([\s\S]*?)<!--\s*\/\1\s*-->/g;
 
   // Pre-pass: glossary info feeds schema card chips.
@@ -373,16 +464,19 @@ export function renderHcortexBody(hcortex: string): string {
     emitMarkdownSegment(before, md, out, state);
     if (m[1] === 'glossary') {
       // The glossary is its own chapter — never nested inside a §N one.
-      if (state.chapterOpen) { out.push('</details>'); state.chapterOpen = false; }
+      closeChapter(state, out);
+      state.section = '0';
       out.push(renderGlossary(m[2]));
     } else {
-      out.push(renderSchema(m[2], info, md));
+      const html = renderSchema(m[2], info, md, cardCtx, state.section);
+      pushOut(state, out, html);
+      if (html.trim()) { state.chapterHasContent = true; }
     }
     last = m.index + m[0].length;
   }
   const tail = stripHcortexComments(hcortex.slice(last));
   emitMarkdownSegment(tail, md, out, state);
-  if (state.chapterOpen) { out.push('</details>'); }
+  closeChapter(state, out);
   return out.join('');
 }
 
@@ -435,6 +529,9 @@ export function buildHtmlShell(opts: {
     <select id="hc-goto" aria-label="Ir a sección">
       <option value="">§ Ir a…</option>
     </select>
+    <button id="hc-save" type="button" class="icon-btn hc-save-btn" title="Guardar .cortex en disco" aria-label="Guardar .cortex en disco" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+    </button>
   </span>
 </header>
 <div id="edit-result" hidden></div>

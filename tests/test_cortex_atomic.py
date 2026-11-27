@@ -627,3 +627,51 @@ class TestFsyncBeforeRename:
         atomic_write_text("new\n", path, keep_backup=False)
 
         assert len(fsync_called) >= 1, "os.fsync was not called on overwrite"
+
+
+# ---------------------------------------------------------------------------
+# issue 2026-11-22-writers: <target>.lock sidecar exclusion
+# ---------------------------------------------------------------------------
+
+
+class TestSidecarLock:
+    def test_lock_file_created(self, tmp_path) -> None:
+        """A write leaves the <target>.lock sidecar behind (flock artifact)."""
+        path = str(tmp_path / "locked.cortex")
+        atomic_write_text("content\n", path, keep_backup=False)
+        assert os.path.isfile(path + ".lock")
+
+    def test_caller_holding_lock_reenters(self, tmp_path) -> None:
+        """A caller already holding <target>.lock can write without deadlock."""
+        from arqux.concurrency import reentrant_file_lock
+
+        path = str(tmp_path / "reentrant.cortex")
+        with reentrant_file_lock(path + ".lock"):
+            result = atomic_write_text("nested\n", path, keep_backup=False)
+        assert Path(path).read_text(encoding="utf-8") == "nested\n"
+        assert result.bytes_written == len(b"nested\n")
+
+    def test_concurrent_writes_remain_exclusive(self, tmp_path) -> None:
+        """Four threads racing on one path: no errors, no lost tmp, one winner."""
+        import threading
+
+        path = str(tmp_path / "race.cortex")
+        errors: list[Exception] = []
+
+        def _write(i: int) -> None:
+            try:
+                atomic_write_text(f"WINNER_{i}\n", path, keep_backup=False)
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+
+        threads = [threading.Thread(target=_write, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert errors == []
+        final = Path(path).read_text(encoding="utf-8")
+        assert final.startswith("WINNER_")
+        leftovers = [f for f in os.listdir(str(tmp_path)) if f.endswith(".tmp")]
+        assert leftovers == []

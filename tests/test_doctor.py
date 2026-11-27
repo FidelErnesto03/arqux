@@ -18,6 +18,7 @@ from arqux.doctor import (
     CheckResult,
     check_bak_files,
     check_meta_brain_integrity,
+    check_residue,
     detect_context,
     fix_bak_files,
     run_all,
@@ -157,6 +158,36 @@ class TestRunAll:
         result = run_all(fix=False)
         # Should not raise; should return error or warning.
         assert hasattr(result, "message") or hasattr(result, "to_text")
+
+
+class TestCheckResidue:
+    """check_residue flags orphan backup-chain files (issue 2026-11-20)."""
+
+    def test_bak1_orphan_detected(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        arqux.mkdir()
+        (arqux / "ghost.cortex.bak.1").write_text("v1", encoding="utf-8")
+        result = check_residue(arqux)
+        assert result.status == "warn"
+        assert "ghost.cortex.bak.1" in result.detail
+
+    def test_live_chain_not_flagged(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        arqux.mkdir()
+        (arqux / "brain.cortex").write_text("v3", encoding="utf-8")
+        (arqux / "brain.cortex.bak").write_text("v2", encoding="utf-8")
+        (arqux / "brain.cortex.bak.1").write_text("v1", encoding="utf-8")
+        result = check_residue(arqux)
+        assert result.status == "pass"
+
+    def test_pre_restore_orphan_detected(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        arqux.mkdir()
+        (arqux / "ghost.cortex.bak.pre-restore").write_text(
+            "v3", encoding="utf-8"
+        )
+        result = check_residue(arqux)
+        assert result.status == "warn"
 
 
 class TestCheckResult:

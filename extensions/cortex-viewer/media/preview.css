@@ -77,6 +77,8 @@ body {
   padding: 6px 10px;
   border-bottom: 1px solid var(--hc-border);
   font-size: 0.9em;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 #edit-result.ok { color: var(--hc-ok); }
 #edit-result.err { color: var(--hc-err); }
@@ -320,3 +322,86 @@ details.dgm-src pre {
   font-size: 0.85em;
   padding: 6px 8px;
 }
+
+/* BLP-006 T-1: entry editor */
+.hc-card.editing-entry { outline: 2px solid var(--vscode-focusBorder); }
+.hc-card-head { cursor: pointer; }
+.hc-entry-editor {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 6px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+.hc-entry-editor-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.hc-entry-fields { display: flex; flex-direction: column; gap: 6px; }
+.hc-entry-field-row { display: grid; grid-template-columns: minmax(100px, 180px) 1fr auto; gap: 6px; align-items: start; }
+.hc-entry-key, .hc-entry-val, .hc-entry-body {
+  font: inherit;
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  width: 100%;
+}
+.hc-entry-val, .hc-entry-body { resize: vertical; min-height: 28px; line-height: 1.4; }
+.hc-entry-body { width: 100%; margin-top: 4px; }
+.hc-entry-del, .hc-entry-add, .hc-entry-cancel, .hc-entry-save {
+  font: inherit;
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.hc-entry-save {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border-color: transparent;
+}
+.hc-entry-del { padding: 2px 8px; line-height: 1.2; }
+.hc-entry-add { margin-top: 8px; align-self: flex-start; }
+.hc-entry-label { margin-top: 10px; font-size: 12px; opacity: 0.85; }
+.hc-entry-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.hc-entry-hint { font-size: 11px; opacity: 0.7; margin-right: auto; }
+
+/* BLP-006 T-3: empty sections */
+.hc-sec-block.hc-empty > summary { opacity: 0.75; }
+.hc-empty-badge {
+  margin-left: 8px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  vertical-align: middle;
+}
+
+/* BLP-006 T-4: nested JSON values */
+.hc-json-obj { display: flex; flex-direction: column; gap: 2px; }
+.hc-json-row { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; gap: 8px; align-items: start; }
+.hc-json-key { color: var(--vscode-symbolIcon-propertyForeground, var(--vscode-foreground)); opacity: 0.9; font-family: var(--vscode-editor-font-family, monospace); }
+.hc-json-val code { font-family: var(--vscode-editor-font-family, monospace); }
+.hc-json-list { margin: 0; padding-left: 18px; }
+
+/* BLP-006 T-5: wide KV layout */
+.hc-kv-layout { display: flex; flex-direction: column; gap: 6px; }
+.hc-kv-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(127,127,127,0.2)); }
+.hc-kv-key { font-weight: 600; font-family: var(--vscode-editor-font-family, monospace); word-break: break-word; }
+.hc-kv-val { min-width: 0; word-break: break-word; }
+
+/* Save button (icon) */
+.hc-save-btn { width: 28px; height: 28px; }
+.hc-save-btn:disabled { opacity: 0.35; cursor: default; }
+.hc-save-btn:disabled:hover { background: transparent; }
+.hc-save-btn.save-ok { color: var(--hc-ok); }
+.hc-save-btn.save-err { color: var(--hc-err); }

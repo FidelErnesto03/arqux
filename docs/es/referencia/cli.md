@@ -156,7 +156,7 @@ Lista todos los handlers registrados (nombres punteados `workspace.status`, `blu
 
 ```bash
 $ arqux handlers | wc -l
-115
+116
 ```
 
 ---

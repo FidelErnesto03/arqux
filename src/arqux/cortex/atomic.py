@@ -15,6 +15,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..concurrency import reentrant_file_lock
 from .writer import write_cortex_from_json
 
 __all__ = [
@@ -97,9 +98,11 @@ def atomic_write_text(
 ) -> WriteResult:
     """Atomically write raw text to *path*.
 
-    1. Write to a unique tmp file (via :func:`tempfile.mkstemp`).
-    2. Copy original to ``path.bak`` (if *keep_backup* and file exists).
-    3. Rename ``tmp`` → *path* (atomic on POSIX).
+    1. Take the ``<path>.lock`` sidecar lock (reentrant; see
+       :func:`arqux.concurrency.reentrant_file_lock`).
+    2. Write to a unique tmp file (via :func:`tempfile.mkstemp`).
+    3. Copy original to ``path.bak`` (if *keep_backup* and file exists).
+    4. Rename ``tmp`` → *path* (atomic on POSIX).
 
     Parameters
     ----------
@@ -134,6 +137,25 @@ def atomic_write_text(
             dry_run=True,
         )
 
+    # issue 2026-11-22-writers (OBS-3, restore TOCTOU audit): the backup
+    # rotation + rename below MUST be exclusion with concurrent readers/
+    # writers of the same artifact, not just atomic. Callers that already
+    # hold ``<target>.lock`` re-enter for free (the lock is reentrant per
+    # thread); every other writer (migration, identity, gc, render,
+    # elevate) is now covered by default.
+    try:
+        with reentrant_file_lock(Path(path + ".lock")):
+            return _replace_file(path, text, bytes_to_write, keep_backup=keep_backup)
+    except AtomicWriteError:
+        raise
+    except (OSError, TimeoutError) as exc:
+        # Lock acquisition itself failed (read-only dir, lock timeout) —
+        # surface as the module's own error type, like every other failure.
+        raise AtomicWriteError(f"Cannot acquire artifact lock: {exc}") from exc
+
+
+def _replace_file(path: str, text: str, bytes_to_write: int, *, keep_backup: bool) -> WriteResult:
+    """tmp-file + backup rotation + atomic rename, under ``<target>.lock``."""
     # Ensure parent directory exists
     parent = os.path.dirname(os.path.abspath(path))
     if parent and not os.path.isdir(parent):

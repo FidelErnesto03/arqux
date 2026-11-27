@@ -106,7 +106,7 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 
 ## Step 6 — Connect an agent over MCP
 
-`arqux serve` exposes the 115 governance handlers over stdio. Add the server to your client:
+`arqux serve` exposes the governance handlers over stdio. Add the server to your client:
 
 **Claude Desktop** — `claude_desktop_config.json`
 (macOS: `~/Library/Application Support/Claude/` · Linux: `~/.config/Claude/`)

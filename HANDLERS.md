@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-11-17
+verified: 2026-11-22
 ---
 
 <!-- DOC-BRAND -->
@@ -98,7 +98,7 @@ Cancel a Blueprint. Governor-only. State → cancelled.
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: governor únicamente
 
 ---
 
@@ -712,7 +712,7 @@ Garbage-collect or repair duplicate entries in a .cortex file. Duplicates share 
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante solo con `--force`; lectura permite auditor
 
@@ -803,7 +803,7 @@ Read and parse a .cortex file. mode='cortex' (default) returns raw CORTEX entrie
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `mode` | `string` | no | cortex | Output format: cortex (raw dict, canal I) or hcortex (markdown, canal E). |
-| `path` | `string` | **sí** | — |  |
+| `path` | `string` | **sí** | — | REQUIRED. Path to the .cortex file to read (e.g. /ws/PROY/.arqux/brain.cortex). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -881,14 +881,15 @@ Validate all PUML blocks in a file. Returns D1-D5 checklist.
 
 ### `cortex.restore_backup`
 
-Restore a .cortex file from its .bak (generation=0, default) or .bak.1 (generation=1) backup — the ONLY sanctioned restore path (manual copy/rename is forbidden, AXM:no_direct_edit). Validates the backup first; dry_run=True (default) previews without mutating; applying requires dry_run=False and force=True. The pre-restore state is rotated into the backup chain, never lost. Backups are a safety net for the last write, not history — for history use PULSE/timelog or arqux backup tarballs.
+Restore a .cortex file from its .bak (generation=0) or .bak.1 (generation=1) backup — the ONLY sanctioned restore path (manual copy/rename is forbidden, AXM:no_direct_edit). A .bak/.bak.1 suffix in path selects the generation and overrides the parameter (conflicts are rejected). Validates and hashes the backup inside the writer lock; dry_run=True (default) previews without mutating and reports source_sha256 — pass it back as expected_sha256 to bind the apply to the reviewed bytes (PREVIEW_MISMATCH on drift). Applying requires dry_run=False and force=True; role checks run inside the handler, not only at dispatch. The pre-restore state is rotated into the backup chain only after the atomic swap succeeds — a failed restore is a no-op. Backups are a safety net for the last write, not history — for history use PULSE/timelog or arqux backup tarballs.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `dry_run` | `boolean` | no | True | Preview without mutating (default true). |
+| `expected_sha256` | `string` | no | — | Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed. |
 | `force` | `boolean` | no | False | Required (with dry_run=False) to apply the restore. |
-| `generation` | `integer` | no | 0 | 0 = .bak (most recent), 1 = .bak.1. |
-| `path` | `string` | **sí** | — | Path to the .cortex file (or to its .bak/.bak.1). |
+| `generation` | `integer` | no | — | 0 = .bak (most recent), 1 = .bak.1. Derived from a .bak/.bak.1 path suffix when present; a conflicting explicit value is rejected. |
+| `path` | `string` | **sí** | — | Path to the .cortex file (or to its .bak/.bak.1 — the suffix then picks the generation). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -1072,13 +1073,15 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 
 ### `issue.create`
 
-Report a new issue (status: open) in <project>/.arqux/issues/ with a PULSE event. Severity: low|medium|high|blocking. The header uses title when given, else the first line of desc, truncated to 120 chars; the full desc is the body under ## PROBLEM.
+Report a new issue (status: open) with a PULSE event. channel=local (default) writes to <project>/.arqux/issues/ only; channel=github creates a GitHub issue + local gh- mirror; channel=both keeps the local file canonical and links a GH issue. Severity: low|medium|high|blocking. The header uses title when given, else the first line of desc, truncated to 120 chars; the full desc is the body under ## PROBLEM.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `channel` | `string` | no | local | local = .arqux/issues/ only; github = GitHub issue + local gh- mirror; both = canonical local file + linked GH issue. |
 | `desc` | `string` | **sí** | — | Problem description (full body). |
 | `handler` | `string` | no | — | Who detected it (defaults to caller). |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
+| `repo` | `string` | no | — | Target GitHub repo for github/both: owner/name, or 'upstream' for the ArqUX package repo (PyPI installs: the default when nothing else resolves — external bug reports always reach the project). Precedence: repo= > IDN:github_issues{repo:...} in brain > checkout remote > package upstream. |
 | `severity` | `string` | **sí** | — |  |
 | `title` | `string` | no | — | Short header line (max 120 chars). Defaults to the first line of desc. |
 
@@ -1092,10 +1095,11 @@ Report a new issue (status: open) in <project>/.arqux/issues/ with a PULSE event
 
 ### `issue.list`
 
-List issues in <project>/.arqux/issues/, optionally filtered by status.
+List issues in <project>/.arqux/issues/, filtered by status and/or channel (github matches all GH-linked files — the external queue).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `channel` | `string` | no | — |  |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 | `status` | `string` | no | — |  |
 
@@ -1109,16 +1113,18 @@ List issues in <project>/.arqux/issues/, optionally filtered by status.
 
 ### `issue.read`
 
-Read one issue file verbatim by id (file stem).
+Read one issue verbatim. channel=local (default) reads the file by stem; channel=github reads the remote GitHub issue (issue_id = the mirror stem or gh-<n>/<n>, repo from mirror/repo=/brain/checkout).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `channel` | `string` | no | local |  |
 | `issue_id` | `string` | **sí** | — |  |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
+| `repo` | `string` | no | — | owner/name override for channel=github. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -1126,7 +1132,7 @@ Read one issue file verbatim by id (file stem).
 
 ### `issue.update`
 
-Update an issue's status/severity with a PULSE-traced transition. status=verified REQUIRES audit_ref (the PULSE event id of the auditor's verdict — the validator profile is the auditor).
+Update an issue's status/severity with a PULSE-traced transition. status=verified REQUIRES audit_ref (the PULSE event id of the auditor's verdict — the validator profile is the auditor). GitHub-linked issues get a transition comment; verified/wontfix/duplicate also close the remote issue.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -1159,7 +1165,7 @@ Arm a registered loop for dispatch (armed|paused|stalled → active; retries res
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1179,7 +1185,7 @@ Advance the loop to the next phase: index+1, checkpoint persisted in §LOOPS, pr
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1196,7 +1202,7 @@ Close an active loop (→ done); the dispatcher stops signalling it.
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1212,7 +1218,7 @@ Silence an active loop (→ paused) without removing it.
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1252,7 +1258,7 @@ Register an autonomous loop in the brain §LOOPS registry (state armed). phases[
 
 **Errores posibles**: `INVALID_ARGS`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1268,7 +1274,7 @@ Eliminate a loop from the registry (tombstone; requires deactivate first if acti
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1303,7 +1309,7 @@ Manually queue a WAKE for a loop — the next governed call surfaces it as pendi
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1531,6 +1537,7 @@ Close the session bound to this execution (or the explicit session_ref) and writ
 | `blps` | `string` | no | — | Comma-separated active blueprint IDs (e.g. BLP-006,BLP-007). |
 | `decisions` | `string` | no | — | Comma-separated key decisions made. |
 | `gaps` | `string` | no | — | Comma-separated detected gaps or pending items. |
+| `orphan` | `boolean` | no | False | Record summary as a session_orphan PULSE event when this execution never bound a session (work evidence without a session to close). |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 | `session_ref` | `string` | no | — | Explicit SESxxx to close. Defaults to this execution's session. |
 | `summary` | `string` | **sí** | — | Short human-readable summary of what was accomplished. |
@@ -1744,13 +1751,14 @@ Convert a skill from original format to CORTEX ultra-dense.
 
 ### `skill.edit`
 
-Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009).
+Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009). scope=project|workspace selects the .arqux level when both exist.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `content` | `string` | no | — | New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content. |
 | `name` | `string` | **sí** | — | Skill name (e.g. handlers) |
 | `path` | `string` | no | — | Path to workspace/project root |
+| `scope` | `string` | no | — | Force project-level or workspace-level .arqux/skills. |
 | `section` | `string` | no | — | Section ID to replace (e.g. $0, $1, $2.1). Only valid with content. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -1782,13 +1790,14 @@ Apply an approved adaptation to a skill. Default is dry-run.
 
 ### `skill.get`
 
-Read a skill file via the universal resolver (BLP-012) — read-only counterpart of skill.edit. Accepts root names, relative subpaths ('workflows/w10-x') or unique nested names. NOT_FOUND/AMBIGUOUS return actionable guidance. Accepts content CORTEX with key name.
+Read a skill file via the universal resolver (BLP-012) — read-only counterpart of skill.edit. Accepts root names, relative subpaths ('<subdir>/<name>') or unique nested names. NOT_FOUND/AMBIGUOUS return actionable guidance. Accepts content CORTEX with key name; scope=project|workspace selects the .arqux level.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `content` | `string` | no | — | CORTEX content with key name (BLP-010). |
-| `name` | `string` | **sí** | — | Skill name or relative subpath (e.g. protocol, workflows/w10-identity-handoff) |
+| `name` | `string` | **sí** | — | Skill name or relative subpath (e.g. protocol, <subdir>/<skill>) |
 | `path` | `string` | no | — | Path to workspace/project root |
+| `scope` | `string` | no | — | Force project-level or workspace-level .arqux/skills. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -2198,6 +2207,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-17 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-22 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

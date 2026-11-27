@@ -26,7 +26,7 @@ Deployment and operations guide for version **1.0.0**. Replaces `PILOT_MODE.md` 
 | Mode | What it is | When to choose it |
 |---|---|---|
 | **Standalone local** | `arqux` CLI on a repo; governance in `.arqux/` | A human (or script) operates governance directly |
-| **MCP server** | `arqux serve` exposes 115 handlers over stdio | An agent (Claude, Cursor, opencode) needs governed handlers |
+| **MCP server** | `arqux serve` exposes the registered handlers over stdio | An agent (Claude, Cursor, opencode) needs governed handlers |
 | **Shared multi-harness** | MCP + `sync-harnesses` projects `AGENTS.md`/`CLAUDE.md`/`GEMINI.md`; team-shared journal | Several agents/people work on the same workspace |
 
 Modes accumulate: a typical team deploys standalone + MCP + harness projection.
@@ -74,7 +74,7 @@ Register the server in the MCP client (same pattern everywhere):
 {"mcpServers": {"arqux": {"command": "arqux", "args": ["serve"], "cwd": "/path/to/workspace"}}}
 ```
 
-A `tools/list` must return the 115 handlers. If the agent identifies itself, export `ARQUX_AGENT_ID` (see env table) before launching the client.
+A `tools/list` must return all registered handlers. If the agent identifies itself, export `ARQUX_AGENT_ID` (see env table) before launching the client.
 
 ### 3. Shared multi-harness
 
@@ -144,7 +144,7 @@ The product is I/O over flat `.cortex` files: the dominant cost is parsing the b
 ## Go-live checklist
 
 - [ ] `arqux doctor` green on the workspace
-- [ ] `tools/list` returns 115 handlers from the MCP client
+- [ ] `tools/list` returns all registered handlers from the MCP client
 - [ ] `ARQUX_AGENT_ID`/role exported per agent
 - [ ] `sync-harnesses` run + `drift-check` green
 - [ ] Journal included in backup; keys outside the repo

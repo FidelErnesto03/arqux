@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-governance%20layer-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux)
 [![Getting Started](https://img.shields.io/badge/Getting%20Started-guide-2EC98D?style=flat-square&labelColor=050807)](../tutorial/inicio-rapido.md)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-115-purple)](https://github.com/FidelErnesto03/arqux)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-116-purple)](https://github.com/FidelErnesto03/arqux)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
 [![Coverage](https://img.shields.io/badge/coverage-71%25-orange)](https://github.com/FidelErnesto03/arqux)
 [![CORTEX](https://img.shields.io/badge/CORTEX-persistent%20memory-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/codec-cortex)
@@ -66,7 +66,7 @@ opencode --instructions "$(cat AGENTS.md)"
 
 | Capability | Verifiable fact |
 |---|---|
-| Governance over MCP | 115 handlers: session, cycle, blueprint, evidence, identity, timelog |
+| Governance over MCP | MCP handlers: session, cycle, blueprint, evidence, identity, timelog |
 | Identity contracts | 7 identities with explicit axioms and limits; `arqux wake --identity` delivers state and rules in <1500 tokens (REQ-08) |
 | CORTEX memory | Canonical format byte-exact certified in 5 runtimes |
 | Sealed integrity | `seal.cortex` with per-artifact SHA-256; `arqux cortex-verify` detects tampering (REQ-03) |

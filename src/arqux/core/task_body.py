@@ -37,6 +37,11 @@ def _parse_sections(text: str) -> dict[str, str]:
         if md:
             _flush()
             current_key = md.group(1).upper()
+            # fail_task appends "# BLOCK (<ts>)\\n<reason>" — there is no
+            # BLOCK renderer, so without this the reason was dropped on the
+            # next rewrite. Fold it into NOTE so it survives as AUD:note.
+            if current_key == "BLOCK":
+                current_key = "NOTE"
             current_lines = []
         elif cx:
             _flush()
@@ -64,6 +69,15 @@ def _parse_lists(text: str) -> dict[str, Any]:
         out["obj"] = cortex_obj.group(1)
     for step in re.finditer(r'^STP:step\w*\{action:"(.*)"\}\s*$', text, re.MULTILINE):
         out["proc"].append(step.group(1))
+    # Canonical attr carrying the human text per sigil family. Entries
+    # written by task_to_cortex use condition/criterion for BLK/AC — the
+    # old text|desc|value-only regex missed them and fell back to the raw
+    # attrs blob, which re-emitted duplicated fields on the next write
+    # (issue 2026-11-20-task-update-degrada).
+    attr_for_key = {
+        "pre": "text", "ac": "criterion", "blk": "condition",
+        "note": "text", "evidence": "text",
+    }
     for sigil, key in (
         ("PRE", "pre"),
         ("AC", "ac"),
@@ -78,12 +92,32 @@ def _parse_lists(text: str) -> dict[str, Any]:
         )
         if not section:
             continue
+        primary = attr_for_key[key]
         for entry in re.finditer(
             r"^(\w+):\w+\{(.*)\}\s*$", section.group(1), re.MULTILINE
         ):
             attrs = entry.group(2)
-            match = re.search(r'(?:text|desc|value):"(.*?)"', attrs)
-            out[key].append(match.group(1) if match else attrs)
+            match = re.search(
+                rf'(?:{primary}|text|desc|value|condition|criterion):"(.*?)"',
+                attrs,
+            )
+            value = match.group(1) if match else attrs
+            if key == "blk":
+                # Corrupted files carry the action INSIDE the condition
+                # string ("… action=HALT_AND_REPORT"); task_to_cortex
+                # re-adds the field, so strip every embedded remnant —
+                # same loop semantics as the formats.py renderer (the
+                # rightmost/real attr wins there; here we only clean the
+                # value). \b avoids truncating "transaction:" tails.
+                while True:
+                    cleaned = re.sub(
+                        r'[,;]?\s*\baction\s*[:=]\s*"?[A-Za-z_]\w*"?\s*$',
+                        "", value,
+                    ).rstrip(" ,;")
+                    if cleaned == value:
+                        break
+                    value = cleaned
+            out[key].append(value)
 
     if out["obj"] or out["proc"] or out["note"] or out["evidence"]:
         return out

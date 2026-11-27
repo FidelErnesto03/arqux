@@ -381,6 +381,7 @@ async function refreshDocument(
         : `<div class="hc-error"><p>${escapeHtml(result.hcortex.stderr || 'to-hcortex failed')}</p>${remediateButton}</div>`,
       hcortex: result.hcortex.stdout,
       badges,
+      dirty: doc.isDirty,
     });
   }
 }
@@ -419,6 +420,13 @@ function openPreview(column: vscode.ViewColumn, extensionUri: vscode.Uri): void 
     },
     onRemediate: () => {
       void remediateFile((previewedDoc ?? editor.document).uri, extensionUri);
+    },
+    onSave: () => {
+      void (async () => {
+        const doc = previewedDoc ?? editor.document;
+        const ok = await doc.save();
+        PreviewPanel.instance?.reportSaveResult(ok);
+      })();
     },
   });
   scheduleRefresh(editor.document, extensionUri, 0);
@@ -634,6 +642,35 @@ async function applyHumanEditCommand(): Promise<void> {
  * Aborts the write when exit != 0 or loss_count > 0, surfacing the
  * exact diagnostic in the preview.
  */
+function summarizeDiff(oldText: string, newText: string, maxLines = 6): string {
+  const a = oldText.replace(/\r\n/g, '\n').split('\n');
+  const b = newText.replace(/\r\n/g, '\n').split('\n');
+  const m = a.length, n = b.length;
+  if (m * n > 250000) {
+    let same = 0;
+    const setB = new Set(b);
+    for (const l of a) if (setB.has(l)) same++;
+    return `+${Math.max(0, n - same)} -${Math.max(0, m - same)} líneas (resumen aproximado)`;
+  }
+  const dp: number[][] = Array(m + 1).fill(0).map(() => Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const changes: string[] = [];
+  let i = 0, j = 0, adds = 0, dels = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) { i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { dels++; if (changes.length < maxLines) changes.push(`- ${a[i]}`); i++; }
+    else { adds++; if (changes.length < maxLines) changes.push(`+ ${b[j]}`); j++; }
+  }
+  while (i < m) { dels++; if (changes.length < maxLines) changes.push(`- ${a[i]}`); i++; }
+  while (j < n) { adds++; if (changes.length < maxLines) changes.push(`+ ${b[j]}`); j++; }
+  const head = `+${adds} -${dels}`;
+  return changes.length ? `${head}\n${changes.join('\n')}` : head;
+}
+
 async function applyHcortexEdit(
   doc: vscode.TextDocument,
   newHcortex: string,
@@ -669,6 +706,7 @@ async function applyHcortexEdit(
     return;
   }
 
+  const oldCortex = doc.getText();
   const edit = new vscode.WorkspaceEdit();
   const lastLine = doc.lineAt(doc.lineCount - 1);
   edit.replace(
@@ -678,7 +716,8 @@ async function applyHcortexEdit(
   );
   const applied = await vscode.workspace.applyEdit(edit);
   if (applied) {
-    panel?.reportEditResult(true, 'Edición aplicada — 0 pérdidas.');
+    const diff = summarizeDiff(oldCortex, newCortex.endsWith('\n') ? newCortex : `${newCortex}\n`);
+    panel?.reportEditResult(true, `Edición aplicada al buffer .cortex (0 pérdidas). Guardá con Ctrl+S para persistir en disco.\n${diff}`);
     scheduleRefresh(doc, extensionUri, 0);
   } else {
     panel?.reportEditResult(false, 'WorkspaceEdit rechazado por VS Code.');
