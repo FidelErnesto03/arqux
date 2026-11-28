@@ -85,8 +85,22 @@ def _set_all_quality_gates(bp_path: Path, value: bool) -> None:
 
 
 def _mark_all_acceptance_criteria(bp_path: Path) -> None:
+    """Check every AC and give each §14 task the done note BLP-005 requires.
+
+    Tasks used to be checkable by flipping the marker alone. Since BLP-005 a
+    checked task without evidence is unverifiable, so this helper writes the
+    annotation a real executor would leave behind.
+    """
+    import re
+
     text = bp_path.read_text(encoding="utf-8")
     text = text.replace("- [ ] ", "- [x] ")
+    text = re.sub(
+        r"(^- \[x\] \*\*(T-\d+\.\d+):\*\* .+)$",
+        r"\1\n  > [2026-01-01T00:00:00Z] done @test — fixture evidence",
+        text,
+        flags=re.MULTILINE,
+    )
     bp_path.write_text(text, encoding="utf-8")
 
 

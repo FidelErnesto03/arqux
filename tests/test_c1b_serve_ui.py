@@ -1,0 +1,250 @@
+"""C1-B serve-ui: embedded read-only portal over the same REGISTRY as stdio.
+
+Covers BLP-007 AC-1..AC-9: single listener (owner lock), MCP==HTTP
+equivalence, no mutations (403), isolation, lifecycle, bootstrap token.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from arqux.serve_ui import READ_ALLOWLIST, ServeLock, _workspace_token, run_ui_server
+
+
+def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / ".arqux").mkdir(parents=True)
+    (tmp_path / ".arqux" / "meta-brain.cortex").write_text("$0\n", encoding="utf-8")
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.html").write_text("<h1>UI</h1>", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _serve_in_thread(ws: Path, token: str = "tok123"):
+    result: dict = {}
+
+    def run():
+        result["code"] = run_ui_server(path=str(ws), static=str(ws / "dist"), port=0, token=token)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    # Wait for the lock to expose the ephemeral port.
+    port = None
+    for _ in range(100):
+        lock_file = ws / ".arqux" / "serve.lock"
+        if lock_file.exists():
+            port = json.loads(lock_file.read_text())["port"]
+            break
+        time.sleep(0.05)
+    assert port, "serve.lock/port not published"
+    return t, port, result
+
+
+def _get(port: int, route: str, token: str | None = "tok123"):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{route}")
+    if token is not None:
+        req.add_header("X-Arqux-Token", token)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read() or b"{}") if "api" in route else resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def test_static_index_served(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    t, port, _ = _serve_in_thread(ws)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/")
+    with urllib.request.urlopen(req, timeout=5) as r:
+        assert r.status == 200
+        assert b"<h1>UI</h1>" in r.read()
+        assert "connect-src 'self'" in r.headers.get("Content-Security-Policy", "")
+
+
+def test_api_requires_token(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _get(port, "/api/workspace_status", token=None)
+    assert code == 401
+    assert body["error"] == "unauthorized"
+
+
+def test_mcp_stdio_equivalence(tmp_path, monkeypatch):
+    """AC-2: /api/<tool> returns the same fields as the stdio REGISTRY path."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+
+    code, body = _get(port, "/api/workspace_status")
+    assert code == 200 and body["ok"] is True
+    http_fields = body["data"]
+
+    from arqux.cli import _out_fields
+    from arqux.handlers import REGISTRY
+    from arqux.permissions import PermissionContext
+
+    ctx = PermissionContext.from_env()
+    spec = REGISTRY["workspace.status"]
+    stdio_fields = _out_fields(spec.fn(path=str(ws), ctx=ctx))
+
+    for key in ("workspace", "manifest", "meta_brain", "projects_index"):
+        assert http_fields.get(key) == stdio_fields.get(key)
+
+
+def test_writes_and_unknown_get_403(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    # read handler not in allowlist
+    code, _ = _get(port, "/api/cortex_checkpoint")
+    assert code == 403
+    # a mutating handler
+    code, _ = _get(port, "/api/blueprint_create")
+    assert code == 403
+    # non-GET always 403
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/workspace_status", data=b"{}", method="POST"
+    )
+    req.add_header("X-Arqux-Token", "tok123")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 403
+
+
+def test_allowlist_covers_all_spaces(tmp_path, monkeypatch):
+    needed = {
+        "workspace_status", "project_status", "cycle_list", "handler_list",
+        "cortex_read", "blueprint_list", "task_list", "timelog_query",
+        "identity_get", "session_status", "loop_list",
+    }
+    assert needed <= set(READ_ALLOWLIST)
+
+
+def test_lock_refusal_and_release(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    lock = ServeLock(ws, stale_after=3600)
+    lock.acquire(40001)
+    # Fresh ServeLock sees a live lock (same pid alive) -> refuses.
+    from arqux.serve_ui import _LockError
+    with pytest.raises(_LockError):
+        ServeLock(ws, stale_after=3600).acquire(40002)
+    lock.release()
+    assert not (ws / ".arqux" / "serve.lock").exists()
+
+
+def test_stale_lock_reclaimed(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    lock_file = ws / ".arqux" / "serve.lock"
+    lock_file.write_text(json.dumps({"pid": 99999999, "port": 1, "hb": time.time() - 999}))
+    lock = ServeLock(ws, stale_after=5)
+    lock.acquire(40003)
+    info = json.loads(lock_file.read_text())
+    assert info["pid"] == __import__("os").getpid()
+    lock.release()
+
+
+# -- C1-B BLP-008: workspace anchoring (H-01), lazy scope drill, artifact reads --
+
+
+def _nested_project(ws: Path, name: str, parent: str = "") -> Path:
+    proj = (ws / parent / name) if parent else (ws / name)
+    (proj / ".arqux").mkdir(parents=True)
+    return proj
+
+
+def test_path_param_anchored_to_workspace(tmp_path, monkeypatch):
+    """H-01: a query-supplied path= that escapes the workspace is refused 403."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    for bad in ("/etc/passwd", "../outside", "../../root/.arqux", "/"):
+        code, body = _get(port, "/api/cortex_render?path=" + bad.replace("/", "%2F"))
+        assert code == 403, bad
+        assert body["error"] == "not-exposed"
+        assert "escapes" in body["detail"] or "boundary" in body["detail"]
+
+
+def test_path_param_in_workspace_allowed(tmp_path, monkeypatch):
+    """An in-workspace path resolves and reaches the handler (not 403)."""
+    ws = _workspace(tmp_path, monkeypatch)
+    f = ws / ".arqux" / "note.cortex"
+    f.write_text("$0\n", encoding="utf-8")
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _get(port, "/api/cortex_render?path=" + str(f).replace("/", "%2F"))
+    # may render or RENDER_ERROR, but must NOT be a boundary 403
+    assert code in (200, 500)
+    if code == 200:
+        assert body["ok"] is True
+
+
+def test_scope_valid_returns_drill_payload(tmp_path, monkeypatch):
+    """scope=<relpath> hydrates one governed project: {scope,project,cycles,blps,tasks}."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _nested_project(ws, "Conquistadores")
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _get(port, "/api/snapshot?scope=Conquistadores")
+    assert code == 200 and body["ok"] is True
+    d = body["data"]
+    assert d["scope"] == "Conquistadores"
+    assert d["live"] is True
+    for key in ("project", "cycles", "blps", "tasks"):
+        assert key in d
+    assert d["project"]["id"] == "Conquistadores"
+
+
+def test_scope_not_found_and_escape_refused(tmp_path, monkeypatch):
+    """scope must be a governed root inside the workspace; else 403 (not silent)."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    # nonexistent governed root
+    code, body = _get(port, "/api/snapshot?scope=NOEXISTE")
+    assert code == 403 and body["error"] == "not-exposed"
+    assert "not-found" in body["detail"] or "not a governed" in body["detail"]
+    # escape via ..
+    code, body = _get(port, "/api/snapshot?scope=..%2F..%2Fetc")
+    assert code == 403 and body["error"] == "not-exposed"
+
+
+def test_artifact_read_handlers_reachable(tmp_path, monkeypatch):
+    """BLP-008 artifact viewers hit real read handlers via the envelope."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    # every artifact-read handler the UI uses is allowlisted + envelope-shaped
+    for tool in ("blueprint_read", "issue_read", "issue_list", "task_read",
+                 "cortex_render", "cortex_entry_list", "cortex_corpus_list",
+                 "cortex_corpus_query", "timelog_query", "identity_get"):
+        code, body = _get(port, f"/api/{tool}?path=ARQUX%2F.arqux")
+        assert code in (200, 500), f"{tool} -> {code} {body}"
+        if code == 200:
+            assert body["ok"] is True and "data" in body
+
+
+def test_post_and_write_never_allowed_on_reads(tmp_path, monkeypatch):
+    """No mutation surface: POST and write verbs are always 403."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    for tool in ("blueprint_task", "cycle_open", "issue_resolve", "cortex_write"):
+        code, _ = _get(port, f"/api/{tool}")
+        assert code == 403, tool
+
+
+def test_bootstrap_token_stable_across_restart(tmp_path, monkeypatch):
+    """The ?token= credential is persisted per workspace (0600) so URLs and
+    bookmarks survive restarts; it is never committed (.gitignore)."""
+    ws = _workspace(tmp_path, monkeypatch)
+    t1 = _workspace_token(ws)
+    token_file = ws / ".arqux" / "serve.token"
+    assert token_file.is_file()
+    # owner-only perms
+    assert oct(token_file.stat().st_mode & 0o777) == "0o600"
+    # second call reuses the same credential
+    assert _workspace_token(ws) == t1
+    assert len(t1) >= 24
+    # a weak/clobbered token is regenerated, never trusted
+    token_file.write_text("weak", encoding="utf-8")
+    t2 = _workspace_token(ws)
+    assert t2 != "weak" and len(t2) >= 24

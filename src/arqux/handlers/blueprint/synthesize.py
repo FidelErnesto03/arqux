@@ -354,7 +354,14 @@ def _find_or_create_blueprint(
     body = _set_frontmatter_line(body, "cycle", cycle_id)
     body = _set_frontmatter_line(body, "status", "draft")
     body = _set_frontmatter_line(body, "governor", governor)
-    bp_path.write_text(body, encoding="utf-8")
+    # BLP-005 H-06: same atomic persistence as every other write route. The
+    # body is still composed by string replacement on purpose — re-serializing
+    # through _write_blueprint would flatten the canonical quality_gates@
+    # block into the legacy `quality_gates: "{"` form (F-1). Distinct
+    # formatting, identical persistence.
+    from ._helpers import _atomic_persist
+
+    _atomic_persist(bp_path, body)
 
     fm, parsed_body = _parse_md(body)
     return bp_path, fm, parsed_body, True

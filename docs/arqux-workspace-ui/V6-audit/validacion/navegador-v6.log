@@ -1,0 +1,58 @@
+PASS F01 local visibility
+PASS F02/F04 scope
+PASS F03/F05 nested task
+PASS F06/F08 issues and retry
+PASS F22 lesson body
+PASS F08 session failure
+PASS F09 debounced search
+PASS F10 refresh
+PASS F30 filter caret
+PASS F12 auth denied
+JS errors: []
+[
+  {
+    "test": "F01 local visibility",
+    "pass": true
+  },
+  {
+    "test": "F02/F04 scope",
+    "pass": true
+  },
+  {
+    "test": "F03/F05 nested task",
+    "pass": true
+  },
+  {
+    "test": "F06/F08 issues and retry",
+    "pass": true
+  },
+  {
+    "test": "F22 lesson body",
+    "pass": true
+  },
+  {
+    "test": "F08 session failure",
+    "pass": true
+  },
+  {
+    "test": "F09 debounced search",
+    "pass": true
+  },
+  {
+    "test": "F10 refresh",
+    "pass": true
+  },
+  {
+    "test": "F30 filter caret",
+    "pass": true
+  },
+  {
+    "test": "F12 auth denied",
+    "pass": true
+  },
+  {
+    "test": "no JS errors",
+    "pass": true,
+    "errors": []
+  }
+]

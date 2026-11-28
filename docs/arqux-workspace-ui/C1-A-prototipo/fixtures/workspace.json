@@ -1,0 +1,14 @@
+{
+  "synthetic": true,
+  "id": "ws-demo",
+  "name": "Workspace Demo",
+  "description": "Workspace sintético para el prototipo C1-A.",
+  "projects": [
+    {
+      "id": "proj-demo",
+      "name": "Proyecto Demo",
+      "status": "active",
+      "cycles": ["CYCLE-01", "CYCLE-02"]
+    }
+  ]
+}

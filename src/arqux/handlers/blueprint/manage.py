@@ -14,15 +14,43 @@ from ._helpers import (
     BP_DONE,
     BP_IN_PROGRESS,
     QUALITY_GATES,
+    AmbiguousBlueprint,
+    BlueprintCycleClosed,
     _effective_status,
     _find_blueprint,
     _now_iso,
+    _parse_claims,
+    _read_blueprint,
     _record_bp_evidence,
+    _require_writable_cycle,
     _resolve_root,
     _section,
+    _task_has_evidence,
     _write_blueprint,
 )
 from ._read import _body_title
+
+
+def _append_progress_note(body: str, note_line: str) -> str:
+    """Insert a progress note INSIDE a section, never past the last marker.
+
+    BLP-006 (Heimdall audit): appending at the end of the body placed the note
+    outside every ``<!-- BLP:N -->`` block. It was still readable by a human,
+    but a section-aware reader — which is how the blueprint is parsed — never
+    saw it. Progress belongs to §14 (tasks) and, failing that, to §17.
+
+    Appending after the last closer is the fallback of last resort and only
+    applies to a body that has no recognizable section at all.
+    """
+    for section_id in (14, 17):
+        closer = f"<!-- /BLP:{section_id} -->"
+        index = body.find(closer)
+        if index == -1:
+            continue
+        before = body[:index].rstrip()
+        after = body[index:]
+        return f"{before}\n\n{note_line}\n{after}"
+    return f"{body.rstrip()}\n\n{note_line}"
 
 
 def _markers_balanced(body: str) -> bool:
@@ -178,7 +206,7 @@ def update_blueprint(
                 "(blueprint.update manages them)",
                 code="INVALID_ARGS",
             )
-        body += f"\n\n> [{_now_iso()}] {note}"
+        body = _append_progress_note(body, f"> [{_now_iso()}] {note}")
 
     if not section and not note:
         return CortexOUT.error("provide 'note', 'section', or both", code="INVALID_ARGS")
@@ -231,13 +259,23 @@ def task_blueprint(
     evidence: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    cycle: str | None = None,
 ) -> CortexOUT:
-    """Update one task's checkbox in §14. Status: in_progress → [~], completed → [x]."""
+    """Update one task's checkbox in §14. Status: in_progress → [~], completed → [x].
+
+    BLP-005: the claim is written to disk *before* the work runs, so an
+    interrupted execution can resume from the last claimed task using the
+    blueprint itself as the map. The scope declared by ``blueprint.claim``
+    decides whether a second live claim is legal.
+    """
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    bp_path, fm, body = _find_blueprint(root, bp_id)
+    try:
+        bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
+    except AmbiguousBlueprint as exc:
+        return CortexOUT.error(str(exc), code="AMBIGUOUS_BLUEPRINT", candidates=exc.candidates)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
 
@@ -247,8 +285,18 @@ def task_blueprint(
             code="INVALID_STATE",
         )
 
+    resolved_cycle = str(fm.get("cycle", "") or cycle or "")
+    try:
+        _require_writable_cycle(root, resolved_cycle)
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
+
     if status not in ("in_progress", "completed"):
         return CortexOUT.error("status must be 'in_progress' or 'completed'", code="INVALID_ARGS")
+
+    # Evidence is mandatory to close a task: the map is useless if it records
+    # that something finished without recording what it achieved (BLP-005).
+    missing_evidence = status == "completed" and not (evidence or "").strip()
 
     marker = "[~]" if status == "in_progress" else "[x]"
     old_marker_pattern = r"^(- \[[ ~x]\] \*\*" + re.escape(task_id) + r":\*\* .+)$"
@@ -267,16 +315,84 @@ def task_blueprint(
             )
         return CortexOUT.error(f"task {task_id} not found in §14", code="NOT_FOUND")
 
+    # Only demand evidence once we know the task is real: answering
+    # EVIDENCE_REQUIRED for a task that does not exist would mislead.
+    if missing_evidence:
+        return CortexOUT.error(
+            "closing a task requires evidence — the blueprint is the resume map, "
+            "and a task closed without evidence cannot be verified",
+            code="EVIDENCE_REQUIRED",
+            task_id=task_id,
+        )
+
+    ts = _now_iso()
+    agent = (ctx or PermissionContext.from_env(project_root=root)).agent_id
+    scope = str(fm.get("scope", "") or "sequential")
+    claims = _parse_claims(body)
+
+    if status == "in_progress":
+        # A claim is exclusive per task_id in every scope.
+        live = claims.get(task_id)
+        if live and live.get("agent") and live["agent"] != agent:
+            return CortexOUT.error(
+                f"task {task_id} is already claimed by {live['agent']} "
+                f"since {live.get('ts', '?')}",
+                code="CLAIM_CONFLICT",
+                task_id=task_id,
+                claimed_by=live["agent"],
+            )
+        # Sequential scope allows exactly one live claim in the whole blueprint.
+        if scope == "sequential":
+            others = {tid: c for tid, c in claims.items() if tid != task_id}
+            if others:
+                blocking = sorted(others)
+                return CortexOUT.error(
+                    f"scope is sequential: task(s) {', '.join(blocking)} still claimed. "
+                    "Complete them before taking another, or claim with "
+                    f"scope=task:{task_id} for parallel work.",
+                    code="SEQUENCE_VIOLATION",
+                    task_id=task_id,
+                    blocking=blocking,
+                )
+
     old_line = match.group(1)
     new_line = old_line.replace(old_line[2:5], marker, 1)
-    ts = _now_iso()
 
-    if evidence:
-        new_line += f"\n  > [{ts}] {evidence}"
+    if status == "in_progress":
+        note = f"> [{ts}] claim @{agent} scope={scope}"
+    else:
+        note = f"> [{ts}] done @{agent} — {evidence.strip()}"
+    new_line += f"\n  {note}"
 
     body = body.replace(old_line, new_line, 1)
     fm["updated_at"] = ts
     _write_blueprint(bp_path, fm, body)
+
+    # H-04: prove the effect instead of trusting the write. This re-reads the
+    # file from disk — a success flag from the writer is a claim, not evidence.
+    reread = _read_blueprint(bp_path)
+    if reread is None:
+        return CortexOUT.error(
+            "write verification failed: the blueprint could not be re-read",
+            code="WRITE_NOT_VERIFIED",
+            task_id=task_id,
+        )
+    _, verify_body = reread
+    expected_marker = "[~]" if status == "in_progress" else "[x]"
+    if f"- {expected_marker} **{task_id}:**" not in verify_body:
+        return CortexOUT.error(
+            f"write verification failed: {task_id} is not marked {expected_marker} on disk",
+            code="WRITE_NOT_VERIFIED",
+            task_id=task_id,
+            cycle=resolved_cycle,
+        )
+    if status == "completed" and not _task_has_evidence(verify_body, task_id):
+        return CortexOUT.error(
+            "write verification failed: the done note is not present on disk",
+            code="WRITE_NOT_VERIFIED",
+            task_id=task_id,
+            cycle=resolved_cycle,
+        )
 
     # Record evidence in brain PULSE
     _record_bp_evidence(root, bp_id, "blueprint.task",
@@ -287,11 +403,15 @@ def task_blueprint(
         "blueprint_id": bp_id,
         "task_id": task_id,
         "status": status,
+        "cycle": resolved_cycle,
+        "path": str(bp_path),
+        "scope": scope,
+        "verified": True,
     }
     if status == "completed":
         fields["instruction"] = "Record learning: identity.record()"
     return CortexOUT.work(
-        f"blueprint.task ok id={bp_id} task={task_id} status={status}",
+        f"blueprint.task ok id={bp_id} cycle={resolved_cycle} task={task_id} status={status}",
         **fields,
     )
 
@@ -308,6 +428,7 @@ def update_frontmatter(
     cycle: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    target_cycle: str | None = None,
 ) -> CortexOUT:
     """Set/repair frontmatter scalars (``title``, ``cycle``).
 
@@ -315,14 +436,28 @@ def update_frontmatter(
     can set on an existing Blueprint. When ``title`` is omitted and the
     frontmatter title is empty, it is derived from the body (``BLP:TITLE``
     marker or ``# BLP-NNN:`` heading).
+
+    BLP-005 H-03: ``cycle`` is the VALUE to write, not the place to look.
+    Those two used to be the same parameter, so a lookup for a homonymous
+    id silently wandered into another cycle and rewrote its ``cycle:`` field.
+    The lookup cycle is ``target_cycle`` (or the qualifier in ``bp_id``).
     """
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    bp_path, fm, body = _find_blueprint(root, bp_id)
+    try:
+        bp_path, fm, body = _find_blueprint(root, bp_id, cycle=target_cycle)
+    except AmbiguousBlueprint as exc:
+        return CortexOUT.error(str(exc), code="AMBIGUOUS_BLUEPRINT", candidates=exc.candidates)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    # BLP-005 H-01: repairing frontmatter is still a write.
+    try:
+        _require_writable_cycle(root, str(fm.get("cycle", "") or target_cycle or ""))
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     changed: list[str] = []
     if title is not None:
@@ -348,9 +483,10 @@ def update_frontmatter(
     _write_blueprint(bp_path, fm, body)
 
     return CortexOUT.work(
-        f"blueprint.frontmatter.update ok id={bp_id}",
+        f"blueprint.frontmatter.update ok id={bp_id} cycle={fm.get('cycle', '')}",
         blueprint_id=bp_id,
         title=fm.get("title", ""),
         cycle=fm.get("cycle", ""),
+        path=str(bp_path),
         updated=sorted(changed),
     )

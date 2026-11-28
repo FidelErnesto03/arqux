@@ -55,6 +55,63 @@ def _resolve_active_root(path: str | None) -> Path | None:
     return find_project_root(start=None)
 
 
+def _resolve_writer_identity(
+    root: Path, ctx: PermissionContext | None
+) -> tuple[str, str]:
+    """Return ``(agent, ses)`` for the call that is writing the checkpoint.
+
+    BLP-006: the identity was already known (``agent``) and thrown away; the
+    session was never resolved. A shared working-memory slot that cannot say
+    who wrote it lets one session silently inherit another's state — so both
+    are resolved here and persisted with the value.
+
+    ``ses`` is ``""`` when no session is resolvable. That is an honest
+    "not attributable", never a guess: ``current_session_ref`` is designed to
+    return "" rather than invent a membership.
+    """
+    from ...execution import authoritative_execution_key
+    from ...session_identity import current_session_ref
+
+    agent = (ctx or PermissionContext.from_env()).agent_id
+    execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
+    try:
+        ses = current_session_ref(root, execution) or ""
+    except Exception:  # noqa: BLE001 - identity must never block a checkpoint
+        ses = ""
+    return agent, ses
+
+
+def _verify_written(
+    brain_path: Path, ac_section: str, agent: str, ses: str, updated: str
+) -> bool:
+    """True when the stored ``WRK:current`` carries this call's authorship.
+
+    BLP-006: ``ok`` from the writer is a claim about intent. Reading the entry
+    back is the only evidence that the state on disk belongs to this call and
+    not to whatever wrote before it.
+    """
+    try:
+        stored = crud_read(brain_path, f"{ac_section}/WRK:current")
+    except Exception:  # noqa: BLE001 - an unreadable entry is not verified
+        return False
+    entries = stored.get("entries") or []
+    if not entries:
+        return False
+    value = entries[0].get("value")
+    if not isinstance(value, dict):
+        return False
+    stored_agent = str(value.get("agent", "") or "")
+    stored_ses = str(value.get("ses", "") or "")
+    stored_updated = str(value.get("updated", "") or "")
+    if stored_agent != agent:
+        return False
+    # When a session is known on both sides they must match; when none is
+    # resolvable, "" == "" is the honest comparison (no invented identity).
+    if stored_ses != ses:
+        return False
+    return stored_updated == updated
+
+
 def checkpoint_handler(
     content: str,
     *,
@@ -167,6 +224,13 @@ def checkpoint_handler(
         )
 
     now = _now_iso()
+    # BLP-006: sign the entry. The identity is known here; discarding it is
+    # what let one session inherit another's working memory.
+    writer_agent, writer_ses = _resolve_writer_identity(root, ctx)
+    previous_owner = str(existing_values.get("ses", "") or "")
+    previous_updated = str(existing_values.get("updated", "") or "")
+    displaced = bool(previous_owner) and previous_owner != writer_ses
+
     value = {
         "fcs": fcs,
         "obj": obj,
@@ -179,9 +243,12 @@ def checkpoint_handler(
         "event": "cortex.checkpoint",
         "updated": now,
         "current": _summary(fcs),
+        "agent": writer_agent,
+        "ses": writer_ses,
     }
 
     # Try crud_update first (if entry exists), fall back to crud_add-like write
+    write_error = ""
     try:
         existing = crud_read(brain_path, f"{ac_section}/WRK:current")
         if existing.get("entries"):
@@ -192,14 +259,34 @@ def checkpoint_handler(
                     "tasks": value["tasks"], "state": value["state"],
                     "last_turn": now, "event": value["event"],
                     "updated": now, "current": value["current"],
+                    "agent": writer_agent, "ses": writer_ses,
                 },
                 force=True,
             )
         else:
             # Write as raw CORTEX line
-            _write_wrk_entry(brain_path, value, ac_section)
+            _result = _write_wrk_entry(brain_path, value, ac_section)
+            write_error = str((_result or {}).get("error", "") or "")
     except Exception:
-        _write_wrk_entry(brain_path, value, ac_section)
+        _result = _write_wrk_entry(brain_path, value, ac_section)
+        write_error = str((_result or {}).get("error", "") or "")
+
+    # BLP-006: prove the effect instead of trusting the write. A success flag
+    # from the writer says intent; only a re-read shows the stored authorship.
+    verified = _verify_written(brain_path, ac_section, writer_agent, writer_ses, now)
+    if not verified:
+        # Surface the writer's own reason when it had one: "not verified" alone
+        # sends the caller hunting for a cause the writer already knew.
+        return CortexOUT.error(
+            "checkpoint write not verified: the stored WRK:current does not "
+            "carry this call's authorship"
+            + (f" (writer reported: {write_error})" if write_error else ""),
+            code="WRK_NOT_VERIFIED",
+            expected_agent=writer_agent,
+            expected_ses=writer_ses,
+            writer_error=write_error,
+            brain=str(brain_path),
+        )
 
     # Heartbeat: the checkpoint is the most frequent governed boundary, so it is
     # where an open session's last_activity is stamped. Without it the record
@@ -233,7 +320,22 @@ def checkpoint_handler(
         "tasks": value["tasks"][:60],
         "state": value["state"],
         "brain": str(brain_path),
+        "agent": writer_agent,
+        "ses": writer_ses,
+        "verified": True,
     }
+    # BLP-006: displace warn, do not forbid. Two legitimate sessions on one
+    # project is a valid scenario; inheriting another session's state without
+    # being told is not.
+    if displaced:
+        fields.update({
+            "previous_owner": previous_owner,
+            "previous_updated": previous_updated,
+            "warning": (
+                f"WRK:current belonged to session {previous_owner} "
+                f"(updated {previous_updated}); it is now signed by {writer_ses or writer_agent}"
+            ),
+        })
     return CortexOUT.work("cortex.checkpoint ok", **fields)
 
 
@@ -310,8 +412,14 @@ def _summary(fcs: str, limit: int = 120) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _write_wrk_entry(brain_path: Path, value: dict[str, str], ac_section: str = "$7") -> None:
-    """Write WRK:current via cortex.patch (CODEC-CORTEX)."""
+def _write_wrk_entry(brain_path: Path, value: dict[str, str], ac_section: str = "$7") -> dict:
+    """Write WRK:current via cortex.patch (CODEC-CORTEX).
+
+    Returns the ``cortex_write`` result. BLP-006: the result used to be
+    discarded, so a rejected write (schema validation, unparseable content)
+    left the brain untouched while the caller believed it had written. The
+    caller now inspects ``error`` and the post-write verifier confirms.
+    """
     from ...formats import _escape_attr_string
     from ...state import cortex_write
 
@@ -319,12 +427,19 @@ def _write_wrk_entry(brain_path: Path, value: dict[str, str], ac_section: str = 
         return '"' + _escape_attr_string(v) + '"'
 
     line = (
-        f"WRK:current{{fcs:{_q(value['fcs'])},obj:{_q(value['obj'])},"
+        # BLP-006 (H-01, Heimdall audit): this raw path is the third writer of
+        # WRK:current. It was missing the fields the schema requires (phase,
+        # blocked) AND the authorship — so cortex_write rejected it, the error
+        # was discarded, and the handler reported a write that never happened.
+        f"WRK:current{{phase:{_q('current')},blocked:{_q('no')},survive:{_q('work')},"
+        f"fcs:{_q(value['fcs'])},obj:{_q(value['obj'])},"
         f"tasks:{_q(value['tasks'])},state:{_q(value['state'])},"
         f"last_turn:{_q(value['last_turn'])},"
         f"event:{_q(value.get('event', 'cortex.checkpoint'))},"
         f"updated:{_q(value.get('updated', value['last_turn']))},"
-        f"current:{_q(value.get('current', ''))}}}\n"
+        f"current:{_q(value.get('current', ''))},"
+        f"agent:{_q(value.get('agent', ''))},"
+        f"ses:{_q(value.get('ses', ''))}}}\n"
     )
     text = brain_path.read_text(encoding="utf-8")
 
@@ -344,10 +459,28 @@ def _write_wrk_entry(brain_path: Path, value: dict[str, str], ac_section: str = 
             else:
                 new_lines.append(ln)
         if not replaced:
-            new_lines.append(line.rstrip())
-        cortex_write(path=str(brain_path), content="\n".join(new_lines) + "\n")
-    else:
-        cortex_write(path=str(brain_path), content=text.rstrip() + f"\n\n{ac_section}: ACTIVE_CONTEXT\n\n{line}")
+            # BLP-006 (H-01): appending at the END of the file put the entry
+            # outside ACTIVE_CONTEXT. Every reader resolves it by section, so
+            # the write "succeeded" while being invisible — and the post-write
+            # verifier then could not find it. Insert into the section instead.
+            insert_at = None
+            for idx, ln in enumerate(new_lines):
+                if re.match(rf"^{re.escape(ac_section)}\s*:\s*ACTIVE_CONTEXT\s*$", ln):
+                    insert_at = idx + 1
+                    break
+            if insert_at is None:
+                # Section header not on its own line: place after the first
+                # line that mentions ACTIVE_CONTEXT.
+                for idx, ln in enumerate(new_lines):
+                    if "ACTIVE_CONTEXT" in ln:
+                        insert_at = idx + 1
+                        break
+            if insert_at is None:
+                new_lines.extend(["", line.rstrip()])
+            else:
+                new_lines.insert(insert_at, line.rstrip())
+        return cortex_write(path=str(brain_path), content="\n".join(new_lines) + "\n")
+    return cortex_write(path=str(brain_path), content=text.rstrip() + f"\n\n{ac_section}: ACTIVE_CONTEXT\n\n{line}")
 
 
 handler_schemas = [

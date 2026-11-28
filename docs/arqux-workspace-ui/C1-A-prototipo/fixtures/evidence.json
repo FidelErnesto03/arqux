@@ -1,0 +1,29 @@
+[
+  {
+    "synthetic": true,
+    "id": "EV-001",
+    "type": "test",
+    "status": "pass",
+    "source": "fixtures-demo",
+    "verified_by": "auditor-demo",
+    "summary": "DTO adapter valida fixtures sintéticos."
+  },
+  {
+    "synthetic": true,
+    "id": "EV-002",
+    "type": "a11y",
+    "status": "partial",
+    "source": "checklist",
+    "verified_by": "auditor-demo",
+    "summary": "Teclado y lista alternativa; contraste pendiente de revisión manual."
+  },
+  {
+    "synthetic": true,
+    "id": "EV-003",
+    "type": "security",
+    "status": "pass",
+    "source": "check-offline",
+    "verified_by": "auditor-demo",
+    "summary": "Sin red en runtime; CSP estricta."
+  }
+]

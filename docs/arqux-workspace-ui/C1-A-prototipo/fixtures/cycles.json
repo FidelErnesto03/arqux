@@ -1,0 +1,22 @@
+[
+  {
+    "synthetic": true,
+    "id": "CYCLE-01",
+    "project": "proj-demo",
+    "name": "Ciclo de ejemplo",
+    "status": "active",
+    "blps": ["BLP-001", "BLP-002"],
+    "started_at": "2026-11-01",
+    "closed_at": ""
+  },
+  {
+    "synthetic": true,
+    "id": "CYCLE-02",
+    "project": "proj-demo",
+    "name": "Ciclo de validación",
+    "status": "closed",
+    "blps": ["BLP-003"],
+    "started_at": "2026-10-01",
+    "closed_at": "2026-10-31"
+  }
+]

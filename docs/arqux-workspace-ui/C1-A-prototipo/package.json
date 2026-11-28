@@ -1,0 +1,24 @@
+{
+  "name": "arqux-workspace-ui-c1a",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "C1-A offline prototype for ArqUX Workspace UI: synthetic data, no mutations, no network.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "a11y": "node scripts/a11y.mjs",
+    "check:offline": "node scripts/check-offline.mjs",
+    "check:fixtures": "node scripts/check-fixtures.mjs",
+    "check:render": "node scripts/check-render.mjs",
+    "check:storage": "node scripts/check-storage.mjs",
+    "bakeoff": "node scripts/bakeoff.mjs",
+    "sbom": "node scripts/sbom.mjs",
+    "smoke:demo": "node scripts/smoke-demo.mjs",
+    "demo": "node scripts/build.mjs && node scripts/demo.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -18,6 +18,8 @@ from ._helpers import (
     BP_IN_PROGRESS,
     QUALITY_GATES,
     TERMINAL_STATES,
+    AmbiguousBlueprint,
+    BlueprintCycleClosed,
     _effective_status,
     _find_ac,
     _find_blueprint,
@@ -25,6 +27,7 @@ from ._helpers import (
     _now_iso,
     _record_bp_evidence,
     _record_to_brain,
+    _require_writable_cycle,
     _resolve_root,
     _section,
     _transition,
@@ -66,6 +69,12 @@ def complete_blueprint(
     bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    # BLP-005 H-01: a closed cycle is immutable.
+    try:
+        _require_writable_cycle(root, str(fm.get("cycle", "") or cycle or ""))
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     # BLP-022 invariante A: reject before mutating when this project has session
     # identity but none is bound to this execution (E-1805).
@@ -412,15 +421,25 @@ def ac_blueprint(
     reason: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    cycle: str | None = None,
 ) -> CortexOUT:
     """Verify one AC in §12. Fail triggers auto re-delegate (max 3)."""
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    bp_path, fm, body = _find_blueprint(root, bp_id)
+    try:
+        bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
+    except AmbiguousBlueprint as exc:
+        return CortexOUT.error(str(exc), code="AMBIGUOUS_BLUEPRINT", candidates=exc.candidates)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    resolved_cycle = str(fm.get("cycle", "") or cycle or "")
+    try:
+        _require_writable_cycle(root, resolved_cycle)
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     if _effective_status(fm) != BP_IN_PROGRESS:
         return CortexOUT.error(

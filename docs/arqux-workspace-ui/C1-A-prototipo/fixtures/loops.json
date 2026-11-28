@@ -1,0 +1,11 @@
+[
+  {
+    "synthetic": true,
+    "id": "LOOP-001",
+    "name": "Revisión semanal",
+    "trigger": "schedule",
+    "condition": "BLP en progreso",
+    "action": "solicitar revisión",
+    "schedule": "weekly"
+  }
+]

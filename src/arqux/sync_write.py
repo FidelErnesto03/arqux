@@ -31,6 +31,7 @@ def sync_brain(
     focus_create_only: bool = False,
     metrics: dict[str, Any] | None = None,
     detail: str = "",
+    cycle: str | None = None,
 ) -> None:
     """Update brain.cortex after a successful handler mutation.
 
@@ -105,6 +106,24 @@ def sync_brain(
     def _sec(title: str, fallback: str) -> str:
         return _sec_title(doc, title, fallback)
 
+    # BLP-006: sync_brain is the SECOND writer of WRK:current. Signing only
+    # the checkpoint would leave half the shared slot attributable. The
+    # session is resolved best-effort: this function is fail-silent by
+    # design, so an unavailable session stays "" rather than blocking.
+    try:
+        from arqux.session_identity import current_session_ref
+
+        _execution = None
+        try:
+            from arqux.execution import authoritative_execution_key
+
+            _execution = authoritative_execution_key()
+        except Exception:  # noqa: BLE001
+            _execution = None
+        _writer_ses = current_session_ref(project_root, _execution) or ""
+    except Exception:  # noqa: BLE001
+        _writer_ses = ""
+
     try:
         update_entry(
             doc,
@@ -115,6 +134,7 @@ def sync_brain(
                 "blocked": "no",
                 "updated": ts,
                 "event": event,
+                "ses": _writer_ses,
             },
         )
         changed = True
@@ -126,6 +146,11 @@ def sync_brain(
         try:
             if select_entries(doc, f"{fcs_sec}/FCS:current"):
                 set_ = {"updated": ts, "event": event}
+                if cycle:
+                    # BLP-005 H-02: FCS.cycle is what routes later lookups.
+                    # Leaving it untouched while writing a focus that mentions
+                    # another cycle produces an internally contradictory entry.
+                    set_["cycle"] = cycle
                 if not focus_create_only:
                     set_.update({
                         "what": focus,
@@ -148,6 +173,7 @@ def sync_brain(
                         "survive": "work",
                         "updated": ts,
                         "event": event,
+                        **({"cycle": cycle} if cycle else {}),
                     },
                     create_section=True,
                 )

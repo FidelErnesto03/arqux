@@ -55,6 +55,9 @@ coverage.xml
 *.bak.*
 *.bck
 
+# C1-B serve-ui bootstrap credential (local-only auth, never committed)
+.arqux/serve.token
+
 # Migration backups written by scripts/migrate_dialect.py
 *.pre-migracion
 

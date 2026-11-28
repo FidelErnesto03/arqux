@@ -42,22 +42,22 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 
 | Handler | Tier | Guías (topics) |
 |---|---|---|
-| `blueprint.ac` | LITE | ciclo_blueprint |
-| `blueprint.block_for_architect` | FULL | recuperar_blueprint |
-| `blueprint.cancel` | FULL | recuperar_blueprint |
-| `blueprint.claim` | LITE | ciclo_blueprint |
-| `blueprint.complete` | LITE | ciclo_blueprint |
-| `blueprint.create` | LITE | pares_handlers |
-| `blueprint.execute` | FULL | ciclo_blueprint, pares_handlers, recuperar_blueprint, tarea_blueprint_checkbox |
-| `blueprint.fail` | FULL | recuperar_blueprint |
-| `blueprint.frontmatter.update` | FULL | ciclo_blueprint, pares_handlers, recuperar_blueprint, tarea_blueprint_checkbox |
-| `blueprint.list` | NANO | recuperar_blueprint, pares_handlers |
-| `blueprint.re_delegate` | FULL | recuperar_blueprint |
-| `blueprint.read` | NANO | recuperar_blueprint, pares_handlers |
-| `blueprint.ready` | LITE | ciclo_blueprint |
-| `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers |
-| `blueprint.task` | LITE | ciclo_blueprint, tarea_blueprint_checkbox |
-| `blueprint.update` | FULL | ciclo_blueprint |
+| `blueprint.ac` | LITE | ciclo_blueprint, reanudar_blueprint |
+| `blueprint.block_for_architect` | FULL | reanudar_blueprint, recuperar_blueprint |
+| `blueprint.cancel` | FULL | reanudar_blueprint, recuperar_blueprint |
+| `blueprint.claim` | LITE | ciclo_blueprint, reanudar_blueprint |
+| `blueprint.complete` | LITE | ciclo_blueprint, reanudar_blueprint |
+| `blueprint.create` | LITE | pares_handlers, reanudar_blueprint |
+| `blueprint.execute` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox |
+| `blueprint.fail` | FULL | reanudar_blueprint, recuperar_blueprint |
+| `blueprint.frontmatter.update` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox |
+| `blueprint.list` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint |
+| `blueprint.re_delegate` | FULL | reanudar_blueprint, recuperar_blueprint |
+| `blueprint.read` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint |
+| `blueprint.ready` | LITE | ciclo_blueprint, reanudar_blueprint |
+| `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint |
+| `blueprint.task` | LITE | ciclo_blueprint, reanudar_blueprint, tarea_blueprint_checkbox |
+| `blueprint.update` | FULL | ciclo_blueprint, reanudar_blueprint |
 | `context.detect` | FULL | sesion_boot |
 | `context.full` | FULL | sesion_boot |
 | `cortex.checkpoint` | FULL | checkpoint_wrk |

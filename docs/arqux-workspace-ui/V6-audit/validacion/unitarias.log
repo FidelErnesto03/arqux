@@ -1,0 +1,338 @@
+
+> arqux-c1a-visual-v031@0.1.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: shell has language, title, skip link and live region
+ok 1 - shell has language, title, skip link and live region
+  ---
+  duration_ms: 2.005519
+  type: 'test'
+  ...
+# Subtest: CSS supports focus, reduced motion and responsive
+ok 2 - CSS supports focus, reduced motion and responsive
+  ---
+  duration_ms: 0.375492
+  type: 'test'
+  ...
+# Subtest: status never relies on colour alone — every state carries text
+ok 3 - status never relies on colour alone — every state carries text
+  ---
+  duration_ms: 0.259034
+  type: 'test'
+  ...
+# Subtest: all interactive chrome buttons carry accessible names
+ok 4 - all interactive chrome buttons carry accessible names
+  ---
+  duration_ms: 0.378269
+  type: 'test'
+  ...
+# Subtest: keyboard and dialog semantics are wired
+ok 5 - keyboard and dialog semantics are wired
+  ---
+  duration_ms: 0.386003
+  type: 'test'
+  ...
+# Subtest: snapshot has real-shape workspace and ARQUX counts
+ok 6 - snapshot has real-shape workspace and ARQUX counts
+  ---
+  duration_ms: 1.490539
+  type: 'test'
+  ...
+# Subtest: entity dictionary covers every snapshot project with honest provenance
+ok 7 - entity dictionary covers every snapshot project with honest provenance
+  ---
+  duration_ms: 7.22092
+  type: 'test'
+  ...
+# Subtest: cycles, blueprints and tasks exist with composite IDs
+ok 8 - cycles, blueprints and tasks exist with composite IDs
+  ---
+  duration_ms: 0.308757
+  type: 'test'
+  ...
+# Subtest: fixtures are marked synthetic and never masquerade as documents
+ok 9 - fixtures are marked synthetic and never masquerade as documents
+  ---
+  duration_ms: 2.702942
+  type: 'test'
+  ...
+# Subtest: route resolves canonical parents to workspace root
+ok 10 - route resolves canonical parents to workspace root
+  ---
+  duration_ms: 1.192877
+  type: 'test'
+  ...
+# Subtest: project matrix keeps reconciliation semantics for reports
+ok 11 - project matrix keeps reconciliation semantics for reports
+  ---
+  duration_ms: 0.562382
+  type: 'test'
+  ...
+# Subtest: snapshot has no filesystem paths or obvious secrets
+ok 12 - snapshot has no filesystem paths or obvious secrets
+  ---
+  duration_ms: 1.734641
+  type: 'test'
+  ...
+# Subtest: escapeText escapes HTML characters
+ok 13 - escapeText escapes HTML characters
+  ---
+  duration_ms: 1.007005
+  type: 'test'
+  ...
+# Subtest: sanitizeLabel removes control chars and collapses spaces
+ok 14 - sanitizeLabel removes control chars and collapses spaces
+  ---
+  duration_ms: 0.312674
+  type: 'test'
+  ...
+# Subtest: isSafeUrl allows https and rejects javascript/data
+ok 15 - isSafeUrl allows https and rejects javascript/data
+  ---
+  duration_ms: 0.20707
+  type: 'test'
+  ...
+# Subtest: assertSafeUrl throws for unsafe URLs
+ok 16 - assertSafeUrl throws for unsafe URLs
+  ---
+  duration_ms: 1.297154
+  type: 'test'
+  ...
+# Subtest: safeJson is deterministic pretty JSON
+ok 17 - safeJson is deterministic pretty JSON
+  ---
+  duration_ms: 0.144448
+  type: 'test'
+  ...
+# Subtest: V4 shell: sidebar, tabs bar, crumb, inspector, dialog, toast
+ok 18 - V4 shell: sidebar, tabs bar, crumb, inspector, dialog, toast
+  ---
+  duration_ms: 1.114264
+  type: 'test'
+  ...
+# Subtest: workbench navigation: tabs with own stacks, back/forward, new-tab, close-tab
+ok 19 - workbench navigation: tabs with own stacks, back/forward, new-tab, close-tab
+  ---
+  duration_ms: 0.143648
+  type: 'test'
+  ...
+# Subtest: entity views: overview / relaciones / fuente y trazabilidad
+ok 20 - entity views: overview / relaciones / fuente y trazabilidad
+  ---
+  duration_ms: 0.219482
+  type: 'test'
+  ...
+# Subtest: graph layout has three columns and no overlapping rows
+ok 21 - graph layout has three columns and no overlapping rows
+  ---
+  duration_ms: 8.757745
+  type: 'test'
+  ...
+# Subtest: relationship links drive dashed contextual edges
+ok 22 - relationship links drive dashed contextual edges
+  ---
+  duration_ms: 7.307702
+  type: 'test'
+  ...
+# Subtest: inventory is paginated, filterable and marks Muestra vs Documento
+ok 23 - inventory is paginated, filterable and marks Muestra vs Documento
+  ---
+  duration_ms: 2.047319
+  type: 'test'
+  ...
+# Subtest: home shows attention first and honest snapshot line
+ok 24 - home shows attention first and honest snapshot line
+  ---
+  duration_ms: 0.923492
+  type: 'test'
+  ...
+# Subtest: provenance view declares snapshot source, never live data
+ok 25 - provenance view declares snapshot source, never live data
+  ---
+  duration_ms: 0.560924
+  type: 'test'
+  ...
+# Subtest: decision simulation is volatile and reason-gated
+ok 26 - decision simulation is volatile and reason-gated
+  ---
+  duration_ms: 0.527678
+  type: 'test'
+  ...
+# Subtest: URL serialisation replaces storage: hash entity + params
+ok 27 - URL serialisation replaces storage: hash entity + params
+  ---
+  duration_ms: 1.409347
+  type: 'test'
+  ...
+# Subtest: search indexes every entity with breadcrumb context
+ok 28 - search indexes every entity with breadcrumb context
+  ---
+  duration_ms: 0.272563
+  type: 'test'
+  ...
+# Subtest: quick preview inspector renders connections and source
+ok 29 - quick preview inspector renders connections and source
+  ---
+  duration_ms: 0.787617
+  type: 'test'
+  ...
+# Subtest: CSP keeps scripts strict but allows the v4 inline-style layout
+ok 30 - CSP keeps scripts strict but allows the v4 inline-style layout
+  ---
+  duration_ms: 0.17633
+  type: 'test'
+  ...
+# Subtest: clipped elements always carry a readable title
+ok 31 - clipped elements always carry a readable title
+  ---
+  duration_ms: 0.071163
+  type: 'test'
+  ...
+# Subtest: snapshot: real rows, totals not reconciled artificially
+ok 32 - snapshot: real rows, totals not reconciled artificially
+  ---
+  duration_ms: 2.502237
+  type: 'test'
+  ...
+# Subtest: duplicate composite key rejected; repeated task IDs across cycles preserved
+ok 33 - duplicate composite key rejected; repeated task IDs across cycles preserved
+  ---
+  duration_ms: 2.587647
+  type: 'test'
+  ...
+# Subtest: null/invalid counts are unknown, zero remains zero
+ok 34 - null/invalid counts are unknown, zero remains zero
+  ---
+  duration_ms: 0.578319
+  type: 'test'
+  ...
+# Subtest: reject explicitly foreign project scope and malformed payload
+ok 35 - reject explicitly foreign project scope and malformed payload
+  ---
+  duration_ms: 1.416008
+  type: 'test'
+  ...
+# Subtest: live data replaces snapshot, authorized same-origin GET, never mutation
+ok 36 - live data replaces snapshot, authorized same-origin GET, never mutation
+  ---
+  duration_ms: 0.943275
+  type: 'test'
+  ...
+# Subtest: authentication and invalid live envelope fail closed
+ok 37 - authentication and invalid live envelope fail closed
+  ---
+  duration_ms: 0.723105
+  type: 'test'
+  ...
+# Subtest: strict scripts, no storage and no external runtime transport
+ok 38 - strict scripts, no storage and no external runtime transport
+  ---
+  duration_ms: 5.609816
+  type: 'test'
+  ...
+# Subtest: readDrill fetches scoped payload, live-gated, same-origin GET
+ok 39 - readDrill fetches scoped payload, live-gated, same-origin GET
+  ---
+  duration_ms: 0.428434
+  type: 'test'
+  ...
+# Subtest: readDrill rejects non-live / not-ok envelope
+ok 40 - readDrill rejects non-live / not-ok envelope
+  ---
+  duration_ms: 0.711586
+  type: 'test'
+  ...
+# Subtest: apiCall hits /api/<tool>?qs, returns data, throws on !ok
+ok 41 - apiCall hits /api/<tool>?qs, returns data, throws on !ok
+  ---
+  duration_ms: 1.630078
+  type: 'test'
+  ...
+# Subtest: md sanitizer: escapes HTML and refuses javascript:/data: URLs
+ok 42 - md sanitizer: escapes HTML and refuses javascript:/data: URLs
+  ---
+  duration_ms: 1.074897
+  type: 'test'
+  ...
+# Subtest: md renders subset: headings, lists, tables, code, bold
+ok 43 - md renders subset: headings, lists, tables, code, bold
+  ---
+  duration_ms: 0.842663
+  type: 'test'
+  ...
+# Subtest: no mutation verbs or POST in app source
+ok 44 - no mutation verbs or POST in app source
+  ---
+  duration_ms: 1.40787
+  type: 'test'
+  ...
+# Subtest: scope path: nested, absent, malformed, cycle
+ok 45 - scope path: nested, absent, malformed, cycle
+  ---
+  duration_ms: 1.198209
+  type: 'test'
+  ...
+# Subtest: same local identity in separate scopes never contaminates collection
+ok 46 - same local identity in separate scopes never contaminates collection
+  ---
+  duration_ms: 0.788068
+  type: 'test'
+  ...
+# Subtest: drill refuses wrong scope, absent collections, duplicates and foreign rows
+ok 47 - drill refuses wrong scope, absent collections, duplicates and foreign rows
+  ---
+  duration_ms: 0.575057
+  type: 'test'
+  ...
+# Subtest: local visibility never changes canonical count; null remains unknown
+ok 48 - local visibility never changes canonical count; null remains unknown
+  ---
+  duration_ms: 0.2226
+  type: 'test'
+  ...
+# Subtest: malformed is not empty
+ok 49 - malformed is not empty
+  ---
+  duration_ms: 0.366617
+  type: 'test'
+  ...
+# Subtest: resource store deduplicates, distinguishes failure and retry
+ok 50 - resource store deduplicates, distinguishes failure and retry
+  ---
+  duration_ms: 12.844653
+  type: 'test'
+  ...
+# Subtest: old generation cannot overwrite new response after refresh
+ok 51 - old generation cannot overwrite new response after refresh
+  ---
+  duration_ms: 4.378939
+  type: 'test'
+  ...
+# Subtest: markdown closes list, code and renders column header, blocks arbitrary schemes
+ok 52 - markdown closes list, code and renders column header, blocks arbitrary schemes
+  ---
+  duration_ms: 1.497789
+  type: 'test'
+  ...
+# Subtest: read calls preserve error status and bounded signal; no malformed empty substitution
+ok 53 - read calls preserve error status and bounded signal; no malformed empty substitution
+  ---
+  duration_ms: 2.768678
+  type: 'test'
+  ...
+# Subtest: revoked generation cannot trigger onError from stale request
+ok 54 - revoked generation cannot trigger onError from stale request
+  ---
+  duration_ms: 4.076064
+  type: 'test'
+  ...
+1..54
+# tests 54
+# suites 0
+# pass 54
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 255.820634

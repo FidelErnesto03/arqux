@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>ArqUX Workspace UI — C1-A v0.31</title>
+  <link rel="stylesheet" href="./styles/fonts.css">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <header class="context-bar" aria-label="Contexto del workspace">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <span class="brand-name">ArqUX</span>
+      <span class="workspace-name" id="workspace-name">Workspace local</span>
+      <span class="build-badge">C1-A v0.31</span>
+    </div>
+    <div class="context-tools">
+      <label class="sr-only" for="search">Buscar</label>
+      <input id="search" type="search" placeholder="Buscar proyectos, ciclos, BLPs…" autocomplete="off">
+      <span class="connection" id="connection" title="Estado de conexión">local · offline</span>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Cambiar tema">◐</button>
+      <button id="help-toggle" class="icon-button" type="button" aria-label="Ayuda y atajos">?</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="rail" aria-label="Espacios de primer nivel">
+      <nav id="rail" class="rail-nav"></nav>
+      <div class="rail-footer">
+        <span id="rail-health" class="pill">salud</span>
+      </div>
+    </aside>
+
+    <main id="main" class="workspace" tabindex="-1">
+      <section class="view-frame" aria-label="Marco de vista">
+        <div class="view-head">
+          <div class="module-bar">
+            <div>
+              <p class="eyebrow" id="module-eyebrow">Workspace</p>
+              <h1 id="module-title">Inicio</h1>
+              <p class="module-question" id="module-question"></p>
+            </div>
+            <div class="module-actions" role="group" aria-label="Controles de vista">
+              <label class="sr-only" for="lens">Perspectiva</label>
+              <select id="lens">
+                <option value="mental">Mapa mental</option>
+                <option value="radial">Radial</option>
+                <option value="flow">Flujo</option>
+                <option value="directed">Grafo dirigido</option>
+                <option value="timeline">Timeline</option>
+                <option value="indicators">Indicadores</option>
+                <option value="list">Lista accesible</option>
+              </select>
+              <details class="view-settings">
+                <summary>Ajustes de vista</summary>
+                <div class="settings-panel">
+                  <label for="state">Estado de prueba</label>
+                  <select id="state">
+                    <option value="normal">Normal</option>
+                    <option value="empty">Vacío</option>
+                    <option value="loading">Carga</option>
+                    <option value="partial">Parcial</option>
+                    <option value="error">Error</option>
+                    <option value="no-permission">Sin permiso</option>
+                  </select>
+                </div>
+              </details>
+              <button id="zoom-out" class="icon-button" type="button" aria-label="Alejar">−</button>
+              <span id="zoom-label" class="zoom-label">Z1 · 100%</span>
+              <button id="zoom-in" class="icon-button" type="button" aria-label="Acercar">+</button>
+              <span id="camera-label" class="camera-label" aria-label="Zoom de cámara">C · 100%</span>
+              <button id="fit" class="icon-button" type="button" aria-label="Encuadrar y restablecer cámara" title="Encuadrar y restablecer cámara">0</button>
+              <button id="inspector-toggle" class="icon-button" type="button" aria-label="Abrir inspector">i</button>
+              <button id="list-toggle" class="icon-button" type="button" aria-pressed="false" aria-label="Alternar lista accesible">≡</button>
+            </div>
+          </div>
+          <p class="view-count" id="view-count"></p>
+        </div>
+
+        <div class="view-body">
+          <section id="kpi-strip" class="kpi-strip" aria-label="Indicadores del workspace"></section>
+          <div id="state-banner" class="state-banner" hidden role="status"></div>
+          <div id="module-strip" class="module-strip" aria-label="Resumen del módulo"></div>
+
+          <section class="canvas-shell" aria-label="Lienzo visual">
+            <div id="canvas-toolbar" class="canvas-toolbar" aria-label="Agrupación y filtro del lienzo"></div>
+            <div id="canvas" class="canvas" role="group" aria-label="Lienzo de entidades"></div>
+            <div id="coach" class="coach" role="status" aria-live="polite" hidden></div>
+            <button id="overview-chip" class="overview-chip" type="button" hidden>Ver todo</button>
+            <div id="list-wrap" class="list-wrap" hidden>
+              <table id="accessible-list">
+                <caption>Alternativa textual del lienzo</caption>
+                <thead>
+                  <tr><th scope="col">Entidad</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col">Padre</th><th scope="col">Fuente</th><th scope="col">Completitud</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <div id="module-panels" class="module-panels"></div>
+          <div class="legend" id="legend" aria-label="Leyenda"></div>
+        </div>
+
+        <div class="view-foot">
+          <nav class="view-crumb" id="breadcrumb" aria-label="Ruta de navegación"></nav>
+          <div class="view-actions" id="view-actions" role="group" aria-label="Acciones de la vista"></div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="Inspector" aria-live="polite"></aside>
+  </div>
+
+  <div id="status" class="sr-only" aria-live="polite"></div>
+  <div id="help-dialog" class="help-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <h2 id="help-title">Atajos y ayuda</h2>
+    <ul>
+      <li><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd>: recorrer controles y nodos.</li>
+      <li><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>: mover foco en el lienzo.</li>
+      <li><kbd>Enter</kbd> / <kbd>Espacio</kbd>: focalizar entidad.</li>
+      <li><kbd>Espacio</kbd> sobre un nodo: plegar/desplegar su rama (se guarda en la URL).</li>
+      <li>Rueda o pinch: zoom de cámara; arrastrar: desplazar; <kbd>0</kbd>: encuadrar.</li>
+      <li>Doble clic en un nodo: saltar al foco de esa entidad.</li>
+      <li><kbd>Esc</kbd>: cerrar inspector o diálogo.</li>
+      <li><kbd>Alt</kbd>+<kbd>←</kbd>: volver al origen exacto.</li>
+      <li><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd>: zoom y encuadre.</li>
+      <li><kbd>/</kbd>: buscar.</li>
+      <li>Vista lista: alternativa de precisión con la misma información.</li>
+    </ul>
+    <button id="help-close" class="primary" type="button">Cerrar</button>
+  </div>
+
+  <script type="module" src="./src/app.mjs"></script>
+</body>
+</html>

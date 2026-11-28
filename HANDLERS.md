@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-11-22
+verified: 2026-11-28
 ---
 
 <!-- DOC-BRAND -->
@@ -52,6 +52,7 @@ Verify one AC in §12.
 |---|---|---|---|---|
 | `ac_id` | `string` | **sí** | — | AC ID like AC-01 |
 | `bp_id` | `string` | **sí** | — |  |
+| `cycle` | `string` | no | — |  |
 | `evidence` | `string` | no | — | Evidence if verified |
 | `path` | `string` | no | — |  |
 | `reason` | `string` | no | — | Reason if failed |
@@ -112,10 +113,11 @@ Executor claims the Blueprint. ready → in_progress + implicit executor assignm
 | `bp_id` | `string` | **sí** | — |  |
 | `cycle` | `string` | no | — |  |
 | `path` | `string` | no | — |  |
+| `scope` | `string` | no | sequential | sequential (whole BLP, one live claim) or task:T-N.N (only that task; parallel claims allowed). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -166,6 +168,7 @@ Execute a Blueprint: verify §3 preconditions, run §14 tasks sequentially, veri
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — | Blueprint ID. |
 | `content` | `string` | no | — | CORTEX content with keys bp_id, evidence, fail_reason. |
+| `cycle` | `string` | no | — |  |
 | `dry_run` | `boolean` | no | False | If true, report what would happen without modifying state. |
 | `path` | `string` | no | — |  |
 
@@ -203,8 +206,9 @@ Set/repair Blueprint frontmatter scalars (title, cycle) — the sanctioned write
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
-| `cycle` | `string` | no | — | New cycle id (optional). |
+| `cycle` | `string` | no | — | New cycle VALUE to write (optional). |
 | `path` | `string` | no | — |  |
+| `target_cycle` | `string` | no | — | Cycle to LOOK the blueprint up in — not the value written. |
 | `title` | `string` | no | — | New title (optional; derived from body if omitted). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -311,12 +315,13 @@ GUIDE MODE: creates or finds the BLP and returns the next pending section. Agent
 
 ### `blueprint.task`
 
-Update one task's checkbox in §14. Status: in_progress/completed.
+Claim or close ONE task in §14. in_progress writes a claim (agent, timestamp, scope) to disk BEFORE the work runs; completed requires evidence and writes it under the task. The blueprint is the resume map.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
-| `evidence` | `string` | no | — | Optional evidence note |
+| `cycle` | `string` | no | — | Cycle to resolve the id in; required when the id exists in several cycles. |
+| `evidence` | `string` | no | — | Required when status=completed: what the task achieved. |
 | `path` | `string` | no | — |  |
 | `status` | `string` | **sí** | — |  |
 | `task_id` | `string` | **sí** | — | Task ID like T-1.1 |
@@ -760,7 +765,7 @@ Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation
 
 ### `cortex.migrate`
 
-Migrate a .cortex file by applying a named transform (reseccionar|resigilar). Writes atomically (BLP-010 meta-handler). Supports dry_run mode.
+Migrate a .cortex file by applying a named transform (reseccionar|resigilar|legacy_task|add-dialect). add-dialect repairs G010 artifacts (adds $0:format + missing sigil declarations, byte-preserving). Writes atomically. Supports dry_run mode.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2207,6 +2212,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-22 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-28 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

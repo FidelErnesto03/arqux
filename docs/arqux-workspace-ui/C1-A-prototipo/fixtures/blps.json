@@ -1,0 +1,35 @@
+[
+  {
+    "synthetic": true,
+    "id": "BLP-001",
+    "cycle": "CYCLE-01",
+    "title": "Preparar fixtures",
+    "status": "done",
+    "tasks_total": 5,
+    "tasks_done": 5,
+    "acs_total": 3,
+    "acs_verified": 3
+  },
+  {
+    "synthetic": true,
+    "id": "BLP-002",
+    "cycle": "CYCLE-01",
+    "title": "Vista de workspace",
+    "status": "in_progress",
+    "tasks_total": 6,
+    "tasks_done": 3,
+    "acs_total": 4,
+    "acs_verified": 1
+  },
+  {
+    "synthetic": true,
+    "id": "BLP-003",
+    "cycle": "CYCLE-02",
+    "title": "Verificación de evidencia",
+    "status": "done",
+    "tasks_total": 4,
+    "tasks_done": 4,
+    "acs_total": 2,
+    "acs_verified": 2
+  }
+]

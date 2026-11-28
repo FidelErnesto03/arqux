@@ -129,7 +129,7 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "Autonomy (autonomía)": ("loop", "loop-watch", "protocol"),
     "Sessions & runtime (sesiones)": (
-        "serve", "session-bridge", "comms-serve", "comms-doctor",
+        "serve", "serve-ui", "session-bridge", "comms-serve", "comms-doctor",
         "voice-serve", "voice-doctor", "voice-daemon",
     ),
     "Diagnosis & maintenance (diagnóstico)": (
@@ -256,6 +256,24 @@ def cmd_serve(verbose: bool):
     """Start the MCP server on stdio."""
     from .server import run_server
     run_server(verbose=verbose)
+
+
+@main.command("serve-ui")
+@click.option("--path", default=None, help="Workspace root (defaults to cwd).")
+@click.option("--static", default=None, help="Override frontend dist/ directory.")
+@click.option("--port", default=0, type=int, help="Port (0 = ephemeral).")
+@click.option("--token", default=None, help="Bootstrap token (generated if omitted).")
+def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None):
+    """Start the embedded read-only UI portal (C1-B).
+
+    Serves the workbench frontend and a read-only dispatcher equivalent to
+    the MCP stdio path — same REGISTRY, same PermissionContext, so HTTP and
+    stdio return identical payloads. One listener per workspace (owner lock,
+    ADR-002); no mutations exposed.
+    """
+    from .serve_ui import run_ui_server
+
+    sys.exit(run_ui_server(path=path, static=static, port=port, token=token))
 
 
 @main.command("loop-watch")

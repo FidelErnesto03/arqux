@@ -92,8 +92,12 @@ def _complete_all_tasks(arqux_env, bp_id: str) -> None:
     import re
 
     for tid in re.findall(r"\*\*(T-\d+\.\d+):\*\*", body):
+        # BLP-005: closing a task now requires evidence. This helper exists to
+        # drive a blueprint to completion, so it supplies the minimal evidence
+        # a real executor would have to supply too.
         task_blueprint(
             bp_id, tid, "completed",
+            evidence=f"legacy-compat fixture: {tid} done",
             path=str(arqux_env.proj_root), ctx=arqux_env.exec_ctx,
         )
 

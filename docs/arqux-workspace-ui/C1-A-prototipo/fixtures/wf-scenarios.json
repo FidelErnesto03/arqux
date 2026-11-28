@@ -1,0 +1,12 @@
+[
+  {"synthetic": true, "id": "WF-01", "name": "Explorar workspace", "description": "Ver proyectos, ciclos y BLPs.", "expected": "Mapa y lista coherentes."},
+  {"synthetic": true, "id": "WF-02", "name": "Abrir ciclo", "description": "Seleccionar un ciclo y ver sus BLPs.", "expected": "Detalle de ciclo con BLPs."},
+  {"synthetic": true, "id": "WF-03", "name": "Abrir BLP", "description": "Seleccionar un BLP y ver estado y criterios.", "expected": "Detalle de BLP."},
+  {"synthetic": true, "id": "WF-04", "name": "Revisar decisiones", "description": "Ver decisiones pendientes simuladas.", "expected": "Banner SIMULADO y acciones."},
+  {"synthetic": true, "id": "WF-05", "name": "Aprobar simulado", "description": "Aprobar una decisión en modo simulación.", "expected": "Estado simulado, sin governance."},
+  {"synthetic": true, "id": "WF-06", "name": "Denegar simulado", "description": "Denegar una decisión en modo simulación.", "expected": "Estado simulado, sin governance."},
+  {"synthetic": true, "id": "WF-07", "name": "Ver evidencia", "description": "Revisar evidencia y verificación.", "expected": "Lista legible y accesible."},
+  {"synthetic": true, "id": "WF-08", "name": "Navegar grafo por teclado", "description": "Recorrer nodos con flechas y seleccionar.", "expected": "Foco visible y detalle."},
+  {"synthetic": true, "id": "WF-09", "name": "Usar lista alternativa", "description": "Cambiar el grafo por la tabla accesible.", "expected": "Misma información en tabla."},
+  {"synthetic": true, "id": "WF-10", "name": "Previsualizar loop", "description": "Completar formulario y ver JSON efímero.", "expected": "Preview sin guardar ni exportar."}
+]

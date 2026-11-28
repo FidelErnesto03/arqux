@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>ArqUX Workspace UI — C1-A v0.31</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./styles/fonts.css">
+  <link rel="stylesheet" href="./styles/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#inner">Saltar al contenido</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navegación del workspace">
+      <button class="brand" data-go="w"><svg class="brand-symbol" viewBox="340 20 860 960" aria-hidden="true"><path fill="#091926" d="M425 279C398 287 381 309 381 339L381 670Q381 711 416 733L728 921Q768 946 808 921L1121 734Q1156 713 1156 671L1156 332Q1156 308 1138 295Q1130 290 1124 306L1063 355L1063 649Q1063 676 1040 690L790 839Q768 852 746 839L495 690Q472 676 472 650L472 326Z"/><path fill="#091926" d="M541 352L738 234Q768 216 794 233L918 309Q923 313 914 319L857 357Q849 363 841 357L783 319Q768 309 752 319L627 394Q612 403 612 420L612 567Q612 582 627 591L751 663Q768 673 784 663L907 591Q922 582 922 566L922 458Q922 449 931 443L990 405Q999 399 999 410L999 592Q999 622 974 637L794 749Q768 765 742 749L559 638Q535 622 535 592L535 380Q535 362 541 352Z"/><path fill="#D77A00" d="M430 252L676 100Q767 47 858 99L1070 228Q1101 246 1100 278Q1099 302 1074 319L875 446Q861 454 861 469L861 534Q861 547 849 555L784 594Q768 603 752 594L687 555Q673 547 673 531L673 449Q673 438 685 430L749 390Q766 380 781 389L811 406Q820 412 829 406L990 303Q1003 293 991 280L847 191Q768 139 689 190L485 317Q476 323 472 333Q451 315 432 310Q399 293 430 252Z"/></svg><span>ArqUX<small>Workspace</small></span></button>
+      <button class="search" data-act="search" id="searchButton"></button>
+      <div id="nav"></div>
+      <div class="spacer"></div>
+      <div class="local"><span class="dot" aria-hidden="true"></span>Local · snapshot documental</div>
+    </aside>
+    <main class="main">
+      <header class="top">
+        <button class="iconbtn mobilemenu" data-act="menu" aria-label="Menú">☰</button>
+        <button class="iconbtn" id="back" data-act="back" aria-label="Atrás">←</button>
+        <button class="iconbtn" id="forward" data-act="forward" aria-label="Adelante">→</button>
+        <nav class="crumb" id="crumb" aria-label="Ruta actual"></nav>
+        <div class="topright">
+          <span class="badge-build">C1-A v0.31</span>
+          <button class="iconbtn" data-act="search" aria-label="Buscar">⌕</button>
+          <button class="iconbtn" data-act="theme" id="theme" aria-label="Cambiar tema">◐</button>
+          <button class="iconbtn" data-act="help" aria-label="Ayuda">?</button>
+        </div>
+      </header>
+      <div class="tabs" id="tabs" aria-label="Pestañas de trabajo"></div>
+      <div class="surface">
+        <div class="content" id="content"><div class="inner" id="inner" tabindex="-1"></div></div>
+        <aside class="inspector" id="inspector" hidden aria-label="Vista rápida"></aside>
+      </div>
+    </main>
+  </div>
+  <div class="dialogback" id="dialogback" hidden>
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogtitle">
+      <div class="dialogtop"><h2 id="dialogtitle"></h2><button class="iconbtn" data-act="close-dialog" aria-label="Cerrar">×</button></div>
+      <div id="dialogbody"></div>
+    </section>
+  </div>
+  <div class="toast" id="toast" hidden role="status"></div>
+  <div id="status" class="sr-only" aria-live="polite"></div>
+  <script type="module" src="./src/app.mjs"></script>
+</body>
+</html>

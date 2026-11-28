@@ -5,6 +5,7 @@ Simplified lifecycle: create → ready → claim → complete (BLP-004)
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from ...constants import (
@@ -22,6 +23,9 @@ from ._helpers import (
     BP_DRAFT,
     BP_IN_PROGRESS,
     BP_READY,
+    AmbiguousBlueprint,
+    BlueprintCycleClosed,
+    _atomic_persist,
     _blueprints_dir,
     _find_blueprint,
     _find_workspace_template,
@@ -29,6 +33,7 @@ from ._helpers import (
     _now_iso,
     _prefill_from_context,
     _read_blueprint,
+    _require_writable_cycle,
     _resolve_root,
     _section,
     _transition,
@@ -110,12 +115,29 @@ def create_blueprint(
     if cycle:
         cycle_id = cycle
     else:
-        open_cycles = sorted([d.name for d in cycles_base.iterdir() if d.is_dir() and (d / "MANIFEST.md").exists()])
+        from ...timelog_capture import cycle_is_closed
+
+        open_cycles = sorted(
+            d.name
+            for d in cycles_base.iterdir()
+            if d.is_dir() and (d / "MANIFEST.md").exists()
+        )
         if not open_cycles:
-            open_cycles = sorted([d.name for d in cycles_base.iterdir() if d.is_dir()])
+            open_cycles = sorted(d.name for d in cycles_base.iterdir() if d.is_dir())
         if not open_cycles:
             return CortexOUT.error("no cycles — call cycle.create first", code="NOT_FOUND")
-        cycle_id = open_cycles[-1]
+        live = [name for name in open_cycles if not cycle_is_closed(root, name)]
+        # BLP-005 H-07: picking "the last open cycle" is a guess. A guess is
+        # how a blueprint ends up in a cycle nobody asked for. Only a single
+        # candidate is unambiguous enough to be chosen silently.
+        if len(live) > 1:
+            return CortexOUT.error(
+                f"cycle is ambiguous: {len(live)} open cycles "
+                f"({', '.join(live)}). Pass cycle= explicitly.",
+                code="AMBIGUOUS_CYCLE",
+                candidates=live,
+            )
+        cycle_id = live[0] if live else open_cycles[-1]
 
     # Check cycle is in draft (not closed) and validate no placeholders in manifest
     cycle_mf = cycles_base / cycle_id / "MANIFEST.md"
@@ -181,7 +203,7 @@ def create_blueprint(
         )
 
     bp_path = bp_dir / f"{bp_id}.md"
-    bp_path.write_text(body, encoding="utf-8")
+    _atomic_persist(bp_path, body)
 
     # Auto-sync brain context
     sync_brain(
@@ -290,12 +312,15 @@ def ready_blueprint(
     fm["updated_at"] = _now_iso()
     _write_blueprint(bp_path, fm, body)
 
-    # Auto-sync brain context
+    # Auto-sync brain context. The cycle travels with it: writing a focus that
+    # names this blueprint while leaving FCS.cycle stale is what produced the
+    # contradictory entry this Blueprint documents as H-02.
     sync_brain(
         root,
         "blueprint.ready",
         focus=f"Blueprint {bp_id} listo para ejecutar",
         detail=f"{bp_id} {BP_READY}",
+        cycle=fm.get("cycle", "") or cycle,
     )
 
     cycle_id = fm.get("cycle", "")
@@ -343,8 +368,16 @@ def claim_blueprint(
     cycle: str | None = None,
     agent_id: str | None = None,
     ctx: PermissionContext | None = None,
+    scope: str = "sequential",
 ) -> CortexOUT:
     """Executor claims the Blueprint. State → in_progress. Assigns executor implicitly.
+
+    ``scope`` declares how the blueprint will be worked (BLP-005):
+
+    * ``sequential`` (default) — the whole blueprint, one live claim at a time.
+      Taking a second task while another is claimed is refused.
+    * ``task:T-N.N`` — only that task. Several tasks may be claimed in
+      parallel by different agents; the same task may not be claimed twice.
 
     Executor resolution precedence (issue 2026-10-02):
     1. ``agent_id`` param — explicit assignment, governor-only.
@@ -357,9 +390,26 @@ def claim_blueprint(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
+    normalized = (scope or "sequential").strip()
+    if normalized != "sequential" and not re.match(r"^task:T-\d+\.\d+$", normalized):
+        return CortexOUT.error(
+            "scope must be 'sequential' or 'task:T-N.N'",
+            code="INVALID_ARGS",
+            scope=normalized,
+        )
+
+    try:
+        bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
+    except AmbiguousBlueprint as exc:
+        return CortexOUT.error(str(exc), code="AMBIGUOUS_BLUEPRINT", candidates=exc.candidates)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    resolved_cycle = str(fm.get("cycle", "") or cycle or "")
+    try:
+        _require_writable_cycle(root, resolved_cycle)
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     # BLP-022 invariante A: reject before mutating when this project has session
     # identity but none is bound to this execution (E-1805).
@@ -399,6 +449,7 @@ def claim_blueprint(
             caller = active
     fm["status"] = BP_IN_PROGRESS
     fm["executor"] = caller
+    fm["scope"] = normalized
     fm["updated_at"] = _now_iso()
     _write_blueprint(bp_path, fm, body)
 
@@ -409,9 +460,12 @@ def claim_blueprint(
     scope_sync = _sync_session_blp(root, bp_id, fm, ctx)
 
     return CortexOUT.work(
-        f"blueprint.claim ok id={bp_id} executor={caller}",
+        f"blueprint.claim ok id={bp_id} executor={caller} scope={normalized}",
         blueprint_id=bp_id,
         status=BP_IN_PROGRESS,
         executor=caller,
+        scope=normalized,
+        cycle=resolved_cycle,
+        path=str(bp_path),
         **scope_sync,
     )

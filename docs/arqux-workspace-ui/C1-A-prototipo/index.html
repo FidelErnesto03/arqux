@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>ArqUX Workspace UI — C1-A Demo</title>
+  <link rel="stylesheet" href="./styles/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">ArqUX Workspace UI · C1-A</p>
+      <h1>Prototipo offline</h1>
+      <p class="subtitle">Datos sintéticos · sin mutaciones · sin red</p>
+    </div>
+    <div id="demo-banner" class="banner" role="status"></div>
+  </header>
+
+  <nav class="tabs" aria-label="Vistas del prototipo">
+    <button class="tab" type="button" data-view="workspace" aria-current="page">Workspace</button>
+    <button class="tab" type="button" data-view="cycle">Ciclo / BLP</button>
+    <button class="tab" type="button" data-view="decisions">Decisiones</button>
+    <button class="tab" type="button" data-view="evidence">Evidencia</button>
+    <button class="tab" type="button" data-view="loops">Loops</button>
+  </nav>
+
+  <main id="main">
+    <section id="view-workspace" class="view" aria-labelledby="h-workspace">
+      <h2 id="h-workspace">Mapa del workspace</h2>
+      <div class="toolbar" role="group" aria-label="Controles del grafo">
+        <label for="renderer">Motor</label>
+        <select id="renderer">
+          <option value="svg">SVG (recomendado)</option>
+          <option value="canvas">Canvas</option>
+        </select>
+        <button id="toggle-list" type="button" aria-pressed="false">Ver lista accesible</button>
+      </div>
+      <p id="graph-help" class="hint">Navegá con Tab y flechas; Enter o Espacio selecciona. La lista accesible ofrece la misma información.</p>
+      <div id="graph" class="graph" role="group" aria-label="Grafo del workspace" aria-describedby="graph-help"></div>
+      <div id="workspace-list-wrap" class="list-wrap" hidden>
+        <table id="workspace-list">
+          <caption>Alternativa textual del mapa del workspace</caption>
+          <thead>
+            <tr><th scope="col">Nodo</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col">Padre</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="node-detail" class="detail" aria-live="polite"></div>
+    </section>
+
+    <section id="view-cycle" class="view" aria-labelledby="h-cycle" hidden>
+      <h2 id="h-cycle">Ciclos y BLPs</h2>
+      <div id="cycle-cards" class="cards"></div>
+    </section>
+
+    <section id="view-decisions" class="view" aria-labelledby="h-decisions" hidden>
+      <h2 id="h-decisions">Decisiones pendientes</h2>
+      <p class="hint">Los botones son simulación: no escriben evidencia gobernada ni ejecutan handlers.</p>
+      <div id="decision-cards" class="cards"></div>
+    </section>
+
+    <section id="view-evidence" class="view" aria-labelledby="h-evidence" hidden>
+      <h2 id="h-evidence">Evidencia y verificación</h2>
+      <div id="evidence-list" class="list-wrap"></div>
+    </section>
+
+    <section id="view-loops" class="view" aria-labelledby="h-loops" hidden>
+      <h2 id="h-loops">Loops</h2>
+      <p class="hint">El preview es efímero: no se guarda, no se exporta y no escribe CORTEX.</p>
+      <div id="loops-view"></div>
+    </section>
+  </main>
+
+  <div id="status" class="sr-only" aria-live="polite"></div>
+
+  <footer class="app-footer">
+    <p>Prototipo C1-A · datos sintéticos · CSP estricta · sin localStorage · sin telemetría</p>
+  </footer>
+
+  <script type="module" src="./src/main.mjs"></script>
+</body>
+</html>

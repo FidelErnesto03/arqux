@@ -33,11 +33,15 @@ from ..execution import ExecutionError, execute_action
 from ._helpers import (
     BP_BLOCKED,
     BP_DONE,
+    AmbiguousBlueprint,
+    BlueprintCycleClosed,
     _effective_status,
     _find_ac,
     _find_blueprint,
     _mark_table_ac,
     _now_iso,
+    _read_blueprint,
+    _require_writable_cycle,
     _transition,
     _write_blueprint,
 )
@@ -164,20 +168,97 @@ def _preflight_blocker(
     return None
 
 
+def _task_id_of(task: str) -> str | None:
+    """Extract ``T-N.N`` from a §14 task line, when it has one."""
+    match = re.search(r"\*\*(T-\d+\.\d+):\*\*", task)
+    return match.group(1) if match else None
+
+
+def _live_claim(body: str) -> str | None:
+    """Return the first task still marked ``[~]``, i.e. the resume point.
+
+    That marker is the map: an interrupted run left it on disk, so the next
+    run continues from there instead of starting over (BLP-005).
+    """
+    for marker, task_id in re.findall(
+        r"^- \[([ ~x])\] \*\*(T-\d+\.\d+):\*\*", body, re.MULTILINE
+    ):
+        if marker == "~":
+            return task_id
+    return None
+
+
+def _mark_acs_in(body_on_disk: str, body_with_acs: str, ac_ids: list[str]) -> str:
+    """Apply the AC marks computed in memory over the body as it is on disk.
+
+    ``_certify_criteria`` returns a body derived from the snapshot read before
+    the run. The task annotations written during the run are newer than that
+    snapshot, so the AC marks — the only thing that phase changes — are copied
+    line by line onto the current body instead of replacing it.
+    """
+    result = body_on_disk
+    for ac_id in ac_ids:
+        found_before = _find_ac(body_with_acs, ac_id)
+        found_now = _find_ac(result, ac_id)
+        if not found_before or not found_now:
+            continue
+        old_line, ac_format = found_before
+        if ac_format == "table":
+            marked = _mark_table_ac(old_line, "verified")
+            if marked is None:
+                continue
+            result = result.replace(found_now[0], marked, 1)
+        else:
+            result = result.replace(
+                found_now[0], found_now[0].replace(found_now[0][2:5], "[x]", 1), 1
+            )
+    return result
+
+
 def _run_tasks(
     tasks: list[str],
     exec_root: Path,
     ctx: PermissionContext | None,
     fail_reason_override: str,
+    *,
+    bp_id: str,
+    bp_path: Path,
+    scope: str = "sequential",
+    start_at: str | None = None,
 ) -> tuple[list[dict[str, object]], str]:
-    """Phase 1 — run every task through the real executor.
+    """Phase 1 — run every task through the real executor, claiming as it goes.
+
+    BLP-005: the blueprint is the resume map, so the state of each task is on
+    disk *before* the next one starts. ``_run_tasks`` never writes the file
+    itself — it delegates every task to ``task_blueprint``, so the automatic
+    executor cannot bypass the session, cycle, sequence or evidence guards
+    that apply to manual use.
 
     A failure stops the run. Later tasks are not attempted. Returns the
     per-task report and the first failure reason (empty when clean).
     """
+    from .manage import task_blueprint
+
     tasks_report: list[dict[str, object]] = []
     failure_reason = fail_reason_override
+    # ``task_blueprint`` resolves the project root itself; hand it the parent
+    # of the .arqux dir, which is what the rest of the handler API expects.
+    project_path = str(exec_root)
+
     for index, task in enumerate(tasks, start=1):
+        task_id = _task_id_of(task)
+        # Resume point: skip the tasks already closed. Re-read the file —
+        # the body in memory may be older than the claim left by the
+        # interrupted run.
+        if start_at and task_id and task_id != start_at:
+            result = _read_blueprint(bp_path)
+            body_now = result[1] if result else ""
+            if f"- [x] **{task_id}:**" in body_now:
+                tasks_report.append(
+                    {"task": task, "status": "skipped", "index": index,
+                     "reason": "already_completed_before_resume"}
+                )
+                continue
         # Template placeholders are not tasks. A BLP that still carries
         # them was never really filled in, and treating them as work would
         # fail every run for no reason.
@@ -190,7 +271,8 @@ def _run_tasks(
         spec = _task_execution_spec(task)
         if spec is None:
             # A task with no declared action cannot be executed honestly.
-            # Report it rather than pretending.
+            # Report it rather than pretending — and persist the state so the
+            # blueprint records that it was reached.
             tasks_report.append(
                 {"task": task, "status": "unavailable", "index": index,
                  "reason": "no_execution_spec"}
@@ -198,6 +280,21 @@ def _run_tasks(
             failure_reason = failure_reason or f"tarea {task}: sin especificación de ejecución"
             break
         action, params = spec
+
+        # Claim on disk BEFORE the work runs.
+        if task_id:
+            claim = task_blueprint(
+                bp_id, task_id, "in_progress", path=project_path, ctx=ctx,
+            )
+            if claim.profile == "OUT-ERROR":
+                tasks_report.append(
+                    {"task": task, "status": "failed", "index": index,
+                     "reason": claim.message, "code": claim.fields.get("code")}
+                )
+                failure_reason = failure_reason or f"tarea {task}: {claim.message}"
+                break
+            scope = str(claim.fields.get("scope", scope))
+
         try:
             result = execute_action(action, params, ctx=ctx, root=exec_root)
         except ExecutionError as exc:
@@ -214,6 +311,22 @@ def _run_tasks(
             )
             failure_reason = failure_reason or f"tarea {task}: {result.reason}"
             break
+
+        # Close on disk BEFORE taking the next one.
+        if task_id:
+            closed = task_blueprint(
+                bp_id, task_id, "completed",
+                evidence=f"exec:{action}" + (f" -> {result.evidence_ref}" if result.evidence_ref else ""),
+                path=project_path, ctx=ctx,
+            )
+            if closed.profile == "OUT-ERROR":
+                tasks_report.append(
+                    {"task": task, "status": "failed", "index": index,
+                     "reason": closed.message, "code": closed.fields.get("code")}
+                )
+                failure_reason = failure_reason or f"tarea {task}: {closed.message}"
+                break
+
         tasks_report.append(
             {
                 "task": task,
@@ -339,6 +452,7 @@ def execute_blueprint(
     dry_run: bool = False,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    cycle: str | None = None,
 ) -> CortexOUT:
     """Execute a Blueprint: run tasks, certify ACs, then decide the state.
 
@@ -374,9 +488,18 @@ def execute_blueprint(
     exec_root = root.parent
 
     # Find and read the BLP.
-    bp_path, fm, body = _find_blueprint(root, bp_id)
+    try:
+        bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
+    except AmbiguousBlueprint as exc:
+        return CortexOUT.error(str(exc), code="AMBIGUOUS_BLUEPRINT", candidates=exc.candidates)
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
+
+    # BLP-005 H-01: a closed cycle is immutable, even for the executor.
+    try:
+        _require_writable_cycle(root, str(fm.get("cycle", "") or cycle or ""))
+    except BlueprintCycleClosed as exc:
+        return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     # Extract §3 Preconditions, §14 Tasks, and AC items (by content, any
     # section — BLP-004 D-03) from the body.
@@ -396,13 +519,20 @@ def execute_blueprint(
     if blocked_reason is not None:
         return _blocked_result(bp_id, bp_path, blocked_reason, tasks, ac_ids, agent)
 
-    # Consume one attempt up front. It is recorded even on failure: an
-    # attempt that produced no result is still an attempt.
-    fm[ATTEMPTS_KEY] = int(fm.get(ATTEMPTS_KEY, 0) or 0) + 1
+    # Consume one attempt up front — unless this run resumes an interrupted
+    # one. A cut is not a failure (BLP-005 Regla 12): resuming continues the
+    # same attempt, so three interruptions must not exhaust the budget that
+    # only real failures are meant to burn.
+    resumed_from = _live_claim(body)
+    if resumed_from is None:
+        fm[ATTEMPTS_KEY] = int(fm.get(ATTEMPTS_KEY, 0) or 0) + 1
 
     # -- Phase 1: run every task through the real executor. --------------
     tasks_report, failure_reason = _run_tasks(
-        tasks, exec_root, ctx, fail_reason_override
+        tasks, exec_root, ctx, fail_reason_override,
+        bp_id=bp_id, bp_path=bp_path,
+        scope=str(fm.get("scope", "") or "sequential"),
+        start_at=resumed_from,
     )
 
     # A run is clean when at least one task actually executed and none of
@@ -441,7 +571,15 @@ def execute_blueprint(
     if transition_err:
         return CortexOUT.error(transition_err, code="INVALID_STATE")
 
-    _write_verdict(bp_path, fm, new_body, target_state)
+    # The task marks are already on disk — _run_tasks wrote them task by task.
+    # Only the AC marking comes from memory, so it is applied over the file as
+    # it is NOW, not over the snapshot read before the run. Writing the old
+    # body here would erase every claim and completion just persisted, which
+    # is the very defect this Blueprint removes (BLP-005 Regla 1).
+    current = _read_blueprint(bp_path)
+    body_on_disk = current[1] if current else body
+    marked_acs = _mark_acs_in(body_on_disk, new_body, ac_ids)
+    _write_verdict(bp_path, fm, marked_acs, target_state)
 
     # PULSE — telemetry never blocks the governance result.
     with suppress(Exception):

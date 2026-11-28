@@ -1,0 +1,12 @@
+Base ZIP SHA256
+44ec972eff04a970437d7109832b7efe9ce9e7f217c829bbf7cb44dca8556f41  /mnt/data/arqux-workspace-ui-C1B-v031-actual.zip
+git apply --check
+git apply
+build
+
+> arqux-c1a-visual-v031@0.1.0 build:v5
+> node scripts/build.mjs --v5
+
+build ok dist=/tmp/v6verify/C1-A-visual-v031/dist projects=24 arqUX_blps=215
+reversibility check
+OK

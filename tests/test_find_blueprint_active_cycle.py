@@ -79,8 +79,14 @@ def test_fcs_location_agnostic(tmp_path: Path):
     assert "CYCLE-02" in str(bp_path)
 
 
-def test_fallback_newest_without_cycle_hint(tmp_path: Path):
-    """Without a cycle field in FCS:current, fallback picks most recent cycle."""
+def test_fallback_without_hint_refuses_to_guess(tmp_path: Path):
+    """BLP-005 H-05: with no cycle hint and two copies, refuse — never guess.
+
+    This used to assert "most recent cycle wins" (CYCLE-03). That silent choice
+    is how a governed write landed in a different artifact than the caller
+    intended while still answering ok. The contract is now: ambiguity is an
+    error that names the candidates.
+    """
     arqx = tmp_path / ARQUX_DIR
     arqx.mkdir(parents=True)
     (arqx / "brain.cortex").write_text(
@@ -92,9 +98,35 @@ def test_fallback_newest_without_cycle_hint(tmp_path: Path):
         bp_dir = arqx / "cycles" / cycle / "blueprints"
         bp_dir.mkdir(parents=True)
         (bp_dir / "BLP-001.md").write_text(BLP_TEMPLATE.format(title=title, cycle=cycle))
+
+    import pytest
+
+    from arqux.handlers.blueprint._helpers import AmbiguousBlueprint
+
+    with pytest.raises(AmbiguousBlueprint) as exc:
+        _find_blueprint(arqx, "BLP-001")
+
+    assert set(exc.value.candidates) == {"CYCLE-02", "CYCLE-03"}
+
+
+def test_fallback_with_single_copy_still_resolves(tmp_path: Path):
+    """The guard must not break the unambiguous case."""
+    arqx = tmp_path / ARQUX_DIR
+    arqx.mkdir(parents=True)
+    (arqx / "brain.cortex").write_text(
+        "$0\n$2: FOCUS\n"
+        'FCS:current{status:current,what:"test"}\n'
+        "$6: PULSE\n"
+    )
+    bp_dir = arqx / "cycles" / "CYCLE-02" / "blueprints"
+    bp_dir.mkdir(parents=True)
+    (bp_dir / "BLP-001.md").write_text(
+        BLP_TEMPLATE.format(title="only-copy", cycle="CYCLE-02")
+    )
+
     bp_path, fm, _ = _find_blueprint(arqx, "BLP-001")
     assert bp_path is not None
-    assert "CYCLE-03" in str(bp_path)
+    assert "CYCLE-02" in str(bp_path)
 
 
 def test_explicit_cycle_qualifier_wins_over_active_cycle(tmp_path: Path):

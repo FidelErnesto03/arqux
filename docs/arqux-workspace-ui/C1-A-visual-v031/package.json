@@ -1,0 +1,38 @@
+{
+  "name": "arqux-c1a-visual-v031",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "C1-A visual prototype v0.31 \u2014 real-shape snapshot, offline, no mutations.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "a11y": "node scripts/a11y.mjs",
+    "a11y:contrast": "node scripts/contrast.mjs",
+    "visual": "node scripts/visual.mjs",
+    "p0": "node scripts/p0.mjs",
+    "captures": "node scripts/captures.mjs",
+    "bakeoff": "node scripts/bakeoff.mjs",
+    "conformance": "node scripts/conformance.mjs",
+    "gates": "node scripts/gates.mjs",
+    "snapshot": "node scripts/snapshot.mjs",
+    "reconcile": "node scripts/reconcile.mjs",
+    "metrics": "node scripts/metrics.mjs",
+    "deriva": "node scripts/deriva.mjs",
+    "sbom": "node scripts/sbom.mjs",
+    "check:offline": "node scripts/check-offline.mjs",
+    "check:render": "node scripts/check-render.mjs",
+    "check:storage": "node scripts/check-storage.mjs",
+    "check:fixtures": "node scripts/check-fixtures.mjs",
+    "smoke:demo": "node scripts/smoke-demo.mjs",
+    "stress": "node scripts/stress.mjs",
+    "verify:c1b": "node scripts/verify-c1b.mjs",
+    "demo": "node scripts/build.mjs && node scripts/demo.mjs",
+    "build:v5": "node scripts/build.mjs --v5",
+    "test:v5": "node --test tests/v5.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -7,6 +7,7 @@ Private helpers, shared constants, and the read-only handler functions
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,37 @@ from ...state import find_write_project_root, read_brain
 BLUEPRINT_TEMPLATE = "BLP_TEMPLATE.md"
 MAX_VERIFICATION_LOOPS = 3
 LEARNING_GATE = "has_learning_recorded"
+
+
+class AmbiguousBlueprint(LookupError):
+    """A ``bp_id`` exists in more than one cycle and no cycle was given.
+
+    Raised instead of silently picking "the most recent" (BLP-005 H-05): that
+    silent choice is how a governed write lands in a different artifact than
+    the caller intended while still returning ok.
+    """
+
+    def __init__(self, bp_id: str, candidates: list[str]) -> None:
+        self.bp_id = bp_id
+        self.candidates = candidates
+        listed = ", ".join(candidates)
+        super().__init__(
+            f"blueprint {bp_id} is ambiguous: found in {len(candidates)} cycles "
+            f"({listed}). Pass cycle= or use a qualified id CICLO/{bp_id}."
+        )
+
+
+class BlueprintCycleClosed(PermissionError):
+    """A write was attempted against a closed cycle (BLP-005 H-01)."""
+
+    def __init__(self, cycle: str) -> None:
+        self.cycle = cycle
+        super().__init__(
+            f"cycle {cycle} is closed. A closed cycle is immutable: "
+            f"no blueprint in it may be written."
+        )
+
+
 QUALITY_GATES = [
     "has_clear_objective",
     "has_verifiable_preconditions",
@@ -145,6 +177,51 @@ def _truthy(value: Any) -> bool:
     return bool(value)
 
 
+def _atomic_persist(path: Path, content: str, *, lock: bool = True) -> str:
+    """Persist *content* to *path* atomically and return the sha256 written.
+
+    This is the ONLY place in the blueprint package that touches a BLP file
+    on disk (BLP-005 H-06 / Regla 13). Every write route — ``_write_blueprint``,
+    ``create_blueprint`` and ``_find_or_create_blueprint`` — converges here so
+    no path can silently escape atomicity or the lock.
+
+    The write goes to a temporary sibling in the SAME directory (``os.replace``
+    is only atomic within a filesystem) and is swapped into place after
+    ``fsync``. The read-back hash lets callers prove the effect landed instead
+    of trusting an ``ok`` (BLP-005 H-04).
+    """
+    import hashlib
+    import os
+    import tempfile
+
+    from ...concurrency import file_lock
+
+    path = Path(path)
+    data = content.encode("utf-8")
+
+    if not lock:
+        path.write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
+
+    lock_path = path.with_name(path.name + ".lock")
+    with file_lock(lock_path):
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_name, path)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(tmp_name)
+            raise
+
+    return hashlib.sha256(data).hexdigest()
+
+
 def _write_blueprint(path: Path, fm: dict[str, Any], body: str) -> None:
     """Write blueprint HCORTEX .md file.
 
@@ -169,7 +246,7 @@ def _write_blueprint(path: Path, fm: dict[str, Any], body: str) -> None:
                 content += f"  {gk}: {'true' if _truthy(fm[gk]) else 'false'},\n"
         content += "}\n"
     content += "---\n\n" + body
-    path.write_text(content, encoding="utf-8")
+    _atomic_persist(path, content)
 
 
 def _read_blueprint(path: Path) -> tuple[dict[str, Any], str] | None:
@@ -296,14 +373,117 @@ def _find_blueprint(
     except Exception:
         pass
 
-    # 4. Fallback: global search (most recent cycle first)
-    for cdir in sorted(cycles_base.iterdir(), reverse=True):
-        bp_path = cdir / BLUEPRINTS_DIR / f"{bp_id}.md"
-        if bp_path.exists():
-            result = _read_blueprint(bp_path)
-            if result:
-                return bp_path, result[0], result[1]
+    # 4. Fallback: global search — but never silently (BLP-005 H-05).
+    # The same BLP-NNN exists in many cycles. Picking "the most recent" here
+    # is how a write lands in the wrong artifact while the handler reports ok.
+    candidates = [
+        cdir.name
+        for cdir in sorted(cycles_base.iterdir(), reverse=True)
+        if (cdir / BLUEPRINTS_DIR / f"{bp_id}.md").exists()
+    ]
+    if len(candidates) > 1:
+        raise AmbiguousBlueprint(bp_id, candidates)
+    if not candidates:
+        return None, None, None
+    bp_path = cycles_base / candidates[0] / BLUEPRINTS_DIR / f"{bp_id}.md"
+    result = _read_blueprint(bp_path)
+    if result:
+        return bp_path, result[0], result[1]
     return None, None, None
+
+
+def _require_writable_cycle(root: Path, cycle: str | None) -> None:
+    """Raise when *cycle* is closed (BLP-005 H-01).
+
+    A closed cycle is immutable: the seal is only meaningful if nothing can
+    write afterwards. Every mutating blueprint route calls this before touching
+    a file, so no handler can reopen a closed cycle by accident.
+    """
+    from ...timelog_capture import cycle_is_closed
+
+    if cycle and cycle_is_closed(root, cycle):
+        raise BlueprintCycleClosed(cycle)
+
+
+#: A claim line written under a task by ``blueprint.task``.
+#: Shape: ``> [<iso>] claim @<agent> scope=<scope>``
+CLAIM_RE = re.compile(
+    r"^>\s*\[(?P<ts>[^\]]+)\]\s*claim\s+@(?P<agent>\S+)\s+scope=(?P<scope>\S+)\s*$"
+)
+#: A completion line written under a task by ``blueprint.task``.
+#: Shape: ``> [<iso>] done @<agent> — <evidence>``
+DONE_RE = re.compile(r"^>\s*\[(?P<ts>[^\]]+)\]\s*done\s+@(?P<agent>\S+)\s*[—-]\s*(?P<evidence>.+)$")
+
+#: A §14 task line, capturing its marker and id.
+TASK_LINE_RE = re.compile(r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>T-\d+\.\d+):\*\*")
+
+
+def _task_block(body: str, task_id: str) -> tuple[int, int] | None:
+    """Return the ``(start, end)`` line span of a task and its annotation block.
+
+    The block starts at the task line and extends over the following indented
+    ``>`` lines, so claim/done notes travel with the task they belong to.
+    """
+    lines = body.splitlines(keepends=True)
+    start = None
+    for index, line in enumerate(lines):
+        match = TASK_LINE_RE.match(line)
+        if match and match.group("task_id") == task_id:
+            start = index
+            break
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines) and lines[end].lstrip().startswith(">"):
+        end += 1
+    return start, end
+
+
+def _parse_claims(body: str) -> dict[str, dict[str, str]]:
+    """Map ``task_id`` to its live claim, for every annotated task in the body.
+
+    A claim is live while the task is marked ``[~]``. Tolerates legacy BLPs
+    with no annotation at all: they simply yield no entries, so old documents
+    keep working (BLP-005 §7 Regla 7).
+    """
+    claims: dict[str, dict[str, str]] = {}
+    lines = body.splitlines()
+    current_task: str | None = None
+    current_marker: str | None = None
+
+    def flush() -> None:
+        if current_task and current_marker == "~" and current_task not in claims:
+            claims[current_task] = {}
+
+    for line in lines:
+        match = TASK_LINE_RE.match(line)
+        if match:
+            flush()
+            current_task = match.group("task_id")
+            current_marker = match.group("marker")
+            continue
+        if current_task is None:
+            continue
+        stripped = line.strip()
+        claim = CLAIM_RE.match(stripped)
+        if claim and current_marker == "~":
+            claims[current_task] = {
+                "agent": claim.group("agent"),
+                "ts": claim.group("ts"),
+                "scope": claim.group("scope"),
+            }
+    flush()
+    return claims
+
+
+def _task_has_evidence(body: str, task_id: str) -> bool:
+    """True when the task carries a ``done`` note with non-empty evidence."""
+    span = _task_block(body, task_id)
+    if span is None:
+        return False
+    start, end = span
+    lines = body.splitlines()[start:end]
+    return any(DONE_RE.match(line.strip()) for line in lines)
 
 
 def _resolve_blueprint_path(root: Path, bp_id: str, *, path_hint: str | None = None) -> Path | None:
@@ -369,7 +549,12 @@ def _find_ac(body: str, ac_id: str) -> tuple[str, str] | None:
     or ``None`` when the AC is not present in either format.
     """
     esc = re.escape(ac_id)
-    m = re.search(rf"^(- \[[ ~x]\] \*\*{esc}:\*\* .+)$", body, re.MULTILINE)
+    # The id may carry a short annotation before the closing `:**` — e.g.
+    # ``**AC-07 (H-06):**`` — which is how a criterion records the finding it
+    # traces to. Requiring a bare ``AC-NN:`` made those criteria invisible.
+    m = re.search(
+        rf"^(- \[[ ~x]\] \*\*{esc}(?:\s*\([^)]*\))?:\*\* .+)$", body, re.MULTILINE
+    )
     if m:
         return m.group(1), "checkbox"
     m = re.search(rf"^(\|\s*{esc}\s*\|[^\n]+)$", body, re.MULTILINE)
@@ -441,9 +626,22 @@ def _missing_required_artifacts(body: str, project_root: Path) -> list[str]:
 
 def _validate_execution_complete(body: str, evidence: str | None) -> dict[str, Any]:
     errors: dict[str, Any] = {}
+    # ``[~]`` counts as unfinished: a live claim is work in flight, not work done.
     pending_tasks = _unchecked_items(body, 14, "T")
     if pending_tasks:
         errors["missing_tasks"] = pending_tasks
+    # A task marked [x] with no done note is a claim of completion nobody can
+    # verify — exactly the BLP-004 pattern this Blueprint exists to stop.
+    section = _section(body, 14)
+    unproven = [
+        task_id
+        for marker, task_id in re.findall(
+            r"^- \[([ ~x])\] \*\*(T-\d+\.\d+):\*\*", section, re.MULTILINE
+        )
+        if marker == "x" and not _task_has_evidence(body, task_id)
+    ]
+    if unproven:
+        errors["tasks_without_evidence"] = sorted(set(unproven))
     if _has_required_validation_rows(body) and not evidence:
         errors["missing_validations"] = ["completion evidence is required for declared validations"]
     return errors

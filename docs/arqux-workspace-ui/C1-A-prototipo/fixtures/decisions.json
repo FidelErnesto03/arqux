@@ -1,0 +1,24 @@
+[
+  {
+    "synthetic": true,
+    "id": "SIM-001",
+    "capability": "blueprint.complete",
+    "target_type": "BLP",
+    "target_id": "BLP-002",
+    "expected_revision": "rev-7",
+    "status": "pending",
+    "requested_by": "agente-demo",
+    "summary": "Completar BLP-002 tras verificar criterios."
+  },
+  {
+    "synthetic": true,
+    "id": "SIM-002",
+    "capability": "blueprint.re_delegate",
+    "target_type": "BLP",
+    "target_id": "BLP-001",
+    "expected_revision": "rev-3",
+    "status": "pending",
+    "requested_by": "agente-demo",
+    "summary": "Reabrir BLP-001 por evidencia incompleta."
+  }
+]

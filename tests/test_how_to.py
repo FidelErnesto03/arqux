@@ -6,7 +6,8 @@ from arqux.handlers.handler import _load_guides, how_to
 
 _TOPICS = {
     "sesion_boot", "cambiar_identidad", "ciclo_blueprint",
-    "tarea_blueprint_checkbox", "evidencia_pulse", "editar_skill_local",
+    "tarea_blueprint_checkbox", "reanudar_blueprint",
+    "evidencia_pulse", "editar_skill_local",
     "checkpoint_wrk", "cerrar_sesion", "registro_tiempo", "respaldos",
     "loops_autonomos", "leer_evidencia", "lecciones", "ciclo_skill",
     "pausa_reanudacion", "recuperar_blueprint", "buscar_corpus",
