@@ -1,3 +1,8 @@
+// DEPRECATED (BLP-010 hygiene): puerta heredada de C1-A-prototipo (V4, 100% offline).
+// Prohíbe todo fetch()/XHR/WebSocket, lo cual es incompatible POR DISEÑO con C1-B,
+// que requiere lectura viva al servidor embebido (connect-src 'self').
+// Se conserva como referencia histórica; NO es una puerta válida para C1-B/V6.
+// Sucesor: no aplica — la validación offline fue sustituida por los harnesses V6 (cdp/serve_ui).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
