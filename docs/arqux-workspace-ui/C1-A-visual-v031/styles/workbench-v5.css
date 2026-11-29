@@ -84,3 +84,5 @@ body.dark .source-warning.frozen{background:#2a2114}
 @media(max-width:700px){.home .head h1{font-size:22px}}
 /* quiet focus: keep keyboard a11y but soften the visible ring on home */
 .home h1:focus-visible,.home h2:focus-visible,.home h3:focus-visible{outline:none}
+/* provenance: visible data source under each chart (framework honesty rule) */
+.home .src{font-size:10px;color:var(--muted);letter-spacing:.3px;border-top:1px solid var(--line);padding-top:6px;margin-top:4px;width:100%;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;opacity:.85}
