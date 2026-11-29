@@ -14,6 +14,9 @@ Handlers:
     indicators.cycle — cycle-level indicators (status, blueprints, tasks,
         closing gate, attention). A slice of collect_project — the same
         computation the portal's cycle view renders.
+    indicators.blueprint — blueprint-level indicators (contract gates,
+        §14 execution, identity, evidence). The blueprint's own question is
+        'what did this contract promise and where does it stand'.
 
 The Architect directive (CYCLE-18): every number the portal draws must come
 from the MCP. This handler is that single source; ``serve_ui`` reuses the same
@@ -24,7 +27,7 @@ diverge.
 from __future__ import annotations
 
 from ..cortex_out import CortexOUT
-from ..indicators import collect_cycle, collect_project, collect_workspace
+from ..indicators import collect_blueprint, collect_cycle, collect_project, collect_workspace
 from ..permissions import PermissionContext
 from ..state import find_project_root, find_workspace_root
 
@@ -96,6 +99,43 @@ def cycle(
     return CortexOUT.work("cycle indicators", **data)
 
 
+def blueprint(
+    path: str | None = None,
+    blueprint: str | None = None,
+    cycle: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Blueprint-level indicators — the same numbers the portal's blueprint
+    view draws.
+
+    ``blueprint`` is required (the id exists across cycles, so ``cycle``
+    disambiguates); absent or ambiguous ids return NOT_FOUND — we never
+    guess which contract the caller meant.
+    """
+    if not blueprint:
+        return CortexOUT.error(
+            "blueprint id required — e.g. blueprint=BLP-003",
+            code="INVALID_ARGS",
+        )
+    gov = find_project_root(start=path)
+    if gov is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+    ws_gov = find_workspace_root(start=path)
+    if ctx is None:
+        ctx = PermissionContext.from_env()
+    data = collect_blueprint(
+        gov.parent, blueprint, ctx,
+        ws_root=ws_gov.parent if ws_gov else None,
+        cycle=cycle,
+    )
+    if data is None:
+        return CortexOUT.error(
+            "blueprint not found or ambiguous — pass cycle to disambiguate",
+            code="NOT_FOUND",
+        )
+    return CortexOUT.work("blueprint indicators", **data)
+
+
 handler_schemas = [
     {
         "name": "indicators.workspace",
@@ -129,6 +169,20 @@ handler_schemas = [
                 "path": {"type": "string", "description": "Path inside the project. Defaults to cwd."},
                 "cycle": {"type": "string", "description": "Cycle id (e.g. CYCLE-18). Defaults to the single open cycle when unambiguous."},
             },
+        },
+    },
+    {
+        "name": "indicators.blueprint",
+        "fn": blueprint,
+        "description": "Blueprint-level indicators (contract gates, §14 execution, identity, evidence) — the same computation the portal's blueprint view renders.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path inside the project. Defaults to cwd."},
+                "blueprint": {"type": "string", "description": "Blueprint id (e.g. BLP-003). Required."},
+                "cycle": {"type": "string", "description": "Cycle id to disambiguate when the blueprint exists in several cycles."},
+            },
+            "required": ["blueprint"],
         },
     },
 ]

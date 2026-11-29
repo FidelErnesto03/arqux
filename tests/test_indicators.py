@@ -210,3 +210,84 @@ def test_indicators_cycle_is_slice_of_project(arqux_env, monkeypatch):
 
 def test_indicators_cycle_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_cycle") == "indicators.cycle"
+
+
+def test_indicators_blueprint_registered_and_nano():
+    """T-009: blueprint level of the vision-by-indicators pattern."""
+    assert "indicators.blueprint" in REGISTRY
+    spec = REGISTRY["indicators.blueprint"]
+    assert spec.fn is not None
+
+    from arqux.handlers.handler import NANO_HANDLERS
+
+    assert "indicators.blueprint" in NANO_HANDLERS
+
+
+def test_indicators_blueprint_requires_id(arqux_env, monkeypatch):
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.blueprint"].fn(
+        path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx
+    )
+    fields = _out_fields(out)
+    assert fields.get("code") == "INVALID_ARGS"
+
+
+def test_indicators_blueprint_handler_returns_block(arqux_env, monkeypatch):
+    """The handler returns the blueprint's contract card — gates, §14
+    execution, identity, evidence — the level's own attention form."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.blueprint"].fn(
+        path=str(arqux_env.proj_root), blueprint=arqux_env.bp_id,
+        cycle=arqux_env.cycle_id, ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+
+    assert fields["level"] == "blueprint"
+    assert fields["live"] is True
+    for key in ("project", "blueprint", "contract", "execution", "identity", "attention"):
+        assert key in fields, f"missing indicator block: {key}"
+    assert fields["blueprint"]["id"] == arqux_env.bp_id
+    assert fields["blueprint"]["cycle"] == arqux_env.cycle_id
+    # Contract gates come from the frontmatter — present, not invented.
+    contract = fields["contract"]
+    assert contract["present"] is True
+    assert contract["gates_total"] >= 1
+    assert contract["gates_passed"] <= contract["gates_total"]
+    # §14 execution: the same checklist blueprint.task updates.
+    ex = fields["execution"]
+    assert ex["tasks_total"] >= 1
+    assert ex["tasks_done"] + ex["tasks_in_progress"] + ex["tasks_pending"] == ex["tasks_total"]
+    if ex["tasks_total"]:
+        assert 0.0 <= ex["progress"] <= 1.0
+
+
+def test_indicators_blueprint_unknown_id_errors(arqux_env, monkeypatch):
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.blueprint"].fn(
+        path=str(arqux_env.proj_root), blueprint="BLP-999",
+        ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+    assert fields.get("code") == "NOT_FOUND"
+
+
+def test_indicators_blueprint_is_slice_of_project(arqux_env, monkeypatch):
+    """Parity: blueprint indicators slice collect_project — the same row the
+    project drill serves, never an independent re-read."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    from arqux.indicators import collect_blueprint, collect_project
+
+    proj = collect_project(arqux_env.proj_root, arqux_env.gov_ctx,
+                           ws_root=arqux_env.ws_root)
+    blp = collect_blueprint(arqux_env.proj_root, arqux_env.bp_id,
+                            arqux_env.gov_ctx, ws_root=arqux_env.ws_root,
+                            cycle=arqux_env.cycle_id)
+
+    row = next(b for b in proj["drill"]["blps"] if b["id"] == arqux_env.bp_id)
+    assert blp["blueprint"]["status"] == row["status"]
+    assert blp["blueprint"]["title"] == row["title"]
+    assert blp["blueprint"]["cycle"] == row["cycle"]
+
+
+def test_indicators_blueprint_on_read_allowlist():
+    assert READ_ALLOWLIST.get("indicators_blueprint") == "indicators.blueprint"

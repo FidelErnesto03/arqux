@@ -17,6 +17,7 @@ to zero — the same honesty contract the portal enforces.
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -783,5 +784,144 @@ def collect_cycle(
         },
         "events": proj_ind["events"],          # project-wide; cycle-scoped evidence not supplied
         "agents": proj_ind["agents"],
+        "brain_version": proj_ind["brain_version"],
+    }
+
+
+def collect_blueprint(
+    project_root: Path,
+    blueprint: str,
+    ctx: PermissionContext,
+    ws_root: Path | None = None,
+    cycle: str | None = None,
+) -> dict[str, Any] | None:
+    """Blueprint-level indicators — its own question is not 'what is missing
+    to close' but 'what did this contract promise and where does it stand'.
+
+    The level is derived from THREE shared sources, never an independent
+    re-read: ``collect_project`` supplies the row + project block, the same
+    internal parser ``blueprint.read`` uses supplies the contract
+    (frontmatter ``has_*`` gates, identity, evidence), and the §14 checklist
+    is parsed with the SAME ``_TASK_RE``/``_section_of_offset`` machinery
+    ``blueprint.task`` uses — so portal, drill and agent cannot diverge.
+
+    ``cycle`` disambiguates when the id exists in several cycles; without it
+    the single match wins and several matches are honest ambiguity (None,
+    the caller maps to CYCLE_NOT_FOUND-style ambiguity / NOT_FOUND).
+    """
+    collected = collect_project(project_root, ctx, ws_root=ws_root)
+    proj_ind = collected["indicators"]
+    drill = collected["drill"]
+
+    rows = [b for b in drill["blps"] if b["id"] == blueprint]
+    if cycle:
+        rows = [b for b in rows if b["cycle"] == cycle]
+    if len(rows) != 1:
+        return None  # absent or ambiguous — never guessed
+    row = rows[0]
+    cyc = row["cycle"]
+
+    # Contract body + frontmatter through the same internal parser
+    # blueprint.read uses (deferred import — see collect_cycle).
+    fm: dict[str, Any] = {}
+    body = ""
+    try:
+        from .handlers.blueprint._helpers import _find_blueprint
+
+        _path, fm0, body0 = _find_blueprint(
+            project_root / ARQUX_DIR, blueprint, cycle=cyc
+        )
+        fm = fm0 or {}
+        body = body0 or ""
+    except Exception:
+        fm, body = {}, ""
+
+    def _flag(v: Any) -> bool:
+        return v is True or str(v).rstrip(",").strip().lower() == "true"
+
+    gates = {
+        k: _flag(v) for k, v in fm.items()
+        if k.startswith(("has_", "aligns_"))
+    }
+    markers = [
+        m.strip().strip('"')
+        for m in str(fm.get("blp_markers@", "")).strip("[]").split(",")
+        if m.strip()
+    ]
+
+    # §14 contract tasks — parsed with the machinery blueprint.task uses.
+    tasks: list[dict[str, Any]] = []
+    if body:
+        try:
+            from .handlers.blueprint.manage import _TASK_RE, _section_of_offset
+
+            for m in _TASK_RE.finditer(body):
+                if _section_of_offset(body, m.start()) != "14":
+                    continue
+                line = m.group(1)
+                state = (
+                    "done" if "[x]" in line[:12]
+                    else "in_progress" if "[~]" in line[:12]
+                    else "pending"
+                )
+                mm = re.search(r"T-\d+\.\d+", line)
+                text = line.split(":**", 1)[-1].strip() if ":**" in line else line
+                tasks.append({"id": mm.group(0) if mm else "?", "state": state, "text": text})
+        except Exception:
+            tasks = []
+
+    t_done = sum(1 for t in tasks if t["state"] == "done")
+    t_prog = sum(1 for t in tasks if t["state"] == "in_progress")
+    t_pend = sum(1 for t in tasks if t["state"] == "pending")
+    gates_passed = sum(1 for g in gates.values() if g)
+    evidence = str(fm.get("evidence") or "").strip() or None
+
+    return {
+        "level": "blueprint",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "live": True,
+        "source": "shared computation: arqux.indicators.collect_blueprint (slice of collect_project + blueprint.read parser)",
+        "project": proj_ind["project"],
+        "blueprint": {
+            "id": blueprint,
+            "title": row["title"],
+            "status": row["status"],
+            "cycle": cyc,
+            "project": project_root.name,
+        },
+        "contract": {
+            "present": bool(fm),
+            "markers": markers,
+            "gates": gates,
+            "gates_passed": gates_passed,
+            "gates_total": len(gates),
+            # 'not supplied' stays absent — a missing contract never reads 'ok'
+        },
+        "execution": {
+            "tasks_total": len(tasks),
+            "tasks_done": t_done,
+            "tasks_in_progress": t_prog,
+            "tasks_pending": t_pend,
+            "progress": (t_done / len(tasks)) if tasks else None,
+            "tasks": tasks,
+            "source": "§14 checklist (same _TASK_RE/_section_of_offset as blueprint.task)",
+        },
+        "identity": {
+            "governor": fm.get("governor") or row.get("governor"),
+            "executor": fm.get("executor") or row.get("executor"),
+            "created_at": fm.get("created_at") or None,
+            "updated_at": fm.get("updated_at") or None,
+            "closed_at": fm.get("closed_at") or None,
+            "priority": fm.get("priority") or None,
+            "complexity": fm.get("complexity") or None,
+            "verification_loop": fm.get("verification_loop") or row.get("verification_loop"),
+        },
+        "evidence": evidence,
+        "attention": {
+            "blocked": row["status"] == "blocked",
+            "contract_missing": len(gates) - gates_passed,
+            "tasks_pending": t_pend + t_prog,
+            "has_evidence": evidence is not None,
+        },
         "brain_version": proj_ind["brain_version"],
     }

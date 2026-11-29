@@ -81,6 +81,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `indicators.workspace` | indicators | NANO | todos (lectura) |
 | `indicators.project` | indicators | NANO | todos (lectura) |
 | `indicators.cycle` | indicators | NANO | todos (lectura) |
+| `indicators.blueprint` | indicators | NANO | todos (lectura) |
 | `issue.create` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `issue.list` | issue | FULL | todos (lectura) |
 | `issue.read` | issue | FULL | todos (lectura) |
