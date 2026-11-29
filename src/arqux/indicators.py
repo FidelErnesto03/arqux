@@ -695,7 +695,6 @@ def collect_cycle(
     blocked_blps = [b for b in blps if b["status"] == "blocked"]
     tasks_open = task_state.get("open", 0)
     tasks_blocked = task_state.get("blocked", 0)
-    pending = tasks_open + tasks_blocked + len(blocked_blps)
 
     # The cycle level's own question — 'what is missing to close?' — computed
     # here once so the portal's closing gate and the agent read the same gate.
@@ -715,6 +714,37 @@ def collect_cycle(
             if k.startswith(("has_", "aligns_")):
                 gates[k] = str(v).rstrip(",").strip('"').lower() == "true"
 
+    # H-01/H-02/H-08 remediation (OUT-AUDIT V6): the gate verdict must weigh
+    # EVERYTHING it claims to weigh — manifest gates count in pending, the
+    # seal and the cycle status drive the verdict, and anomalies surface as
+    # honest flags, never as "ready".
+    gates_passed = sum(1 for g in gates.values() if g)
+    gates_total = len(gates)
+    gates_missing = gates_total - gates_passed
+    manifest_absent = manifest is None
+    seal = (manifest or {}).get("seal_sha256") or None
+    is_closed = entry["status"] == "closed"
+    sealed_open = bool(seal) and not is_closed   # seal recorded, cycle open
+    closed_unsealed = is_closed and not seal     # closed without a seal
+
+    pending = (
+        tasks_open + tasks_blocked + len(blocked_blps) + gates_missing
+    )
+
+    # One verdict code — the portal renders labels from it, the agent reads
+    # the same code. A closed cycle is never "ready to close"; a sealed one
+    # that is still open is an anomaly; an absent manifest blocks readiness.
+    if is_closed:
+        verdict = "closed_sealed" if seal else "closed_unsealed"
+    elif sealed_open:
+        verdict = "sealed_open"
+    elif manifest_absent:
+        verdict = "manifest_absent"
+    elif pending == 0:
+        verdict = "ready"
+    else:
+        verdict = "pending"
+
     closing = {
         "tasks_open": tasks_open,
         "tasks_blocked": tasks_blocked,
@@ -731,15 +761,20 @@ def collect_cycle(
                 "status": manifest.get("status"),
                 "closed_at": manifest.get("closed_at") or None,
                 "gates": gates,
-                "gates_passed": sum(1 for g in gates.values() if g),
-                "gates_total": len(gates),
+                "gates_passed": gates_passed,
+                "gates_total": gates_total,
             }
             if manifest
             else {"present": False}
         ),
-        "seal_sha256": (manifest or {}).get("seal_sha256") or None,
+        "seal_sha256": seal,
+        "gates_missing": gates_missing,
+        "manifest_absent": manifest_absent,
+        "sealed_open": sealed_open,
+        "closed_unsealed": closed_unsealed,
+        "verdict": verdict,
         "pending": pending,
-        "ready": pending == 0,
+        "ready": verdict == "ready",
     }
 
     return {
@@ -779,6 +814,11 @@ def collect_cycle(
             "blocked_blps": len(blocked_blps),
             "tasks_open": tasks_open,
             "tasks_blocked": tasks_blocked,
+            "gates_missing": gates_missing,
+            "manifest_absent": manifest_absent,
+            "sealed_open": sealed_open,
+            "closed_unsealed": closed_unsealed,
+            "verdict": verdict,
             "pending": pending,
             "inconsistent": bool(entry.get("inconsistent")),
         },

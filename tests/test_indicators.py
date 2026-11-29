@@ -160,14 +160,55 @@ def test_indicators_cycle_handler_returns_block(arqux_env, monkeypatch):
     # Closing gate: its own attention form — pending conditions, manifest,
     # seal. Absent data stays absent, never coerced.
     closing = fields["closing"]
-    for key in ("tasks_open", "tasks_blocked", "blocked_blps", "pending", "ready", "manifest"):
+    for key in ("tasks_open", "tasks_blocked", "blocked_blps", "pending",
+                "ready", "manifest", "verdict", "gates_missing",
+                "manifest_absent", "sealed_open", "closed_unsealed"):
         assert key in closing, f"missing closing field: {key}"
+    # pending weighs EVERYTHING it claims to weigh — manifest gates count.
     assert closing["pending"] == (
-        closing["tasks_open"] + closing["tasks_blocked"] + closing["blocked_blps"]
+        closing["tasks_open"] + closing["tasks_blocked"]
+        + closing["blocked_blps"] + closing["gates_missing"]
     )
-    assert closing["ready"] == (closing["pending"] == 0)
+    assert closing["ready"] == (closing["verdict"] == "ready")
     # The fixture cycle carries a real MANIFEST.md — surfaced, not invented.
     assert closing["manifest"]["present"] is True
+
+
+def test_indicators_cycle_closing_verdict(arqux_env, monkeypatch):
+    """H-01/H-02/H-08 remediation: the gate's verdict is a code, never
+    inferred. An open cycle with unmet gates is 'pending'; recording a seal
+    on an open cycle flips it to the 'sealed_open' anomaly; a closed cycle
+    without a seal is 'closed_unsealed' — never 'ready to close'."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    from arqux.indicators import collect_cycle
+
+    env = arqux_env
+    cyc = collect_cycle(env.proj_root, env.cycle_id, env.gov_ctx,
+                        ws_root=env.ws_root)
+    closing = cyc["closing"]
+    # Fixture cycle: open, manifest present, no seal — an open cycle with
+    # pending gates (or none) is never 'closed' nor 'sealed_open'.
+    assert closing["manifest_absent"] is False
+    assert closing["closed_unsealed"] is False
+    assert closing["verdict"] in ("pending", "ready")
+    assert closing["ready"] == (closing["verdict"] == "ready")
+    if closing["manifest"].get("gates_total", 0) > 0:
+        # Gates declared but not met — they weigh into pending.
+        assert closing["gates_missing"] > 0
+        assert closing["verdict"] == "pending"
+
+    # Recorded seal on an open cycle -> sealed_open anomaly, never ready.
+    mdir = env.proj_root / ".arqux" / "cycles" / env.cycle_id
+    mf = mdir / "MANIFEST.md"
+    text = mf.read_text(encoding="utf-8")
+    assert text.startswith("---\n"), "fixture MANIFEST.md must carry frontmatter"
+    mf.write_text(text.replace("---\n", "---\nseal_sha256: deadbeef\n", 1),
+                  encoding="utf-8")
+    cyc2 = collect_cycle(env.proj_root, env.cycle_id, env.gov_ctx,
+                         ws_root=env.ws_root)
+    assert cyc2["closing"]["verdict"] == "sealed_open"
+    assert cyc2["closing"]["sealed_open"] is True
+    assert cyc2["closing"]["ready"] is False
 
 
 def test_indicators_cycle_default_resolves_single_open(arqux_env, monkeypatch):

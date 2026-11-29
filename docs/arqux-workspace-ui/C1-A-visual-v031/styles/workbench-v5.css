@@ -103,7 +103,7 @@ body.dark .source-warning.frozen{background:#2a2114}
 .gateverdict.pend{border-color:var(--amber,#d49a37);background:rgba(212,154,55,.07)}
 .gateverdict.pend b{color:var(--amber,#d49a37)}
 .gateconds{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
-.gatecond{display:flex;flex-direction:column;gap:2px;min-width:130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-align:left;background:var(--panel)}
+.gatecond{display:flex;flex-direction:column;gap:2px;min-width:130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-align:left;background:var(--panel);cursor:default}
 .gatecond b{font-variant-numeric:tabular-nums;font-weight:750;font-size:14px}
 .gatecond span{font-size:11px;color:var(--muted);font-weight:550}
 .gatecond.ok b{color:#167a55}
@@ -120,14 +120,17 @@ body.dark .source-warning.frozen{background:#2a2114}
 .gateitem b{font-size:11px;font-weight:650}
 /* T-009: blueprint level — contract card + §14 execution (own attention form) */
 .gcard{border-left:3px solid var(--teal)}
-.gatchip{display:flex;flex-direction:column;gap:2px;min-width:130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.gatchip{display:flex;flex-direction:column;gap:2px;min-width:130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-align:left;cursor:default}
+.gatchip[data-go]{cursor:pointer}
+.gatchip[data-go]:hover{border-color:var(--teal)}
 .gatchip b{font-variant-numeric:tabular-nums;font-weight:750;font-size:14px}
 .gatchip span{font-size:11px;color:var(--muted);font-weight:550}
 .gatchip.ok b{color:#167a55}
 .gatchip.pend b{color:#b0443c}
 .gatchip.unknown b{color:var(--muted)}
 .exlist{display:flex;flex-direction:column;gap:5px}
-.exrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px}
+.exrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;cursor:default}
+.exrow[data-go]{cursor:pointer}
 .exrow i{width:8px;height:8px;border-radius:50%;flex:none}
 .exrow.done i{background:#167a55}
 .exrow.in_progress i{background:var(--amber,#d49a37)}
@@ -135,6 +138,8 @@ body.dark .source-warning.frozen{background:#2a2114}
 .exrow b{font-weight:650;flex:none;min-width:44px}
 .exrow span{flex:1;color:var(--ink)}
 .exrow em{font-style:normal;font-size:11px;color:var(--muted)}
+.gateitem{cursor:default}
+.relempty{text-align:center;padding:14px 6px}
 .attnnote{margin-left:auto;font-size:10.5px;color:var(--muted);letter-spacing:.2px}
 /* T-006: Ajustes — palette swatches + preference controls */
 .palgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
