@@ -49,8 +49,11 @@ body.dark .source-warning.frozen{background:#2a2114}
 .donut{display:grid;justify-items:center;gap:4px}
 .donut svg{width:100%;height:auto;display:block}
 .donut-num{font-size:19px;font-weight:720;fill:var(--ink);letter-spacing:-.5px}
-.donut-sub{font-size:8px;fill:var(--muted)}
+.donut-sub{font-size:9px;fill:var(--ink);fill-opacity:.62}
 .donut .legend{justify-content:center;gap:4px 10px;margin-top:2px}
+.donut .leader{stroke-width:1.4;opacity:.95;stroke-linejoin:round;stroke-linecap:round}
+.donut .callout{font-size:9.5px;fill:var(--ink);fill-opacity:.74}
+.donut .callout .cv{font-weight:700;fill:var(--ink);fill-opacity:1}
 @media(max-width:1150px){.donuts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.donuts{grid-template-columns:repeat(2,minmax(0,1fr))}.donut-grid{grid-template-columns:1fr}}
 /* T-003: japanese-minimalist refinement, scoped to .home only. Ma = air between
@@ -70,8 +73,8 @@ body.dark .source-warning.frozen{background:#2a2114}
 .home .donut-grid{gap:12px}
 .home .donut-card{padding:13px 10px 11px;gap:7px}
 .home .donut-card h3{font-weight:650;letter-spacing:1.5px;font-size:11.5px}
-.home .donut-num{font-size:18px;font-weight:600}
-.home .donut-sub{font-size:9px;fill:var(--muted)}
+.home .donut-num{font-size:17px;font-weight:600}
+.home .donut-sub{font-size:9.5px}
 .home .donut .legend{margin-top:2px;font-size:11.5px;gap:4px 11px}
 .home .donut .legend i{height:8px;width:8px;border-radius:2px}
 .home .bar{height:7px;border-radius:3.5px}
