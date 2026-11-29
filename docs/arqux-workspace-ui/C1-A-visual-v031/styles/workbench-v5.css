@@ -40,3 +40,16 @@ body.dark .source-warning.frozen{background:#2a2114}
 .static-metric{cursor:default;text-align:left}.static-metric:hover{transform:none;box-shadow:none}.priority-panel{border-left:3px solid var(--teal);margin-top:0}.priority-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.priority-grid .metric{min-height:96px}.lesson{padding:12px 0;border-bottom:1px solid var(--line,#dce2e3)}.lesson summary{cursor:pointer;font-weight:600}.manual-copy{position:fixed;inset:20% 15%;width:70%;height:55%;z-index:100;background:var(--bg);color:var(--text);padding:16px}.head h1:focus{outline:none}.head h1:focus-visible{outline:2px solid var(--teal);outline-offset:4px}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.notice button{margin-left:8px}.tablewrap{overflow-x:auto}.priority-grid .num{font-size:24px}.tabs{overflow-x:auto}.tiny{font-size:max(12px,.75rem)}
 @media(max-width:700px){.priority-grid{grid-template-columns:1fr}.priority-grid .metric{min-height:70px}.iconbtn{min-width:32px;min-height:32px}.head .row{flex-wrap:wrap}.manual-copy{inset:15% 5%;width:90%}}
 .skip-link{position:fixed;left:12px;top:-80px;z-index:300;padding:12px 16px;border-radius:8px;background:var(--bg);color:var(--text)}.skip-link:focus{top:12px;outline:2px solid var(--teal)}
+/* T-002: donut charts for the home overview. Reuses .panel/.legend colors. */
+.donuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.donut-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.donut-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 10px;margin-bottom:0}
+.donut-card h3{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.donut-card .link{padding:0}
+.donut{display:grid;justify-items:center;gap:4px}
+.donut svg{width:100%;height:auto;display:block}
+.donut-num{font-size:19px;font-weight:720;fill:var(--ink);letter-spacing:-.5px}
+.donut-sub{font-size:8px;fill:var(--muted)}
+.donut .legend{justify-content:center;gap:4px 10px;margin-top:2px}
+@media(max-width:1150px){.donuts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.donuts{grid-template-columns:repeat(2,minmax(0,1fr))}.donut-grid{grid-template-columns:1fr}}
