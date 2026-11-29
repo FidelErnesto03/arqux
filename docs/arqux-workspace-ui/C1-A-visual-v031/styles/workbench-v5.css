@@ -77,6 +77,20 @@ body.dark .source-warning.frozen{background:#2a2114}
 .home .donut-sub{font-size:9.5px}
 .home .donut .legend{margin-top:2px;font-size:11.5px;gap:4px 11px}
 .home .donut .legend i{height:8px;width:8px;border-radius:2px}
+/* T-006: Ajustes — palette swatches + preference controls */
+.palgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.palswatch{border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px 11px;text-align:left;display:flex;flex-direction:column;gap:5px}
+.palswatch:hover{border-color:var(--teal)}
+.palswatch.active{border-color:var(--green);box-shadow:0 0 0 1.5px var(--green) inset}
+.palswatch>span{font-weight:650;font-size:12px}
+.palswatch>small{color:var(--muted);font-size:10.5px}
+.swdots{display:flex;gap:4px}
+.swdots i{width:14px;height:14px;border-radius:50%;display:inline-block}
+.prefrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.prefrow:last-child{border-bottom:0}
+.prefrow>span:first-child{font-size:12px;font-weight:650;min-width:70px;color:var(--muted)}
+.picker{display:inline-flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
+.picker input[type=color]{width:36px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer}
 .home .bar{height:7px;border-radius:3.5px}
 .home .compareline{grid-template-columns:130px 1fr 44px}
 .home .compareline .bar{height:8px}
