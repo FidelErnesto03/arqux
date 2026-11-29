@@ -11,6 +11,9 @@ Handlers:
     indicators.project — project-level indicators (cycles, blueprints, tasks,
         attention, knowledge, subprojects, health, drift). The same
         computation the portal's lazy project drill runs.
+    indicators.cycle — cycle-level indicators (status, blueprints, tasks,
+        closing gate, attention). A slice of collect_project — the same
+        computation the portal's cycle view renders.
 
 The Architect directive (CYCLE-18): every number the portal draws must come
 from the MCP. This handler is that single source; ``serve_ui`` reuses the same
@@ -21,7 +24,7 @@ diverge.
 from __future__ import annotations
 
 from ..cortex_out import CortexOUT
-from ..indicators import collect_project, collect_workspace
+from ..indicators import collect_cycle, collect_project, collect_workspace
 from ..permissions import PermissionContext
 from ..state import find_project_root, find_workspace_root
 
@@ -63,6 +66,36 @@ def project(path: str | None = None, ctx: PermissionContext | None = None) -> Co
     return CortexOUT.work("project indicators", **data)
 
 
+def cycle(
+    path: str | None = None,
+    cycle: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Cycle-level indicators — the same numbers the portal's cycle view draws.
+
+    Resolves the project like ``indicators.project``; ``cycle`` targets the
+    cycle. With no ``cycle`` the single open cycle is chosen — zero or several
+    open cycles mean the caller MUST pass the id (honest ambiguity). A cycle
+    absent from the project returns CYCLE_NOT_FOUND.
+    """
+    gov = find_project_root(start=path)
+    if gov is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+    ws_gov = find_workspace_root(start=path)
+    if ctx is None:
+        ctx = PermissionContext.from_env()
+    data = collect_cycle(
+        gov.parent, cycle, ctx,
+        ws_root=ws_gov.parent if ws_gov else None,
+    )
+    if data is None:
+        return CortexOUT.error(
+            "cycle not found or ambiguous — pass the cycle id",
+            code="CYCLE_NOT_FOUND",
+        )
+    return CortexOUT.work("cycle indicators", **data)
+
+
 handler_schemas = [
     {
         "name": "indicators.workspace",
@@ -83,6 +116,18 @@ handler_schemas = [
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Path inside the project. Defaults to cwd."},
+            },
+        },
+    },
+    {
+        "name": "indicators.cycle",
+        "fn": cycle,
+        "description": "Cycle-level indicators (status, blueprints, tasks, closing gate, attention) — a slice of collect_project, the same computation the portal's cycle view renders.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path inside the project. Defaults to cwd."},
+                "cycle": {"type": "string", "description": "Cycle id (e.g. CYCLE-18). Defaults to the single open cycle when unambiguous."},
             },
         },
     },

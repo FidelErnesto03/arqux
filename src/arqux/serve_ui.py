@@ -73,6 +73,8 @@ READ_ALLOWLIST: dict[str, str] = {
     "indicators_workspace": "indicators.workspace",
     # T-007: project level of the vision-by-indicators pattern.
     "indicators_project": "indicators.project",
+    # T-008: cycle level — a slice of collect_project, never a re-read.
+    "indicators_cycle": "indicators.cycle",
     "project_status": "project.status",
     "project_lessons": "project.lessons",
     "cycle_list": "cycle.list",

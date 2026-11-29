@@ -91,6 +91,33 @@ body.dark .source-warning.frozen{background:#2a2114}
 .attnsig b{font-variant-numeric:tabular-nums;font-weight:750;font-size:14px;letter-spacing:-.3px}
 .attnsig span{color:var(--muted);font-weight:550}
 .attnsig[data-go]:hover span{color:var(--ink)}
+/* T-008: cycle level — closing gate (the level's own attention form) */
+.gate{border-left:3px solid var(--teal)}
+.gatehead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.gatehead h2{margin:4px 0 0;display:flex;align-items:center;gap:10px}
+.gateverdict{text-align:right;padding:6px 12px;border-radius:8px;border:1px solid var(--line)}
+.gateverdict b{display:block;font-size:15px;font-weight:750;letter-spacing:-.2px}
+.gateverdict span{font-size:11px;color:var(--muted)}
+.gateverdict.ok{border-color:#167a55;background:rgba(22,122,85,.07)}
+.gateverdict.ok b{color:#167a55}
+.gateverdict.pend{border-color:var(--amber,#d49a37);background:rgba(212,154,55,.07)}
+.gateverdict.pend b{color:var(--amber,#d49a37)}
+.gateconds{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
+.gatecond{display:flex;flex-direction:column;gap:2px;min-width:130px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-align:left;background:var(--panel)}
+.gatecond b{font-variant-numeric:tabular-nums;font-weight:750;font-size:14px}
+.gatecond span{font-size:11px;color:var(--muted);font-weight:550}
+.gatecond.ok b{color:#167a55}
+.gatecond.pend b{color:#b0443c}
+.gatecond.unknown b{color:var(--muted)}
+.gatecond[data-go]:hover{border-color:var(--teal);cursor:pointer}
+.gateblocked{margin-top:8px}
+.gateitems{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-top:8px}
+.gateitem{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:6px}
+.gateitem i{width:8px;height:8px;border-radius:50%;flex:none}
+.gateitem.ok i{background:#167a55}
+.gateitem.pend i{background:var(--amber,#d49a37)}
+.gateitem span{flex:1;color:var(--muted)}
+.gateitem b{font-size:11px;font-weight:650}
 .attnnote{margin-left:auto;font-size:10.5px;color:var(--muted);letter-spacing:.2px}
 /* T-006: Ajustes — palette swatches + preference controls */
 .palgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}

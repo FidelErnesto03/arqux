@@ -126,3 +126,87 @@ def test_indicators_project_matches_portal_drill(arqux_env, monkeypatch):
 
 def test_indicators_project_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_project") == "indicators.project"
+
+
+def test_indicators_cycle_registered_and_nano():
+    """T-008: cycle level of the vision-by-indicators pattern."""
+    assert "indicators.cycle" in REGISTRY
+    spec = REGISTRY["indicators.cycle"]
+    assert spec.fn is not None
+
+    from arqux.handlers.handler import NANO_HANDLERS
+
+    assert "indicators.cycle" in NANO_HANDLERS
+
+
+def test_indicators_cycle_handler_returns_block(arqux_env, monkeypatch):
+    """The handler returns the cycle's indicator block — a slice of the
+    project computation, with the closing gate as the level's own form."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.cycle"].fn(
+        path=str(arqux_env.proj_root), cycle=arqux_env.cycle_id,
+        ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+
+    assert fields["level"] == "cycle"
+    assert fields["live"] is True
+    for key in ("project", "cycle", "blueprints", "tasks", "closing", "attention"):
+        assert key in fields, f"missing indicator block: {key}"
+    assert fields["cycle"]["id"] == arqux_env.cycle_id
+    assert fields["cycle"]["project"] == arqux_env.proj_root.name
+    # The slice counts only this cycle's rows.
+    assert fields["blueprints"]["total"] >= 1
+    # Closing gate: its own attention form — pending conditions, manifest,
+    # seal. Absent data stays absent, never coerced.
+    closing = fields["closing"]
+    for key in ("tasks_open", "tasks_blocked", "blocked_blps", "pending", "ready", "manifest"):
+        assert key in closing, f"missing closing field: {key}"
+    assert closing["pending"] == (
+        closing["tasks_open"] + closing["tasks_blocked"] + closing["blocked_blps"]
+    )
+    assert closing["ready"] == (closing["pending"] == 0)
+    # The fixture cycle carries a real MANIFEST.md — surfaced, not invented.
+    assert closing["manifest"]["present"] is True
+
+
+def test_indicators_cycle_default_resolves_single_open(arqux_env, monkeypatch):
+    """cycle=None resolves the single open cycle; ambiguity is honest."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.cycle"].fn(
+        path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx
+    )
+    fields = _out_fields(out)
+    assert fields["cycle"]["id"] == arqux_env.cycle_id
+
+
+def test_indicators_cycle_unknown_cycle_errors(arqux_env, monkeypatch):
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.cycle"].fn(
+        path=str(arqux_env.proj_root), cycle="CYCLE-999",
+        ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+    assert fields.get("code") == "CYCLE_NOT_FOUND"
+
+
+def test_indicators_cycle_is_slice_of_project(arqux_env, monkeypatch):
+    """Parity: cycle indicators are a SLICE of collect_project — the same
+    rows the project drill serves, never an independent re-read."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    from arqux.indicators import collect_cycle, collect_project
+
+    proj = collect_project(arqux_env.proj_root, arqux_env.gov_ctx,
+                           ws_root=arqux_env.ws_root)
+    cyc = collect_cycle(arqux_env.proj_root, arqux_env.cycle_id,
+                        arqux_env.gov_ctx, ws_root=arqux_env.ws_root)
+
+    proj_blps = [b for b in proj["drill"]["blps"] if b["cycle"] == arqux_env.cycle_id]
+    proj_tasks = [t for t in proj["drill"]["tasks"] if t["cycle"] == arqux_env.cycle_id]
+    assert cyc["blueprints"]["total"] == len(proj_blps)
+    assert cyc["blueprints"]["list"] == proj_blps
+    assert cyc["tasks"]["list"] == proj_tasks
+
+
+def test_indicators_cycle_on_read_allowlist():
+    assert READ_ALLOWLIST.get("indicators_cycle") == "indicators.cycle"

@@ -101,6 +101,7 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `identity.switch` | FULL | cambiar_identidad |
 | `indicators.workspace` | NANO | indicadores |
 | `indicators.project` | NANO | indicadores |
+| `indicators.cycle` | NANO | indicadores |
 | `issue.create` | FULL | registrar_issue |
 | `issue.list` | FULL | registrar_issue |
 | `issue.read` | FULL | leer_evidencia, registrar_issue |

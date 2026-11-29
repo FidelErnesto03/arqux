@@ -642,3 +642,146 @@ def collect_project(
     }
 
     return {"drill": drill, "indicators": indicators}
+
+
+def collect_cycle(
+    project_root: Path,
+    cycle: str | None,
+    ctx: PermissionContext,
+    ws_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """Cycle-level indicators — a SLICE of collect_project, never a re-read.
+
+    The Architect directive (CYCLE-18): every number the portal renders comes
+    from the same computation an agent reads. The cycle level is therefore
+    derived from ``collect_project`` — the cycle's blueprints/tasks are the
+    rows where ``cycle`` matches, so portal, drill and agent cannot diverge.
+
+    ``cycle=None`` resolves the active cycle: when exactly one cycle is open
+    it is chosen; zero or several open cycles mean the caller MUST pass the
+    id (honest ambiguity — we never guess).
+
+    Returns the indicator block, or ``None`` when the cycle is not documented
+    in this project (caller maps to a NOT_FOUND error).
+    """
+    gov = project_root / ARQUX_DIR
+    collected = collect_project(project_root, ctx, ws_root=ws_root)
+    proj_ind = collected["indicators"]
+    drill = collected["drill"]
+
+    cycles = drill["cycles"]
+    if cycle is None:
+        open_list = [c["id"] for c in cycles if c["status"] == "open"]
+        if len(open_list) != 1:
+            return None  # ambiguous — caller requires an explicit id
+        cycle = open_list[0]
+
+    entry = next((c for c in proj_ind["cycles"]["list"] if c["id"] == cycle), None)
+    if entry is None:
+        return None
+
+    blps = [b for b in drill["blps"] if b["cycle"] == cycle]
+    tasks = [t for t in drill["tasks"] if t["cycle"] == cycle]
+
+    per_state: dict[str, int] = {}
+    for b in blps:
+        per_state[b["status"]] = per_state.get(b["status"], 0) + 1
+    task_state: dict[str, int] = {}
+    for t in tasks:
+        st = str(t.get("status") or "?")
+        task_state[st] = task_state.get(st, 0) + 1
+
+    blocked_blps = [b for b in blps if b["status"] == "blocked"]
+    tasks_open = task_state.get("open", 0)
+    tasks_blocked = task_state.get("blocked", 0)
+    pending = tasks_open + tasks_blocked + len(blocked_blps)
+
+    # The cycle level's own question — 'what is missing to close?' — computed
+    # here once so the portal's closing gate and the agent read the same gate.
+    # The manifest is read through the same frontmatter parser cycle.current
+    # uses (deferred import: arqux.handlers builds REGISTRY which imports this
+    # module's sibling — importing it lazily keeps the module graph acyclic).
+    manifest: dict[str, Any] | None = None
+    gates: dict[str, bool] = {}
+    try:
+        from .handlers.cycle import _read_cycle_manifest
+
+        manifest = _read_cycle_manifest(gov / "cycles" / cycle)
+    except Exception:
+        manifest = None
+    if manifest:
+        for k, v in manifest.items():
+            if k.startswith(("has_", "aligns_")):
+                gates[k] = str(v).rstrip(",").strip('"').lower() == "true"
+
+    closing = {
+        "tasks_open": tasks_open,
+        "tasks_blocked": tasks_blocked,
+        "blocked_blps": len(blocked_blps),
+        "blocked_list": [
+            {"id": b["id"], "title": b["title"], "status": b["status"]}
+            for b in blocked_blps[:8]
+        ],
+        # Manifest / seal are surfaced when the cycle carries them; absent
+        # means 'not supplied', never 'ok'.
+        "manifest": (
+            {
+                "present": True,
+                "status": manifest.get("status"),
+                "closed_at": manifest.get("closed_at") or None,
+                "gates": gates,
+                "gates_passed": sum(1 for g in gates.values() if g),
+                "gates_total": len(gates),
+            }
+            if manifest
+            else {"present": False}
+        ),
+        "seal_sha256": (manifest or {}).get("seal_sha256") or None,
+        "pending": pending,
+        "ready": pending == 0,
+    }
+
+    return {
+        "level": "cycle",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "live": True,
+        "source": "shared computation: arqux.indicators.collect_cycle (slice of collect_project)",
+        "project": proj_ind["project"],
+        "cycle": {
+            "id": cycle,
+            "status": entry["status"],
+            "inconsistent": bool(entry.get("inconsistent")),
+            "project": project_root.name,
+        },
+        "blueprints": {
+            "total": len(blps),
+            "done": per_state.get("done", 0),
+            "ready": per_state.get("ready", 0),
+            "in_progress": per_state.get("in_progress", 0),
+            "draft": per_state.get("draft", 0),
+            "blocked": per_state.get("blocked", 0),
+            "cancelled": per_state.get("cancelled", 0),
+            "list": blps,
+            "source": "blueprint.list (cycle slice)",
+        },
+        "tasks": {
+            "total": len(tasks),
+            "done": task_state.get("done", 0),
+            "open": task_state.get("open", 0),
+            "draft": task_state.get("draft", 0),
+            "blocked": task_state.get("blocked", 0),
+            "list": tasks,
+            "source": "task.list (cycle slice)",
+        },
+        "closing": closing,
+        "attention": {
+            "blocked_blps": len(blocked_blps),
+            "tasks_open": tasks_open,
+            "tasks_blocked": tasks_blocked,
+            "pending": pending,
+            "inconsistent": bool(entry.get("inconsistent")),
+        },
+        "events": proj_ind["events"],          # project-wide; cycle-scoped evidence not supplied
+        "agents": proj_ind["agents"],
+        "brain_version": proj_ind["brain_version"],
+    }

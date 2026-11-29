@@ -33,6 +33,7 @@ NANO_HANDLERS: set[str] = {
     # mutation). One handler per level of the vision-by-indicators pattern.
     "indicators.workspace",
     "indicators.project",
+    "indicators.cycle",
 }
 
 LITE_EXTRA: set[str] = {

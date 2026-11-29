@@ -17,7 +17,7 @@ verified: 2026-11-29
 
 # Referencia de handlers MCP
 
-Total: **118** handlers en 19 dominios.
+Total: **119** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -29,7 +29,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Cortex / memoria](#cortex--memoria) — 24 handlers
 - [Evidencia](#evidencia) — 3 handlers
 - [Identidades](#identidades) — 4 handlers
-- [Indicators](#indicators) — 2 handlers
+- [Indicators](#indicators) — 3 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
@@ -1076,6 +1076,23 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 ---
 
 ## Indicators
+
+### `indicators.cycle`
+
+Cycle-level indicators (status, blueprints, tasks, closing gate, attention) — a slice of collect_project, the same computation the portal's cycle view renders.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `cycle` | `string` | no | — | Cycle id (e.g. CYCLE-18). Defaults to the single open cycle when unambiguous. |
+| `path` | `string` | no | — | Path inside the project. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
 
 ### `indicators.project`
 
