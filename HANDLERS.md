@@ -17,7 +17,7 @@ verified: 2026-11-29
 
 # Referencia de handlers MCP
 
-Total: **120** handlers en 19 dominios.
+Total: **121** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -29,7 +29,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Cortex / memoria](#cortex--memoria) — 24 handlers
 - [Evidencia](#evidencia) — 3 handlers
 - [Identidades](#identidades) — 4 handlers
-- [Indicators](#indicators) — 4 handlers
+- [Indicators](#indicators) — 5 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
@@ -1123,6 +1123,24 @@ Project-level indicators (cycles, blueprints, tasks, attention, knowledge, subpr
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
 **Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `indicators.task`
+
+Task-level indicators (work order: objective, steps, acceptance criteria, identity, evidence) — the same computation the portal's task view renders. Governed T-NNN only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `cycle` | `string` | no | — | Cycle id to disambiguate when the task exists in several cycles. |
+| `path` | `string` | no | — | Path inside the project. Defaults to cwd. |
+| `task` | `string` | **sí** | — | Governed task id (e.g. T-003). Required. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 

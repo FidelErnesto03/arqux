@@ -35,6 +35,7 @@ NANO_HANDLERS: set[str] = {
     "indicators.project",
     "indicators.cycle",
     "indicators.blueprint",
+    "indicators.task",
 }
 
 LITE_EXTRA: set[str] = {

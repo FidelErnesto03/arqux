@@ -291,3 +291,99 @@ def test_indicators_blueprint_is_slice_of_project(arqux_env, monkeypatch):
 
 def test_indicators_blueprint_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_blueprint") == "indicators.blueprint"
+
+
+def test_indicators_task_registered_and_nano():
+    """T-010: task level of the vision-by-indicators pattern."""
+    assert "indicators.task" in REGISTRY
+    spec = REGISTRY["indicators.task"]
+    assert spec.fn is not None
+
+    from arqux.handlers.handler import NANO_HANDLERS
+
+    assert "indicators.task" in NANO_HANDLERS
+
+
+def test_indicators_task_requires_id(arqux_env, monkeypatch):
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.task"].fn(
+        path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx
+    )
+    fields = _out_fields(out)
+    assert fields.get("code") == "INVALID_ARGS"
+
+
+def _make_governed_task(arqux_env):
+    """The fixture env has no governed tasks — create one the governed way."""
+    from arqux.handlers import REGISTRY as _R
+
+    _R["task.create"].fn(
+        obj="test work order",
+        proc=["step one", "step two"],
+        ac=["criterion one"],
+        assignee="test-executor",
+        path=str(arqux_env.proj_root),
+        ctx=arqux_env.gov_ctx,
+    )
+    from arqux.indicators import collect_project
+    proj = collect_project(arqux_env.proj_root, arqux_env.gov_ctx,
+                           ws_root=arqux_env.ws_root)
+    tasks = proj["drill"]["tasks"]
+    assert tasks, "governed task must appear in the drill"
+    return tasks[0]
+
+
+def test_indicators_task_handler_returns_block(arqux_env, monkeypatch):
+    """The handler returns the governed task's work order — objective,
+    steps, acceptance criteria, identity, evidence — the level's own form."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    row = _make_governed_task(arqux_env)
+    task_id = row["id"]
+
+    out = REGISTRY["indicators.task"].fn(
+        path=str(arqux_env.proj_root), task=task_id,
+        cycle=row["cycle"], ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+
+    assert fields["level"] == "task"
+    assert fields["live"] is True
+    for key in ("project", "task", "order", "identity", "evidence", "attention"):
+        assert key in fields, f"missing indicator block: {key}"
+    assert fields["task"]["id"] == task_id
+    assert fields["task"]["kind"] == "governed"
+    order = fields["order"]
+    for key in ("objective", "steps", "claims", "objective_supplied",
+                "procedure_supplied", "criteria_supplied"):
+        assert key in order, f"missing order field: {key}"
+    # Absent data stays absent — never coerced.
+    assert isinstance(order["steps"], list)
+    assert isinstance(order["claims"], list)
+
+
+def test_indicators_task_unknown_id_errors(arqux_env, monkeypatch):
+    monkeypatch.chdir(arqux_env.proj_root)
+    out = REGISTRY["indicators.task"].fn(
+        path=str(arqux_env.proj_root), task="T-999",
+        ctx=arqux_env.gov_ctx,
+    )
+    fields = _out_fields(out)
+    assert fields.get("code") == "NOT_FOUND"
+
+
+def test_indicators_task_is_slice_of_project(arqux_env, monkeypatch):
+    """Parity: task indicators slice collect_project — the same row the
+    project drill serves, never an independent re-read."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    row = _make_governed_task(arqux_env)
+    from arqux.indicators import collect_task
+
+    task = collect_task(arqux_env.proj_root, row["id"],
+                        arqux_env.gov_ctx, ws_root=arqux_env.ws_root,
+                        cycle=row["cycle"])
+    assert task["task"]["status"] == row["status"]
+    assert task["task"]["cycle"] == row["cycle"]
+
+
+def test_indicators_task_on_read_allowlist():
+    assert READ_ALLOWLIST.get("indicators_task") == "indicators.task"

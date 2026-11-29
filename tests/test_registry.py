@@ -15,16 +15,17 @@ from arqux.handlers import REGISTRY, handler_count, list_handlers
 from arqux.handlers.handler import NANO_HANDLERS
 
 
-def test_handler_count_is_120() -> None:
-    """Total handler count is 120 (BLP-023 added loop.*, 9 handlers;
+def test_handler_count_is_121() -> None:
+    """Total handler count is 121 (BLP-023 added loop.*, 9 handlers;
     BLP-006 added cortex.corpus.*, 2 handlers; T1 added pulse.gc;
     identity.elevate added for brain→identity lesson elevation;
     backup protocol added cortex.restore_backup;
     CYCLE-18/T-004 added indicators.workspace;
     CYCLE-18/T-007 added indicators.project;
     CYCLE-18/T-008 added indicators.cycle;
-    CYCLE-18/T-009 added indicators.blueprint)."""
-    assert handler_count() == 120
+    CYCLE-18/T-009 added indicators.blueprint;
+    CYCLE-18/T-010 added indicators.task)."""
+    assert handler_count() == 121
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -182,7 +183,7 @@ def test_module_handler_counts() -> None:
         "evidence": 3,
         "identity": 4,  # +2: identity.get, identity.switch (BLP-011); +1: identity.elevate
         "handler": 2,  # +1: handler.how_to (BLP-012)
-        "indicators": 4,  # T-004 ws; T-007 project; T-008 cycle; T-009 blp
+        "indicators": 5,  # T-004..T-010: ws, project, cycle, blp, task
         "issue": 4,  # T-027: issue.create/update/list/read
         "loop": 9,  # BLP-023: autonomous loop commands
         "project": 5,

@@ -17,6 +17,10 @@ Handlers:
     indicators.blueprint — blueprint-level indicators (contract gates,
         §14 execution, identity, evidence). The blueprint's own question is
         'what did this contract promise and where does it stand'.
+    indicators.task — task-level indicators (work order: objective,
+        steps, acceptance criteria, evidence). The task's own question is
+        'what am I asked to do, who owns it, and how is done proven'.
+        Governed T-NNN only — contract T-N.N items live in the blueprint.
 
 The Architect directive (CYCLE-18): every number the portal draws must come
 from the MCP. This handler is that single source; ``serve_ui`` reuses the same
@@ -27,7 +31,13 @@ diverge.
 from __future__ import annotations
 
 from ..cortex_out import CortexOUT
-from ..indicators import collect_blueprint, collect_cycle, collect_project, collect_workspace
+from ..indicators import (
+    collect_blueprint,
+    collect_cycle,
+    collect_project,
+    collect_task,
+    collect_workspace,
+)
 from ..permissions import PermissionContext
 from ..state import find_project_root, find_workspace_root
 
@@ -136,6 +146,42 @@ def blueprint(
     return CortexOUT.work("blueprint indicators", **data)
 
 
+def task(
+    path: str | None = None,
+    task: str | None = None,
+    cycle: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Task-level indicators — the same numbers the portal's task view draws.
+
+    ``task`` is required (the governed ``T-NNN`` id — a contract ``T-N.N``
+    item belongs to ``indicators.blueprint``, not here); ``cycle``
+    disambiguates across cycles. Absent/ambiguous -> NOT_FOUND.
+    """
+    if not task:
+        return CortexOUT.error(
+            "task id required — e.g. task=T-003",
+            code="INVALID_ARGS",
+        )
+    gov = find_project_root(start=path)
+    if gov is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+    ws_gov = find_workspace_root(start=path)
+    if ctx is None:
+        ctx = PermissionContext.from_env()
+    data = collect_task(
+        gov.parent, task, ctx,
+        ws_root=ws_gov.parent if ws_gov else None,
+        cycle=cycle,
+    )
+    if data is None:
+        return CortexOUT.error(
+            "task not found or ambiguous — pass cycle to disambiguate",
+            code="NOT_FOUND",
+        )
+    return CortexOUT.work("task indicators", **data)
+
+
 handler_schemas = [
     {
         "name": "indicators.workspace",
@@ -183,6 +229,20 @@ handler_schemas = [
                 "cycle": {"type": "string", "description": "Cycle id to disambiguate when the blueprint exists in several cycles."},
             },
             "required": ["blueprint"],
+        },
+    },
+    {
+        "name": "indicators.task",
+        "fn": task,
+        "description": "Task-level indicators (work order: objective, steps, acceptance criteria, identity, evidence) — the same computation the portal's task view renders. Governed T-NNN only.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path inside the project. Defaults to cwd."},
+                "task": {"type": "string", "description": "Governed task id (e.g. T-003). Required."},
+                "cycle": {"type": "string", "description": "Cycle id to disambiguate when the task exists in several cycles."},
+            },
+            "required": ["task"],
         },
     },
 ]

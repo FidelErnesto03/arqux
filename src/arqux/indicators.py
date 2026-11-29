@@ -925,3 +925,103 @@ def collect_blueprint(
         },
         "brain_version": proj_ind["brain_version"],
     }
+
+
+def collect_task(
+    project_root: Path,
+    task: str,
+    ctx: PermissionContext,
+    ws_root: Path | None = None,
+    cycle: str | None = None,
+) -> dict[str, Any] | None:
+    """Task-level indicators — the most operational level. Its own question
+    is not 'what is missing to close' but 'what am I asked to do, who owns
+    it, and how is done proven': objective, procedure steps, acceptance
+    criteria, evidence.
+
+    Derived from shared sources only — the row is a slice of
+    ``collect_project``'s drill (never a re-read) and the order fields are
+    read through ``cortex.entry.list`` on the task's own ``T-NNN.cortex``,
+    the SAME machinery an agent uses to read governance. A governed task is
+    ``T-NNN``; a contract checklist item ``T-N.N`` lives in the blueprint's
+    §14 and is served by ``indicators.blueprint`` — never here.
+
+    ``cycle`` disambiguates the id across cycles; absent/ambiguous -> None.
+    """
+    collected = collect_project(project_root, ctx, ws_root=ws_root)
+    proj_ind = collected["indicators"]
+    drill = collected["drill"]
+
+    rows = [t for t in drill["tasks"] if t["id"] == task]
+    if cycle:
+        rows = [t for t in rows if t["cycle"] == cycle]
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    cyc = row["cycle"]
+
+    # The work order lives in the task's own .cortex — read through the same
+    # cortex.entry.list an agent calls.
+    gov = project_root / ARQUX_DIR
+    entries = _call(
+        ctx, "cortex.entry.list",
+        path=str(gov / "cycles" / cyc / "tasks" / f"{task}.cortex"),
+        limit=200,
+    ).get("entries") or []
+
+    work = next((e.get("value") for e in entries
+                 if e.get("sigil") == "WRK" and e.get("name") == "task"), {})
+    objective = next((e.get("value", {}).get("text") for e in entries
+                      if e.get("sigil") == "OBJ" and e.get("name") == "objective"), None)
+    steps = [
+        {"name": e.get("name"), "action": (e.get("value") or {}).get("action")}
+        for e in entries if e.get("sigil") == "STP"
+    ]
+    claims = [
+        {"name": e.get("name"), "criterion": (e.get("value") or {}).get("criterion")}
+        for e in entries if e.get("sigil") == "CLAIM"
+    ]
+    evidence = next((e.get("value", {}).get("text") for e in entries
+                     if e.get("sigil") == "AUD" and e.get("name") == "evidence"), None)
+
+    return {
+        "level": "task",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "live": True,
+        "source": "shared computation: arqux.indicators.collect_task (slice of collect_project + cortex.entry.list)",
+        "project": proj_ind["project"],
+        "task": {
+            "id": task,
+            "cycle": cyc,
+            "status": row["status"],
+            "project": project_root.name,
+            "kind": "governed",   # T-NNN — contract T-N.N items live in §14
+        },
+        "order": {
+            "objective": objective,
+            "steps": steps,
+            "claims": claims,
+            "objective_supplied": objective is not None,
+            "procedure_supplied": bool(steps),
+            "criteria_supplied": bool(claims),
+        },
+        "identity": {
+            "assignee": work.get("assignee") or row.get("assignee"),
+            "governor": work.get("governor"),
+            "priority": work.get("priority") or row.get("priority"),
+            "complexity": work.get("complexity"),
+            "created": work.get("created"),
+            "updated": work.get("updated"),
+        },
+        "evidence": {"text": evidence, "present": evidence is not None},
+        "attention": {
+            "open": row["status"] == "open",
+            "blocked": row["status"] == "blocked",
+            "done": row["status"] == "done",
+            "no_objective": objective is None,
+            "no_criteria": not claims,
+            "no_evidence": evidence is None,
+            "claimed": bool(work.get("assignee") or row.get("assignee")),
+        },
+        "brain_version": proj_ind["brain_version"],
+    }

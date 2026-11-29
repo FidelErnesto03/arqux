@@ -77,6 +77,8 @@ READ_ALLOWLIST: dict[str, str] = {
     "indicators_cycle": "indicators.cycle",
     # T-009: blueprint level — contract gates + §14 execution.
     "indicators_blueprint": "indicators.blueprint",
+    # T-010: task level — the governed work order (T-NNN).
+    "indicators_task": "indicators.task",
     "project_status": "project.status",
     "project_lessons": "project.lessons",
     "cycle_list": "cycle.list",
