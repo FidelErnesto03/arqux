@@ -6,6 +6,8 @@
 **Base:** ArqUX 1.0.0, rama `master`; portal `arqux-landing/preliminar-b`  
 **Naturaleza:** contrato de diseño propuesto; no certificación de implementación.
 
+> **Actualización de dirección — 29 de noviembre de 2026.** Por decisión del Arquitecto, la referencia de interacción vigente es el workbench UX-v4 y su evolución V6. La navegación por entidades, inventarios y vistas de relación sustituye la obligación de usar un lienzo gráfico continuo como espacio principal. Los requisitos de esta especificación sobre seguridad, permisos, integridad, honestidad de datos, accesibilidad y cobertura funcional siguen siendo referencias aplicables; los requisitos que dependen del lienzo, zoom espacial o interacción Freeplane se revisarán y adaptarán al workbench. Esta actualización no declara implementadas las capacidades propuestas ni aprueba una versión. Ante conflicto de navegación prevalece esta decisión. Trazabilidad: [V4-PORT](internal/arqux-workspace-ui/C1-A-visual-v031/V4-PORT.md) y [cierre V6](arqux-workspace-ui/V6-audit/CIERRE-V6.md).
+
 > Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 >
 > Cada tarea deja algo más que un resultado.
