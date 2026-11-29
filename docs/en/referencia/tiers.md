@@ -79,6 +79,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `identity.record` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `identity.switch` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `indicators.workspace` | indicators | NANO | todos (lectura) |
+| `indicators.project` | indicators | NANO | todos (lectura) |
 | `issue.create` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `issue.list` | issue | FULL | todos (lectura) |
 | `issue.read` | issue | FULL | todos (lectura) |

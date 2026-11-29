@@ -17,7 +17,7 @@ verified: 2026-11-29
 
 # Referencia de handlers MCP
 
-Total: **117** handlers en 19 dominios.
+Total: **118** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -29,7 +29,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Cortex / memoria](#cortex--memoria) — 24 handlers
 - [Evidencia](#evidencia) — 3 handlers
 - [Identidades](#identidades) — 4 handlers
-- [Indicators](#indicators) — 1 handlers
+- [Indicators](#indicators) — 2 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
@@ -1076,6 +1076,22 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 ---
 
 ## Indicators
+
+### `indicators.project`
+
+Project-level indicators (cycles, blueprints, tasks, attention, knowledge, subprojects, health, drift) — the same computation the portal's project view renders.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Path inside the project. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
 
 ### `indicators.workspace`
 

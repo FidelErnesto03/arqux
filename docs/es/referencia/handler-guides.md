@@ -100,6 +100,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |
 | `indicators.workspace` | NANO | indicadores |
+| `indicators.project` | NANO | indicadores |
 | `issue.create` | FULL | registrar_issue |
 | `issue.list` | FULL | registrar_issue |
 | `issue.read` | FULL | leer_evidencia, registrar_issue |

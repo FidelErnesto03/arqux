@@ -418,3 +418,227 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
     }
 
     return {"snapshot": snapshot, "indicators": indicators}
+
+
+def collect_project(
+    project_root: Path,
+    ctx: PermissionContext,
+    ws_root: Path | None = None,
+) -> dict[str, Any]:
+    """Collect the drill payload AND the indicator block for ONE project.
+
+    ``project_root`` is the directory that CONTAINS ``.arqux/`` (the governed
+    root itself, not the ``.arqux`` dir). ``ws_root`` anchors the canonical
+    scope echo (workspace-relative path); when absent the absolute path is
+    echoed instead.
+
+    Returns ``{"drill": <portal drill payload>, "indicators": <block>}``.
+    Two surfaces consume the same computation:
+
+      * ``serve_ui._drill_payload`` — the portal's lazy project drill.
+      * the ``indicators.project`` MCP handler — agents.
+
+    Everything is read through the same REGISTRY + PermissionContext the stdio
+    transport uses; missing data stays absent (None), never coerced to zero.
+    """
+    gov = project_root / ARQUX_DIR
+
+    try:
+        scope = str(project_root.resolve().relative_to(ws_root.resolve())) if ws_root else str(project_root)
+    except ValueError:
+        scope = str(project_root)
+
+    proj = _call(ctx, "project.status", path=str(project_root))
+    cl = _call(ctx, "cycle.list", path=str(gov))
+    cur = _call(ctx, "cycle.current", path=str(gov))
+    open_ids = set(cur.get("open_cycles") or [])
+    cycles = [
+        {"id": cid, "status": "open" if cid in open_ids else "closed"}
+        for cid in (cl.get("cycles") or [])
+    ]
+
+    # Per-cycle lists deduplicated on (cycle,id) — row.cycle is authoritative,
+    # blueprint.list(cycle=X) may bleed rows from the active cycle.
+    blps: list[dict[str, Any]] = []
+    seen_blp: set[tuple[str, str]] = set()
+    for c in cycles:
+        out = _call(ctx, "blueprint.list", path=str(gov), cycle=c["id"])
+        for b in out.get("blueprints") or []:
+            key = (str(b.get("cycle") or c["id"]), str(b.get("id")))
+            if key in seen_blp:
+                continue
+            seen_blp.add(key)
+            blps.append({
+                "id": b.get("id"),
+                "cycle": key[0],
+                "title": b.get("title") or "",
+                "status": b.get("status") or "?",
+                "tasks_done": "—",  # honest marker — list does not expose counts
+                "tasks_total": "—",
+                "governor": b.get("governor"),
+                "executor": b.get("executor"),
+            })
+
+    tasks_out = _call(ctx, "task.list", path=str(gov), limit=500)
+    tasks = [
+        {
+            "id": t.get("id"),
+            "cycle": t.get("cycle"),
+            "status": t.get("status"),
+            "assignee": t.get("assignee") or "No suministrado",
+            "priority": t.get("priority") or "No suministrado",
+        }
+        for t in (tasks_out.get("tasks") or [])
+    ]
+
+    issues_out = _call(ctx, "issue.list", path=str(gov))
+    issues = issues_out.get("issues") or []
+    open_issues = [i for i in issues if str(i.get("status", "")).lower() in ("open", "new", "active")]
+
+    ev_out = _call(ctx, "evidence.list", path=str(gov), limit=200)
+    events_total = ev_out.get("total", len(ev_out.get("events") or []))
+
+    lessons_out = _call(ctx, "project.lessons", path=str(gov))
+    lessons_count = int(lessons_out.get("count") or 0)
+    skills_out = _call(ctx, "skill.list", path=str(gov))
+    skill_names = [s.get("name") for s in (skills_out.get("skills") or []) if s.get("name")]
+    loops_out = _call(ctx, "loop.list", path=str(gov))
+    loops = [
+        {"name": l.get("name"), "state": l.get("state"), "recurrence": l.get("recurrence")}
+        for l in (loops_out.get("loops") or [])
+    ]
+    sess_ctx = _call(ctx, "session.context.get", path=str(gov))
+
+    # Per-status aggregates.
+    per_state: dict[str, int] = {}
+    for b in blps:
+        per_state[b["status"]] = per_state.get(b["status"], 0) + 1
+    task_state: dict[str, int] = {}
+    for t in tasks:
+        st = str(t.get("status") or "?")
+        task_state[st] = task_state.get(st, 0) + 1
+
+    blocked = [b for b in blps if str(b.get("status")) == "blocked"]
+
+    # A closed cycle that still documents open/blocked tasks or blocked BLPs is
+    # an inconsistency signal, not a clean close — the portal's rule, computed
+    # here so the indicator is the same for agent and portal.
+    inconsistent = [
+        c["id"] for c in cycles
+        if c["status"] == "closed" and (
+            any(t["cycle"] == c["id"] and str(t.get("status")) in ("open", "blocked") for t in tasks)
+            or any(b["cycle"] == c["id"] and str(b.get("status")) == "blocked" for b in blps)
+        )
+    ]
+
+    # Light lists for the attention tray — the portal renders these; no
+    # artifacts, no contracts, just names a human can act on.
+    blocked_list = [{"id": b["id"], "cycle": b["cycle"], "title": b["title"]} for b in blocked[:8]]
+
+    # Subprojects: governed roots immediately under this one (one level is the
+    # drill's own convention — deeper nesting belongs to the workspace drill).
+    subprojects: list[str] = []
+    try:
+        for child in sorted(project_root.iterdir()):
+            if child.is_dir() and not child.name.startswith(".") and (child / ARQUX_DIR).is_dir():
+                subprojects.append(child.name)
+    except OSError:
+        pass
+
+    health = [
+        {"name": "brain", "status": "pass" if (gov / "brain.cortex").exists() else "fail"},
+        {"name": "cycles_dir", "status": "pass" if (gov / "cycles").is_dir() else "warn"},
+        {"name": "consistency", "status": "warn" if inconsistent else "pass"},
+    ]
+
+    drift: list[dict[str, Any]] = []
+    if len(open_ids) > 1:
+        drift.append({
+            "id": "P-01", "kind": "multi-open",
+            "detail": f"{len(open_ids)} ciclos abiertos simultáneos: {', '.join(sorted(open_ids))}",
+        })
+    focus_cycle = str(sess_ctx.get("scope") or "")
+    session_project = str(sess_ctx.get("project") or "")
+    if focus_cycle and focus_cycle not in open_ids and open_ids and session_project == project_root.name:
+        drift.append({
+            "id": "P-02", "kind": "foco-stale",
+            "detail": f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {', '.join(sorted(open_ids))}",
+        })
+
+    open_cycles = len(open_ids)
+    indicators = {
+        "level": "project",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "live": True,
+        "source": "shared computation: arqux.indicators.collect_project (same as portal)",
+        "project": {
+            "id": project_root.name,
+            "name": project_root.name,
+            "scope": scope,
+            "registered": True,
+            "present": True,
+        },
+        "cycles": {
+            "total": len(cycles),
+            "open": open_cycles,
+            "closed": len(cycles) - open_cycles,
+            "inconsistent": len(inconsistent),
+            "list": [{"id": c["id"], "status": c["status"], "inconsistent": c["id"] in inconsistent} for c in cycles],
+            "source": "cycle.list + cycle.current",
+        },
+        "blueprints": {
+            "total": len(blps),
+            "done": per_state.get("done", 0),
+            "ready": per_state.get("ready", 0),
+            "in_progress": per_state.get("in_progress", 0),
+            "draft": per_state.get("draft", 0),
+            "blocked": per_state.get("blocked", 0),
+            "cancelled": per_state.get("cancelled", 0),
+            "source": "blueprint.list",
+        },
+        "tasks": {
+            "total": int(tasks_out.get("total") or len(tasks)),
+            "done": task_state.get("done", 0),
+            "open": task_state.get("open", 0),
+            "draft": task_state.get("draft", 0),
+            "blocked": task_state.get("blocked", 0),
+            "returned": len(tasks),
+            "source": "task.list",
+        },
+        "attention": {
+            "blocked_blps": len(blocked),
+            "blocked_list": blocked_list,
+            "inconsistent_cycles": inconsistent,
+            "issues_open": len(open_issues),
+            "in_progress": per_state.get("in_progress", 0),
+            "source": "blueprint.list + task.list + issue.list",
+        },
+        "knowledge": {
+            "lessons": lessons_count,
+            "skills": len(skill_names),
+            "loops": len(loops),
+            "source": "project.lessons + skill.list + loop.list",
+        },
+        "events": int(events_total),
+        "agents": int(proj.get("active_agents") or 0),
+        "brain_version": proj.get("brain_version"),
+        "subprojects": subprojects,
+        "health": {
+            "pass": len([h for h in health if h["status"] == "pass"]),
+            "warn": len([h for h in health if h["status"] == "warn"]),
+            "fail": len([h for h in health if h["status"] == "fail"]),
+        },
+        "drift": drift,
+    }
+
+    drill = {
+        "scope": scope,
+        "live": True,
+        "project": {"id": project_root.name, "name": project_root.name,
+                    "present": True, "relpath": scope},
+        "cycles": cycles,
+        "blps": blps,
+        "tasks": tasks,
+    }
+
+    return {"drill": drill, "indicators": indicators}

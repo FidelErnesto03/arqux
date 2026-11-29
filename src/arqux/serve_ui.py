@@ -33,7 +33,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE
 from .cortex_out import _out_fields
-from .indicators import collect_workspace
+from .indicators import collect_project, collect_workspace
 from .permissions import PermissionContext, PermissionDenied
 
 
@@ -71,6 +71,8 @@ READ_ALLOWLIST: dict[str, str] = {
     "workspace_lessons": "workspace.lessons",
     # T-004: the same indicator block the snapshot embeds, served as a handler.
     "indicators_workspace": "indicators.workspace",
+    # T-007: project level of the vision-by-indicators pattern.
+    "indicators_project": "indicators.project",
     "project_status": "project.status",
     "project_lessons": "project.lessons",
     "cycle_list": "cycle.list",
@@ -216,6 +218,10 @@ def _drill_payload(workspace: Path, scope: str, ctx: PermissionContext) -> dict[
     Returns {scope, project, cycles, blps, tasks} for <workspace>/<scope>/.arqux.
     Raises _LockError(NOT_FOUND) when scope is not a governed root — never an
     empty/silent payload. scope is anchored to the workspace like any path.
+
+    T-007: delegates to ``arqux.indicators.collect_project`` — the SAME
+    computation the ``indicators.project`` handler serves — so the portal's
+    drill and the agent's indicator read cannot diverge.
     """
     name = _workspace_path(scope, workspace)
     proj_dir = Path(name)
@@ -223,49 +229,7 @@ def _drill_payload(workspace: Path, scope: str, ctx: PermissionContext) -> dict[
     if not gov.is_dir():
         raise _LockError(f"not-found: '{scope}' is not a governed project root")
 
-    # Echo the canonical workspace-relative scope (not the basename) so a
-    # scoped client can verify the answer belongs to the exact scope it asked
-    # for — nested roots (Manhattan/BEX) must not echo as bare 'BEX'.
-    canonical_scope = str(proj_dir.resolve().relative_to(workspace.resolve()))
-
-    open_ids = set(_call(ctx, "cycle.current", path=str(gov)).get("open_cycles") or [])
-    cycles = [
-        {"id": cid, "status": "open" if cid in open_ids else "closed"}
-        for cid in (_call(ctx, "cycle.list", path=str(gov)).get("cycles") or [])
-    ]
-
-    blps: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
-    for c in cycles:
-        out = _call(ctx, "blueprint.list", path=str(gov), cycle=c["id"])
-        for b in out.get("blueprints") or []:
-            key = (str(b.get("cycle") or c["id"]), str(b.get("id")))
-            if key in seen:
-                continue
-            seen.add(key)
-            blps.append({
-                "id": b.get("id"), "cycle": key[0], "title": b.get("title") or "",
-                "status": b.get("status") or "?", "tasks_done": "—", "tasks_total": "—",
-                "governor": b.get("governor"), "executor": b.get("executor"),
-            })
-
-    tasks_out = _call(ctx, "task.list", path=str(gov), limit=500)
-    tasks = [
-        {"id": t.get("id"), "cycle": t.get("cycle"), "status": t.get("status"),
-         "assignee": t.get("assignee") or "No suministrado",
-         "priority": t.get("priority") or "No suministrado"}
-        for t in (tasks_out.get("tasks") or [])
-    ]
-
-    return {
-        "scope": canonical_scope,
-        "live": True,
-        "project": {"id": proj_dir.name, "name": proj_dir.name, "present": True,
-                    "relpath": canonical_scope},
-        "cycles": cycles,
-        "blps": blps,
-        "tasks": tasks,
-    }
+    return collect_project(proj_dir, ctx, ws_root=workspace)["drill"]
 
 
 def _workspace_path(raw: Any, workspace: Path) -> str | None:
