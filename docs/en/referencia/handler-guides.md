@@ -99,6 +99,7 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `identity.get` | FULL | cambiar_identidad |
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |
+| `indicators.workspace` | NANO | indicadores |
 | `issue.create` | FULL | registrar_issue |
 | `issue.list` | FULL | registrar_issue |
 | `issue.read` | FULL | leer_evidencia, registrar_issue |

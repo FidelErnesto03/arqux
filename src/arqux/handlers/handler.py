@@ -28,6 +28,9 @@ NANO_HANDLERS: set[str] = {
     "handler.list",
     # REQ-005: loop registry visibility at the smallest tier (read-only).
     "loop.list",
+    # CYCLE-18 / T-004: centralized indicators — the same numbers the portal
+    # draws, readable by the smallest agent at boot (read-only, no mutation).
+    "indicators.workspace",
 }
 
 LITE_EXTRA: set[str] = {

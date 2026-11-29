@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-11-28
+verified: 2026-11-29
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-11-28
 
 # Referencia de handlers MCP
 
-Total: **116** handlers en 18 dominios.
+Total: **117** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -29,6 +29,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Cortex / memoria](#cortex--memoria) — 24 handlers
 - [Evidencia](#evidencia) — 3 handlers
 - [Identidades](#identidades) — 4 handlers
+- [Indicators](#indicators) — 1 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
@@ -1071,6 +1072,24 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 **Errores posibles**: `INVALID_ARGS`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+## Indicators
+
+### `indicators.workspace`
+
+Workspace-level indicators (health, projects, cycles, blueprints, tasks, attention, drift) — the same computation the portal renders.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Path inside the workspace. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -2212,6 +2231,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-28 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-29 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

@@ -96,6 +96,17 @@ class CortexOUT:
         return str(value)
 
 
+def _out_fields(out: Any) -> dict[str, Any]:
+    """Extract the fields dict from a CortexOUT (REQ-006 JSON reads).
+
+    Lives here (not cli.py) so non-CLI surfaces — serve_ui, indicators — can
+    use it without pulling the click dependency chain.
+    """
+    if hasattr(out, "fields"):
+        return dict(out.fields or {})
+    return {"message": str(out)}
+
+
 def format_status(workspace_root: Any, profile: str = DEFAULT_OUT_PROFILE) -> str:
     """Format a workspace status report using the requested CORTEX-OUT profile."""
     from pathlib import Path

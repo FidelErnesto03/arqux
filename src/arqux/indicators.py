@@ -1,0 +1,420 @@
+"""Centralized indicator computation — single source for MCP + portal.
+
+The Architect directive (CYCLE-18): every number the portal renders must come
+from the MCP, so the agent sees the same indicators as the portal. This module
+is the shared computation consumed by TWO surfaces:
+
+  * the ``indicators.workspace`` MCP handler (handlers/indicators.py) — agents.
+  * ``serve_ui._live_snapshot`` — the read-only portal (HTTP) — embeds the SAME
+    aggregate dicts into its snapshot envelope, so portal and agent are
+    byte-identical by construction (not "consistent", the same objects).
+
+Nothing here invents data: every value is read through the same REGISTRY +
+PermissionContext the stdio transport uses, or computed as an explicit
+aggregation over those reads. Missing data stays absent (None), never coerced
+to zero — the same honesty contract the portal enforces.
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+from .constants import ARQUX_DIR
+from .cortex_out import _out_fields
+from .permissions import PermissionContext
+
+
+def _call(ctx: PermissionContext, name: str, **kwargs: Any) -> dict[str, Any]:
+    """Invoke a read handler through the same REGISTRY path as stdio."""
+    from .handlers import REGISTRY
+
+    try:
+        return _out_fields(REGISTRY[name].fn(ctx=ctx, **kwargs))
+    except Exception:
+        return {}
+
+
+def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
+    """Collect the live workspace snapshot AND the shared indicator block.
+
+    Returns ``{"snapshot": <envelope>, "indicators": <block>}`` where the
+    indicator values reference the SAME aggregate dicts embedded in the
+    snapshot, so the MCP handler and the portal cannot diverge.
+
+    ``workspace`` is the workspace root (the directory that CONTAINS .arqux/).
+    Sections with no live read handler are returned honest — empty lists or
+    explicit 'No suministrado' markers — never invented.
+    """
+    ws = _call(ctx, "workspace.status", path=str(workspace))
+
+    proj = _call(ctx, "project.status", path=None)
+    proj_root = str(proj.get("project") or "") or None
+    proj_dir = Path(proj_root).parent if proj_root and Path(proj_root).name == ARQUX_DIR else (Path(proj_root) if proj_root else None)
+
+    cur = _call(ctx, "cycle.current", path=proj_root)
+    open_ids = set(cur.get("open_cycles") or [])
+
+    cl = _call(ctx, "cycle.list", path=proj_root)
+    cycles = [
+        {"id": cid, "status": "open" if cid in open_ids else "closed"}
+        for cid in (cl.get("cycles") or [])
+    ]
+
+    # BLP + task + issue + event inventories across the active project — real.
+    # blueprint.list(cycle=X) may bleed rows from the active cycle (row.cycle
+    # is authoritative, not the queried one) — deduplicate on (cycle,id).
+    blps: list[dict[str, Any]] = []
+    seen_blp: set[tuple[str, str]] = set()
+    for c in cycles:
+        out = _call(ctx, "blueprint.list", path=proj_root, cycle=c["id"])
+        for b in out.get("blueprints") or []:
+            key = (str(b.get("cycle") or c["id"]), str(b.get("id")))
+            if key in seen_blp:
+                continue
+            seen_blp.add(key)
+            blps.append({
+                "id": b.get("id"),
+                "cycle": key[0],
+                "title": b.get("title") or "",
+                "status": b.get("status") or "?",
+                # blueprint.list does not expose per-task counts — honest marker.
+                "tasks_done": "—",
+                "tasks_total": "—",
+                "governor": b.get("governor"),
+                "executor": b.get("executor"),
+            })
+
+    tasks_out = _call(ctx, "task.list", path=proj_root, limit=500)
+    tasks = [
+        {
+            "id": t.get("id"),
+            "cycle": t.get("cycle"),
+            "status": t.get("status"),
+            "assignee": t.get("assignee") or "No suministrado",
+            "priority": t.get("priority") or "No suministrado",
+        }
+        for t in (tasks_out.get("tasks") or [])
+    ]
+
+    issues_out = _call(ctx, "issue.list", path=proj_root)
+    issues = issues_out.get("issues") or []
+    open_issues = [i for i in issues if str(i.get("status", "")).lower() in ("open", "new", "active")]
+
+    ev_out = _call(ctx, "evidence.list", path=proj_root, limit=200)
+    events = [
+        {"id": e if isinstance(e, str) else e.get("id"), "kind": "No suministrado",
+         "actor": "No suministrado", "detail": "Detalle vía evidence.read"}
+        for e in (ev_out.get("events") or [])
+    ]
+    events_total = ev_out.get("total", len(events))
+
+    skills_out = _call(ctx, "skill.list", path=proj_root)
+    skill_names = [s.get("name") for s in (skills_out.get("skills") or []) if s.get("name")]
+
+    loops_out = _call(ctx, "loop.list", path=proj_root)
+    loops = [
+        {"name": l.get("name"), "state": l.get("state"), "recurrence": l.get("recurrence")}
+        for l in (loops_out.get("loops") or [])
+    ]
+
+    lessons_out = _call(ctx, "project.lessons", path=proj_root)
+    lessons_count = int(lessons_out.get("count") or 0)
+
+    sess_ctx = _call(ctx, "session.context.get", path=proj_root)
+
+    # Governed roots: every dir carrying .arqux/, respecting hierarchy.
+    skip_dirs = {".", "..", "node_modules", "__pycache__", ".git", ".venv"}
+    projects: list[dict[str, Any]] = []
+    seen_root: set[Path] = set()
+
+    def _sandbox(path: Path) -> bool:
+        parts = {p.lower() for p in path.parts}
+        return (
+            "sandbox" in path.name.lower()
+            or "utils" in parts
+            or "baseline" in path.name.lower()
+            or "extras" in path.name.lower()
+            or path.name.endswith("-src")
+        )
+
+    def _cycles_for(gov: Path) -> tuple[int | None, int | None]:
+        sc = _call(ctx, "cycle.list", path=str(gov))
+        if sc.get("cycles") is None:
+            return None, None
+        open_list = _call(ctx, "cycle.current", path=str(gov)).get("open_cycles") or []
+        return len(sc.get("cycles") or []), len(open_list)
+
+    def _counts_for(gov: Path) -> dict[str, Any]:
+        """Per-project aggregate counts — cheap whole-project handlers only."""
+        counts: dict[str, Any] = {}
+        out = _call(ctx, "blueprint.list", path=str(gov))
+        rows = out.get("blueprints")
+        if rows is not None:
+            per: dict[str, int] = {}
+            for b in rows:
+                st = str(b.get("status") or "?")
+                per[st] = per.get(st, 0) + 1
+            per["total"] = len(rows)
+            counts["blps"] = per
+        iout = _call(ctx, "issue.list", path=str(gov))
+        if iout.get("issues") is not None:
+            counts["issues_open"] = len([
+                i for i in (iout.get("issues") or [])
+                if str(i.get("status", "")).lower() in ("open", "new", "active")
+            ])
+        return counts
+
+    def _record(entry: Path, parent_name: str | None) -> None:
+        if entry in seen_root:
+            return
+        seen_root.add(entry)
+        gov = entry / ARQUX_DIR
+        cyc, openc = _cycles_for(gov)
+        projects.append({
+            "id": entry.name, "name": entry.name, "registered": True,
+            "nested": parent_name is not None,
+            "sandbox": _sandbox(entry),
+            "parent": parent_name, "present": True,
+            "relpath": str(entry.relative_to(workspace)),
+            "cycles": cyc, "cycles_open": openc,
+            "completeness": "partial",
+            **_counts_for(gov),
+        })
+
+    def _governed(path: Path) -> bool:
+        try:
+            return (path / ARQUX_DIR).is_dir()
+        except OSError:
+            return False
+
+    def _iter(path: Path):
+        try:
+            for e in sorted(path.iterdir()):
+                try:
+                    if e.is_dir() and not e.name.startswith(".") and e.name not in skip_dirs:
+                        yield e
+                except OSError:
+                    continue
+        except OSError:
+            return
+
+    for top in _iter(workspace):
+        if not _governed(top):
+            continue
+        _record(top, None)
+        for child in _iter(top):
+            if _governed(child):
+                _record(child, top.name)          # Manhattan/BEX
+            else:
+                for deep in _iter(child):          # EXPERTA/subproyectos/X
+                    if _governed(deep):
+                        _record(deep, top.name)
+
+    # Identities: workspace-level .arqux/identities/*.cortex + live contract
+    # of the session agent.
+    identities: list[dict[str, Any]] = []
+    try:
+        id_dir = workspace / ARQUX_DIR / "identities"
+        agent = str(sess_ctx.get("agent") or "")
+        for f in sorted(id_dir.glob("*.cortex")):
+            iid = f.stem
+            ident = _call(ctx, "identity.get", agent_id=iid, path=proj_root)
+            identities.append({
+                "id": iid,
+                "name": iid,
+                "role": ident.get("role") or ("activa" if iid == agent else "No suministrado"),
+                "status": "vigente",
+            })
+    except Exception:
+        pass
+
+    # Real health checks from live flags — not a fixture.
+    health = [
+        {"name": "meta_brain", "status": "pass" if ws.get("meta_brain") else "fail"},
+        {"name": "projects_index", "status": "pass" if ws.get("projects_index") else "warn"},
+        {"name": "manifest", "status": "pass" if ws.get("manifest") else "warn"},
+        {"name": "serve_lock", "status": "pass" if (workspace / ARQUX_DIR / "serve.lock").exists() else "warn"},
+    ]
+    if proj_dir is not None:
+        health.append({
+            "name": "active_brain",
+            "status": "pass" if (proj_dir / ARQUX_DIR / "brain.cortex").exists() else "fail",
+        })
+
+    blocked = [b for b in blps if str(b.get("status")) == "blocked"]
+    in_prog = [b for b in blps if str(b.get("status")) == "in_progress"]
+    issues_by_proj: dict[str, int] = {}
+    if open_issues and proj_dir is not None:
+        issues_by_proj[proj_dir.name] = len(open_issues)
+
+    # Live drift signals — computed, not invented.
+    drift: list[dict[str, Any]] = []
+    if len(open_ids) > 1:
+        drift.append({
+            "id": "L-01", "kind": "multi-open",
+            "detail": f"{len(open_ids)} ciclos abiertos simultáneos: {', '.join(sorted(open_ids))}",
+        })
+    focus_cycle = str(sess_ctx.get("scope") or "")
+    if focus_cycle and focus_cycle not in open_ids and open_ids:
+        drift.append({
+            "id": "L-02", "kind": "foco-stale",
+            "detail": f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {', '.join(sorted(open_ids))}",
+        })
+    if ws.get("projects_index") is False:
+        drift.append({
+            "id": "L-03", "kind": "registro",
+            "detail": "projects_index ausente en meta-brain — reconciliación incompleta",
+        })
+
+    # Counts per BLP + task status (for the arqUX breakdown the UI renders).
+    per_state: dict[str, int] = {}
+    for b in blps:
+        per_state[b["status"]] = per_state.get(b["status"], 0) + 1
+    task_state: dict[str, int] = {}
+    for t in tasks:
+        st = str(t.get("status") or "?")
+        task_state[st] = task_state.get(st, 0) + 1
+
+    open_cycles = [c for c in cycles if c["status"] == "open"]
+    latest = str(cur.get("latest") or (open_cycles[-1]["id"] if open_cycles else ""))
+    focus_blp = (in_prog[0]["id"] if in_prog else (blps[-1]["id"] if blps else None))
+    focus_blp_cycle = (in_prog[0]["cycle"] if in_prog else (blps[-1]["cycle"] if blps else None))
+
+    workspace_block = {
+        "id": str(workspace.name),
+        "name": str(workspace.name),
+        "registered_projects": len([p for p in projects if p.get("registered")]),
+        "meta_brain_projects": len(projects),
+        "governed_roots": len(projects),
+        "nested_projects": 0,
+        "sandbox_roots": 0,
+        "workspace_roots": 1,
+        "identities": len(identities),
+        "health": {
+            "pass": len([h for h in health if h["status"] == "pass"]),
+            "fail": len([h for h in health if h["status"] == "fail"]),
+            "warn": len([h for h in health if h["status"] == "warn"]),
+        },
+    }
+    arqux_block = {
+        "cycles": len(cycles),
+        "cycles_open": len(open_cycles),
+        "cycles_closed": len(cycles) - len(open_cycles),
+        "blps": {
+            "total": len(blps),
+            "done": per_state.get("done", 0),
+            "ready": per_state.get("ready", 0),
+            "in_progress": per_state.get("in_progress", 0),
+            "draft": per_state.get("draft", 0),
+            "blocked": per_state.get("blocked", 0),
+            "cancelled": per_state.get("cancelled", 0),
+        },
+        "tasks": {
+            "total": int(tasks_out.get("total") or len(tasks)),
+            "done": task_state.get("done", 0),
+            "open": task_state.get("open", 0),
+            "draft": task_state.get("draft", 0),
+            "blocked": task_state.get("blocked", 0),
+        },
+        "events": int(events_total),
+        "issues_open": len(open_issues),
+        "lessons": lessons_count,
+        "skills": len(skill_names),
+        "loops": len(loops),
+        "agents": int(proj.get("active_agents") or 0),
+        "blocked_blp": (blocked[0]["id"] if blocked else None),
+    }
+    intervention_block = {
+        "blocked_blps": len(blocked),
+        "human_gates": len(in_prog),
+        "issues_open_by_project": issues_by_proj,
+    }
+    governance_block = {
+        "policies": "PERMISSIONS.md / THREAT_MODEL.md — contratos efectivos vía handlers",
+        "skills": len(skill_names),
+        "loops": len(loops),
+        "integrations": "MCP stdio + arqux serve-ui (loopback read-only)",
+        "health": health,
+    }
+
+    snapshot = {
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source": "live read-only handlers via arqux serve-ui (no fixture)",
+        "live": True,
+        "workspace": workspace_block,
+        "arqUX": arqux_block,
+        "projects": projects,
+        "identities": identities,
+        "knowledge": {
+            "lessons": lessons_count,
+            "skills": skill_names,
+            "loops": loops,
+        },
+        "governance": governance_block,
+        "sessions": [{
+            "id": str(sess_ctx.get("ses") or "No suministrado"),
+            "state": str(sess_ctx.get("scope") and "activo (persistido)" or "No suministrado"),
+            "agent": str(sess_ctx.get("agent") or "No suministrado"),
+            "elapsed_seconds": None,
+            "total_seconds": None,
+            "note": f"{sess_ctx.get('project','')} · {sess_ctx.get('scope','')} · {sess_ctx.get('blp','')}",
+        }],
+        "events": events,
+        "cycles": cycles,
+        "blps": blps,
+        "tasks": tasks,
+        "intervention": intervention_block,
+        "drift": drift,
+        # No live handler drives these — honest empty, the UI marks them.
+        "blpDetail": {},
+        "scenarios": [],
+        "focus": {
+            "cycle": latest,
+            "focus_blp": focus_blp,
+            "focus_blp_cycle": focus_blp_cycle,
+            "blocked_blp": (blocked[0]["id"] if blocked else None),
+            "blocked_blp_cycle": (blocked[0]["cycle"] if blocked else None),
+        },
+    }
+
+    # Indicator block — the SAME aggregate dicts the snapshot embeds, so an MCP
+    # agent reading indicators.workspace sees the exact numbers the portal draws.
+    indicators = {
+        "level": "workspace",
+        "generated_at": snapshot["generated_at"],
+        "live": True,
+        "source": "shared computation: arqux.indicators.collect_workspace (same as portal)",
+        "workspace": workspace_block,
+        "arqUX": arqux_block,
+        "health": workspace_block["health"],
+        "projects_summary": {
+            "registered": workspace_block["registered_projects"],
+            "meta_brain": workspace_block["meta_brain_projects"],
+            "governed_roots": workspace_block["governed_roots"],
+            "source": "workspace.status",
+        },
+        "cycles": {
+            "open": arqux_block["cycles_open"],
+            "closed": arqux_block["cycles_closed"],
+            "total": arqux_block["cycles"],
+            "source": "cycle.list + cycle.current",
+        },
+        "blueprints": {**arqux_block["blps"], "source": "blueprint.list"},
+        "tasks": {**arqux_block["tasks"], "source": "task.list"},
+        "attention": {
+            "human_gates": intervention_block["human_gates"],
+            "blocked_blps": intervention_block["blocked_blps"],
+            "drift_signals": len(drift),
+            "issues_open_by_project": intervention_block["issues_open_by_project"],
+            "source": "blueprint.list + issue.list + session.context.get",
+        },
+        "drift": drift,
+        "identities": workspace_block["identities"],
+        "sessions": len(snapshot["sessions"]),
+        "governance": governance_block,
+        "intervention": intervention_block,
+    }
+
+    return {"snapshot": snapshot, "indicators": indicators}

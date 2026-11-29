@@ -29,6 +29,7 @@ import click
 
 from . import __version__
 from .constants import PRODUCT_NAME
+from .cortex_out import _out_fields  # noqa: F401 — canonical home, re-exported
 
 
 def _call_handler(name: str, raw_args: list[str]) -> str:
@@ -241,13 +242,6 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
     except Exception as e:
         if verbose:
             click.echo(f"[cycle status unavailable: {e}]", err=True)
-
-
-def _out_fields(out: Any) -> dict[str, Any]:
-    """Extract the fields dict from a CortexOUT (REQ-006 JSON reads)."""
-    if hasattr(out, "fields"):
-        return dict(out.fields or {})
-    return {"message": str(out)}
 
 
 @main.command("serve")

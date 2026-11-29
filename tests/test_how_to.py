@@ -11,7 +11,7 @@ _TOPICS = {
     "checkpoint_wrk", "cerrar_sesion", "registro_tiempo", "respaldos",
     "loops_autonomos", "leer_evidencia", "lecciones", "ciclo_skill",
     "pausa_reanudacion", "recuperar_blueprint", "buscar_corpus",
-    "registrar_issue", "sincronizar", "pares_handlers",
+    "registrar_issue", "sincronizar", "pares_handlers", "indicadores",
 }
 
 

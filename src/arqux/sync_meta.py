@@ -249,6 +249,15 @@ def _sync_meta_brain(
         except Exception:
             logger.debug("sync_brain: failed to count tests, using metric values (continuing)")
 
+        # handlers is a canonical computed surface (scripts/check_surfaces.py),
+        # not a passed metric — keep the DOM count live after any mutation.
+        try:
+            from arqux.handlers import handler_count
+
+            dom_updates["handlers"] = str(handler_count())
+        except Exception:
+            logger.debug("sync_brain: failed to count handlers, using metric value (continuing)")
+
         for key, value in metrics.items():
             if key in ("handlers", "tasks_done", "tasks_active", "cycles_closed"):
                 dom_updates[key] = str(value)

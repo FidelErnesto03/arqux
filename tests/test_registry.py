@@ -15,12 +15,13 @@ from arqux.handlers import REGISTRY, handler_count, list_handlers
 from arqux.handlers.handler import NANO_HANDLERS
 
 
-def test_handler_count_is_116() -> None:
-    """Total handler count is 116 (BLP-023 added loop.*, 9 handlers;
+def test_handler_count_is_117() -> None:
+    """Total handler count is 117 (BLP-023 added loop.*, 9 handlers;
     BLP-006 added cortex.corpus.*, 2 handlers; T1 added pulse.gc;
     identity.elevate added for brain→identity lesson elevation;
-    backup protocol added cortex.restore_backup)."""
-    assert handler_count() == 116
+    backup protocol added cortex.restore_backup;
+    CYCLE-18/T-004 added indicators.workspace)."""
+    assert handler_count() == 117
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -59,7 +60,7 @@ def test_handler_names_follow_module_convention() -> None:
     modules: set[str] = {
         "workspace", "project", "cycle", "task", "evidence", "issue", "protocol",
         "session", "cortex", "identity", "skill", "blueprint", "setup",
-        "context", "handler", "sync", "timelog", "loop",
+        "context", "handler", "sync", "timelog", "loop", "indicators",
     }
     for name in names:
         module = name.split(".", 1)[0]
@@ -178,6 +179,7 @@ def test_module_handler_counts() -> None:
         "evidence": 3,
         "identity": 4,  # +2: identity.get, identity.switch (BLP-011); +1: identity.elevate
         "handler": 2,  # +1: handler.how_to (BLP-012)
+        "indicators": 1,  # CYCLE-18/T-004: indicators.workspace (portal==MCP numbers)
         "issue": 4,  # T-027: issue.create/update/list/read
         "loop": 9,  # BLP-023: autonomous loop commands
         "project": 5,
