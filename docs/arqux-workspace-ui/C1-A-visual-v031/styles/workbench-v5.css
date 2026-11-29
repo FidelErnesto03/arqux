@@ -68,17 +68,17 @@ body.dark .source-warning.frozen{background:#2a2114}
 .home .columns{gap:14px}
 .home .donuts{gap:12px}
 .home .donut-grid{gap:12px}
-.home .donut-card{padding:12px 8px 10px;gap:6px}
-.home .donut-card h3{font-weight:600;letter-spacing:1.6px;font-size:10px}
-.home .donut-num{font-size:16px;font-weight:560}
-.home .donut-sub{font-size:7.5px;fill:var(--muted)}
-.home .donut .legend{margin-top:1px;font-size:10.5px;gap:3px 9px}
-.home .donut .legend i{height:7px;width:7px;border-radius:1.5px}
-.home .bar{height:6px;border-radius:3px}
-.home .compareline{grid-template-columns:120px 1fr 40px}
-.home .compareline .bar{height:7px}
-.home .sectionhead h2{font-size:15px;font-weight:650;letter-spacing:-.2px}
-.home .facts .fact{padding:7px 0}
+.home .donut-card{padding:13px 10px 11px;gap:7px}
+.home .donut-card h3{font-weight:650;letter-spacing:1.5px;font-size:11.5px}
+.home .donut-num{font-size:18px;font-weight:600}
+.home .donut-sub{font-size:9px;fill:var(--muted)}
+.home .donut .legend{margin-top:2px;font-size:11.5px;gap:4px 11px}
+.home .donut .legend i{height:8px;width:8px;border-radius:2px}
+.home .bar{height:7px;border-radius:3.5px}
+.home .compareline{grid-template-columns:130px 1fr 44px}
+.home .compareline .bar{height:8px}
+.home .sectionhead h2{font-size:15.5px;font-weight:650;letter-spacing:-.15px}
+.home .facts .fact{padding:8px 0;font-size:12.5px}
 .home .pill{border-radius:4px}
 .home .attention{border-left-width:2px}
 @media(max-width:700px){.home .head h1{font-size:22px}}
