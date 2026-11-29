@@ -90,7 +90,7 @@
     "acs": { "total": 28, "verified": 0 },
     "risks": 21,
     "tasks": "§14",
-    "evidence": "docs/arqux-workspace-ui/C1-A-visual-v031/EVIDENCIA.md"
+    "evidence": "docs/internal/arqux-workspace-ui/C1-A-visual-v031/EVIDENCIA.md"
   },
   "sessions": [
     { "id": "SES024", "state": "open", "agent": "alfred", "elapsed_seconds": 496318, "total_seconds": null, "note": "elapsed es ventana, no tiempo productivo" }

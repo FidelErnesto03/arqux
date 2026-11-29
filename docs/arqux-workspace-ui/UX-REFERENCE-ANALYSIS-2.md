@@ -64,7 +64,7 @@
 
 ## 5. Resolución — superseded por la directiva UX v4 (2026-11-28)
 
-El Arquitecto entregó `docs/ArqUX_UX_Prototype_v4.html` como **base normativa** («esta dinámica, UX y UI es lo que realmente estamos buscando»). Todo BLP-004 se re-arquitecturó sobre ese workbench (ver `C1-A-visual-v031/V4-PORT.md`).
+El Arquitecto entregó `docs/ArqUX_UX_Prototype_v4.html` como **base normativa** («esta dinámica, UX y UI es lo que realmente estamos buscando»). Todo BLP-004 se re-arquitecturó sobre ese workbench (ver `docs/internal/arqux-workspace-ui/C1-A-visual-v031/V4-PORT.md`).
 
 | Hallazgo de este análisis | Cómo lo resuelve el modelo v4 |
 |---|---|

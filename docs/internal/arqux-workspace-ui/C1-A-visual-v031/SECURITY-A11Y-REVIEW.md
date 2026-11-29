@@ -3,7 +3,7 @@
 - **Fecha:** 2026-11-28
 - **Revisor:** Heimdall
 - **Ejecutor:** Alfred
-- **Scope:** `docs/arqux-workspace-ui/C1-A-visual-v031/` (shell, snapshot, vistas, layout, renderers, scripts, capturas).
+- **Scope:** `docs/internal/arqux-workspace-ui/C1-A-visual-v031/` (shell, snapshot, vistas, layout, renderers, scripts, capturas).
 - **Refs:** v0.31, ADR-002, ADR-003, ADR-005, `REAL-WORKSPACE-MODEL.md`, BLP-004.
 - **Veredicto:** **Aprobado para demo y aprobación del Arquitecto.** Sin hallazgos bloqueantes.
 

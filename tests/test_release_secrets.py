@@ -117,7 +117,7 @@ EXEMPTIONS = {
         "the subject under test is sanitize_payload() excluding secrets, so a "
         "hardcoded api_key is the fixture, not a leak"
     ),
-    "docs/arqux-workspace-ui/C1-A-visual-v031/tests/browser-v5.py": (
+    "docs/internal/arqux-workspace-ui/C1-A-visual-v031/tests/browser-v5.py": (
         "browser harness builds `const token='+json.dumps(token)` — a token "
         "PLACEHOLDER injected at runtime from the caller, never a literal secret"
     ),

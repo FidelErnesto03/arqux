@@ -5,7 +5,7 @@
 
 ## 1. Qué se aplicó (intervención real, no rewrite)
 
-- **Overlay V6** sobre `C1-A-visual-v031`: `audit-state.mjs` nuevo, `app.mjs` reescrito (scope `{kind,project,cycle}`, `resourceStore`, `revokeRead`, `validateDrill`, popstate, tombstones, foco a h1, skip-link, métricas estáticas), `model.mjs` (timeout 15 s), `md.mjs` (allowlist http(s)), CSS (foco visible), tests nuevos.
+- **Overlay V6** sobre `docs/internal/arqux-workspace-ui/C1-A-visual-v031`: `audit-state.mjs` nuevo, `app.mjs` reescrito (scope `{kind,project,cycle}`, `resourceStore`, `revokeRead`, `validateDrill`, popstate, tombstones, foco a h1, skip-link, métricas estáticas), `model.mjs` (timeout 15 s), `md.mjs` (allowlist http(s)), CSS (foco visible), tests nuevos.
 - **Fix servidor (contrato):** `_drill_payload` devuelve `scope` = **relpath canónico** (`Manhattan/BEX`), no el basename. Sin esto, `validateDrill` rechazaba todo proyecto anidado (BEX, `EXPERTA/subproyectos/*`).
 - **Fix cliente:** filtro de corpus para rutas **absolutas** (el servidor las devuelve así; el mock devolvía relativas → 0 hits reales).
 - **Integración completada:** `task_read` real por **path scoped al ciclo** (`<proj>/.arqux/cycles/<C>`), reemplazando el stub "no demuestra selección inequívoca". `mcpCmd` de tarea pasa a referencia exacta `task.read` (no intención genérica).
@@ -37,7 +37,7 @@
 
 ## 5. Reversión
 
-Restaurar `C1-A-visual-v031` desde `arqux-workspace-ui-C1B-v031-actual.zip` y revertir los 2 hunks de `serve_ui.py` (`_drill_payload` scope). El paquete V6 permanece como artefacto en `docs/arqux-workspace-ui/V6-audit/`.
+Restaurar `docs/internal/arqux-workspace-ui/C1-A-visual-v031` desde `arqux-workspace-ui-C1B-v031-actual.zip` y revertir los 2 hunks de `serve_ui.py` (`_drill_payload` scope). El paquete V6 permanece como artefacto en `docs/arqux-workspace-ui/V6-audit/`.
 
 ## 6. Veredicto
 

@@ -524,7 +524,7 @@ def run_ui_server(
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: no governed workspace (.arqux/) found\n")
         return 1
 
-    static_root = Path(static).resolve() if static else (workspace / "docs" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist").resolve()
+    static_root = Path(static).resolve() if static else (workspace / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist").resolve()
     if not (static_root / "index.html").is_file():
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: frontend dist not found at {static_root}\n")
         return 1

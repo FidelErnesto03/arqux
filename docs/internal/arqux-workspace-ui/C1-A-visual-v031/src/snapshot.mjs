@@ -837,7 +837,7 @@ export const snapshot = {
     },
     "risks": 21,
     "tasks": "§14",
-    "evidence": "docs/arqux-workspace-ui/C1-A-visual-v031/EVIDENCIA.md"
+    "evidence": "docs/internal/arqux-workspace-ui/C1-A-visual-v031/EVIDENCIA.md"
   },
   "sessions": [
     {

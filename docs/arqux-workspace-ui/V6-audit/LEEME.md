@@ -10,7 +10,7 @@ No se añade dependencia de ejecución, servicio, CDN, almacenamiento persistent
 
 ## 2. Aplicación y rollback
 
-Dentro de la carpeta que contiene `workbench.html`, `src/v5`, `styles` y `package.json` (en el ZIP: `C1-A-visual-v031/`), sobre una rama de integración limpia:
+Dentro de la carpeta que contiene `workbench.html`, `src/v5`, `styles` y `package.json` (en el ZIP: `docs/internal/arqux-workspace-ui/C1-A-visual-v031/`), sobre una rama de integración limpia:
 
 ```bash
 git status --short

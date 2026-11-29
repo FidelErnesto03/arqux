@@ -36,7 +36,7 @@ Generado por escaneo automático + clasificación manual. Fecha: 2026-11-29.
 | `docs/ArqUX_UX_Prototype_v4.html` | Prototipo V4 superseded por C1-A/C1-B | bajo — referencia histórica |
 | `docs/ArqUX_Workspace_UI_Diseno_v0.3_Especificacion_Maestra.md` | Superseded por v0.31 (mismo contenido +delta) | medio — conservar en archive como base |
 | `docs/ArqUX Workspace UI — C1-A v0.31.html` | Filename con espacios+em-dash unicode (git lo escapea); snapshot superseded por el árbol fuente | bajo — renombrar o archivar |
-| `docs/arqux-workspace-ui/C1-A-prototipo/` | Prototipo offline V4, reemplazado por C1-A-visual-v031 (V6) | medio — es la base del bake-off; archivar como histórico |
+| `docs/arqux-workspace-ui/C1-A-prototipo/` | Prototipo offline V4, reemplazado por C1-A-visual-v031 (V6, ahora en `docs/internal/arqux-workspace-ui/C1-A-visual-v031/`) | medio — es la base del bake-off; archivar como histórico |
 
 ## 3. Candidatos a DEPRECADO (marcar, no borrar)
 
@@ -49,7 +49,7 @@ Generado por escaneo automático + clasificación manual. Fecha: 2026-11-29.
 ## 4. Vigente (no tocar)
 
 - Todo `src/arqux/` (0 dead modules).
-- `C1-A-visual-v031/` — workbench V6 activo, servido en :43100.
+- `docs/internal/arqux-workspace-ui/C1-A-visual-v031/` — workbench V6 activo, servido en :43100.
 - `V6-audit/` — paquete de auditoría + `CIERRE-V6.md` (recién entregado, evidencia viva).
 - `docs/es/`, `docs/en/` — biblioteca normativa con gate de paridad bilingüe.
 - Raíz (`AGENTS.md`, `ARCHITECTURE.md`, `HANDLERS.md`, etc.) — contrato y norma.

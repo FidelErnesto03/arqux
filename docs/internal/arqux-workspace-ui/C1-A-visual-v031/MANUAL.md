@@ -3,7 +3,7 @@
 ## Abrir
 
 ```bash
-cd docs/arqux-workspace-ui/C1-A-visual-v031
+cd docs/internal/arqux-workspace-ui/C1-A-visual-v031
 npm ci
 npm run build
 npm run demo

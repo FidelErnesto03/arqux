@@ -19,7 +19,7 @@
 - [UX-REFERENCE-ANALYSIS.md](UX-REFERENCE-ANALYSIS.md) / [UX-REFERENCE-ANALYSIS-2.md](UX-REFERENCE-ANALYSIS-2.md) — análisis de referencias UX.
 
 ## Implementación
-- `C1-A-visual-v031/` — **workbench V6 activo** (src, tests, dist, CAPTURES). Versión actual servida por `serve_ui` en `127.0.0.1:43100`.
+- `docs/internal/arqux-workspace-ui/C1-A-visual-v031/` — **workbench V6 activo** (src, tests, dist, CAPTURES). Versión actual servida por `serve_ui` en `127.0.0.1:43100`. (movido a `docs/internal/` por política interna; ver T-001 remediación).
 - `V6-audit/` — paquete de auditoría humana UX (informe, patch, overlay, validación) + `CIERRE-V6.md`.
 - `hygiene/` — esta higiene: `INVENTARIO.md`, `REGLAS.md`.
 
