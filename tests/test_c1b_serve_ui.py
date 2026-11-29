@@ -230,6 +230,55 @@ def test_post_and_write_never_allowed_on_reads(tmp_path, monkeypatch):
     for tool in ("blueprint_task", "cycle_open", "issue_resolve", "cortex_write"):
         code, _ = _get(port, f"/api/{tool}")
         assert code == 403, tool
+    # POST to a read surface is still refused even with a valid credential.
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/snapshot", data=b"{}", method="POST"
+    )
+    req.add_header("X-Arqux-Token", "tok123")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 403
+
+
+def test_portal_state_round_trip(tmp_path, monkeypatch):
+    """/api/portal-state is the single write surface: per-workspace UI state."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    state_file = ws / ".arqux" / "portal-state.json"
+    # empty -> no state
+    code, body = _get(port, "/api/portal-state")
+    assert code == 200 and body["state"] is None
+    # write then read back
+    payload = {"favorites": ["p:ARQUX"], "tabs": [{"id": 1, "stack": [], "pos": 0}]}
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/portal-state",
+        data=json.dumps(payload).encode(),
+        method="PUT",
+    )
+    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        assert resp.status == 200
+    code, body = _get(port, "/api/portal-state")
+    assert code == 200 and body["state"] == payload
+    assert json.loads(state_file.read_text()) == payload
+    # requires auth
+    code, _ = _get(port, "/api/portal-state", token=None)
+    assert code == 401
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/portal-state", data=b"{}", method="PUT"
+    )
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 401
+    # DELETE on the surface is still refused
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/portal-state", method="DELETE"
+    )
+    req.add_header("X-Arqux-Token", "tok123")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 403
 
 
 def test_bootstrap_token_stable_across_restart(tmp_path, monkeypatch):

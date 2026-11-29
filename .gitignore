@@ -57,6 +57,8 @@ coverage.xml
 
 # C1-B serve-ui bootstrap credential (local-only auth, never committed)
 .arqux/serve.token
+# Per-workspace personalized portal state (tabs/favorites/position)
+.arqux/portal-state.json
 
 # Migration backups written by scripts/migrate_dialect.py
 *.pre-migracion

@@ -661,18 +661,42 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def log_message(self, fmt: str, *args: Any) -> None:
             sys.stderr.write(f"[ui] {self.address_string()} {fmt % args}\n")
 
-        def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+        def _send(
+            self,
+            code: int,
+            body: bytes,
+            ctype: str = "application/json",
+            set_cookie: bool = False,
+        ) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            if set_cookie:
+                # Ambient session ticket (ambient auth, BLP-010 follow-up):
+                # SameSite=Strict so it never rides a cross-site request; NOT
+                # HttpOnly so the same-origin SPA can redeem it via /api/session.
+                self.send_header(
+                    "Set-Cookie",
+                    f"arqux_ui={state.token}; Path=/; SameSite=Strict",
+                )
             self.end_headers()
             self.wfile.write(body)
 
-        def _json(self, code: int, obj: Any) -> None:
-            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+        def _json(self, code: int, obj: Any, set_cookie: bool = False) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), set_cookie=set_cookie)
+
+        def _same_site(self) -> bool:
+            """True for a direct/same-origin page load (not a cross-site fetch).
+
+            A foreign site embedding or fetching the portal sends
+            Sec-Fetch-Site: cross-site and is denied the ambient credential —
+            the CSRF barrier that replaces the user-visible token.
+            """
+            sfs = self.headers.get("Sec-Fetch-Site", "")
+            return sfs in ("", "none", "same-origin", "same-site")
 
         def _authed(self) -> bool:
             token = self.headers.get("X-Arqux-Token", "")
@@ -680,21 +704,94 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             token = token or (qs.get("token") or [""])[0]
             return secrets.compare_digest(token, state.token)
 
+        def _session(self) -> None:
+            """Ambient bootstrap: redeem the Strict cookie for the read token.
+
+            Only reachable same-origin (cookie required + Sec-Fetch-Site gate),
+            so a cross-site request can never mint or redeem a credential.
+            """
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            cookie = self.headers.get("Cookie", "")
+            ticket = ""
+            for part in cookie.split(";"):
+                k, _, v = part.strip().partition("=")
+                if k == "arqux_ui":
+                    ticket = v
+            if not ticket or not secrets.compare_digest(ticket, state.token):
+                return self._json(401, {"error": "unauthorized"})
+            return self._json(200, {"ok": True, "token": state.token})
+
         def _reject(self) -> None:
             self._json(401, {"error": "unauthorized", "hint": "X-Arqux-Token header required"})
 
-        # Any non-GET write attempt is refused before routing.
+        # Any non-GET write attempt is refused before routing — except the
+        # single UI-state surface /api/portal-state (Architect directive
+        # 2026-11-29: workspace-level persistence of the personalized portal).
         def _no_write(self) -> None:
             self._json(403, {"error": "read-only portal", "hint": "mutations are disabled in C1-B"})
 
-        do_POST = _no_write  # noqa: N815 (http.server handler API)
-        do_PUT = _no_write  # noqa: N815
         do_DELETE = _no_write  # noqa: N815
         do_PATCH = _no_write  # noqa: N815
+
+        def _portal_state_file(self) -> Path:
+            return state.workspace / ARQUX_DIR / "portal-state.json"
+
+        def _read_portal_state(self) -> None:
+            f = self._portal_state_file()
+            if not f.is_file():
+                return self._json(200, {"ok": True, "state": None})
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                return self._json(200, {"ok": True, "state": None})
+            self._json(200, {"ok": True, "state": data})
+
+        def _write_portal_state(self) -> None:
+            if not self._authed():
+                return self._reject()
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._json(413, {"error": "state too large or empty"})
+            body = self.rfile.read(length)
+            try:
+                data = json.loads(body)
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "state must be a json object"})
+            f = self._portal_state_file()
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                os.replace(tmp, f)
+            except OSError as exc:
+                return self._json(500, {"error": "state-write-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "saved": True})
+
+        def do_POST(self) -> None:  # noqa: N815
+            if unquote(urlparse(self.path).path) == "/api/portal-state":
+                return self._write_portal_state()
+            return self._no_write()
+
+        def do_PUT(self) -> None:  # noqa: N815
+            if unquote(urlparse(self.path).path) == "/api/portal-state":
+                return self._write_portal_state()
+            return self._no_write()
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             route = unquote(parsed.path)
+            if route == "/api/session":
+                return self._session()
+            if route == "/api/portal-state":
+                if not self._authed():
+                    return self._reject()
+                return self._read_portal_state()
             if route.startswith("/api/"):
                 if not self._authed():
                     return self._reject()
@@ -739,7 +836,11 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                     b"connect-src 'none'", b"connect-src 'self'", 1
                 )
             ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-            self._send(200, body, ctype)
+            # Ambient auth ticket on the app shell so the SPA can bootstrap a
+            # live read on ANY open (new tab / reload / bookmark) — no URL token
+            # the user has to carry (Architect directive: always real data).
+            set_cookie = target.name == "index.html" and self._same_site()
+            self._send(200, body, ctype, set_cookie=set_cookie)
 
     return PortalHandler
 

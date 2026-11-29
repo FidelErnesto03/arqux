@@ -29,8 +29,8 @@
 
 ## 4. Riesgos residuales declarados (abiertos, no cerrados)
 
-- **`check:offline`** heredado V4 falla por diseño sobre C1-B (prohíbe todo `fetch`; C1-B requiere lectura viva `connect-src 'self'`). No se debilita: se declara no aplicable a C1-B, no se borra.
-- **A10/A24:** reautenticación segura tras reload vivo, persistencia de favoritos/tabs, deep links nativos → requieren política de privacidad/almacenamiento aprobada (A27/A35).
+- **`check:offline`** heredado V4 falla por diseño sobre C1-B (prohíbe todo `fetch`; C1-B requiere lectura viva `connect-src 'self'`). No se debilita: marcado `DEPRECATED` en BLP-010.
+- **A10/A24:** resuelto — autenticación ambiental (cookie `SameSite=Strict` + `/api/session`, gated por `Sec-Fetch-Site`) reautentica cada apertura sin token visible, y el estado personalizado (tabs, favoritos, posición) persiste a nivel workspace en `.arqux/portal-state.json` vía `/api/portal-state` (única superficie de escritura, sin mutación de gobernanza). Verificado en navegador: reload restaura la vista con datos vivos.
 - **A13/A30:** primera vista humana sin medir en resoluciones reales; responsive/zoom200/lector pantalla sin humano.
 - **A16/A22:** manifest, gates, relaciones tipadas verificadas — no presentes en el snapshot ni en handlers actuales; requieren fuente real.
 - **A32:** stress 5000 filas / 10 tabs / polling real sin medir.
