@@ -136,3 +136,27 @@ Primera iteración del ciclo `ux_field_probe` a partir de observaciones del Arqu
 **Límites declarados.** Sin endpoints/handlers nuevos (se usan `cortex_render`, `cortex_read`, `cortex_entry_list` ya allowlisted); sin `localStorage` ni `eval`; la vista curada es la predeterminada; HCORTEX y CORTEX crudo (~295 KB en EXPERTA) quedan como modos opcionales; validación humana de accesibilidad pendiente y no certificada.
 
 **Evidencia.** Tests JS **111/111** (nuevos `hierarchy.test.mjs`, `relations-tree.test.mjs`, `ux-iteration.test.mjs`, `brain-view.test.mjs`, `blueprint-detail.test.mjs`, `sessions.test.mjs`, `ux2.test.mjs`); pytest **3417 passed** (+2 skip); E2E sin errores JS (4 legacy declarados); verificación en portal vivo: EXPERTA → Contenido **Brain View curada** (10 secciones, 13 sigilos, 449 entradas, filtro 145→34, expandir 145→185, búsqueda, 0.23 s), **HCORTEX** y **CORTEX** opcionales, registro original; EXPERTA/CYCLE-01 → manifiesto resumido; **Conocimiento primero** con conteos reales (AXM 1, KNW 81, LNG 80, LIM 0) y recomendación heurística; 18/16/14.5 px en UI y gráficos intactos; 390/1440 sin overflow. Capturas `CAPTURES/blp004-iter2-*.png` y `blp004-iter3-*.png`.
+
+## 10. Remediación de la auditoría independiente (CYCLE-19 / BLP-006)
+
+Ejecución autónoma autorizada por el Arquitecto (2026-11-30) sobre el backlog de `docs/internal/arqux-workspace-ui/AUDITORIA-INDEPENDIENTE-2026-11-30/`. El detalle por hallazgo vive en `06-ESTADO-REMEDIACION.md`; aquí queda el resumen de implementación.
+
+**H-001 — Navegación y estado activo.** El sidebar marca activo solo el destino exacto (`cur().id===id`), no todos sus ancestros; el toggle "Proyectos" de Inicio declara `aria-pressed` y un `title` que lo identifica como vista, no como destino del menú. La restauración de la última sesión ya no pisa una navegación hecha durante la carga: `_restoreState` captura `navigationRevision` y descarta el estado si cambió. Un deep-link explícito gana sobre el estado restaurado.
+
+**H-003 — Frescura unificada.** `freshness()` produce un único estado: `Vivo · hace N min`, `Conectando…`, `Lectura no disponible` o `Sin token · lectura congelada`, con detalle y timestamp. El badge superior es `role="status" aria-live="polite"`; el pie muestra fuente, generado y última lectura. Verificado: sin token, conectando y error (a los 15 s). "Vivo" no se alcanza en este workspace por la latencia de `/api/snapshot` (H-011).
+
+**H-007 — CSP.** Se retiró `frame-ancestors` del `<meta>` de `workbench.html`; el header HTTP de `serve_ui.py` lo conserva. El HTML servido ya no lo incluye en meta y la consola queda limpia.
+
+**H-002/H-005 — Primer ingreso.** Inicio abre con "Estado ahora" (salud, BLPs bloqueados/HUMAN/deriva, ciclos abiertos, eventos incluidos y frescura) antes de los indicadores. La distribución agregada por estado pasa a `<details>` para no competir con la atención.
+
+**H-004 — Glosario.** `<details class="glossary">` con BLP, AC, HUMAN, PULSE, meta-brain, LNG y KNW, alcanzable por teclado y visible también en la vista Proyectos.
+
+**H-008/H-009 — Interpretación y acción.** Comparar proyectos muestra un aviso de no normalización/cobertura; cada bloqueo expandido declara "Siguiente acción … o no determinada", sin inventar acciones.
+
+**H-010 — E2E de navegación.** `tests/browser-nav.py` recorre 7 destinos del sidebar, 9 deep-links, el toggle Proyectos y la consola. 5/5 corridas verdes; falla si un destino no coincide o si aparece el warning CSP.
+
+**H-011 (derivado) — Latencia del snapshot: resuelto.** La causa era el recálculo completo de `collect_workspace` en cada request bajo varias pestañas/refrescos concurrentes: el listener se saturaba y cada respuesta tardaba 42–50 s, por encima del aborto de 15 s del cliente. Se añadió en `serve_ui.py` una caché de snapshot con TTL 10 s, *single-flight* y *stale-while-revalidate*: la primera lectura computa una sola vez; las siguientes se sirven de memoria al instante, y al vencer el TTL se devuelve el snapshot previo mientras un hilo de fondo lo refresca. Medido tras reiniciar: **0.973 s en frío, 0.004 s en caché y 0.005 s con TTL vencido**, badge **"Vivo · ahora"**, consola limpia. El TTL deja hasta 10 s de antigüedad, declarada por `generated_at`. Incidencia `2026-11-30-api-snapshot-tarda-43-50-s-y-el-cliente-aborta-a` marcada como corregida.
+
+**H-012 (derivado) — Latencia del corpus: resuelto.** El panel "Actividad de sesiones" abortaba con "signal timed out" porque `cortex.corpus.query` usaba `rglob("*.cortex")` sobre todo el workspace, incluidos `node_modules`, `.git` y `.venv`: 173.9 s para devolver 104 rutas de `timelog/SES`. Se reemplazó por un `os.walk` que poda directorios de dependencias/build/VCS. Medido: **0.363 s** y las mismas 104 coincidencias; el panel muestra 104 sesiones (82 cerradas, 22 abiertas) sin error.
+
+**Verificación.** JS 111/111; contraste 33/33; 390/1440 sin overflow; `browser-nav.py` 3/3 con lectura viva (Vivo), sin token y error; `/api/snapshot` 0.973 s en frío, 0.004 s en caché y 0.005 s con TTL vencido; `cortex_corpus_query` 0.363 s (antes 173.9 s); pytest de servidor/corpus 34/34; meta CSP sin `frame-ancestors`; consola sin warnings. La validación humana de accesibilidad sigue pendiente y no certificada.

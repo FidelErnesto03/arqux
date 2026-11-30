@@ -31,7 +31,8 @@
     "demo": "node scripts/build.mjs && node scripts/demo.mjs",
     "build:v5": "node scripts/build.mjs --v5",
     "build:charts-vendor": "node scripts/build-charts-vendor.mjs",
-    "test:v5": "node --test tests/v5.test.mjs"
+    "test:v5": "node --test tests/v5.test.mjs",
+    "nav:audit": "python3 tests/browser-nav.py"
   },
   "engines": {
     "node": ">=20"

@@ -1,0 +1,13 @@
+fecha=2026-11-30T19:18:24-03:00
+repo=/home/vatrox/workspace/ARQUX
+branch=master
+commit=4855db2
+working_tree=clean
+os=Linux vatrox-X510UQ 7.0.0-44-generic #44-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov  6 02:38:04 UTC 2026 x86_64 GNU/Linux
+portal_url=http://127.0.0.1:43100/
+portal_pid=1038370
+portal_cmd=/home/vatrox/workspace/ARQUX/.venv/bin/python -m arqux serve-ui --path /home/vatrox/workspace --port 43100 --watch-clients --static /home/vatrox/workspace/ARQUX/docs/internal/arqux-workspace-ui/C1-A-visual-v031/dist
+token_present=yes (workspace .arqux/serve.token, 32 chars; not recorded)
+ui_source=docs/internal/arqux-workspace-ui/C1-A-visual-v031
+ui_dist=docs/internal/arqux-workspace-ui/C1-A-visual-v031/dist
+browser_test=Playwright Chromium (/usr/bin/google-chrome)

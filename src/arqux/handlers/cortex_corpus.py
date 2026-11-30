@@ -1,9 +1,42 @@
 """Corpus-level cortex handlers (BLP-006 / gap 2.6)."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from ..cortex_out import CortexOUT
+
+# Never descend into dependency/build/VCS trees: rglob walked them and made
+# corpus queries take minutes (173 s for a 104-file match). Pruning keeps the
+# same .cortex results in well under a second.
+_SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    "site-packages",
+    "dist",
+    "build",
+    ".next",
+    ".cache",
+    ".tox",
+    "target",
+    ".npm",
+    ".nvm",
+}
+
+
+def _cortex_files(root: Path):
+    """Yield *.cortex under root, pruning dependency/build/VCS directories."""
+    for dirpath, dirs, files in os.walk(root, onerror=lambda _exc: None):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+        for name in files:
+            if name.endswith(".cortex"):
+                yield Path(dirpath) / name
 
 
 def corpus_list_handler(
@@ -15,7 +48,7 @@ def corpus_list_handler(
     root = Path(path or ".").resolve()
     if not root.exists():
         return CortexOUT.error(f"Path not found: {root}", code="NOT_FOUND")
-    files = sorted(str(p) for p in root.rglob("*.cortex") if ".venv" not in p.parts)
+    files = sorted(str(p) for p in _cortex_files(root))
     return CortexOUT.work(
         "cortex.corpus.list ok",
         root=str(root),
@@ -35,9 +68,7 @@ def corpus_query_handler(
     matches = []
     if root.exists():
         needle = str(pattern)
-        for p in root.rglob("*.cortex"):
-            if ".venv" in p.parts:
-                continue
+        for p in _cortex_files(root):
             sp = str(p)
             if needle in sp:
                 matches.append(sp)

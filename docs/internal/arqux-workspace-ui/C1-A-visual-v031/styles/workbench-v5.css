@@ -463,3 +463,12 @@ tr[data-sesref]{cursor:pointer}
 .knowledge-search{max-width:360px}
 @media(max-width:700px){.session-detail .gmeta,.event-detail .gmeta,.skill-detail .gmeta,.loop-detail .gmeta{grid-template-columns:1fr}}
 tr[data-sesref]:focus-visible{outline:2px solid var(--teal);outline-offset:-2px;background:var(--soft)}
+.statusnow .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.statusnow .metric{min-height:auto}
+details.panel>summary{cursor:pointer;list-style-position:inside;padding:2px 0}
+details.panel>summary h2{display:inline;font-size:18px}
+details.panel[open]>summary{margin-bottom:10px}
+.glossary dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:8px 0 0;font-size:var(--fs-sm)}
+.glossary dt{font-weight:700}
+.glossary dd{margin:0;color:var(--muted)}
+@media(max-width:700px){.statusnow .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

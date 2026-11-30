@@ -1,0 +1,22 @@
+{
+  "top_keys": [
+    "tool",
+    "ok",
+    "data"
+  ],
+  "workspace": {},
+  "arqUX": {},
+  "projects_count": 0,
+  "cycles_count": 0,
+  "blps_count": 0,
+  "tasks_count": 0,
+  "events_count": 0,
+  "identities_count": 0,
+  "sessions_count": 0,
+  "issues": {},
+  "drift_count": 0,
+  "knowledge": {},
+  "governance": {},
+  "generated_at": null,
+  "live": null
+}

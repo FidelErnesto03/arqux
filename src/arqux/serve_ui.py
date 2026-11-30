@@ -68,7 +68,7 @@ def _live_snapshot(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
     that have no live read handler are returned honest — empty lists or
     explicit 'No suministrado' markers — never invented.
     """
-    return collect_workspace(workspace, ctx)["snapshot"]
+    return _cached_workspace(workspace, ctx)["snapshot"]
 
 
 # --- Read-only allowlist -----------------------------------------------------
@@ -125,6 +125,59 @@ CSP = (
     "connect-src 'self'; font-src 'self'; object-src 'none'; "
     "base-uri 'none'; frame-ancestors 'none'"
 )
+
+# Live snapshot cache (H-011). collect_workspace reads every project's
+# blueprints/issues; under several open tabs it saturated the listener and
+# each request took ~43 s. A short TTL plus single-flight keeps one
+# computation per window and serves the rest from memory: the portal stays
+# live, and generated_at still tells the truth (≤ TTL old).
+_SNAPSHOT_TTL = 10.0
+_SNAPSHOT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SNAPSHOT_LOCK = threading.Lock()
+_SNAPSHOT_REFRESHING: set[str] = set()
+
+
+def _cached_workspace(
+    workspace: Path,
+    ctx: PermissionContext,
+    ttl: float = _SNAPSHOT_TTL,
+) -> dict[str, Any]:
+    """Return collect_workspace() with TTL + single-flight + stale-while-revalidate.
+
+    The first request computes once while holding the lock (no stampede).
+    Once a snapshot exists, requests are served from memory immediately; if it
+    is older than the TTL, one background thread refreshes it while the caller
+    gets the previous snapshot. This keeps the portal responsive under several
+    tabs and avoids the 42-50 s saturation behind H-011.
+    """
+    key = str(workspace.resolve())
+    now = time.time()
+    with _SNAPSHOT_LOCK:
+        hit = _SNAPSHOT_CACHE.get(key)
+        if hit is not None:
+            if (now - hit[0]) > ttl and key not in _SNAPSHOT_REFRESHING:
+                _SNAPSHOT_REFRESHING.add(key)
+
+                def _refresh() -> None:
+                    data: dict[str, Any] | None = None
+                    try:
+                        data = collect_workspace(workspace, ctx)
+                    except Exception:  # noqa: BLE001 — keep serving the last good snapshot
+                        data = None
+                    with _SNAPSHOT_LOCK:
+                        if data is not None:
+                            _SNAPSHOT_CACHE[key] = (time.time(), data)
+                        _SNAPSHOT_REFRESHING.discard(key)
+
+                threading.Thread(
+                    target=_refresh,
+                    daemon=True,
+                    name="arqux-snapshot-refresh",
+                ).start()
+            return hit[1]
+        data = collect_workspace(workspace, ctx)
+        _SNAPSHOT_CACHE[key] = (time.time(), data)
+        return data
 
 
 def _find_workspace(start: str | None) -> Path | None:

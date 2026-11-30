@@ -1,0 +1,3137 @@
+{
+  "console_errors": [
+    {
+      "type": "error",
+      "text": "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+    },
+    {
+      "type": "error",
+      "text": "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+    }
+  ],
+  "page_errors": [],
+  "requests_failed": [],
+  "steps": [
+    {
+      "name": "home-loaded",
+      "shot": "01-home-desktop.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#p%3AARQUX",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "ARQUX",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Jerarquía de contención",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↑ Subir a Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Favorito",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Abrir en pestaña +",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⧉ Copiar contexto",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ver registro original",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Resumen",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Contenido",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Relaciones",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↑ Subir",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "▾",
+            "aria": "Contraer Inicio",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio\nWorkspace",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX\nProyecto",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Jerarquía de contención",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 45,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nARQUX\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nPROYECTO\nARQUX\n\nVisión por indicadores · partial\n\n↑ Subir a Inicio\nFavorito\nAbrir en pestaña +\n⧉ Copiar contexto\nVer registro original\nResumen\nContenido\nRelaciones\nJerarquía de contención\n↑ Subir\n\nNavegación por niveles: proyecto → ciclo → blueprint → tarea → evidencia. Solo contención documentada; un ámbito sin cargar ofrece “Cargar”.\n\n▾\nInicio\nWorkspace\n+17\nARQUX\nProyecto\n⤢\nAlgunas entidades ya no están disponibles; se mantiene su referencia para investigación.",
+        "label": "home"
+      }
+    },
+    {
+      "name": "home-scroll",
+      "shot": "02-home-scroll.png"
+    },
+    {
+      "name": "proyectos",
+      "error": "Locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=\"Proyectos\").first\n"
+    },
+    {
+      "name": "mi-intervencion",
+      "shot": "04-mi-intervencion.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#attention",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Tu atención",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Decisiones HUMAN confirmadas",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Bloqueos reportados",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Confianza de datos",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n—\nBlueprints bloqueados reportados\nBlueprint: plan de trabajo gobernado dentro",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n2\nSeñales de consistencia\nNo equivalen a decisiones humanas",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n0\nIncidencias abiertas ARQUX\nSeparados de intervención",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mostrar ocultos (0)",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-001 · Refinamiento de experiencia y navegación del ArqUX Workspace UI\n\nARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-015 · ARQUX Voice: harness-agnostic voice participation extension — local au",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-017 · ARQUX Comms: extensión MCP Telegram-only para que ArqUX y sus agentes ",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-018 · Fluidez conversacional en tiempo real para arqux-voice — cache, stream",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-019 · Unificar la conversación escrita y por voz en la sesión canónica activ",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLP-020 · Gestión del espacio de identidad nivel 1 — lecciones conductuales cura",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Ocultar de esta vista",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "L-02 · foco-stale\nWorkspace · Confianza de datos · Contexto de sesión en CYCLE-1",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "L-03 · registro\nWorkspace · Confianza de datos · projects_index ausente en meta-",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 53,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nMi intervención\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nINTERVENCIÓN Y DIAGNÓSTICO\nTu atención\n\nOrdena por categoría: decisiones HUMAN confirmadas, bloqueos reportados y confianza de datos. Cada fila muestra entidad, proyecto, causa u origen disponible; ocultar es local y no muta governance.\n\n3\nGates HUMAN reportados\nAprobación que solo puede dar una persona responsable; no se infiere de contadores.\n↗\n—\nBlueprints bloqueados reportados\nBlueprint: plan de trabajo gobernado dentro de un ciclo.\n↗\n2\nSeñales de consistencia\nNo equivalen a decisiones humanas\n↗\n0\nIncidencias abiertas ARQUX\nSeparados de intervención\nDecisiones HUMAN confirmadas\nGates HUMAN reportados: 3. No hay decisiones individuales confirmadas entre las fuentes consultadas.\nBloqueos reportados\n\n6 cargados · 6 visibles sin ocultos · 0 ocultos\n\nMostrar ocultos (0)\nBLP-001 · Refinamiento de experiencia y navegación del ArqUX Workspace UI\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\nBLP-015 · ARQUX Voice: harness-agnostic voice participation extension — local audio pipeline (capture/STT/TTS) + MCP voice-meeting tools + skill, enabling any agent (devin, claudecode, opencode, codex) to listen, speak when addressed, and take governed meeting notes\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\nBLP-017 · ARQUX Comms: extensión MCP Telegram-only para que ArqUX y sus agentes se comuniquen (send/inbox/listen/status/configure; long-polling; allowlist; egress opt-in; bridge a gobernanza). Sin tocar el core (96 handlers).\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\nBLP-018 · Fluidez conversacional en tiempo real para arqux-voice — cache, streaming, turn-taking y barge-in\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\nBLP-019 · Unificar la conversación escrita y por voz en la sesión canónica activa de ArqUX, haciendo que arqux-voice sea una modalidad multimodal del mismo chat y contexto, independiente del handler de arranque, sin agentes ni sesiones paralelas.\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\nBLP-020 · Gestión del espacio de identidad nivel 1 — lecciones conductuales curadas (Opción A)\n\nARQUX · Bloqueo reportado · Causa no suministrada · ▸\n\n×\n\n6 incluidos / total desconocido · proyectos consultados: ARQUX\n\nConfianza de datos\nL-02 · foco-stale\nWorkspace · Confianza de datos · Contexto de sesión en CYCLE-16 (no abierto); abiertos: CYCLE-19 · Origen: drift\n↗\nL-03 · registro\nWorkspace · Confianza de datos · projects_index ausente en meta-brain — reconciliación incompleta · Origen: drift\n↗\n\n2 incluidas · fuente: snapshot del workspace · no equivalen a decisiones humanas.\n\nMi intervención · vista actualizada",
+        "label": "mi-intervencion"
+      }
+    },
+    {
+      "name": "agentes",
+      "shot": "05-agentes.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#agents",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Agentes e identidades",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Identidades",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Actividad de sesiones del workspace",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n30\nAgentes reportados ARQUX\nProyecto ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "alfred\nactiva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "auditor\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "executor\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "governor\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "heimdall\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "jarvis\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "seshat\nNo suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 151,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nAgentes\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nRESPONSABILIDAD\nAgentes e identidades\n\nIdentidades vigentes y sesiones documentadas; no inferir agentes activos individuales.\n\n7\nIdentidades workspace\nIdentidades vigentes\n↗\n30\nAgentes reportados ARQUX\nProyecto ARQUX\n—\nSesiones incluidas\nLa lista se calcula en el indicador\n—\nTiempo productivo\nNo disponible para sesión abierta\nIdentidades\nEntidad\tContexto\tEstado\tProcedencia\t\nalfred\nactiva\n\tAgentes\tvigente\tidentity.get\t↗\nauditor\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\nexecutor\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\ngovernor\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\nheimdall\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\njarvis\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\nseshat\nNo suministrado\n\tAgentes\tvigente\tidentity.get\t↗\nActividad de sesiones del workspace\nTodos los proyectos con timelog · timelog.summary\n104\nsesiones · 82 cerradas · 22 abiertas\n1052 h 26 m\ntiempo cerrado\n2 h 52 m\nmediana por sesión\n30-nov · 11:13\núltima sesión\n<15 min\n15\n15 min–1 h\n12\n1–4 h\n16\n≥4 h\n39\n\n22 abiertas · ventanas no productivas · 314 bloques · 12 proyectos. Tiempo cerrado = unión de intervalos; las ventanas abiertas no se cuentan como tiempo productivo.\n\nSesiones sin timelog: no suministrado — timelog.summary enumera solo sesiones con archivo.\n\nVer detalle\n104 sesiones\n\nFuente: timelog.summary · lectura 30-nov · 19:20. No es una medición de productividad.\n\nVentana abierta ≠ tiempo productivo. La lista de sesiones agrega por proyecto y une intervalos; no suma totales.\n\nAgentes · vista actualizada",
+        "label": "agentes"
+      }
+    },
+    {
+      "name": "conocimiento",
+      "shot": "06-conocimiento.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#knowledge",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Conocimiento",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Skills",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Loops",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Lecciones · 238 reportadas",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Conocimiento consolidado · 10 reportadas",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n—\nPolíticas efectivas\nContenido no suministrado",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "arqux-issues\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blueprint-synthesize\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "cortex-migrate\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "cortex\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "diagram\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "learning\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "protocol\n—\n•",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "higiene_memoria\ndone\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "heimdall_vigilancia\nactive\n?",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ux_field_probe\npaused\n?",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ver más · 120 de 238",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 45,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nConocimiento\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nAPRENDIZAJE\nConocimiento\n\nLecciones (LNG), conocimiento consolidado (KNW) y skills (capacidades reutilizables) del proyecto ARQUX.\n\n239\nLecciones reportadas\n0 contenidos individuales incluidos\n7\nSkills\nListado incluido\n3\nLoops\nConfiguración parcial\n↗\n—\nPolíticas efectivas\nContenido no suministrado\nFiltro local sobre las entradas incluidas\nSkills\narqux-issues\n—\n•\nblueprint-synthesize\n—\n•\ncortex-migrate\n—\n•\ncortex\n—\n•\ndiagram\n—\n•\nlearning\n—\n•\nprotocol\n—\n•\nLoops\nhigiene_memoria\ndone\n✓\nheimdall_vigilancia\nactive\n?\nux_field_probe\npaused\n?\nLecciones · 238 reportadas\n\nLeído: 2026-11-30T22:20:52.188Z · fuente viva del recurso\n\n60 de 238 visibles · clic para abrir el detalle semántico\n\nblueprint_update_title_frontmatter_gap_0002 · handler_defect\ntodo · process\nverifier_signal_noise · behavioral\nlas · process\nun · rule\nuna · rule\nre_verificacion · process\nprueba · process\nal · rule\nhermetic_corpus_scan · infrastructure\npulse_archive_blueprint_lifecycle · archive\npulse_archive_checkpoint · archive\npulse_archive_issue · archive\npulse_archive_misc · archive\npulse_sweep · sweep_archive\npulse_prune_id_set_match · infrastructure\npulse_ses_ref_coverage · process\nverify_post_write_state · behavioral\nergonomics_probe_selector_voca · process\nroundtrip_write_read_parity · process\nbrain_section_ordering_princip · behavioral\nguard_normalization_targets · guard\nverificar_comportamiento_no_registro · process\ndos_controles_de_seguridad_distintos · security\ndefecto_no_es_decision · behavioral\ncycle_12_completion · process\ncycle_15_completion · process\nnever_commit_push_or · contextual\nwhen_the_architect_questions · contextual\nbefore_assuming_a_bug · contextual\np0_is_not_optional · contextual\nhalt_and_report_has_no_excepti · contextual\nif_a_handler_fails · contextual\nalways_prioritize_mcp_handlers · contextual\nduring_blp_maturation_draft_re · contextual\nthe_agent_is_not · contextual\nwait_for_explicit_architect · contextual\ndo_not_create_a · contextual\npresent_learning_proposals_in · contextual\nevery_corrective_action_must · contextual\nthe_hcortex_format_with · contextual\nin_productive_client_environme · contextual\nduring_consultative_analysis_d · contextual\nthe_architect_trusts_the · contextual\nsession_bootstrap_returns_only · contextual\norphan_entries_in_agents_corte · contextual\nto_write_governance_files · contextual\nwhen_creating_or_populating · contextual\nwhen_operating_cycles_blueprin · contextual\nduring_blp_execution_the · contextual\nquality_gates_of_a · contextual\nverify_line_count_immediately · contextual\napply_triage_before_deciding · contextual\na_blp_must_be · contextual\nwhen_a_change_is · contextual\nstrict_respect_for_governance · contextual\nwhen_splitting_handlers_or · contextual\nwhen_planning_refactoring_with · contextual\ncycle_mature_does_not_validate · contextual\nautomate_sync_between_meta_bra · contextual\nVer más · 120 de 238\nConocimiento consolidado · 10 reportadas\n\nLeído: 2026-11-30T22:20:52.171Z · fuente viva del recurso\n\n10 de 10 visibles · clic para abrir el detalle semántico\n\nmcp2_port_debt_0001\nparticipant_identity_mn_0001\nlearning_flow_ses_lng_knw\nblueprints_done\ntasks_done\ncycles_closed\nsync_run\nmcp_arguments_collapse\ntasks_active\nbackup_protocol\nConocimiento · vista actualizada",
+        "label": "conocimiento"
+      }
+    },
+    {
+      "name": "trazabilidad",
+      "shot": "07-trazabilidad.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#trace",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Trazabilidad",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Eventos incluidos ARQUX",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Límites de verificación",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ver incidencias",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n0\nIssues ARQUX abiertos\nNo equivale a HUMAN",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0001 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0002 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0003 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0004 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0005 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0006 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0007 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0008 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0009 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0010 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0011 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0012 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0013 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0014 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0015 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0016 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0017 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0018 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0019 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0020 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0021 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0022 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0023 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0024 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0025 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0026 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0027 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "E-0028 · No suministrado\nDetalle vía evidence.read\n✓",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 237,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nTrazabilidad\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nVERIFICACIÓN\nTrazabilidad\n\nEvidencia disponible, atribución y alcance del registro.\n\nVer incidencias\n1.181\nEventos reportados\nARQUX · brain PULSE\n200\nRegistros incluidos\nDetalle parcial\n0\nSin actor registrado\nSolo registros incluidos\n↗\n0\nIssues ARQUX abiertos\nNo equivale a HUMAN\nEventos incluidos ARQUX\nTodos\nActor no registrado\nNo suministrado\nSnapshot · sin filas inventadas\nE-0001 · No suministrado\nDetalle vía evidence.read\n✓\nE-0002 · No suministrado\nDetalle vía evidence.read\n✓\nE-0003 · No suministrado\nDetalle vía evidence.read\n✓\nE-0004 · No suministrado\nDetalle vía evidence.read\n✓\nE-0005 · No suministrado\nDetalle vía evidence.read\n✓\nE-0006 · No suministrado\nDetalle vía evidence.read\n✓\nE-0007 · No suministrado\nDetalle vía evidence.read\n✓\nE-0008 · No suministrado\nDetalle vía evidence.read\n✓\nE-0009 · No suministrado\nDetalle vía evidence.read\n✓\nE-0010 · No suministrado\nDetalle vía evidence.read\n✓\nE-0011 · No suministrado\nDetalle vía evidence.read\n✓\nE-0012 · No suministrado\nDetalle vía evidence.read\n✓\nE-0013 · No suministrado\nDetalle vía evidence.read\n✓\nE-0014 · No suministrado\nDetalle vía evidence.read\n✓\nE-0015 · No suministrado\nDetalle vía evidence.read\n✓\nE-0016 · No suministrado\nDetalle vía evidence.read\n✓\nE-0017 · No suministrado\nDetalle vía evidence.read\n✓\nE-0018 · No suministrado\nDetalle vía evidence.read\n✓\nE-0019 · No suministrado\nDetalle vía evidence.read\n✓\nE-0020 · No suministrado\nDetalle vía evidence.read\n✓\nE-0021 · No suministrado\nDetalle vía evidence.read\n✓\nE-0022 · No suministrado\nDetalle vía evidence.read\n✓\nE-0023 · No suministrado\nDetalle vía evidence.read\n✓\nE-0024 · No suministrado\nDetalle vía evidence.read\n✓\nE-0025 · No suministrado\nDetalle vía evidence.read\n✓\nE-0026 · No suministrado\nDetalle vía evidence.read\n✓\nE-0027 · No suministrado\nDetalle vía evidence.read\n✓\nE-0028 · No suministrado\nDetalle vía evidence.read\n✓\nE-0029 · No suministrado\nDetalle vía evidence.read\n✓\nE-0030 · No suministrado\nDetalle vía evidence.read\n✓\nE-0031 · No suministrado\nDetalle vía evidence.read\n✓\nE-0032 · No suministrado\nDetalle vía evidence.read\n✓\nE-0033 · No suministrado\nDetalle vía evidence.read\n✓\nE-0034 · No suministrado\nDetalle vía evidence.read\n✓\nE-0035 · No suministrado\nDetalle vía evidence.read\n✓\nE-0036 · No suministrado\nDetalle vía evidence.read\n✓\nE-0037 · No suministrado\nDetalle vía evidence.read\n✓\nE-0038 · No suministrado\nDetalle vía evidence.read\n✓\nE-0039 · No suministrado\nDetalle vía evidence.read\n✓\nE-0040 · No suministrado\nDetalle vía evidence.read\n✓\nE-0041 · No suministrado\nDetalle vía evidence.read\n✓\nE-0042 · No suministrado\nDetalle vía evidence.read\n✓\nE-0043 · No suministrado\nDetalle vía evidence.read\n✓\nE-0044 · No suministrado\nDetalle vía evidence.read\n✓\nE-0045 · No suministrado\nDetalle vía evidence.read\n✓\nE-0046 · No suministrado\nDetalle vía evidence.read\n✓\nE-0047 · No suministrado\nDetalle vía evidence.read\n✓\nE-0048 · No suministrado\nDetalle vía evidence.read\n✓\nE-0049 · No suministrado\nDetalle vía evidence.read\n✓\nE-0050 · No suministrado\nDetalle vía evidence.read\n✓\nE-0051 · No suministrado\nDetalle vía evidence.read\n✓\nE-0052 · No suministrado\nDetalle vía evidence.read\n✓\nE-0053 · No suministrado\nDetalle vía evidence.read\n✓\nE-0054 · No suministrado\nDetalle vía evidence.read\n✓\nE-0055 · No suministrado\nDetalle vía evidence.read\n✓\nE-0056 · No suministrado\nDetalle vía evidence.read\n✓\nE-0057 · No suministrado\nDetalle vía evidence.read\n✓\nE-0058",
+        "label": "trazabilidad"
+      }
+    },
+    {
+      "name": "gobierno",
+      "shot": "08-gobierno.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#governance",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Salud y políticas",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Controles suministrados",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Distribución de salud",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Políticas e integración",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗\n5\nControles detallados\nIncluidos en el archivo",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "meta_brain",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "projects_index",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "manifest",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "serve_lock",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "active_brain",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Distribución de estados",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 48,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nGobierno\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nGOBIERNO\nSalud y políticas\n\nControles del workspace, señales de deriva y reglas aplicables.\n\nFuentes y confianza\n4\nPass\nControles de governance\n1\nWarn\nControles de governance\n0\nFail\nControles de governance\n↗\n5\nControles detallados\nIncluidos en el archivo\nControles suministrados\nEntidad\tContexto\tEstado\tProcedencia\t\nmeta_brain\tGobierno\tPass\tgovernance.health\t↗\nprojects_index\tGobierno\tWarn\tgovernance.health\t↗\nmanifest\tGobierno\tPass\tgovernance.health\t↗\nserve_lock\tGobierno\tPass\tgovernance.health\t↗\nactive_brain\tGobierno\tPass\tgovernance.health\t↗\nDistribución de salud\n\nDistribución de 5 estados contabilizados; total reportado: —.\n\nPass\n4\nWarn\n1\nFail\n0\n⤢\nPolíticas e integración\nPolítica reportada\nPERMISSIONS.md / THREAT_MODEL.md — contratos efectivos vía handlers\nSkills\n7\nLoops\n3\nIntegraciones\nMCP stdio + arqux serve-ui (loopback read-only)\nContenido y permisos efectivos no suministrados; no se habilitan acciones mutantes.\nGobierno · vista actualizada",
+        "label": "gobierno"
+      }
+    },
+    {
+      "name": "proyectos-again",
+      "error": "Locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=\"Proyectos\").first\n"
+    },
+    {
+      "name": "project-arqux",
+      "shot": "10-project-arqux.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#home",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "Tu espacio de trabajo",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Actividad de sesiones del workspace",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Señales de atención agregadas",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Distribución agregada por estado",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Reconciliación del workspace",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Confianza de los datos",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Comparar proyectos",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Indicadores",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Proyectos",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "PROYECTOS",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Proyectos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "CICLOS",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Ciclos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "BLUEPRINTS",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Blueprints",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "TAREAS",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Tareas",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "SALUD DEL WORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Salud del workspace",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Señales agregadas",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⤢",
+            "aria": "Ampliar gráfico: Distribución de estados",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobernanza",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ver fuentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "L-02 · foco-stale\nContexto de sesión en CYCLE-16 (no abierto); abiertos: CYCLE-1",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "L-03 · registro\nprojects_index ausente en meta-brain — reconciliación incompleta",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↗",
+            "aria": "Vista rápida",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 182,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nInicio\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nVISIÓN OPERATIVA\nTu espacio de trabajo\n\nDos visiones del mismo nivel: indicadores del workspace o su inventario de proyectos.\n\nComparar proyectos\nIndicadores\nProyectos\n\nBlueprint: plan de trabajo gobernado dentro de un ciclo. Criterio de aceptación verificable de un blueprint.\n\nPROYECTOS\n24\n24\nMeta-brain\n24\n\n24 raíces gobernadas\n\n⤢\nCICLOS\n24\n75\nAbiertos\n24\nCerrados\n51\n\n75 reportados\n\n⤢\nBLUEPRINTS\n610\n719\nEn curso\n15\nHechos\n610\nBloqueados\n7\nOtros\n87\n\nAgregado parcial · 719 reportados\n\n⤢\nTAREAS\n—\n\nSin desglose suministrado en la mayoría de proyectos\n\n⤢\nSALUD DEL WORKSPACE\n4\n5\nPass\n4\nWarn\n1\n\nControles de governance\n\n⤢\nActividad de sesiones del workspace\nTodos los proyectos con timelog · timelog.summary\n104\nsesiones · 82 cerradas · 22 abiertas\n1052 h 26 m\ntiempo cerrado\n2 h 52 m\nmediana por sesión\n30-nov · 11:13\núltima sesión\n<15 min\n15\n15 min–1 h\n12\n1–4 h\n16\n≥4 h\n39\n\n22 abiertas · ventanas no productivas · 314 bloques · 12 proyectos. Tiempo cerrado = unión de intervalos; las ventanas abiertas no se cuentan como tiempo productivo.\n\nSesiones sin timelog: no suministrado — timelog.summary enumera solo sesiones con archivo.\n\nVer detalle\n104 sesiones\n\nFuente: timelog.summary · lectura 30-nov · 19:20. No es una medición de productividad.\n\nSeñales de atención agregadas\nMi intervención\n\nBLPs bloqueados reportados + incidencias abiertas por fila de proyecto. Los nombres etiquetan las barras; el detalle se explora por proyecto.\n\nManhattan\n11\nConquistadores\n7\nheimdall-arqux-audit\n7\nARQUX\n6\nEXPERTA\n3\nMesa_de_entrada_AI\n3\nmi_club\n3\nProyecto_X\n2\n⤢\n\nSe muestran las 8 señales más altas de 11.\n\nDistribución agregada por estado\nBlueprints · suma de estados reportados por proyecto\nAgregado parcial: hay filas sin desglose de estados; las ausencias no son ceros.\n\nDistribución de 712 estados contabilizados; total reportado: 719.\n\nFinalizado\n610\nListo\n10\nEn curso\n15\nBorrador\n19\nBloqueado\n7\nCancelado\n51\n⤢\n712 estados contabilizados / 719 total reportado. No reconciliado; la barra usa la suma de estados.\nTareas · suma de estados reportados por proyecto\nAgregado parcial: hay filas sin desglose de estados; las ausencias no son ceros.\nEstados no suministrados.\nReconciliación del workspace\nGobernanza\nProyectos listados\n24\nEn meta-brain\n24\nRaíces gobernadas\n24\nSubproyectos anidados\n0\nRaíces sandbox\n0\nInventario vs registro — las diferencias son señales de reconciliación, no errores.\nConfianza de los datos\nVer fuentes\n2 señales documentadas\nNo equivalen a fallos de salud.\nL-02 · foco-stale\nContexto de sesión en CYCLE-16 (no abierto); abiertos: CYCLE-19\n↗\nL-03 · registro\nprojects_index ausente en meta-brain — reconciliación incompleta\n↗\nInicio · vista actualizada",
+        "label": "project-arqux"
+      }
+    },
+    {
+      "name": "cycle-19",
+      "shot": "11-cycle-19.png",
+      "info": {
+        "title": "ArqUX · V6 Intelligence Workbench",
+        "url": "http://127.0.0.1:43100/#drift%3AL-02",
+        "h1": [
+          {
+            "tag": "H1",
+            "text": "L-02 · foco-stale",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Detalle documentado",
+            "visible": true
+          },
+          {
+            "tag": "H2",
+            "text": "Buscar",
+            "visible": false
+          },
+          {
+            "tag": "H2",
+            "text": "",
+            "visible": false
+          }
+        ],
+        "nav": [
+          {
+            "text": "Inicio",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza",
+            "aria": null,
+            "href": null,
+            "disabled": false,
+            "visible": true
+          }
+        ],
+        "buttons": [
+          {
+            "text": "ArqUX\nWORKSPACE",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Buscar todo\nCtrl K",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Mi intervención\n6",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Agentes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "ARQUX-portability-lab",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Banco Familiar",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Conocimiento",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Trazabilidad",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Gobierno",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza\n2",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ajustes",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "☰",
+            "aria": "Menú",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "←",
+            "aria": "Atrás",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "→",
+            "aria": "Adelante",
+            "disabled": true,
+            "visible": true
+          },
+          {
+            "text": "↑",
+            "aria": "Subir un nivel",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Fuentes y confianza",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Lectura viva",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↻",
+            "aria": "Actualizar datos",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "⛶",
+            "aria": "Modo concentración",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "◐",
+            "aria": "Cambiar tema",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "?",
+            "aria": "Ayuda",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Inicio",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "L-02 · foco-stale",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "blp:EXPERTA/CYCLE-04/BLP-003",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "+",
+            "aria": "Nueva pestaña",
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "↑ Subir a Fuentes y confianza",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Favorito",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Abrir en pestaña +",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Ver registro original",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Resumen",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "Relaciones",
+            "aria": null,
+            "disabled": false,
+            "visible": true
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar",
+            "disabled": false,
+            "visible": false
+          },
+          {
+            "text": "×",
+            "aria": "Cerrar ampliación",
+            "disabled": false,
+            "visible": false
+          }
+        ],
+        "landmarks": [
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "sidebar",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "MAIN",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "HEADER",
+            "role": null,
+            "id": "",
+            "aria": null,
+            "visible": true
+          },
+          {
+            "tag": "NAV",
+            "role": null,
+            "id": "crumb",
+            "aria": "Ruta de navegación",
+            "visible": true
+          },
+          {
+            "tag": "ASIDE",
+            "role": null,
+            "id": "inspector",
+            "aria": "Vista rápida",
+            "visible": false
+          }
+        ],
+        "imgs_no_alt": 0,
+        "inputs_no_label": [],
+        "focusable": 40,
+        "text": "Ir al contenido\nArqUX\nWORKSPACE\nBuscar todo\nCtrl K\nESPACIO DE TRABAJO\nInicio\nMi intervención\n6\nAgentes\nPROYECTOS DESTACADOS\nARQUX\nARQUX-portability-lab\nBanco Familiar\nCONOCIMIENTO Y CONTROL\nConocimiento\nTrazabilidad\nGobierno\nFuentes y confianza\n2\nFAVORITOS\n\nMarca entidades para tenerlas a mano.\n\nPERSONALIZAR\nAjustes\nLectura viva · solo lectura\n\n2026-11-30T22:20:40Z · V6 (remediación) · última lectura 07:20:40 (hora local)\n\n\nGráficos: D3 modular · ISC\n←\n→\n↑\nInicio\n›\nFuentes y confianza\nLectura viva\nManual\nCada 15 s\nCada 30 s\nCada 1 min\nCada 5 min\n↻\n⛶\n◐\n?\nInicio\n×\nL-02 · foco-stale\n×\nblp:EXPERTA/CYCLE-04/BLP-003\n×\n+\nDETALLE DE ENTIDAD\nL-02 · foco-stale\n\nContexto de sesión en CYCLE-16 (no abierto); abiertos: CYCLE-19\n\n↑ Subir a Fuentes y confianza\nFavorito\nAbrir en pestaña +\nVer registro original\nResumen\nRelaciones\nDetalle documentado\nid\nL-02\nkind\nfoco-stale\ndetail\nContexto de sesión en CYCLE-16 (no abierto); abiertos: CYCLE-19\nSolo se muestra la información incluida en el paquete.\nL-02 · foco-stale · vista actualizada",
+        "label": "cycle-19"
+      }
+    },
+    {
+      "name": "12-responsive-1280",
+      "shot": "12-responsive-1280.png"
+    },
+    {
+      "name": "13-responsive-390",
+      "shot": "13-responsive-390.png"
+    },
+    {
+      "name": "14-responsive-1440",
+      "shot": "14-responsive-1440.png"
+    },
+    {
+      "name": "zoom-200",
+      "shot": "15-zoom-200.png"
+    },
+    {
+      "name": "keyboard-focus",
+      "shot": "16-keyboard-focus.png"
+    },
+    {
+      "name": "search-open",
+      "shot": "17-search-open.png"
+    }
+  ],
+  "nav_texts": [
+    {
+      "text": "Inicio",
+      "aria": "",
+      "visible": true
+    }
+  ],
+  "keyboard_focus": {
+    "tag": "BUTTON",
+    "text": "Buscar todo\nCtrl K",
+    "aria": null,
+    "role": null,
+    "outline": "solid",
+    "boxShadow": "none"
+  },
+  "prefers_reduced_motion": false,
+  "a11y_quick": {
+    "html_lang": "es",
+    "title": "ArqUX · V6 Intelligence Workbench",
+    "main_count": 1,
+    "nav_count": 1,
+    "h1_count": 1,
+    "skip_links": [
+      {
+        "text": "Ir al contenido",
+        "href": "#content",
+        "visible": true
+      }
+    ],
+    "buttons_no_name": 0,
+    "links_no_name": 0,
+    "tabindex_positive": 0
+  }
+}
