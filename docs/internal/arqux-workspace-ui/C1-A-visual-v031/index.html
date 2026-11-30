@@ -46,6 +46,12 @@
       <div id="dialogbody"></div>
     </section>
   </div>
+  <div class="zoomback" id="zoomback" hidden>
+    <section class="zoommodal" role="dialog" aria-modal="true" aria-labelledby="zoomtitle">
+      <div class="dialogtop"><h2 id="zoomtitle"></h2><button class="iconbtn" data-act="close-zoom" aria-label="Cerrar ampliación">×</button></div>
+      <div class="zoombody" id="zoombody"></div>
+    </section>
+  </div>
   <div class="toast" id="toast" hidden role="status"></div>
   <div id="status" class="sr-only" aria-live="polite"></div>
   <script type="module" src="./src/app.mjs"></script>

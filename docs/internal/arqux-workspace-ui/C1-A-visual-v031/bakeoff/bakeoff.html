@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Bake-off de gráficos — BLP-002</title>
+<style>
+  body{font:14px system-ui,sans-serif;background:#f5f6f3;color:#142631;margin:0;padding:24px}
+  h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:0 0 8px}
+  p{color:#5f6b71;margin:4px 0 12px}
+  .candidate{background:#fff;border:1px solid #dce3df;border-radius:12px;padding:16px;margin:0 0 18px;width:720px}
+  .row{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start;margin-top:10px}
+  .chart{min-height:170px;min-width:220px}
+  .bar{display:flex;height:24px;background:#eef1ed;border-radius:5px;overflow:hidden}
+  .bar i{display:block;height:100%}
+  .hbars{display:grid;gap:6px}
+  .hbars .line{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;font-size:12px}
+  .hbars .track{height:14px;background:#eef1ed;border-radius:4px;overflow:hidden}
+  .hbars .track i{display:block;height:100%;background:#d49a37}
+  .note{font-size:12px;color:#5f6b71;margin-top:6px}
+  .stat{font-size:12px;color:#5f6b71;margin-top:6px}
+  canvas{max-width:100%}
+</style>
+</head>
+<body>
+<h1>Bake-off de gráficos — BLP-002</h1>
+<p>Mismos datos, cuatro implementaciones. Medición local en Chromium; sin red en runtime.</p>
+<script src="./vendor/chart.umd.js"></script>
+<script type="module">
+import { arc, pie, scaleBand, scaleLinear } from './vendor/d3-bundle.js';
+import { Chart as FrappeChart } from './vendor/frappe-charts.esm.js';
+
+const segments = [
+  { label: 'Finalizado', value: 570, color: '#167a55' },
+  { label: 'Listo', value: 5, color: '#2e9c8b' },
+  { label: 'En curso', value: 12, color: '#d49a37' },
+  { label: 'Borrador', value: 74, color: '#a3adb0' },
+  { label: 'Bloqueado', value: 1, color: '#a83c42' },
+  { label: 'Cancelado', value: 40, color: '#69747b' }
+];
+const bars = [
+  { label: 'Manhattan', value: 11 }, { label: 'Conquistadores', value: 7 },
+  { label: 'heimdall-audit', value: 7 }, { label: 'ARQUX', value: 6 },
+  { label: 'mi_club', value: 3 }, { label: 'Proyecto_X', value: 2 }
+];
+const total = segments.reduce((s, x) => s + x.value, 0);
+const SVG = 'http://www.w3.org/2000/svg';
+
+function a11yStats(el) {
+  return {
+    ariaLabels: el.querySelectorAll('[aria-label]').length,
+    titles: el.querySelectorAll('title').length,
+    focusable: el.querySelectorAll('[tabindex="0"]').length,
+    tables: el.querySelectorAll('table').length
+  };
+}
+function zoomStats(el) {
+  const clone = el.cloneNode(true);
+  const canvas = el.querySelector('canvas');
+  if (canvas) {
+    const other = clone.querySelector('canvas');
+    return { kind: 'canvas', before: canvas.toDataURL().length, after: other ? other.toDataURL().length : 0 };
+  }
+  const svg = el.querySelector('svg');
+  if (svg) { const sel = 'svg path,svg rect,svg circle'; return { kind: 'svg', before: el.querySelectorAll(sel).length, after: clone.querySelectorAll(sel).length }; }
+  return { kind: 'other', before: el.querySelectorAll('.bar i').length, after: clone.querySelectorAll('.bar i').length };
+}
+function shell(title) {
+  const box = document.createElement('section');
+  box.innerHTML = `<h2>${title}</h2><p class="note">Dona, distribución apilada y barras horizontales con los mismos datos.</p>
+    <div class="row"><div class="chart" data-chart="donut"></div><div><div data-chart="stacked"></div><div data-chart="bars"></div></div></div>
+    <div class="stat" data-stat></div>`;
+  return box;
+}
+
+function customDonut(el) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 220 220'); svg.setAttribute('width', '220'); svg.setAttribute('height', '220');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Distribución de ${total} estados`);
+  const R = 78, C = 2 * Math.PI * R; let acc = 0;
+  for (const s of segments) {
+    const w = s.value / total * C;
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('r', R); c.setAttribute('cx', 110); c.setAttribute('cy', 110);
+    c.setAttribute('fill', 'none'); c.setAttribute('stroke', s.color); c.setAttribute('stroke-width', '22');
+    c.setAttribute('stroke-dasharray', `${w} ${C - w}`); c.setAttribute('stroke-dashoffset', String(-acc));
+    c.setAttribute('transform', 'rotate(-90 110 110)'); c.setAttribute('tabindex', '0');
+    c.setAttribute('aria-label', `${s.label}: ${s.value}`);
+    const t = document.createElementNS(SVG, 'title'); t.textContent = `${s.label}: ${s.value}`; c.appendChild(t);
+    svg.appendChild(c); acc += w;
+  }
+  const n = document.createElementNS(SVG, 'text'); n.setAttribute('x', 110); n.setAttribute('y', 108); n.setAttribute('text-anchor', 'middle'); n.setAttribute('font-size', '24'); n.setAttribute('font-weight', '700'); n.textContent = total; svg.appendChild(n);
+  el.replaceChildren(svg);
+}
+function customStacked(el) {
+  const bar = document.createElement('div'); bar.className = 'bar'; bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `Distribución de ${total} estados`);
+  for (const s of segments) {
+    const i = document.createElement('i'); i.style.width = `${s.value / total * 100}%`; i.style.background = s.color;
+    i.setAttribute('tabindex', '0'); i.setAttribute('aria-label', `${s.label}: ${s.value}`); i.title = `${s.label}: ${s.value}`; bar.appendChild(i);
+  }
+  const legend = document.createElement('div'); legend.className = 'note'; legend.textContent = segments.map(s => `${s.label} ${s.value}`).join(' · ');
+  el.replaceChildren(bar, legend);
+}
+function customBars(el) {
+  const wrap = document.createElement('div'); wrap.className = 'hbars'; wrap.setAttribute('role', 'list'); wrap.setAttribute('aria-label', 'Proyectos con señales');
+  const max = Math.max(...bars.map(b => b.value));
+  for (const b of bars) {
+    const line = document.createElement('div'); line.className = 'line'; line.setAttribute('role', 'listitem');
+    line.innerHTML = `<span>${b.label}</span><span class="track"><i style="width:${b.value / max * 100}%"></i></span><span>${b.value}</span>`;
+    line.setAttribute('tabindex', '0'); line.setAttribute('aria-label', `${b.label}: ${b.value}`); wrap.appendChild(line);
+  }
+  el.replaceChildren(wrap);
+}
+
+function d3Donut(el) {
+  const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 220 220'); svg.setAttribute('width', '220'); svg.setAttribute('height', '220');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Distribución de ${total} estados`);
+  const arcs = pie().value(d => d.value).sort(null)(segments);
+  const path = arc().innerRadius(58).outerRadius(80);
+  for (const a of arcs) {
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', path(a)); p.setAttribute('fill', a.data.color); p.setAttribute('transform', 'translate(110,110)');
+    p.setAttribute('tabindex', '0'); p.setAttribute('aria-label', `${a.data.label}: ${a.data.value}`);
+    const t = document.createElementNS(SVG, 'title'); t.textContent = `${a.data.label}: ${a.data.value}`; p.appendChild(t); svg.appendChild(p);
+  }
+  el.replaceChildren(svg);
+}
+function d3Stacked(el) {
+  const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 340 34'); svg.setAttribute('width', '340'); svg.setAttribute('height', '34');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Distribución de ${total} estados`);
+  const x = scaleLinear().domain([0, total]).range([0, 340]); let acc = 0;
+  for (const s of segments) {
+    const r = document.createElementNS(SVG, 'rect'); r.setAttribute('x', x(acc)); r.setAttribute('y', 0); r.setAttribute('width', x(s.value)); r.setAttribute('height', 34);
+    r.setAttribute('fill', s.color); r.setAttribute('tabindex', '0'); r.setAttribute('aria-label', `${s.label}: ${s.value}`);
+    const t = document.createElementNS(SVG, 'title'); t.textContent = `${s.label}: ${s.value}`; r.appendChild(t); svg.appendChild(r); acc += s.value;
+  }
+  el.replaceChildren(svg);
+}
+function d3Bars(el) {
+  const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 360 190'); svg.setAttribute('width', '360'); svg.setAttribute('height', '190');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Proyectos con señales');
+  const y = scaleBand().domain(bars.map(b => b.label)).range([0, 170]).padding(0.2);
+  const x = scaleLinear().domain([0, Math.max(...bars.map(b => b.value))]).range([0, 230]);
+  for (const b of bars) {
+    const r = document.createElementNS(SVG, 'rect'); r.setAttribute('x', 110); r.setAttribute('y', y(b.label)); r.setAttribute('width', x(b.value)); r.setAttribute('height', y.bandwidth());
+    r.setAttribute('fill', '#d49a37'); r.setAttribute('tabindex', '0'); r.setAttribute('aria-label', `${b.label}: ${b.value}`);
+    const t = document.createElementNS(SVG, 'title'); t.textContent = `${b.label}: ${b.value}`; r.appendChild(t); svg.appendChild(r);
+    const l = document.createElementNS(SVG, 'text'); l.setAttribute('x', 0); l.setAttribute('y', y(b.label) + 12); l.setAttribute('font-size', '11'); l.textContent = b.label; svg.appendChild(l);
+  }
+  el.replaceChildren(svg);
+}
+
+function frappeDonut(el) {
+  new FrappeChart(el, { data: { labels: segments.map(s => s.label), datasets: [{ values: segments.map(s => s.value) }] }, type: 'percentage', height: 180, colors: segments.map(s => s.color), animate: 0 });
+}
+function frappeBars(el) {
+  new FrappeChart(el, { data: { labels: bars.map(b => b.label), datasets: [{ values: bars.map(b => b.value) }] }, type: 'bar', height: 190, colors: ['#d49a37'], animate: 0 });
+}
+function frappeStacked(el) {
+  const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Frappe Charts no ofrece barra apilada de una sola serie con la API evaluada.'; el.replaceChildren(p);
+}
+function chartjsDonut(el) {
+  const c = document.createElement('canvas'); c.width = 240; c.height = 180; el.replaceChildren(c);
+  new Chart(c, { type: 'doughnut', data: { labels: segments.map(s => s.label), datasets: [{ data: segments.map(s => s.value), backgroundColor: segments.map(s => s.color), borderWidth: 0 }] }, options: { animation: false, plugins: { legend: { display: false } }, cutout: '60%' } });
+}
+function chartjsBars(el) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 180; el.replaceChildren(c);
+  new Chart(c, { type: 'bar', data: { labels: bars.map(b => b.label), datasets: [{ data: bars.map(b => b.value), backgroundColor: '#d49a37' }] }, options: { animation: false, indexAxis: 'y', plugins: { legend: { display: false } } } });
+}
+function chartjsStacked(el) {
+  const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Chart.js requiere múltiples datasets para apilar; no es una barra única equivalente.'; el.replaceChildren(p);
+}
+
+async function run(id, title, donut, stacked, bars) {
+  const section = shell(title); section.id = id; document.body.appendChild(section);
+  const el = { donut: section.querySelector('[data-chart="donut"]'), stacked: section.querySelector('[data-chart="stacked"]'), bars: section.querySelector('[data-chart="bars"]') };
+  const t0 = performance.now();
+  donut(el.donut); stacked(el.stacked); bars(el.bars);
+  const renderMs = performance.now() - t0;
+  await new Promise(r => setTimeout(r, 350));
+  const ref = el.donut;
+  const stats = a11yStats(section);
+  const zoom = zoomStats(ref);
+  const result = { id, title, renderMs: Math.round(renderMs * 10) / 10, ...stats, zoom, svg: section.querySelectorAll('svg').length, canvas: section.querySelectorAll('canvas').length, donut: true, stacked: !!el.stacked.querySelector('svg,rect,.bar'), bars: !!el.bars.querySelector('svg,canvas,.hbars') };
+  section.querySelector('[data-stat]').textContent = `render ${result.renderMs} ms · aria ${stats.ariaLabels} · titles ${stats.titles} · focus ${stats.focusable} · zoom ${zoom.kind} ${zoom.before}/${zoom.after}`;
+  return result;
+}
+
+const results = [];
+results.push(await run('custom', 'Custom SVG (baseline)', customDonut, customStacked, customBars));
+results.push(await run('d3', 'D3 modular (d3-shape + d3-scale)', d3Donut, d3Stacked, d3Bars));
+results.push(await run('frappe', 'Frappe Charts', frappeDonut, frappeStacked, frappeBars));
+results.push(await run('chartjs', 'Chart.js', chartjsDonut, chartjsStacked, chartjsBars));
+window.__bakeoff = { ready: true, results };
+</script>
+</body>
+</html>

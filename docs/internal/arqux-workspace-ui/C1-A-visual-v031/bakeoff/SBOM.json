@@ -1,0 +1,44 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:7b7f2a4e-5d4c-4a0e-9f0d-20261130a006",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-30T00:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "arqux-workspace-ui",
+      "version": "1.0.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "d3-shape",
+      "version": "3.2.1",
+      "licenses": [{ "license": { "id": "ISC" } }],
+      "purl": "pkg:npm/d3-shape@3.2.1"
+    },
+    {
+      "type": "library",
+      "name": "d3-scale",
+      "version": "4.0.2",
+      "licenses": [{ "license": { "id": "ISC" } }],
+      "purl": "pkg:npm/d3-scale@4.0.2"
+    },
+    {
+      "type": "file",
+      "name": "d3-global.js",
+      "version": "3.2.1+4.0.2",
+      "licenses": [{ "license": { "id": "ISC" } }],
+      "hashes": [{ "alg": "SHA-256", "content": "11b8e57e837fe403f13b92c2e2667618714aef16a02ff8a58a1a67a7992085d5" }]
+    },
+    {
+      "type": "file",
+      "name": "charts.mjs",
+      "version": "1.0.0",
+      "licenses": [{ "license": { "id": "Apache-2.0" } }],
+      "hashes": [{ "alg": "SHA-256", "content": "7e3ff6f3f2ade65caa08fd180e0d60af2105eb4d604621f037b37a9f01f2fc14" }]
+    }
+  ]
+}

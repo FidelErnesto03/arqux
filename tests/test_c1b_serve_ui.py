@@ -106,6 +106,9 @@ def test_writes_and_unknown_get_403(tmp_path, monkeypatch):
     # a mutating handler
     code, _ = _get(port, "/api/blueprint_create")
     assert code == 403
+    # A timelog correction is a mutation even when invoked through GET.
+    code, _ = _get(port, "/api/timelog_review?block_id=x&authorization_ref=x&changes=%7B%7D&reason=x")
+    assert code == 403
     # non-GET always 403
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/workspace_status", data=b"{}", method="POST"
@@ -123,6 +126,34 @@ def test_allowlist_covers_all_spaces(tmp_path, monkeypatch):
         "identity_get", "session_status", "loop_list",
     }
     assert needed <= set(READ_ALLOWLIST)
+
+
+def test_allowlist_excludes_mutating_handlers():
+    from arqux.permissions import CONDITIONAL_MUTATING, MUTATING_HANDLERS
+
+    exposed = set(READ_ALLOWLIST.values())
+    assert exposed.isdisjoint(MUTATING_HANDLERS)
+    assert exposed.isdisjoint(CONDITIONAL_MUTATING)
+
+
+def test_blueprint_absence_http_includes_exact_identity(tmp_path, monkeypatch):
+    from arqux.handlers.blueprint import _read
+
+    ws = _workspace(tmp_path, monkeypatch)
+    project = ws / "sample"
+    gov = project / ".arqux"
+    (gov / "cycles" / "CYCLE-01" / "blueprints").mkdir(parents=True)
+    monkeypatch.setattr(_read, "_resolve_root", lambda path: gov)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _get(port, "/api/blueprint_read?path=sample&cycle=CYCLE-01&bp_id=BLP-999")
+    assert code == 200 and body["ok"] is True
+    assert body["data"]["absence_confirmed"] is True
+    assert body["data"]["project_scope"] == "sample"
+    assert "project_root" not in body["data"]
+    assert body["data"]["cycle"] == "CYCLE-01"
+    assert body["data"]["blueprint_id"] == "BLP-999"
+    code, body = _get(port, "/api/blueprint_read?path=sample&cycle=CYCLE-02&bp_id=BLP-999")
+    assert code == 200 and not body["data"].get("absence_confirmed")
 
 
 def test_lock_refusal_and_release(tmp_path, monkeypatch):
@@ -194,6 +225,23 @@ def test_scope_valid_returns_drill_payload(tmp_path, monkeypatch):
     for key in ("project", "cycles", "blps", "tasks"):
         assert key in d
     assert d["project"]["id"] == "Conquistadores"
+
+
+def test_two_projects_same_ids_are_isolated_by_scope(tmp_path, monkeypatch):
+    """AC-10: the same local identifiers resolve to distinct project scopes."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _nested_project(ws, "Alpha")
+    _nested_project(ws, "Beta", parent="Alpha")
+    _t, port, _ = _serve_in_thread(ws)
+    seen = {}
+    for scope in ("Alpha", "Alpha/Beta"):
+        code, body = _get(port, "/api/snapshot?scope=" + scope.replace("/", "%2F"))
+        assert code == 200 and body["ok"] is True
+        data = body["data"]
+        assert data["scope"] == scope
+        assert data["project"]["id"] == scope.split("/")[-1]
+        seen[scope] = data["project"]["id"]
+    assert seen["Alpha"] != seen["Alpha/Beta"]
 
 
 def test_scope_not_found_and_escape_refused(tmp_path, monkeypatch):

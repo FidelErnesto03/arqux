@@ -1,0 +1,71 @@
+[
+  {
+    "test": "F01 local visibility",
+    "pass": true
+  },
+  {
+    "test": "F02/F04 scope",
+    "pass": false,
+    "error": "Locator.click: Timeout 3000ms exceeded.\nCall log:\n  - waiting for locator(\"#nav [data-go=\\\"projects\\\"]\").first\n"
+  },
+  {
+    "test": "F03/F05 nested task",
+    "pass": false,
+    "error": "Locator.click: Timeout 3000ms exceeded.\nCall log:\n  - waiting for locator(\"#nav [data-go=\\\"projects\\\"]\").first\n"
+  },
+  {
+    "test": "F06/F08 issues and retry",
+    "pass": true
+  },
+  {
+    "test": "F22 lesson body",
+    "pass": true
+  },
+  {
+    "test": "F08 session failure",
+    "pass": true
+  },
+  {
+    "test": "F09 debounced search",
+    "pass": true
+  },
+  {
+    "test": "T2.4 evidence",
+    "pass": true
+  },
+  {
+    "test": "T3.1 mobile",
+    "pass": true
+  },
+  {
+    "test": "zoom charts",
+    "pass": true
+  },
+  {
+    "test": "T3.2 keyboard",
+    "pass": true
+  },
+  {
+    "test": "zoom types",
+    "pass": true
+  },
+  {
+    "test": "F10 refresh",
+    "pass": false,
+    "error": "Locator.wait_for: Timeout 4000ms exceeded.\nCall log:\n  - waiting for locator(\"#inner\").get_by_text(\"revalidación requerida\").first to be visible\n"
+  },
+  {
+    "test": "F30 filter caret",
+    "pass": false,
+    "error": "Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"#inner .metric\").filter(has_text=\"Blueprints\").first\n"
+  },
+  {
+    "test": "F12 auth denied",
+    "pass": true
+  },
+  {
+    "test": "no JS errors",
+    "pass": true,
+    "errors": []
+  }
+]

@@ -130,7 +130,7 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "Autonomy (autonomía)": ("loop", "loop-watch", "protocol"),
     "Sessions & runtime (sesiones)": (
-        "serve", "serve-ui", "session-bridge", "comms-serve", "comms-doctor",
+        "serve", "serve-ui", "ui", "session-bridge", "comms-serve", "comms-doctor",
         "voice-serve", "voice-doctor", "voice-daemon",
     ),
     "Diagnosis & maintenance (diagnóstico)": (
@@ -257,7 +257,9 @@ def cmd_serve(verbose: bool):
 @click.option("--static", default=None, help="Override frontend dist/ directory.")
 @click.option("--port", default=0, type=int, help="Port (0 = ephemeral).")
 @click.option("--token", default=None, help="Bootstrap token (generated if omitted).")
-def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None):
+@click.option("--watch-clients/--no-watch-clients", default=False, help="Exit after a grace period with no live stdio clients.")
+@click.option("--client-grace", default=None, type=float, help="Seconds without clients before exit (default 15).")
+def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None, watch_clients: bool, client_grace: float | None):
     """Start the embedded read-only UI portal (C1-B).
 
     Serves the workbench frontend and a read-only dispatcher equivalent to
@@ -267,7 +269,67 @@ def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | N
     """
     from .serve_ui import run_ui_server
 
-    sys.exit(run_ui_server(path=path, static=static, port=port, token=token))
+    sys.exit(run_ui_server(path=path, static=static, port=port, token=token, watch_clients=watch_clients, client_grace=client_grace))
+
+
+@main.command("ui")
+@click.option("--path", default=None, help="Workspace root (defaults to cwd).")
+@click.option("--port", default=None, type=int, help="Preferred port (defaults to ARQUX_UI_PORT or 43100).")
+@click.option("--open/--no-open", "open_browser", default=True, help="Open the default browser.")
+@click.option("--print-only", is_flag=True, help="Print the resolved URL and do not open a browser.")
+@click.option("--stop", "stop_portal", is_flag=True, help="Stop the live portal for this workspace.")
+@click.option("--install", "install_scheme", is_flag=True, help="Register arqux:// and write portal shortcuts.")
+@click.option("--uninstall", "uninstall_scheme", is_flag=True, help="Remove the arqux:// handler.")
+@click.argument("target", required=False)
+def cmd_ui(path: str | None, port: int | None, open_browser: bool, print_only: bool, stop_portal: bool, install_scheme: bool, uninstall_scheme: bool, target: str | None):
+    """Open the local portal without knowing its IP or port.
+
+    Resolves the live URL from .arqux/serve.url (or the lock), starts the portal
+    detached when needed, and opens the browser. Also registers the immutable
+    arqux://portal entry point and shortcut files.
+    """
+    import webbrowser
+
+    from .portal_link import SCHEME_URL, write_shortcuts
+    from .portal_link import install_scheme as register_scheme
+    from .portal_link import uninstall_scheme as remove_scheme
+    from .serve_ui import _find_workspace, ensure_ui_portal, wait_portal_url
+    from .serve_ui import stop_portal as stop_live_portal
+
+    workspace = _find_workspace(path)
+    if workspace is None:
+        click.echo("arqux ui: no governed workspace (.arqux/) found", err=True)
+        sys.exit(2)
+
+    if stop_portal:
+        stopped = stop_live_portal(workspace)
+        click.echo("Portal detenido." if stopped else "No había un portal vivo.")
+        return
+
+    if uninstall_scheme:
+        result = remove_scheme()
+        click.echo(f"arqux:// {'desregistrado' if result.get('ok') else 'no modificado'} ({result.get('platform')}).")
+        return
+
+    result = ensure_ui_portal(path=str(workspace), port=port, supervised=False)
+    if result.get("reason") in {"no-workspace", "no-static"}:
+        click.echo(f"arqux ui: {result.get('reason')} {result.get('static') or ''}".strip(), err=True)
+        sys.exit(1)
+    url = wait_portal_url(workspace)
+    if not url:
+        click.echo("arqux ui: portal no disponible; revisa .arqux/serve-ui.log", err=True)
+        sys.exit(1)
+
+    if install_scheme:
+        scheme = register_scheme()
+        files = write_shortcuts(workspace, url)
+        click.echo(f"Entrada {SCHEME_URL}: {scheme.get('handler')} (registrada={scheme.get('registered')})")
+        for item in files:
+            click.echo(f"  atajo: {item}")
+
+    click.echo(url)
+    if open_browser and not print_only:
+        webbrowser.open(url)
 
 
 @main.command("loop-watch")

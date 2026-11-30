@@ -7,9 +7,16 @@ request goes through the same REGISTRY + PermissionContext the stdio
 transport uses, so HTTP and stdio return identical payloads.
 
 Non-negotiables (§7 of BLP-007):
-  - No extra process: the listener is embedded in `arqux serve-ui`.
+  - Two modes: `arqux serve-ui` runs the listener in the foreground; the
+    first MCP stdio client of a workspace spawns a DETACHED supervised
+    listener (`--watch-clients`). Other stdio clients only register a
+    heartbeat and reuse it.
+  - Client lifecycle: each stdio writes `.arqux/serve-clients/<pid>.json`
+    (heartbeat 2 s, stale 10 s). The supervised listener exits after 15 s
+    with no live client — surviving the exit of the client that started it
+    while any other client remains.
   - Single listener: `.arqux/serve.lock` guarantees 0/1 (owner lock + stale
-    recovery + traspaso). A second `serve-ui` refuses.
+    recovery + traspaso). A second listener refuses.
   - No external traffic: loopback only; static assets carry the same CSP as
     the C1-A demo (connect-src 'none', script-src 'self').
   - stdout stays clean: every log line goes to stderr (RNF-01).
@@ -18,6 +25,7 @@ Non-negotiables (§7 of BLP-007):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import mimetypes
 import os
@@ -100,7 +108,6 @@ READ_ALLOWLIST: dict[str, str] = {
     "session_context_get": "session.context.get",
     "timelog_query": "timelog.query",
     "timelog_summary": "timelog.summary",
-    "timelog_review": "timelog.review",
     "evidence_list": "evidence.list",
     "evidence_read": "evidence.read",
     "issue_list": "issue.list",
@@ -157,11 +164,7 @@ class ServeLock:
             return {}
 
     def _pid_alive(self, pid: int) -> bool:
-        try:
-            os.kill(pid, 0)
-        except (OSError, OverflowError):
-            return False
-        return True
+        return _pid_alive(pid)
 
     def acquire(self, port: int) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,6 +219,231 @@ class ServeLock:
                 self.path.unlink(missing_ok=True)
         except Exception:
             pass
+
+
+CLIENTS_DIR = "serve-clients"
+CLIENT_HEARTBEAT = 2.0
+CLIENT_STALE = 10.0
+CLIENT_GRACE = float(os.environ.get("ARQUX_UI_CLIENT_GRACE", "15"))
+AUTOSTART_PORT = int(os.environ.get("ARQUX_UI_PORT", "43100"))
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def _clients_dir(workspace: Path) -> Path:
+    return workspace / ARQUX_DIR / CLIENTS_DIR
+
+
+def _atomic_json(path: Path, data: dict[str, Any]) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class ClientLease:
+    """Heartbeat registration of one stdio client in the workspace.
+
+    The supervised portal exits only when no live client remains; a client is
+    live while its pid exists and its heartbeat is fresh. Registration happens
+    before the portal is ensured so a booting watchdog never sees zero clients
+    by race.
+    """
+
+    def __init__(self, workspace: Path, heartbeat: float = CLIENT_HEARTBEAT) -> None:
+        self.workspace = workspace
+        self.path = _clients_dir(workspace) / f"{os.getpid()}.json"
+        self.heartbeat = heartbeat
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _beat(self) -> None:
+        data = {"pid": os.getpid(), "started": self.started, "hb": time.time()}
+        _atomic_json(self.path, data)
+
+    def start(self) -> ClientLease:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.started = time.time()
+        self._beat()
+        def loop() -> None:
+            while not self._stop.wait(self.heartbeat):
+                try:
+                    self._beat()
+                except OSError:
+                    return
+        self._thread = threading.Thread(target=loop, daemon=True, name="arqux-ui-client-hb")
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        with contextlib.suppress(OSError):
+            self.path.unlink(missing_ok=True)
+
+
+def live_clients(workspace: Path, now: float | None = None, stale: float = CLIENT_STALE, prune: bool = False) -> list[dict[str, Any]]:
+    """Clients with a live pid and a fresh heartbeat; optionally prune stale files."""
+    moment = time.time() if now is None else now
+    out: list[dict[str, Any]] = []
+    directory = _clients_dir(workspace)
+    try:
+        files = list(directory.glob("*.json"))
+    except OSError:
+        return out
+    for path in files:
+        try:
+            info = json.loads(path.read_text(encoding="utf-8"))
+            pid = int(info.get("pid") or 0)
+            hb = float(info.get("hb") or 0)
+        except Exception:
+            info, pid, hb = {}, 0, 0.0
+        alive = pid > 0 and _pid_alive(pid) and (moment - hb) <= stale
+        if alive:
+            out.append(info)
+        elif prune:
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
+    return out
+
+
+def portal_is_live(workspace: Path, stale: float = 10.0) -> dict[str, Any] | None:
+    """Return serve.lock info when the recorded portal pid is alive and fresh."""
+    try:
+        info = json.loads((workspace / ARQUX_DIR / "serve.lock").read_text(encoding="utf-8"))
+        pid = int(info.get("pid") or 0)
+        hb = float(info.get("hb") or 0)
+    except Exception:
+        return None
+    if pid > 0 and _pid_alive(pid) and (time.time() - hb) <= stale:
+        return info
+    return None
+
+
+def _resolve_static(workspace: Path, static: str | None) -> Path:
+    if static:
+        return Path(static).resolve()
+    env = os.environ.get("ARQUX_UI_STATIC")
+    candidates = [Path(env)] if env else []
+    candidates += [
+        workspace / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist",
+        workspace / "dist",
+    ]
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate.resolve()
+    # Workspace container: look one level down for a project shipping the UI.
+    try:
+        for child in sorted(workspace.iterdir()):
+            candidate = child / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist"
+            if child.is_dir() and (candidate / "index.html").is_file():
+                return candidate.resolve()
+    except OSError:
+        pass
+    return candidates[0].resolve()
+
+
+def serve_url_path(workspace: Path) -> Path:
+    return workspace / ARQUX_DIR / "serve.url"
+
+
+def write_serve_url(workspace: Path, port: int) -> str:
+    url = f"http://127.0.0.1:{port}/"
+    path = serve_url_path(workspace)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(url + "\n", encoding="utf-8")
+        os.chmod(path, 0o644)
+    except OSError:
+        pass
+    # Keep an installed portable landing page pointing at the live URL.
+    if (workspace / "Portal ArqUX.html").exists():
+        try:
+            from .portal_link import write_shortcuts
+
+            write_shortcuts(workspace, url)
+        except Exception:
+            pass
+    return url
+
+
+def portal_url(workspace: Path) -> str | None:
+    info = portal_is_live(workspace)
+    if info is None:
+        return None
+    port = info.get("port")
+    return f"http://127.0.0.1:{port}/" if port else None
+
+
+def wait_portal_url(workspace: Path, timeout: float = 8.0) -> str | None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        url = portal_url(workspace)
+        if url:
+            return url
+        time.sleep(0.1)
+    return None
+
+
+def stop_portal(workspace: Path, timeout: float = 5.0) -> bool:
+    info = portal_is_live(workspace)
+    if info is None:
+        return False
+    pid = int(info.get("pid") or 0)
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if portal_is_live(workspace) is None:
+            return True
+        time.sleep(0.1)
+    return portal_is_live(workspace) is None
+
+
+def ensure_ui_portal(path: str | None = None, port: int | None = None, static: str | None = None, supervised: bool = True) -> dict[str, Any]:
+    """Register this stdio client and start the detached portal if none is live.
+
+    Fire-and-forget: the child is session-detached, logs to .arqux/serve-ui.log
+    and owns the single-listener lock. Never writes to stdout.
+    """
+    import subprocess
+
+    workspace = _find_workspace(path)
+    if workspace is None:
+        return {"started": False, "reason": "no-workspace"}
+    lease = ClientLease(workspace).start()
+    live = portal_is_live(workspace)
+    if live is not None:
+        return {"started": False, "reason": "already-running", "port": live.get("port"), "lease": lease}
+
+    static_root = _resolve_static(workspace, static)
+    if not (static_root / "index.html").is_file():
+        return {"started": False, "reason": "no-static", "static": str(static_root), "lease": lease}
+
+    target_port = AUTOSTART_PORT if port is None else port
+    cmd = [sys.executable, "-m", "arqux", "serve-ui", "--path", str(workspace), "--port", str(target_port)]
+    if supervised:
+        cmd.append("--watch-clients")
+    cmd += ["--static", str(static_root)]
+    log_path = workspace / ARQUX_DIR / "serve-ui.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with contextlib.suppress(OSError):
+        os.chmod(log_path, 0o600)
+    log = os.fdopen(fd, "a", encoding="utf-8")
+    try:
+        proc = subprocess.Popen(cmd, cwd=str(workspace), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, close_fds=True)
+    finally:
+        log.close()
+    return {"started": True, "reason": "spawned", "pid": proc.pid, "port": target_port, "log": str(log_path), "lease": lease}
 
 
 def _drill_payload(workspace: Path, scope: str, ctx: PermissionContext) -> dict[str, Any]:
@@ -280,7 +508,15 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         kwargs["path"] = path
     ctx.check(name, **kwargs)
     result = spec.fn(**kwargs, ctx=ctx)
-    return _out_fields(result)
+    fields = _out_fields(result)
+    if name == "blueprint.read" and fields.get("absence_confirmed") is True:
+        project_root = Path(fields.pop("project_root")).resolve()
+        try:
+            fields["project_scope"] = project_root.relative_to(workspace.resolve()).as_posix()
+        except ValueError:
+            fields["project_scope"] = None
+            fields["scope_unavailable"] = True
+    return fields
 
 
 class _PortalState:
@@ -517,6 +753,8 @@ def run_ui_server(
     static: str | None = None,
     port: int = 0,
     token: str | None = None,
+    watch_clients: bool = False,
+    client_grace: float | None = None,
 ) -> int:
     """Start the embedded read-only UI portal. Returns exit code."""
     workspace = _find_workspace(path)
@@ -524,7 +762,7 @@ def run_ui_server(
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: no governed workspace (.arqux/) found\n")
         return 1
 
-    static_root = Path(static).resolve() if static else (workspace / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist").resolve()
+    static_root = _resolve_static(workspace, static)
     if not (static_root / "index.html").is_file():
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: frontend dist not found at {static_root}\n")
         return 1
@@ -534,7 +772,14 @@ def run_ui_server(
     state = _PortalState(workspace, static_root, token)
     handler = _make_handler(state, ctx)
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError as exc:
+        if port == 0:
+            sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: cannot bind: {exc}\n")
+            return 1
+        sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: port {port} busy ({exc}); using an ephemeral port\n")
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     actual_port = httpd.server_address[1]
     lock = ServeLock(workspace)
     try:
@@ -544,16 +789,39 @@ def run_ui_server(
         httpd.server_close()
         return 2
 
-    url = f"http://127.0.0.1:{actual_port}/"
+    url = write_serve_url(workspace, actual_port)
     # URL + token on stderr only — stdout stays clean for MCP framing (RNF-01).
     sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] UI portal (read-only)\n")
     sys.stderr.write(f"  url     : {url}\n")
-    sys.stderr.write(f"  token   : {token}\n")
+    sys.stderr.write(f"  token   : (en {ARQUX_DIR}/serve.token, 0600)\n")
     sys.stderr.write(f"  static  : {static_root}\n")
     sys.stderr.write(f"  handlers: {len(READ_ALLOWLIST)} read-only via REGISTRY (same as stdio)\n")
     sys.stderr.write("  Ctrl+C / EOF to stop (<=5s)\n")
 
     stop = threading.Event()
+    grace = CLIENT_GRACE if client_grace is None else client_grace
+
+    if watch_clients:
+        def _watch() -> None:
+            empty_since: float | None = None
+            while not stop.wait(2.0):
+                live = live_clients(workspace, prune=True)
+                if live:
+                    empty_since = None
+                    continue
+                if empty_since is None:
+                    empty_since = time.time()
+                elif time.time() - empty_since >= grace:
+                    sys.stderr.write(
+                        f"[{PRODUCT_NAME_TITLE}] UI portal: no stdio clients for {grace:.0f}s — stopping\n"
+                    )
+                    stop.set()
+                    threading.Thread(target=httpd.shutdown, daemon=True).start()
+                    return
+        threading.Thread(target=_watch, daemon=True, name="arqux-ui-watchdog").start()
+        sys.stderr.write(
+            f"  clients : supervised (exit after {grace:.0f}s with no live stdio)\n"
+        )
 
     def _sig(_sig: int, _frm: Any) -> None:
         stop.set()
@@ -572,5 +840,7 @@ def run_ui_server(
     finally:
         httpd.server_close()
         lock.release()
+        with contextlib.suppress(OSError):
+            serve_url_path(workspace).unlink(missing_ok=True)
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] UI portal stopped\n")
     return 0

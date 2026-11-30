@@ -80,3 +80,12 @@ coverage.xml
 .arqux/
 archive/
 
+
+# supervised UI portal runtime state
+.arqux/serve.lock
+.arqux/serve-clients/
+.arqux/serve-ui.log
+.arqux/serve.url
+
+# UI bake-off tooling
+node_modules/

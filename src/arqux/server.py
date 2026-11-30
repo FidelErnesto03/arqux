@@ -14,6 +14,8 @@ The internal registry preserves the dotted names for handler lookup.
 
 from __future__ import annotations
 
+import atexit
+import os
 import re
 import sys
 from typing import Any
@@ -375,6 +377,46 @@ def build_server() -> Any:
     return server
 
 
+_UI_LEASE = None
+
+
+def _maybe_start_ui_portal() -> None:
+    """Start the supervised UI portal on the first stdio client of the workspace.
+
+    Opt-out: ARQUX_UI_AUTOSTART=0. The portal is a detached process; this
+    process only registers a heartbeat lease. Failures never break MCP stdio.
+    """
+    global _UI_LEASE
+    flag = os.environ.get("ARQUX_UI_AUTOSTART", "1").strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return
+    try:
+        from .serve_ui import ensure_ui_portal
+
+        result = ensure_ui_portal()
+        lease = result.get("lease")
+        if lease is not None:
+            _UI_LEASE = lease
+            atexit.register(lease.stop)
+        if result.get("started"):
+            print(
+                f"[{PRODUCT_NAME_TITLE}] UI portal started (pid={result.get('pid')} port={result.get('port')})",
+                file=sys.stderr,
+            )
+        elif result.get("reason") == "already-running":
+            print(
+                f"[{PRODUCT_NAME_TITLE}] UI portal already running (port={result.get('port')})",
+                file=sys.stderr,
+            )
+        elif result.get("reason") not in {"no-workspace"}:
+            print(
+                f"[{PRODUCT_NAME_TITLE}] UI portal not started: {result.get('reason')}",
+                file=sys.stderr,
+            )
+    except Exception as exc:  # never break the MCP transport for a UI sidecar
+        print(f"[{PRODUCT_NAME_TITLE}] UI portal autostart skipped: {exc}", file=sys.stderr)
+
+
 def run_server(verbose: bool = False) -> None:
     """Start the MCP server on stdio."""
     try:
@@ -382,6 +424,7 @@ def run_server(verbose: bool = False) -> None:
 
         from mcp.server.stdio import stdio_server
 
+        _maybe_start_ui_portal()
         server = build_server()
 
         async def _main() -> None:

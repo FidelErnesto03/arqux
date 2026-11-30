@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "C1-A visual prototype v0.31 \u2014 real-shape snapshot, offline, no mutations.",
+  "description": "C1-A visual prototype v0.31 — real-shape snapshot, offline, no mutations.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -30,9 +30,16 @@
     "verify:c1b": "node scripts/verify-c1b.mjs",
     "demo": "node scripts/build.mjs && node scripts/demo.mjs",
     "build:v5": "node scripts/build.mjs --v5",
+    "build:charts-vendor": "node scripts/build-charts-vendor.mjs",
     "test:v5": "node --test tests/v5.test.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "d3-scale": "^4.0.2",
+    "d3-shape": "^3.2.1",
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.55.0"
   }
 }

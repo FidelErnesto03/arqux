@@ -167,3 +167,57 @@ body.dark .source-warning.frozen{background:#2a2114}
 .home h1:focus-visible,.home h2:focus-visible,.home h3:focus-visible{outline:none}
 /* provenance: visible data source under each chart (framework honesty rule) */
 /* per-donut source footers removed (T-007+): numbers all come from indicators.* */
+/* Chart zoom (Architect directive): every chart opens enlarged by click. */
+.zoomwrap{position:relative}
+.zoombtn{position:absolute;top:6px;right:6px;z-index:2;width:26px;height:26px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted);font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center;opacity:.8}
+.zoombtn:hover,.zoombtn:focus-visible{opacity:1;color:var(--green);border-color:var(--teal)}
+.zoomback{position:fixed;inset:0;background:#07162180;display:grid;place-items:center;z-index:60;padding:16px}
+.zoomback[hidden]{display:none}
+.zoommodal{width:min(1100px,96vw);max-height:90vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 90px #0006;display:flex;flex-direction:column;overflow:hidden}
+.zoommodal .dialogtop{border-bottom:1px solid var(--line)}
+.zoombody{padding:18px;overflow:auto;min-height:0}
+.zoombody svg{width:100%!important;height:auto!important;max-height:70vh}
+.zoombody .donut{max-width:100%!important}
+.zoombody .bar{height:20px}
+.zoombody .compareline{grid-template-columns:minmax(120px,220px) 1fr 56px;font-size:14px}
+.zoombody .cycletrack{grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:10px}
+.zoombody .cycletrack button{font-size:14px;padding:12px 4px}
+.zoombody .fact{font-size:13px}
+@media(max-width:700px){.zoomback{padding:8px}.zoommodal{max-height:94vh}.zoombody{padding:12px}}
+
+/* Zoom modal polish: hierarchy, surface and motion. */
+.zoomhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:18px 20px 15px;border-bottom:1px solid var(--line);background:var(--panel)}
+.zoomhead h2{font-size:21px;letter-spacing:-.4px;margin:2px 0 4px}
+.zoomsub{color:var(--muted);font-size:12px;max-width:80ch}
+.zoombody{background:var(--bg);display:grid;gap:14px;padding:20px}
+.zoombody .panel,.zoombody .donut-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:none}
+.zoombody .sectionhead h2{font-size:16px}
+.zoomfoot{display:flex;justify-content:space-between;gap:12px;padding:10px 20px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;background:var(--panel)}
+.dhead .eyebrow{margin-bottom:2px}
+.dhead #dialogSub{margin-top:3px}
+.dialog .dhead h2{font-size:20px;letter-spacing:-.3px}
+@keyframes overlay-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.zoomback:not([hidden]),.overlay:not([hidden]){animation:overlay-in .18s ease-out both}
+.zoomback:not([hidden]) .zoommodal,.overlay:not([hidden]) .dialog{animation:modal-in .24s cubic-bezier(.2,.7,.3,1) both}
+.zoomback.closing{animation:overlay-in .16s ease-in reverse both}
+.zoomback.closing .zoommodal{animation:modal-in .16s ease-in reverse both}
+@media(prefers-reduced-motion:reduce){.zoomback,.zoommodal,.overlay,.dialog{animation:none!important}}
+.zoombody .donut{max-width:760px!important;margin:0 auto}
+.chartbox{width:100%}
+.chartbox .bar{height:24px}
+.zoommodal{width:min(1100px,96vw)}
+.zoombody .bar{height:40px}
+@media(max-width:700px){.chartbox{padding-right:30px}}.chartbox{padding-right:34px}
+/* Legibility of the single-bar distribution: legend and subtitle. */
+.chartbox>.tiny.muted{font-size:12.5px;color:var(--ink)}
+.chartbox .legend{font-size:12.5px;color:var(--ink);gap:8px 15px}
+.chartbox .legend i{width:10px;height:10px}
+.zoombody .chartbox>.tiny.muted{font-size:14px}
+.zoombody .chartbox .legend{font-size:14px}
+.zoomsub{color:var(--ink);font-size:13px}
+.chart-sub{font-size:12.5px;color:var(--ink)}
+.zoombody .chart-sub{font-size:14px}
+.favtoggle{width:22px;height:22px;border-radius:5px;color:var(--muted);font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.favtoggle:hover{background:var(--soft);color:var(--amber)}
+.favtoggle[aria-pressed=true]{color:var(--amber)}

@@ -11,6 +11,7 @@
 - [ADR-003](ADR-003-motor-grafico-bakeoff.md) — motor gráfico (bake-off).
 - [ADR-004](ADR-004-concurrencia-revision.md) — concurrencia/revisión.
 - [ADR-005](ADR-005-dispatcher-allowlist-dto.md) — dispatcher allowlist/DTO.
+- [ADR-006](ADR-006-motor-graficos-negocio.md) — motor de gráficos de negocio (D3 modular; ADR-003 sigue siendo grafos).
 - `../ArqUX_ADR_002_Portal_Unico_Multi_Harness.md` — portal único multi-harness.
 
 ## Análisis y modelo

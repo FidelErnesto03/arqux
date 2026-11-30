@@ -318,6 +318,27 @@ def test_read_blueprint(arqux_env) -> None:
     assert "blueprint.read ok" in result.to_text() or "test BLP" in result.to_text() or bp in result.to_text()
 
 
+def test_exact_blueprint_absence_is_distinct_from_unavailable_or_malformed(arqux_env):
+    from arqux.handlers.blueprint._read import read_blueprint
+
+    project = arqux_env.proj_root
+    directory = _bp_path(project, arqux_env.bp_id).parent
+    cycle = directory.parent.name
+    missing = read_blueprint("BLP-999999", path=str(project), cycle=cycle)
+    assert missing.fields.get("absence_confirmed") is True
+    assert missing.fields.get("cycle") == cycle
+    unavailable = read_blueprint("BLP-999999", path=str(project), cycle="CYCLE-999999")
+    assert not unavailable.fields.get("absence_confirmed")
+    bad = directory / "BLP-999998.md"
+    bad.write_text("malformed", encoding="utf-8")
+    malformed = read_blueprint("BLP-999998", path=str(project), cycle=cycle)
+    assert not malformed.fields.get("absence_confirmed")
+    alias = directory.parent.parent / "CYCLE-999997"
+    alias.symlink_to(directory.parent, target_is_directory=True)
+    redirected = read_blueprint("BLP-999999", path=str(project), cycle=alias.name)
+    assert not redirected.fields.get("absence_confirmed")
+
+
 def test_list_blueprints(arqux_env) -> None:
     """List blueprints and verify the created BLP appears."""
     proj = arqux_env.proj_root

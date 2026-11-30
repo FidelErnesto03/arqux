@@ -1,0 +1,280 @@
+{
+  "generated_at": "2026-11-30T00:50:06.609Z",
+  "chrom": "/usr/bin/google-chrome",
+  "viewport": "1000x900",
+  "accept_gzip": 61440,
+  "candidate_gzip": 102400,
+  "errors": [],
+  "results": [
+    {
+      "id": "custom",
+      "title": "Custom SVG (baseline)",
+      "renderMs": 1,
+      "ariaLabels": 21,
+      "titles": 6,
+      "focusable": 18,
+      "tables": 0,
+      "zoom": {
+        "kind": "svg",
+        "before": 6,
+        "after": 6
+      },
+      "svg": 1,
+      "canvas": 0,
+      "donut": true,
+      "stacked": true,
+      "bars": true
+    },
+    {
+      "id": "d3",
+      "title": "D3 modular (d3-shape + d3-scale)",
+      "renderMs": 4,
+      "ariaLabels": 21,
+      "titles": 18,
+      "focusable": 18,
+      "tables": 0,
+      "zoom": {
+        "kind": "svg",
+        "before": 6,
+        "after": 6
+      },
+      "svg": 3,
+      "canvas": 0,
+      "donut": true,
+      "stacked": true,
+      "bars": true
+    },
+    {
+      "id": "frappe",
+      "title": "Frappe Charts",
+      "renderMs": 48.2,
+      "ariaLabels": 0,
+      "titles": 0,
+      "focusable": 0,
+      "tables": 0,
+      "zoom": {
+        "kind": "svg",
+        "before": 12,
+        "after": 12
+      },
+      "svg": 2,
+      "canvas": 0,
+      "donut": true,
+      "stacked": false,
+      "bars": true
+    },
+    {
+      "id": "chartjs",
+      "title": "Chart.js",
+      "renderMs": 99.9,
+      "ariaLabels": 0,
+      "titles": 0,
+      "focusable": 0,
+      "tables": 0,
+      "zoom": {
+        "kind": "canvas",
+        "before": 17274,
+        "after": 2786
+      },
+      "svg": 0,
+      "canvas": 2,
+      "donut": true,
+      "stacked": false,
+      "bars": true
+    }
+  ],
+  "ranking": [
+    {
+      "id": "d3",
+      "label": "D3 modular",
+      "version": "d3-shape 3.2.1 + d3-scale 4.0.2",
+      "license": "ISC",
+      "bytes": 54368,
+      "gzip": 17529,
+      "csp": {
+        "eval": false,
+        "function": false,
+        "unsafeEval": false
+      },
+      "gates": {
+        "csp": true,
+        "license": true,
+        "candidateSize": true,
+        "acceptedSize": true,
+        "a11y": true,
+        "zoom": true,
+        "capabilities": true
+      },
+      "a11ySignals": 57,
+      "a11y": 100,
+      "sizeScore": 71,
+      "render": 92,
+      "maintenance": 95,
+      "api": 100,
+      "total": 93.9,
+      "metrics": {
+        "id": "d3",
+        "title": "D3 modular (d3-shape + d3-scale)",
+        "renderMs": 4,
+        "ariaLabels": 21,
+        "titles": 18,
+        "focusable": 18,
+        "tables": 0,
+        "zoom": {
+          "kind": "svg",
+          "before": 6,
+          "after": 6
+        },
+        "svg": 3,
+        "canvas": 0,
+        "donut": true,
+        "stacked": true,
+        "bars": true
+      }
+    },
+    {
+      "id": "custom",
+      "label": "Custom SVG",
+      "version": "local",
+      "license": "Apache-2.0",
+      "bytes": 0,
+      "gzip": 0,
+      "csp": {
+        "eval": false,
+        "function": false,
+        "unsafeEval": false
+      },
+      "gates": {
+        "csp": true,
+        "license": true,
+        "candidateSize": true,
+        "acceptedSize": true,
+        "a11y": true,
+        "zoom": true,
+        "capabilities": true
+      },
+      "a11ySignals": 45,
+      "a11y": 100,
+      "sizeScore": 100,
+      "render": 98,
+      "maintenance": 65,
+      "api": 100,
+      "total": 92.8,
+      "metrics": {
+        "id": "custom",
+        "title": "Custom SVG (baseline)",
+        "renderMs": 1,
+        "ariaLabels": 21,
+        "titles": 6,
+        "focusable": 18,
+        "tables": 0,
+        "zoom": {
+          "kind": "svg",
+          "before": 6,
+          "after": 6
+        },
+        "svg": 1,
+        "canvas": 0,
+        "donut": true,
+        "stacked": true,
+        "bars": true
+      }
+    },
+    {
+      "id": "frappe",
+      "label": "Frappe Charts",
+      "version": "2.3.0",
+      "license": "MIT",
+      "bytes": 109973,
+      "gzip": 29203,
+      "csp": {
+        "eval": false,
+        "function": false,
+        "unsafeEval": false
+      },
+      "gates": {
+        "csp": true,
+        "license": true,
+        "candidateSize": true,
+        "acceptedSize": true,
+        "a11y": false,
+        "zoom": true,
+        "capabilities": false
+      },
+      "a11ySignals": 0,
+      "a11y": 0,
+      "sizeScore": 52,
+      "render": 4,
+      "maintenance": 80,
+      "api": 67,
+      "total": 34.2,
+      "metrics": {
+        "id": "frappe",
+        "title": "Frappe Charts",
+        "renderMs": 48.2,
+        "ariaLabels": 0,
+        "titles": 0,
+        "focusable": 0,
+        "tables": 0,
+        "zoom": {
+          "kind": "svg",
+          "before": 12,
+          "after": 12
+        },
+        "svg": 2,
+        "canvas": 0,
+        "donut": true,
+        "stacked": false,
+        "bars": true
+      }
+    },
+    {
+      "id": "chartjs",
+      "label": "Chart.js",
+      "version": "4.6.2",
+      "license": "MIT",
+      "bytes": 212615,
+      "gzip": 72074,
+      "csp": {
+        "eval": false,
+        "function": false,
+        "unsafeEval": false
+      },
+      "gates": {
+        "csp": true,
+        "license": true,
+        "candidateSize": true,
+        "acceptedSize": false,
+        "a11y": false,
+        "zoom": false,
+        "capabilities": false
+      },
+      "a11ySignals": 0,
+      "a11y": 0,
+      "sizeScore": 0,
+      "render": 0,
+      "maintenance": 95,
+      "api": 67,
+      "total": 29,
+      "metrics": {
+        "id": "chartjs",
+        "title": "Chart.js",
+        "renderMs": 99.9,
+        "ariaLabels": 0,
+        "titles": 0,
+        "focusable": 0,
+        "tables": 0,
+        "zoom": {
+          "kind": "canvas",
+          "before": 17274,
+          "after": 2786
+        },
+        "svg": 0,
+        "canvas": 2,
+        "donut": true,
+        "stacked": false,
+        "bars": true
+      }
+    }
+  ]
+}

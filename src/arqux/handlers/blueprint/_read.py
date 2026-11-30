@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import stat
+from pathlib import Path
 
 from ...constants import (
     BLUEPRINTS_DIR,
@@ -68,6 +70,31 @@ def read_blueprint(
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
+
+    # An explicit project/cycle/id may report confirmed absence, but only
+    # after checking the exact directory. Generic NOT_FOUND remains ambiguous.
+    if path and cycle and re.fullmatch(r"CYCLE-\d+", cycle) and re.fullmatch(r"BLP-\d+", bp_id):
+        try:
+            resolved_root = root.resolve(strict=True)
+            requested = Path(path).resolve(strict=True)
+            if requested not in (resolved_root, resolved_root.parent):
+                return CortexOUT.error("project scope mismatch", code="SCOPE_MISMATCH")
+            cycles_dir = resolved_root / CYCLES_DIR
+            cycle_dir = cycles_dir / cycle
+            bp_dir = cycle_dir / BLUEPRINTS_DIR
+            for directory in (cycles_dir, cycle_dir, bp_dir):
+                if not stat.S_ISDIR(directory.lstat().st_mode):
+                    return CortexOUT.error("cycle or blueprint directory unavailable", code="NOT_FOUND", scope_unavailable=True)
+            target = bp_dir / f"{bp_id}.md"
+            try:
+                target.lstat()
+            except FileNotFoundError:
+                return CortexOUT.error("blueprint absent", code="NOT_FOUND", absence_confirmed=True,
+                                       cycle=cycle, blueprint_id=bp_id, project_root=str(resolved_root.parent))
+            if not target.resolve(strict=True).is_relative_to(resolved_root):
+                return CortexOUT.error("blueprint outside project", code="SCOPE_MISMATCH")
+        except (OSError, ValueError):
+            return CortexOUT.error("project or cycle unavailable", code="NOT_FOUND", scope_unavailable=True)
 
     bp_path, fm, body = _find_blueprint(root, bp_id, cycle=cycle)
     if bp_path is None:
