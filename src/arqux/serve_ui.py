@@ -509,6 +509,10 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
     ctx.check(name, **kwargs)
     result = spec.fn(**kwargs, ctx=ctx)
     fields = _out_fields(result)
+    if name == "blueprint.read" and getattr(result, "message", ""):
+        # The handler returns the BLP body as CortexOUT.message; the portal
+        # exposes it read-only as `content` so the UI can render §12/§14.
+        fields.setdefault("content", result.message)
     if name == "blueprint.read" and fields.get("absence_confirmed") is True:
         project_root = Path(fields.pop("project_root")).resolve()
         try:

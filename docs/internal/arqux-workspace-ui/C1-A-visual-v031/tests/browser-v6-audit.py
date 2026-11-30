@@ -18,10 +18,19 @@ def markup():
     vendor=(root/'src/v5/vendor/md.mjs').read_text().replace('export ','')
     d3=(root/'src/v5/vendor/d3-global.js').read_text()
     charts=re.sub(r'^import .*;\n','',(root/'src/v5/charts.mjs').read_text(),flags=re.M).replace('export ','')
+    hierarchy=(root/'src/v5/hierarchy.mjs').read_text().replace('export ','')
+    reltree=(root/'src/v5/relations-tree.mjs').read_text().replace('export ','')
+    brainview=(root/'src/v5/brain-view.mjs').read_text().replace('export ','')
+    bpdetail=(root/'src/v5/blueprint-detail.mjs').read_text().replace('export ','')
+    sessions=(root/'src/v5/sessions.mjs').read_text().replace('export ','')
+    redact=(root/'src/v5/redact.mjs').read_text().replace('export ','')
+    sessiondetail=re.sub(r'^import .*;\n','',(root/'src/v5/session-detail.mjs').read_text(),flags=re.M).replace('export ','')
+    eventdetail=re.sub(r'^import .*;\n','',(root/'src/v5/event-detail.mjs').read_text(),flags=re.M).replace('export ','')
+    knowledgedetail=re.sub(r'^import .*;\n','',(root/'src/v5/knowledge-detail.mjs').read_text(),flags=re.M).replace('export ','')
     app=re.sub(r'^import .*;\n','',(root/'src/v5/app.mjs').read_text(),flags=re.M)
     app=re.sub(r'^if\(token\)\{const u=new URL\(location.href\);.*?\}\n','',app,flags=re.M)
     app=app.replace("let token = new URLSearchParams(location.search).get('token');",'let token = "audit";')
-    js='const snapshot='+json.dumps(s).replace('<','\\u003c')+';\n'+d3+'\n'+model+'\n'+helper+'\n'+charts+'\nconst md=(()=>{'+vendor+';return md})();\n'+app
+    js='const snapshot='+json.dumps(s).replace('<','\\u003c')+';\n'+d3+'\n'+model+'\n'+helper+'\n'+hierarchy+'\n'+reltree+'\n'+brainview+'\n'+bpdetail+'\n'+sessions+'\n'+redact+'\n'+sessiondetail+'\n'+eventdetail+'\n'+knowledgedetail+'\n'+charts+'\nconst md=(()=>{'+vendor+';return md})();\n'+app
     mock=r"""
     window.auditCalls=[];window.auditState={rev:0,issues:503,deny:false};
     globalThis.fetch=async (url,opts)=>{const u=new URL(url,'https://fixture.invalid'),q=Object.fromEntries(u.searchParams),p=u.pathname;const state=window.auditState;auditCalls.push([p,q]);let code=200,data={};
@@ -33,9 +42,13 @@ def markup():
       else if(p==='/api/issue_read')code=503;
       else if(p==='/api/cortex_entry_list')data={total:1,entries:[{name:'LNG-TEST',value:{cause:'Causa controlada',lesson:'Contenido de la lección'}}]};
       else if(p==='/api/cortex_corpus_list')code=503;
-      else if(p==='/api/cortex_corpus_query'){if(q.pattern==='zzold')await new Promise(r=>setTimeout(r,900));data={matches:[q.path+'/'+q.pattern+'.cortex']}}
+      else if(p==='/api/cortex_corpus_query'){if(q.pattern==='zzold')await new Promise(r=>setTimeout(r,900));data={matches:q.pattern==='timelog/SES'?[]:[q.path+'/'+q.pattern+'.cortex']}}
+      else if(p==='/api/timelog_summary')data={sessions:[],total:{closed_seconds:0,open_elapsed_seconds:0,open_block_count:0,total_seconds:0}}
+      else if(p==='/api/session_status')data={session_ref:q.session_ref,state:'closed',agent:'audit',project:'ARQUX',scope:'CYCLE-01',opened_at:'2026-11-30T10:00:00Z',closed_at:'2026-11-30T10:10:00Z'}
+      else if(p==='/api/timelog_query')data={session_ref:q.session_ref,blocks:[{block_id:'task_T_001',start:'2026-11-30T10:00:00Z',end:'2026-11-30T10:10:00Z',duration_seconds:600,flags:[],state:'closed'}],total:{closed_seconds:600,open_elapsed_seconds:0,open_block_count:0,merged:[{start_epoch:1,end_epoch:601}]}}
+      else if(p==='/api/skill_get')data={name:q.name,size:10,content:'# Skill controlada'}
       else if(p==='/api/blueprint_read')data={blueprint_id:q.bp_id,cycle:q.cycle,title:'Contrato controlado',has_acceptance_criteria:true};
-      else if(p==='/api/evidence_read'){if(state.evidence==='fail')code=503;else if(state.evidence==='absent')code=404;else data={event:{id:q.event_id,task_id:'T-2.1',cycle:'CYCLE-19',kind:'checkpoint',agent:'Alfred',payload:'Evidencia controlada',timestamp:'2026-11-29T17:00:00Z'}};}
+      else if(p==='/api/evidence_read'){if(state.evidence==='fail')code=503;else if(state.evidence==='absent')code=404;else data={event:{id:q.event_id,task:'T-2.1',cycle:'CYCLE-19',kind:'checkpoint',agent:'Alfred',payload:'Evidencia controlada',ts:'2026-11-29T17:00:00Z',ses_ref:'SES026'}};}
       else if(p==='/api/task_read'){if(!/\/cycles\//.test(q.path||''))data={code:'TASK_AMBIGUOUS'};else data={task_id:q.task_id,format:q.format,path:q.path,content:'# Tarea controlada\n\nContenido hcortex de '+q.task_id};}else code=404;
       return {ok:code===200,status:code,json:async()=>({ok:code===200,data})};
     };
@@ -63,12 +76,12 @@ with sync_playwright() as p:
     def lessons():
         nav('knowledge');wait('LNG-TEST');click('.lesson summary');wait('Contenido de la lección')
     def session():
-        nav('agents');wait('Lectura no disponible');assert 'Sin timelogs' not in body()
+        nav('agents');wait('Actividad de sesiones del workspace');assert 'Sin timelogs' not in body()
     def search():
         page.keyboard.press('Control+k');page.locator('#globalQ').fill('zzold');page.wait_for_timeout(350);page.locator('#globalQ').fill('zznew');page.wait_for_timeout(1050);r=page.locator('#results').inner_text();assert 'zzold' not in r;assert 'zznew' in r;assert 'Alcance:' in r and 'ARQUX' in r;page.keyboard.press('Escape')
         nav('home');click('[data-view=projects]');go('p:Manhattan');page.keyboard.press('Control+k');page.locator('#globalQ').fill('zzproj');page.wait_for_timeout(1050);r=page.locator('#results').inner_text();assert 'documentos de Manhattan' in r;assert 'Manhattan/.arqux/zzproj.cortex' in r;assert 'ARQUX/.arqux/zzproj' not in r;page.keyboard.press('Escape')
     def evidence():
-        nav('trace');click('#inner .event button[data-go]');wait('Lectura de evidencia');click('[data-evidence-read]');wait('Evidencia verificada');assert 'T-2.1' in body() and 'CYCLE-19' in body() and 'brain PULSE' in body()
+        nav('trace');click('#inner .bp-item[data-go]');wait('Lectura de evidencia');click('[data-evidence-read]');wait('Evidencia verificada');assert 'T-2.1' in body() and 'CYCLE-19' in body() and 'brain PULSE' in body()
         page.evaluate("auditState.evidence='absent'");click('[data-evidence-read]');wait('ausencia confirmada')
         page.evaluate("auditState.evidence='fail'");click('[data-evidence-read]');wait('No se pudo leer la evidencia')
         page.evaluate("auditState.evidence=''")
@@ -104,7 +117,7 @@ with sync_playwright() as p:
         nav('home');probe('.zoombtn','svg')
         nav('sources');probe('.zoombtn','.bar')
         nav('home');go('compare');probe('.zoombtn','.summaryrow')
-        nav('home');click('[data-view=projects]');go('p:ARQUX');click('[data-view=relations]');page.wait_for_timeout(150);probe('.zoombtn','.gnode')
+        nav('home');click('[data-view=projects]');go('p:ARQUX');click('[data-view=relations]');page.wait_for_timeout(150);probe('.zoombtn','.relnode')
         nav('ajustes');probe('.zoombtn','svg')
     def refresh():
         nav('p:Manhattan');page.evaluate('auditState.rev=1');click('#refresh');wait('revalidación requerida');click('[data-drill]');wait('Detalle del ámbito leído');page.locator('#inner .metric').filter(has_text='Blueprints').first.click();wait('revisión 1');assert 'revisión 0' not in body()

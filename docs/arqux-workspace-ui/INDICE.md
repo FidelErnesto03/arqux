@@ -14,6 +14,9 @@
 - [ADR-006](ADR-006-motor-graficos-negocio.md) — motor de gráficos de negocio (D3 modular; ADR-003 sigue siendo grafos).
 - `../ArqUX_ADR_002_Portal_Unico_Multi_Harness.md` — portal único multi-harness.
 
+## Declaraciones de intención (futuras versiones)
+- [DECLARACION-INTENCION-WIDGETS-POR-NIVEL.md](DECLARACION-INTENCION-WIDGETS-POR-NIVEL.md) — widgets organizables por nivel con layout persistente y registro extensible (nuevos handlers/widgets). **Documento de intención; no implementado ni aprobado para ejecución.**
+
 ## Análisis y modelo
 - [REAL-WORKSPACE-MODEL.md](REAL-WORKSPACE-MODEL.md) — modelo del workspace real.
 - [THREAT-MODEL-STRIDE-local.md](THREAT-MODEL-STRIDE-local.md) — threat model STRIDE local.

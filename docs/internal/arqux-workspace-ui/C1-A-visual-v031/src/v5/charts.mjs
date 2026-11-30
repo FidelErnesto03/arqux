@@ -1,6 +1,8 @@
-/* ChartAdapter — motor seleccionado: D3 modular (d3-shape + d3-scale).
- * Geometría determinista y SVG; la accesibilidad, etiquetas y zoom siguen en
- * el workbench. Sin canvas, sin CDN y sin estado por color.
+/* ChartAdapter v2 — motor seleccionado: D3 modular (d3-shape + d3-scale).
+ * El adapter es dueño del render y de la interacción: geometría determinista,
+ * SVG, callouts, leyenda, estados (ready|empty|partial|error) y tooltip/foco
+ * accesible. Las vistas solo pasan ChartSpec y tokens. Sin canvas, sin CDN y
+ * sin estado por color.
  */
 import './vendor/d3-global.js';
 const { arc, pie, scaleLinear } = globalThis.ArqUXD3;
@@ -12,7 +14,11 @@ export const ENGINE = Object.freeze({
   output: 'svg'
 });
 
+export const STATES = Object.freeze(['ready', 'empty', 'partial', 'error']);
+const STATE_LABEL = { empty: 'Sin datos', partial: 'Datos parciales', error: 'Datos no disponibles' };
+
 const chartEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmtNum = v => v == null ? '—' : typeof v === 'number' ? v.toLocaleString('es-AR') : chartEsc(v);
 
 export function engineMode() {
   return globalThis.__ARQUX_CHART_ENGINE__ === 'custom' ? 'custom' : 'd3';
@@ -56,31 +62,137 @@ export function barWidths(values, max) {
 }
 
 export function accessibleTable(title, segments) {
-  return `<table><caption>${chartEsc(title || 'Datos del gráfico')}</caption><thead><tr><th>Serie</th><th>Valor</th></tr></thead><tbody>${(segments || []).map(s => `<tr><th scope="row">${chartEsc(s.label ?? s.l)}</th><td>${chartEsc(s.value ?? s.v)}</td></tr>`).join('')}</tbody></table>`;
+  const rows = (segments || []).map(s => ({ label: s.label ?? s.l, value: s.value ?? s.v }));
+  return `<table><caption>${chartEsc(title || 'Datos del gráfico')}</caption><thead><tr><th>Serie</th><th>Valor</th></tr></thead><tbody>${rows.map(s => `<tr><th scope="row">${chartEsc(s.label)}</th><td>${chartEsc(s.value)}</td></tr>`).join('')}</tbody></table>`;
 }
 
-function renderSpec(spec) {
-  if (!spec) return '';
-  if (spec.kind === 'donut') {
-    const geometry = donutGeometry(spec.segments, { inner: 58, outer: 80 });
-    return `<svg viewBox="0 0 220 220" role="img" aria-label="${chartEsc(spec.title)}"><g transform="translate(110 110)">${geometry.map((g, i) => `<path d="${g.d}" fill="${chartEsc(spec.segments[i].color)}" tabindex="0" aria-label="${chartEsc(spec.segments[i].label + ': ' + spec.segments[i].value)}"><title>${chartEsc(spec.segments[i].label + ': ' + spec.segments[i].value)}</title></path>`).join('')}</g></svg>`;
-  }
-  if (spec.kind === 'stacked') {
-    const widths = stackedWidths(spec.segments.map(s => s.value), spec.total);
-    return `<div role="img" aria-label="${chartEsc(spec.title)}"><div class="bar">${spec.segments.map((s, i) => `<i style="width:${widths[i]}%;background:${chartEsc(s.color)}" tabindex="0" aria-label="${chartEsc(s.label + ': ' + s.value)}" title="${chartEsc(s.label + ': ' + s.value)}"></i>`).join('')}</div></div>`;
-  }
-  if (spec.kind === 'bars') {
-    const max = Math.max(...spec.segments.map(s => s.value), 1);
-    const widths = barWidths(spec.segments.map(s => s.value), max);
-    return `<div role="list" aria-label="${chartEsc(spec.title)}">${spec.segments.map((s, i) => `<div role="listitem" tabindex="0" aria-label="${chartEsc(s.label + ': ' + s.value)}">${chartEsc(s.label)} <i style="width:${widths[i]}%"></i> ${chartEsc(s.value)}</div>`).join('')}</div>`;
-  }
-  return '';
+/* ---------- state layer: a state is never a zero ---------- */
+function stateBlock(spec) {
+  const state = spec.state || 'empty';
+  const label = STATE_LABEL[state] || STATE_LABEL.empty;
+  const note = spec.notes ? `<span>${chartEsc(spec.notes)}</span>` : '';
+  return `<div class="chartstate ${state}" data-chart-state="${chartEsc(state)}" role="status"><b>${label}</b>${note}</div>`;
 }
 
+function specAttr(spec) {
+  try { return ` data-chart-spec="${encodeURIComponent(JSON.stringify(spec))}"`; } catch { return ''; }
+}
+
+function normalized(spec) {
+  const segments = (spec.segments || []).map(s => ({
+    label: s.label ?? s.l ?? '',
+    value: s.value ?? s.v,
+    color: s.color ?? s.c ?? '',
+    go: s.go || null
+  }));
+  return { ...spec, segments };
+}
+
+/* ---------- donut: motor D3 (anillo) + leyenda; sin callouts artesanales ---------- */
+function renderDonut(rawSpec) {
+  const spec = normalized(rawSpec);
+  const all = spec.segments.filter(s => typeof s.value === 'number' && s.value > 0);
+  if (spec.rest && typeof spec.rest.value === 'number' && spec.rest.value > 0) {
+    all.push({ value: spec.rest.value, color: spec.rest.color || '#b9c2bd', label: spec.rest.label || 'Sin desglose' });
+  }
+  const tot = all.reduce((s, x) => s + x.value, 0);
+  const cx = 100, cy = 100, state = spec.state || (tot ? (spec.rest ? 'partial' : 'ready') : 'empty');
+  const ring = tot
+    ? `<g transform="translate(${cx} ${cy})">${donutGeometry(all.map(s => ({ v: s.value })), { inner: 56, outer: 84, pad: 0.02 }).map((g, i) => { const tip = all[i].label + ': ' + all[i].value; return `<path d="${g.d}" fill="${chartEsc(all[i].color)}" tabindex="0" aria-label="${chartEsc(tip)}" data-tip="${chartEsc(tip)}"><title>${chartEsc(tip)}</title></path>`; }).join('')}</g><text x="${cx}" y="${cy - 1}" text-anchor="middle" class="donut-num">${chartEsc(spec.center)}</text><text x="${cx}" y="${cy + 15}" text-anchor="middle" class="donut-sub">${chartEsc(fmtNum(tot))}</text>`
+    : `<circle cx="${cx}" cy="${cy}" r="70" fill="none" stroke="var(--line)" stroke-width="18"/><text x="${cx}" y="${cy + 5}" text-anchor="middle" class="donut-num">—</text>`;
+  const legend = all.length
+    ? `<div class="legend">${all.map(s => `<span><i style="background:${chartEsc(s.color)}"></i>${chartEsc(s.label)} <b>${fmtNum(s.value)}</b></span>`).join('')}</div>`
+    : '';
+  return `<div class="donut" data-chart-state="${chartEsc(state)}"${specAttr({ ...spec, kind: 'donut' })} style="width:100%;max-width:${Number(spec.size) || 280}px" role="img" aria-label="${chartEsc(all.map(s => s.label + ': ' + s.value).join(', ') || 'sin datos')}"><svg viewBox="0 0 200 200">${ring}</svg>${legend}</div>`;
+}
+
+/* ---------- stacked distribution + legend ---------- */
+function renderStacked(rawSpec) {
+  const spec = normalized(rawSpec);
+  const entries = spec.segments;
+  if (!entries.length) return stateBlock({ ...spec, state: spec.state === 'error' ? 'error' : 'empty', notes: spec.notes || 'Estados no suministrados.' });
+  const total = entries.reduce((s, x) => s + x.value, 0);
+  const widths = stackedWidths(entries.map(x => x.value), total);
+  const den = spec.reportedTotal;
+  const state = spec.state || (spec.partial ? 'partial' : 'ready');
+  return `<p class="tiny muted chart-sub">Distribución de ${total} estados contabilizados; total reportado: ${fmtNum(den)}.</p><div class="chartbox" data-chart="Distribución de estados" data-chart-state="${chartEsc(state)}"${specAttr({ ...spec, kind: 'stacked' })}><div class="bar" aria-label="Distribución de estados contabilizados">${entries.map((x, i) => `<i style="width:${widths[i]}%;background:${chartEsc(x.color)}" tabindex="0" aria-label="${chartEsc(x.label + ': ' + x.value)}" data-tip="${chartEsc(x.label + ': ' + x.value)}" title="${chartEsc(x.label)}: ${x.value}"></i>`).join('')}</div><div class="legend">${entries.map(x => `<span><i style="background:${chartEsc(x.color)}"></i>${chartEsc(x.label)} <b>${fmtNum(x.value)}</b></span>`).join('')}</div></div>`;
+}
+
+/* ---------- horizontal comparison bars ---------- */
+function renderBars(rawSpec) {
+  const spec = normalized(rawSpec);
+  const rows = spec.segments.filter(x => typeof x.value === 'number' && x.value > 0).sort((a, b) => b.value - a.value).slice(0, spec.max || 8);
+  if (!rows.length) return stateBlock({ ...spec, state: 'empty', notes: spec.notes || 'Sin señales agregadas de atención.' });
+  const mx = Math.max(1, ...rows.map(x => x.value));
+  const widths = barWidths(rows.map(x => x.value), mx);
+  const color = spec.color || 'var(--amber)';
+  const state = spec.state || 'ready';
+  const more = (spec.totalRows || 0) > rows.length;
+  return `<div class="comparebars" data-chart="${chartEsc(spec.title || 'Señales agregadas')}" data-chart-state="${chartEsc(state)}"${specAttr({ ...spec, kind: 'bars' })}>${rows.map((x, i) => `<div class="compareline"${x.go ? ` data-go="${chartEsc(x.go)}"` : ''}><span>${chartEsc(x.label)}</span><div class="bar"><i style="width:${widths[i]}%;background:${chartEsc(color)}" tabindex="0" aria-label="${chartEsc(x.label + ': ' + x.value)}" data-tip="${chartEsc(x.label + ': ' + x.value)}" title="${chartEsc(x.label)}: ${x.value}"></i></div><b>${fmtNum(x.value)}</b></div>`).join('')}</div>${more ? `<p class="tiny muted" style="margin-top:8px">Se muestran las ${rows.length} señales más altas de ${(spec.segments || []).filter(x => x.value > 0).length}.</p>` : ''}`;
+}
+
+/* ---------- dispatcher ---------- */
+export function chartHtml(rawSpec) {
+  if (!rawSpec) return '';
+  const spec = rawSpec.state === 'error' ? rawSpec : normalized(rawSpec);
+  if (spec.state === 'error') return stateBlock(spec);
+  if (spec.kind === 'donut') return renderDonut(spec);
+  if (spec.kind === 'stacked') return renderStacked(spec);
+  if (spec.kind === 'bars') return renderBars(spec);
+  return stateBlock({ ...spec, state: 'error', notes: spec.notes || 'Tipo de gráfico no soportado: ' + (spec.kind || 'sin kind') + '.' });
+}
+
+/* ---------- tooltip controller: one overlay per page ---------- */
+let tipEl = null;
+let tipEscapeWired = false;
+
+function ensureTooltip(doc) {
+  if (!doc) return null;
+  if (tipEl && doc.contains(tipEl)) return tipEl;
+  tipEl = doc.createElement('div');
+  tipEl.id = 'arq-chart-tip';
+  tipEl.className = 'chart-tip';
+  tipEl.setAttribute('role', 'tooltip');
+  tipEl.hidden = true;
+  doc.body.appendChild(tipEl);
+  return tipEl;
+}
+
+function placeTip(tip, el) {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return;
+  const r = el.getBoundingClientRect();
+  tip.style.left = Math.round(r.left + r.width / 2) + 'px';
+  tip.style.top = Math.round(r.top - 8) + 'px';
+}
+
+export function attachTooltip(root) {
+  if (typeof document === 'undefined' || !root || typeof root.querySelectorAll !== 'function') return false;
+  const tip = ensureTooltip(document);
+  if (!tip) return false;
+  for (const el of root.querySelectorAll('[data-tip]')) {
+    if (el.dataset.tipWired) continue;
+    el.dataset.tipWired = '1';
+    el.setAttribute('aria-describedby', 'arq-chart-tip');
+    const show = () => { tip.textContent = el.dataset.tip || ''; tip.hidden = false; placeTip(tip, el); };
+    const hide = () => { tip.hidden = true; };
+    el.addEventListener('pointerenter', show);
+    el.addEventListener('focus', show);
+    el.addEventListener('pointerleave', hide);
+    el.addEventListener('blur', hide);
+  }
+  if (!tipEscapeWired) {
+    tipEscapeWired = true;
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && tipEl) tipEl.hidden = true; });
+  }
+  return true;
+}
+
+/* ---------- adapter contract ---------- */
 export const d3Adapter = {
   id: ENGINE.id,
   supports(kind) { return ['donut', 'stacked', 'bars'].includes(kind); },
-  mount(target, spec) { target.innerHTML = renderSpec(spec); },
+  html(spec) { return chartHtml(spec); },
+  mount(target, spec) { target.innerHTML = chartHtml(spec); attachTooltip(target); },
   update(target, spec) { this.mount(target, spec); },
   destroy(target) { target.replaceChildren(); },
   renderForZoom(target, spec) { this.mount(target, spec); },

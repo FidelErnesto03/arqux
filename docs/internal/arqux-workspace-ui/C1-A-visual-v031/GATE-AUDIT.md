@@ -1,6 +1,6 @@
 # GATE AUDIT — C1-A v0.31
 
-- **Fecha:** 2026-11-28
+- **Fecha:** 2026-11-30
 - **Alcance:** VF-AC-01..15, AC-V01..11, AC-FP01..20.
 - **Resumen:** PASS 35 · PARTIAL 11 · PENDING 0.
 - **Lectura:** PASS automatizado no equivale a aceptación UX; lo PARTIAL queda declarado, no simulado.
