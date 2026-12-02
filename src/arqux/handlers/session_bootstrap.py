@@ -268,6 +268,12 @@ def _bootstrap_project(
     project_name = fm.get("project", "") or project_root_parent.name
     governor = fm.get("governor", "")
 
+    # T-017: session-start timelog hygiene gate (event-driven, no daemons).
+    from .session_context import timelog_hygiene_gate
+    hygiene_blocked = timelog_hygiene_gate(project_root_parent)
+    if hygiene_blocked is not None:
+        return hygiene_blocked
+
     # 2. List cycles (no auto-selection).
     cycles_base = project_arqux / _CYCLES_DIR
     cycles: list[dict[str, Any]] = []

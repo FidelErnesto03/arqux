@@ -23,7 +23,7 @@ from ..permissions import PermissionContext
 from ..pulse import read_pulse_from_brain, record_pulse
 from ..session_identity import close_session, get_session, list_sessions
 from ..state import find_project_root, find_project_root_with_source
-from .session_context import _authoritative_execution
+from .session_context import _authoritative_execution, timelog_hygiene_gate
 from .session_facade import facade_attr
 from .session_ses import _build_ses, _parse_csv, _parse_ses
 
@@ -389,6 +389,11 @@ def resume(
     root = find_project_root(start=path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
+
+    # T-017: session-start timelog hygiene gate (event-driven, no daemons).
+    hygiene_blocked = timelog_hygiene_gate(root)
+    if hygiene_blocked is not None:
+        return hygiene_blocked
 
     execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
     session, error = _read_session(root, session_ref, execution)

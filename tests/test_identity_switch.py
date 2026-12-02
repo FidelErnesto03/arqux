@@ -335,9 +335,22 @@ def _bootstrap_without_context(tmp_path: Path) -> Path:
 
 
 def test_switch_without_session_context_returns_no_header(tmp_path: Path) -> None:
-    """No bound context: the switch still records the handoff but reports
-    ``header=None`` and ``context_updated=False`` (nothing to republish)."""
+    """No OPEN session bound: the switch still records the handoff but reports
+    ``header=None`` and ``context_updated=False`` (nothing to republish).
+
+    A lost context document alone is no longer enough: if the session is still
+    open under this execution, the switch recovers from it (issue 2026-12-01).
+    This test closes the session so no membership exists to recover.
+    """
+    from arqux.session_identity import close_session, list_sessions
+
     proj_root = _bootstrap_without_context(tmp_path)
+    for session in list_sessions(proj_root):
+        if session.get("state") == "open":
+            close_session(
+                proj_root, session["session_id"],
+                agent="alfred", summary="test: no open session",
+            )
 
     result = switch("jarvis", path=str(proj_root), ctx=_ALFRED)
 
@@ -376,3 +389,104 @@ def test_switch_handoff_failure_reports_actionable_error(
     assert result.fields["target_agent"] == "jarvis"
     assert "session.context_set" in result.fields["remediation"]
     assert "boom" in result.message
+
+
+# ---------------------------------------------------------------------------
+# issue 2026-12-01 — identity.switch leaves the session unbound (coverage limited)
+# ---------------------------------------------------------------------------
+
+
+def test_switch_recovers_context_from_open_session_bound_to_execution(
+    tmp_path: Path,
+) -> None:
+    """A lost context document must not break a session still bound to this execution.
+
+    The session is the authority on membership: when its per-execution context
+    file is gone, the switch reconstructs project/scope/BLP from the open
+    session instead of reporting ``header=None`` and unbound coverage.
+    """
+    proj_root = _bootstrap_without_context(tmp_path)
+
+    result = switch("jarvis", path=str(proj_root), ctx=_ALFRED)
+
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields["context_updated"] is True
+    assert result.fields["session_rebound"] is True
+    assert result.fields["header"] == "⬡ jarvis | test-proj | CYCLE-01"
+    assert result.fields["warnings"] == []
+
+
+def test_switch_warns_when_session_is_open_under_another_execution(
+    tmp_path: Path,
+) -> None:
+    """After a restart the new execution must be told its work is unregistered.
+
+    The session belongs to a different execution, so the switch cannot rebind
+    it silently; it must surface TIMELOG_UNBOUND with the exact re-attach
+    command and leave the session's membership untouched.
+    """
+    from arqux.execution import (
+        bind_execution_key,
+        mint_execution_key,
+        reset_execution_key,
+    )
+    from arqux.session_identity import list_sessions
+
+    ws_root, proj_root = _bootstrap(tmp_path)
+    other = mint_execution_key()
+    token = bind_execution_key(other)
+    try:
+        stranger = PermissionContext(
+            agent_id="alfred", role="governor", execution_key=other
+        )
+        result = switch("jarvis", path=str(proj_root), ctx=stranger)
+    finally:
+        reset_execution_key(token)
+
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields["context_updated"] is False
+    assert result.fields["session_rebound"] is False
+    warnings = result.fields["warnings"]
+    assert any("TIMELOG_UNBOUND" in w for w in warnings), warnings
+    assert any("intent='resumed'" in w for w in warnings), warnings
+    # The other execution's session was never stolen by this switch.
+    assert all(s.get("execution") != other for s in list_sessions(proj_root))
+
+
+def test_resumed_relink_reports_execution_change(tmp_path: Path) -> None:
+    """Re-attaching a session under a new execution must not be silent."""
+    from arqux.execution import (
+        authoritative_execution_key,
+        bind_execution_key,
+        mint_execution_key,
+        reset_execution_key,
+    )
+    from arqux.handlers.session import context_set
+    from arqux.session_identity import get_session
+
+    ws_root, proj_root = _bootstrap(tmp_path)
+    before = context_get(path=str(proj_root), ctx=_ALFRED)
+    sid = before.fields["ses"]
+    original = get_session(proj_root, sid)["execution"]
+    assert original == authoritative_execution_key()
+
+    other = mint_execution_key()
+    token = bind_execution_key(other)
+    try:
+        ctx = PermissionContext(
+            agent_id="alfred", role="governor", execution_key=other
+        )
+        out = context_set(
+            project="test-proj", scope="CYCLE-01",
+            intent="resumed", session_ref=sid,
+            path=str(ws_root), ctx=ctx,
+        )
+    finally:
+        reset_execution_key(token)
+
+    assert out.profile == "OUT-WORK", out.to_text()
+    assert out.fields["execution"] == other
+    assert out.fields["previous_execution"] == original
+    assert out.fields["execution_rebound"] is True
+    assert any("SESSION_EXECUTION_REBOUND" in w for w in out.fields["warnings"])
+    assert get_session(proj_root, sid)["execution"] == other

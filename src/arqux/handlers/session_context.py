@@ -322,6 +322,57 @@ def _build_context_header(agent: str, project: str, scope: str, blp: str | None)
     return header
 
 
+def timelog_hygiene_gate(
+    project_root: Path,
+    *,
+    exclude_session_refs: set[str] | None = None,
+) -> CortexOUT | None:
+    """On-demand session-start gate: block if uncontrolled timelog blocks exist.
+
+    Event-driven, no daemons. Returns a CortexOUT error when remediation is
+    required, or None when the project is clean / scan fails safely.
+    """
+    try:
+        from ..timelog_control import hygiene_scan
+        report = hygiene_scan(project_root, exclude_session_refs=exclude_session_refs)
+    except Exception as exc:  # noqa: BLE001 — gate must not crash session start
+        logger.warning("timelog hygiene scan failed for %s: %s", project_root, exc)
+        return None
+    if report.get("status") != "uncontrolled_blocks":
+        return None
+
+    findings = report.get("findings", [])
+    lines = [
+        "TIMELOG_HYGIENE_BLOCKED: uncontrolled open/unterminated timelog block(s) "
+        "detected in this project. Remediate before continuing normal session work.",
+        "",
+        "Findings:",
+    ]
+    for f in findings:
+        lines.append(
+            f"- {f.get('session_ref')} / {f.get('block_id')} "
+            f"state={f.get('state')} start={f.get('start')} "
+            f"last_activity={f.get('last_activity') or '-'} "
+            f"elapsed_s={f.get('elapsed_seconds')} reasons={','.join(f.get('reasons', []))} "
+            f"revision={f.get('revision')}"
+        )
+    lines.extend([
+        "",
+        "Remediation (authorized, audited, no direct edit):",
+        "  timelog.review(block_id, changes={...}, reason='...', "
+        "authorization_ref='...', expected_revision='<revision>', session_ref='SESxxx')",
+        "Then retry the session start.",
+    ])
+    return CortexOUT.error(
+        "\n".join(lines),
+        code="TIMELOG_HYGIENE_BLOCKED",
+        findings=findings,
+        count=report.get("count", len(findings)),
+        thresholds=report.get("thresholds", {}),
+        policy=report.get("policy", ""),
+    )
+
+
 def _context_set_result(
     *,
     header: str,
@@ -340,6 +391,48 @@ def _context_set_result(
     """OUT-WORK for a bound context (session opened or re-attached)."""
     from ..timelog_capture import unbound_warning
 
+    warnings = [w for w in (unbound_warning(lifecycle, action="session.context_set"),) if w]
+    previous_execution = session.get("previous_execution", "")
+    execution_rebound = bool(previous_execution) and previous_execution != execution
+    if execution_rebound:
+        # Re-attaching after a restart moves the session's execution binding.
+        # Report it instead of letting the previous execution discover it from
+        # a timelog block that never appeared (issue 2026-12-01).
+        warnings.append(
+            f"SESSION_EXECUTION_REBOUND: {session_id} estaba ligada a "
+            f"{previous_execution}; ahora queda ligada a {execution}. "
+            "La execution anterior ya no registra en esta sesión."
+        )
+    # Warn if same execution has other open sessions in other projects (issue 2026-12-01).
+    try:
+        ws_root = find_workspace_root(start=project_root)
+        if ws_root and execution:
+            others = []
+            for tl in ws_root.rglob(".arqux/timelog/*.cortex"):
+                try:
+                    txt = tl.read_text(encoding="utf-8", errors="ignore")
+                except Exception:
+                    continue
+                if f'execution: "{execution}"' not in txt and f"execution: {execution}" not in txt:
+                    continue
+                if 'state: "open"' not in txt and "state: open" not in txt:
+                    continue
+                # identify session and project
+                sm = re.search(r'^session_id:\s*"?([^"\n]+)"?', txt, re.M)
+                pm = re.search(r'^project:\s*"?([^"\n]+)"?', txt, re.M)
+                sid = sm.group(1).strip() if sm else tl.stem
+                proj = pm.group(1).strip() if pm else "?"
+                if sid == session_id and proj == project:
+                    continue
+                others.append(f"{sid} ({proj})")
+            if others:
+                warnings.append(
+                    "Otra sesión abierta en esta misma execution: " + ", ".join(sorted(set(others)))
+                    + ". Considerá pausarla/cerrarla para evitar timelogs paralelos."
+                )
+    except Exception:
+        pass
+
     return CortexOUT.work(
         "session.context.set ok",
         header=header,
@@ -352,9 +445,11 @@ def _context_set_result(
         timelog=session.get("timelog", ""),
         timelog_path=str(timelog_path(project_root, session_id, session.get("date", ""))),
         execution=execution,
+        previous_execution=previous_execution,
+        execution_rebound=execution_rebound,
         lifecycle=lifecycle,
         pending_loop=dispatch_pending_loops(project_brain, claimant=execution),
-        warnings=[w for w in (unbound_warning(lifecycle, action="session.context_set"),) if w],
+        warnings=warnings,
     )
 
 
@@ -409,6 +504,13 @@ def context_set(
             "(governed project root required; workspace container is not valid here)",
             code="NOT_FOUND",
         )
+
+    # Phase 3.5: session-start timelog hygiene gate (T-017, on-demand, no daemons).
+    # Any uncontrolled open/unterminated block in the target project must be
+    # remediated before normal session work continues.
+    hygiene_blocked = timelog_hygiene_gate(project_root)
+    if hygiene_blocked is not None:
+        return hygiene_blocked
 
     # Phase 4: open or re-attach the real session for this execution.
     # Without an unambiguous execution binding the newest global session is

@@ -296,7 +296,14 @@ def _bind(
     scope: str,
     blp: str,
 ) -> dict[str, Any]:
-    """Re-point an existing session at the current execution/agent."""
+    """Re-point an existing session at the current execution/agent.
+
+    Re-attaching a session after a client restart necessarily moves its
+    execution binding. That move is reported (issue 2026-12-01): the caller must
+    know the previous execution stops recording into this session instead of
+    discovering it from a missing timelog block later.
+    """
+    previous_execution = session.get("execution", "")
     updates = {"execution": execution, "agent": agent}
     if scope:
         updates["scope"] = scope
@@ -307,7 +314,12 @@ def _bind(
         crud_update(bp,
                     f"{_session_section(bp)}/{SESSION_SIGIL}:{session['session_id']}",
                     set_=updates, force=True)
-    return {**session, **updates}
+    return {
+        **session,
+        **updates,
+        "previous_execution": previous_execution,
+        "execution_rebound": bool(previous_execution) and previous_execution != execution,
+    }
 
 
 def reopen_session(
@@ -332,6 +344,7 @@ def reopen_session(
             raise ValueError("SESSION_NOT_FOUND")
 
         opened_at = now_utc()
+        previous_execution = session.get("execution", "")
         intervals = session.get("intervals") or ""
         intervals = (f"{intervals}[{opened_at}/]" if intervals.startswith("[")
                      else f"[{opened_at}/]")
@@ -354,7 +367,12 @@ def reopen_session(
             set_=updates,
             force=True,
         )
-    return {**session, **updates}
+    return {
+        **session,
+        **updates,
+        "previous_execution": previous_execution,
+        "execution_rebound": bool(previous_execution) and previous_execution != execution,
+    }
 
 
 def _close_open_interval(intervals: str, closed_at: str) -> str:

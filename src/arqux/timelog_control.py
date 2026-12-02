@@ -484,4 +484,148 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-__all__ = ["query", "review", "purge", "describe_block", "union_seconds", "get_session"]
+# --- Session-start timelog hygiene gate (T-017, on-demand, no daemons) -------
+
+#: Defaults for "sin control" classification. Conservative: a block is flagged
+#: when it is open/unterminated AND belongs to another session/execution AND
+#: shows staleness/anomaly signals. Thresholds are windows, not productive time.
+HYGIENE_STALE_HOURS = 8
+HYGIENE_MAX_ELAPSED_HOURS = 12
+
+
+def _block_is_uncontrolled(
+    block: dict[str, Any],
+    *,
+    now: int,
+    stale_seconds: int,
+    max_elapsed_seconds: int,
+) -> tuple[bool, list[str]]:
+    """Classify one open/unterminated block as uncontrolled or not.
+
+    Returns (is_uncontrolled, reasons). A closed block is never uncontrolled.
+    """
+    described = describe_block(block.get("block_id", ""), block)
+    state = block.get("state", "open")
+    end_raw = block.get("end", "")
+    if end_raw:
+        return False, []
+
+    reasons: list[str] = []
+    flags = set(described.get("flags", []))
+    if "unterminated" in flags or state == "unterminated":
+        reasons.append("unterminated")
+    if "open" in flags or state == "open":
+        # "open" is the base state; only becomes uncontrolled with signals below.
+        pass
+
+    last_activity = str(block.get("last_activity") or "").strip()
+    start_epoch, _ = _parse_epoch(str(block.get("start", "")))
+    elapsed = described.get("elapsed_seconds")
+    if elapsed is None and start_epoch is not None:
+        elapsed = max(0, now - start_epoch)
+
+    if not last_activity:
+        reasons.append("last_activity_missing")
+    else:
+        la_epoch, _ = _parse_epoch(last_activity)
+        if la_epoch is None:
+            reasons.append("last_activity_unparseable")
+        elif now - la_epoch > stale_seconds:
+            reasons.append("last_activity_stale")
+
+    if elapsed is not None and elapsed > max_elapsed_seconds:
+        reasons.append("elapsed_anomalous")
+
+    # An open block is uncontrolled when it is unterminated OR it shows at least
+    # one staleness/anomaly signal. A freshly open block with recent activity is
+    # not flagged.
+    uncontrolled = "unterminated" in reasons or any(
+        r in reasons
+        for r in ("last_activity_missing", "last_activity_unparseable",
+                  "last_activity_stale", "elapsed_anomalous")
+    )
+    return uncontrolled, reasons
+
+
+def hygiene_scan(
+    project_root: Path | str,
+    *,
+    exclude_session_refs: set[str] | None = None,
+    stale_hours: int = HYGIENE_STALE_HOURS,
+    max_elapsed_hours: int = HYGIENE_MAX_ELAPSED_HOURS,
+) -> dict[str, Any]:
+    """On-demand scan for uncontrolled open/unterminated timelog blocks.
+
+    Read-only. Never writes, never creates. Scans canonical timelog files in the
+    project and reports blocks that need remediation before normal session work.
+
+    ``exclude_session_refs`` should contain the session being bound/resumed by
+    the current execution so a legitimate current session is not flagged.
+    """
+    exclude = {str(s).strip() for s in (exclude_session_refs or set()) if str(s).strip()}
+    now = _now_epoch()
+    stale_seconds = max(0, int(stale_hours)) * 3600
+    max_elapsed_seconds = max(0, int(max_elapsed_hours)) * 3600
+
+    findings: list[dict[str, Any]] = []
+    scanned_sessions = 0
+    for name in timelog_store.list_timelogs(project_root):
+        ses = name.split("_", 1)[0]
+        if ses in exclude:
+            continue
+        document = timelog_store.load(
+            project_root, ses, opened_at=None,
+            path=timelog_store.timelog_dir(project_root) / name,
+        )
+        if document is None:
+            continue
+        scanned_sessions += 1
+        for block_name, block in sorted((document.get("blocks") or {}).items()):
+            candidate = {**block, "block_id": block_name}
+            uncontrolled, reasons = _block_is_uncontrolled(
+                candidate, now=now,
+                stale_seconds=stale_seconds,
+                max_elapsed_seconds=max_elapsed_seconds,
+            )
+            if not uncontrolled:
+                continue
+            described = describe_block(block_name, candidate)
+            findings.append({
+                "session_ref": ses,
+                "block_id": block_name,
+                "state": candidate.get("state", "open"),
+                "start": candidate.get("start", ""),
+                "end": candidate.get("end", ""),
+                "last_activity": candidate.get("last_activity", ""),
+                "elapsed_seconds": described.get("elapsed_seconds"),
+                "elapsed_is_window": described.get("elapsed_is_window", False),
+                "flags": described.get("flags", []),
+                "reasons": reasons,
+                "revision": str(document.get("revision", "")),
+                "file": name,
+            })
+
+    return {
+        "status": "uncontrolled_blocks" if findings else "clean",
+        "scanned_sessions": scanned_sessions,
+        "excluded_sessions": sorted(exclude),
+        "findings": findings,
+        "count": len(findings),
+        "thresholds": {
+            "stale_hours": stale_hours,
+            "max_elapsed_hours": max_elapsed_hours,
+        },
+        "policy": (
+            "Open/unterminated timelog blocks with staleness/anomaly signals must "
+            "be remediated before normal session work continues. Remediation is "
+            "explicit and audited: timelog.review(block_id, changes, reason, "
+            "authorization_ref, expected_revision). No daemons; this check runs "
+            "on-demand at session start."
+        ),
+    }
+
+
+__all__ = [
+    "query", "review", "purge", "describe_block", "union_seconds", "get_session",
+    "hygiene_scan", "HYGIENE_STALE_HOURS", "HYGIENE_MAX_ELAPSED_HOURS",
+]

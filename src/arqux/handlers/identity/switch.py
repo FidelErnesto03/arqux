@@ -26,7 +26,11 @@ from ...cortex_out import CortexOUT
 from ...execution import authoritative_execution_key
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
-from ...session_identity import current_session_ref, get_session
+from ...session_identity import (
+    current_session_ref,
+    find_session_for_execution,
+    get_session,
+)
 from ...session_identity import open_session as rebind
 from ...state import find_workspace_root, find_write_project_root
 from ..session import _context_document, _write_context, context_get, handoff
@@ -226,6 +230,34 @@ def _rebind_open_session(
     return False
 
 
+def _context_from_open_session(
+    start: Path, ctx: PermissionContext | None
+) -> dict[str, str] | None:
+    """Rebuild the current context from the OPEN session bound to this execution.
+
+    The per-execution context document is a cache; the session entry is the
+    authority on membership. When the document is lost but the session is still
+    open under this execution, the switch must not downgrade to limited
+    coverage (issue 2026-12-01). A session bound to another execution is never
+    borrowed — that case stays uncovered and is reported by the lifecycle.
+    """
+    project_root = find_write_project_root(start=start)
+    if project_root is None:
+        return None
+    execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
+    session = find_session_for_execution(project_root, execution, state="open")
+    if session is None:
+        return None
+    return {
+        "project": session.get("project", ""),
+        "scope": session.get("scope", ""),
+        "blp": session.get("blp", ""),
+        "ses": session.get("session_id", ""),
+        "project_root": str(project_root),
+        "agent": session.get("agent", ""),
+    }
+
+
 def _apply_identity_context(
     canonical: str,
     current: dict[str, Any],
@@ -386,6 +418,13 @@ def switch(
     ctx_out = context_get(path=str(start), ctx=ctx)
     has_context = ctx_out.profile != OUT_ERROR
     current = ctx_out.fields if has_context else {}
+    if not has_context:
+        # The session is the authority on membership: a lost per-execution
+        # document must not break a session still bound to this execution.
+        recovered = _context_from_open_session(start, ctx)
+        if recovered is not None:
+            current = recovered
+            has_context = True
 
     if dry_run:
         return _switch_dry_run_result(
@@ -412,6 +451,13 @@ def switch(
 
     _record_switch_pulse(start, from_agent, canonical, context_updated, ctx)
     lifecycle = _observe_switch_boundary(start, from_agent, canonical, ctx)
+    from ...timelog_capture import unbound_warning
+
+    warnings = [
+        w
+        for w in (unbound_warning(lifecycle, action="identity.switch"),)
+        if w
+    ]
 
     return CortexOUT.work(
         f"identity.switch ok from={from_agent} to={canonical}"
@@ -428,6 +474,7 @@ def switch(
         context_owned=owns_context,
         session_rebound=session_rebound,
         lifecycle=lifecycle,
+        warnings=warnings,
         dry_run=False,
     )
 
