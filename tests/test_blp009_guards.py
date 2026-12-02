@@ -20,6 +20,8 @@ from arqux.handlers.blueprint.lifecycle import (
 )
 from arqux.identity_resolver import _find_workspace_root, resolve_agent_identity
 
+from ._blueprint_gates import satisfy_quality_gates
+
 
 def _bp_path(proj_root: Path, bp_id: str) -> Path:
     cycles_dir = proj_root / ".arqux" / "cycles"
@@ -138,6 +140,7 @@ def test_ready_accepts_filled_blueprint(arqux_env) -> None:
     for m in MARKER_PATTERN.finditer(text):
         text = text.replace(m.group(0), "filled")
     bp_file.write_text(text, encoding="utf-8")
+    satisfy_quality_gates(proj, bp, arqux_env.cycle_id)
 
     out = ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     assert "blueprint.ready ok" in out.to_text(), out.to_text()

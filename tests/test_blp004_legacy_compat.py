@@ -34,6 +34,8 @@ from arqux.handlers.blueprint.review import (
     fail_blueprint,
 )
 
+from ._blueprint_gates import satisfy_quality_gates
+
 FIXTURE = Path(__file__).parent / "fixtures" / "legacy_BLP_pending_table_acs.md"
 OUT_ERROR = "OUT-ERROR"
 OUT_WORK = "OUT-WORK"
@@ -50,6 +52,7 @@ def _install_legacy_bp(arqux_env, bp_id: str = "BLP-009") -> Path:
     )
     dest = bp_dir / f"{bp_id}.md"
     dest.write_text(text, encoding="utf-8")
+    satisfy_quality_gates(arqux_env.proj_root, bp_id, arqux_env.cycle_id)
     return dest
 
 
@@ -81,6 +84,7 @@ def _fill_template_placeholders(arqux_env) -> None:
         for marker in pending:
             text = text.replace(marker, "filled")
         bp_file.write_text(text, encoding="utf-8")
+    satisfy_quality_gates(arqux_env.proj_root, arqux_env.bp_id, arqux_env.cycle_id)
 
 
 def _read_body(path: Path) -> str:

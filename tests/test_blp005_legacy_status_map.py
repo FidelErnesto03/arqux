@@ -34,6 +34,8 @@ from arqux.handlers.blueprint.review import (
 )
 from arqux.handlers.cortex.checkpoint import checkpoint_handler
 
+from ._blueprint_gates import satisfy_quality_gates
+
 OUT_ERROR = "OUT-ERROR"
 OUT_WORK = "OUT-WORK"
 
@@ -99,6 +101,7 @@ def test_fail_rejects_closed_blueprint(arqux_env):
 
 def test_defined_can_ready_and_claim(arqux_env):
     _write_bp(arqux_env, "BLP-051", "defined")
+    satisfy_quality_gates(arqux_env.proj_root, "BLP-051", arqux_env.cycle_id)
     out = ready_blueprint("BLP-051", path=str(arqux_env.proj_root))
     assert not _out_is_error(out), out
     out = claim_blueprint("BLP-051", path=str(arqux_env.proj_root))

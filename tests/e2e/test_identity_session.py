@@ -20,6 +20,7 @@ from arqux.execution import current_execution_key
 from arqux.handlers.blueprint.lifecycle import claim_blueprint
 from arqux.handlers.identity.switch import switch
 from arqux.session_identity import SessionOpenExists, open_session
+from tests._blueprint_gates import satisfy_quality_gates
 
 
 def test_switch_works_from_workspace_root(arqux_env):
@@ -106,6 +107,7 @@ def test_claim_records_active_session_identity(arqux_env):
     text = bp.read_text(encoding="utf-8")
     text = text.replace('status: "draft"', 'status: "ready"', 1)
     bp.write_text(text, encoding="utf-8")
+    satisfy_quality_gates(arqux_env.proj_root, arqux_env.bp_id, arqux_env.cycle_id)
 
     switched = switch(agent_id="executor", path=str(arqux_env.proj_root),
                       ctx=arqux_env.gov_ctx)

@@ -27,6 +27,8 @@ from arqux.handlers.task import create_task, run_task
 from arqux.handlers.workspace import init_workspace
 from arqux.permissions import PermissionContext
 
+from ._blueprint_gates import satisfy_quality_gates
+
 
 def _inject(bp_file: Path, section: str, block: str) -> None:
     """Insert ``block`` into an existing ``## §N`` section.
@@ -94,6 +96,7 @@ def _ready_blp(proj: Path, *, acs: int = 2, tasks: int = 2) -> str:
     )
     _inject(bp_file, 12, ac_block)
     _inject(bp_file, 14, task_block)
+    satisfy_quality_gates(proj, bp_id)
     ready_blueprint(bp_id, path=str(proj), ctx=_GOVERNOR)
     claim_blueprint(bp_id, path=str(proj), ctx=_GOVERNOR)
     return bp_id

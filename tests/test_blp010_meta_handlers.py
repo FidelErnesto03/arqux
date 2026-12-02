@@ -17,6 +17,8 @@ from arqux.handlers.task import create_task, run_task
 from arqux.handlers.workspace import init_workspace
 from arqux.permissions import PermissionContext
 
+from ._blueprint_gates import satisfy_quality_gates
+
 
 def _inject(bp_file: Path, section: str, block: str) -> None:
     """Insert ``block`` into an existing ``## §N`` section.
@@ -472,6 +474,7 @@ def test_blueprint_execute_executes(tmp_path: Path) -> None:
         f"[exec:write_file path={artifact} content=ok]\n",
     )
 
+    satisfy_quality_gates(proj_root, bp_id)
     ready_blueprint(bp_id, path=str(proj_root), ctx=_CONTEXT)
     claim_blueprint(bp_id, path=str(proj_root), ctx=_CONTEXT)
 
@@ -517,6 +520,7 @@ def test_blueprint_execute_executor_cannot_certify(tmp_path: Path) -> None:
         f"[exec:write_file path={artifact} content=ok]\n",
     )
 
+    satisfy_quality_gates(proj_root, bp_id)
     ready_blueprint(bp_id, path=str(proj_root), ctx=_CONTEXT)
     claim_blueprint(bp_id, path=str(proj_root), ctx=_CONTEXT)
 

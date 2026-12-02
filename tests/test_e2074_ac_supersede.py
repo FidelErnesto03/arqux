@@ -12,6 +12,8 @@ from arqux.handlers.blueprint.lifecycle import claim_blueprint, ready_blueprint
 from arqux.handlers.blueprint.manage import update_blueprint
 from arqux.handlers.blueprint.review import ac_blueprint
 
+from ._blueprint_gates import satisfy_quality_gates
+
 
 def _make_in_progress(env) -> None:
     from arqux.handlers.blueprint.lifecycle import _pending_placeholders
@@ -20,6 +22,7 @@ def _make_in_progress(env) -> None:
     for marker in _pending_placeholders(bp_file, env.proj_root):
         text = bp_file.read_text(encoding="utf-8")
         bp_file.write_text(text.replace(marker, "filled"), encoding="utf-8")
+    satisfy_quality_gates(env.proj_root, env.bp_id, env.cycle_id)
     ready_blueprint(env.bp_id, path=str(env.proj_root), ctx=env.gov_ctx)
     claim_blueprint(env.bp_id, path=str(env.proj_root), ctx=env.exec_ctx)
 

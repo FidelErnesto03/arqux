@@ -24,6 +24,8 @@ from arqux.handlers.blueprint.review import complete_blueprint
 from arqux.handlers.blueprint.synthesize import synthesize_blueprint
 from arqux.sync import reconcile_cycle
 
+from ._blueprint_gates import satisfy_quality_gates
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -208,6 +210,7 @@ def test_complete_sets_governor_and_executor(arqux_env) -> None:
     bp = arqux_env.bp_id
     update_blueprint(bp, section="6", content="**Dentro:** x", path=str(proj), ctx=arqux_env.gov_ctx)
     _scrub_placeholders(proj, bp)
+    satisfy_quality_gates(proj, bp, arqux_env.cycle_id)
     assert "ok" in ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx).to_text()
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     update_blueprint(bp, section="13", content=" ", path=str(proj), ctx=arqux_env.gov_ctx)

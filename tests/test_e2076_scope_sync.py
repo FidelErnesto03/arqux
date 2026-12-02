@@ -12,6 +12,8 @@ from __future__ import annotations
 from arqux.handlers.blueprint.lifecycle import claim_blueprint, ready_blueprint
 from arqux.handlers.session import context_get, context_set
 
+from ._blueprint_gates import satisfy_quality_gates
+
 
 def _fill(env) -> None:
     from arqux.handlers.blueprint.lifecycle import _pending_placeholders
@@ -23,6 +25,7 @@ def _fill(env) -> None:
     for marker in _pending_placeholders(bp_file, env.proj_root):
         text = bp_file.read_text(encoding="utf-8")
         bp_file.write_text(text.replace(marker, "filled"), encoding="utf-8")
+    satisfy_quality_gates(env.proj_root, env.bp_id, env.cycle_id)
 
 
 def _bind(env, blp: str = "BLP-OLD") -> None:

@@ -19,6 +19,7 @@ from pathlib import Path
 from arqux.constants import OUT_ERROR, PERMISSION_DENIED
 from arqux.handlers.blueprint.lifecycle import claim_blueprint, ready_blueprint
 
+from ._blueprint_gates import satisfy_quality_gates
 from .test_blueprint_integration import _read_fm, _scrub_placeholders, _set_fm
 
 
@@ -35,6 +36,7 @@ def _write_context(ws_root: Path, agent: str) -> None:
 
 def _ready_bp(arqux_env, bp_id: str) -> None:
     _scrub_placeholders(arqux_env.proj_root, bp_id)
+    satisfy_quality_gates(arqux_env.proj_root, bp_id)
     ready_blueprint(bp_id, path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
 
 
