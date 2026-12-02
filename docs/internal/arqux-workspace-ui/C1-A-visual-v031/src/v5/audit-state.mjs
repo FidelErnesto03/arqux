@@ -37,6 +37,34 @@ export function coverageLabel(n,total){return `${n} registros incluidos / ${tota
 export function sortAttention(rows){const name=r=>String(r.projectName||r.project||'');return [...rows].sort((a,b)=>name(a).localeCompare(name(b),'es')||String(a.id).localeCompare(String(b.id),'es')||String(a.cycle||'').localeCompare(String(b.cycle||''),'es'));}
 export function attentionCoverage(loaded,reported,consulted){const base=`${loaded} incluidos / ${reported==null?'total desconocido':reported+' reportados'}`;return consulted&&consulted.length?`${base} · proyectos consultados: ${consulted.join(', ')}`:base;}
 export function attentionEmpty(reported,hidden){if(hidden>0)return `No hay filas visibles; ${hidden} ocultas localmente. Esto no equivale a cero bloqueos.`;if(typeof reported==='number'&&reported>0)return `No hay casos confirmados entre las fuentes consultadas; ${reported} reportados sin detalle.`;return 'No hay bloqueos reportados entre las fuentes consultadas.';}
+export const CONFIDENCE_ORDER=['decision','warning','false-positive','info'];
+const CONFIDENCE_LABEL={decision:'Requiere decisión',warning:'Advertencia','false-positive':'Falso positivo',info:'Informativo'};
+const CONFIDENCE_GROUP={decision:'Requiere tu decisión',warning:'Advertencia','false-positive':'Solo información · chequeo a corregir',info:'Solo información'};
+const OWNER_LABEL={session:'Sesión / ejecución dueña',governor:'Gobernador',product:'Producto',unknown:'Sin dueño'};
+export function confidenceSeverityLabel(severity){return CONFIDENCE_LABEL[severity]||CONFIDENCE_LABEL.info;}
+export function confidenceGroupLabel(severity){return CONFIDENCE_GROUP[severity]||CONFIDENCE_GROUP.info;}
+export function confidenceView(signal){
+  const d=signal||{},severity=CONFIDENCE_ORDER.includes(d.severity)?d.severity:'info';
+  const technical=d.technical_detail||[d.id,d.kind].filter(Boolean).join(' · ')||'Sin detalle técnico';
+  return {
+    id:d.id||'',
+    kind:d.kind||'',
+    severity,
+    label:confidenceSeverityLabel(severity),
+    title:d.title||technical,
+    summary:d.summary||d.detail||'Sin resumen disponible.',
+    impact:d.impact||'',
+    action:d.action||'',
+    owner:d.owner||'unknown',
+    ownerLabel:OWNER_LABEL[d.owner]||OWNER_LABEL.unknown,
+    technical,
+  };
+}
+export function confidenceGroups(drift){
+  const groups=new Map(CONFIDENCE_ORDER.map(s=>[s,[]]));
+  for(const d of Array.isArray(drift)?drift:[]){const v=confidenceView(d);groups.get(v.severity).push(v);}
+  return CONFIDENCE_ORDER.map(severity=>({severity,label:confidenceGroupLabel(severity),items:groups.get(severity)})).filter(g=>g.items.length);
+}
 export function searchScope(entity,projects){const id=String(entity?.id||''),project=entity?.scope?.project||(id.startsWith('p:')?entity.raw.id:'ARQUX');let path=null;try{path=projectPath(projects,project)+'/.arqux'}catch{}return {project,path};}
 export function corpusHits(matches,path,limit=12){if(!path)return {hits:[],total:0,partial:false};const rel=(Array.isArray(matches)?matches:[]).map(f=>{const n=String(f).replace(/\\/g,'/'),marker='/'+path+'/';return n.startsWith(path+'/')?n.slice(path.length+1):n.includes(marker)?n.slice(n.indexOf(marker)+marker.length):null}).filter(r=>r!==null&&!r.split('/').includes('..'));return {hits:rel.slice(0,limit),total:rel.length,partial:rel.length>limit};}
 export function searchIsCurrent(request,generation,dialog,query,current){return request===generation&&dialog==='search'&&query===current;}

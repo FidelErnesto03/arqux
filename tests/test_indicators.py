@@ -64,6 +64,60 @@ def test_portal_snapshot_embeds_same_indicator_blocks(arqux_env, monkeypatch):
     assert live["arqUX"]["blps"]["total"] == snapshot["arqUX"]["blps"]["total"]
 
 
+def test_drift_signals_carry_human_contract(arqux_env, monkeypatch):
+    """T-021: each drift signal explains what happened, impact and action."""
+    import arqux.indicators as indicators
+
+    monkeypatch.chdir(arqux_env.proj_root)
+    real_call = indicators._call
+
+    def fake_call(ctx, name, **kwargs):
+        out = real_call(ctx, name, **kwargs)
+        if name == "workspace.status":
+            out = {**out, "projects_index": False}
+        elif name == "session.context.get":
+            return {
+                "project": arqux_env.proj_root.name,
+                "scope": "CYCLE-CLOSED",
+                "ses": "SES-TEST",
+            }
+        return out
+
+    monkeypatch.setattr(indicators, "_call", fake_call)
+    drift = indicators.collect_workspace(
+        arqux_env.ws_root, arqux_env.gov_ctx
+    )["indicators"]["drift"]
+    by_id = {s["id"]: s for s in drift}
+
+    assert {"L-02", "L-03"} <= set(by_id), drift
+    required = {
+        "id",
+        "kind",
+        "severity",
+        "title",
+        "summary",
+        "impact",
+        "action",
+        "owner",
+        "technical_detail",
+        "detail",
+    }
+    for signal in drift:
+        assert required <= set(signal), signal
+        assert signal["severity"] in {"decision", "warning", "false-positive", "info"}
+        assert signal["title"] and signal["summary"] and signal["impact"]
+        assert signal["action"] and signal["owner"] and signal["technical_detail"]
+
+    assert by_id["L-02"]["severity"] == "decision"
+    assert "CYCLE-CLOSED" in by_id["L-02"]["summary"]
+    assert "CYCLE-01" in by_id["L-02"]["summary"]
+    assert by_id["L-03"]["severity"] == "false-positive"
+    assert "índice de proyectos" in by_id["L-03"]["summary"]
+    assert "projects.cortex" in by_id["L-03"]["technical_detail"]
+    assert by_id["L-03"]["action"].startswith("Nada")
+    assert by_id["L-03"]["owner"] == "product"
+
+
 def test_indicators_workspace_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_workspace") == "indicators.workspace"
 

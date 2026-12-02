@@ -80,10 +80,21 @@ def render_puml(puml_source: str, format: str = "svg", output_dir: Path | None =
     puml_file = out_dir / "diagram.puml"
     puml_file.write_text(f"@startuml\n{puml_source}\n@enduml", encoding="utf-8")
 
-    # Run plantuml
-    cmd = [java, "-jar", str(jar), f"-t{format}", "-output", str(out_dir), str(puml_file)]
+    # Run plantuml (headless: avoid X11 dependency on servers/CI)
+    cmd = [
+        java,
+        "-Djava.awt.headless=true",
+        "-jar",
+        str(jar),
+        f"-t{format}",
+        "-output",
+        str(out_dir),
+        str(puml_file),
+    ]
+    env = os.environ.copy()
+    env.setdefault("JAVA_TOOL_OPTIONS", "-Djava.awt.headless=true")
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
         if result.returncode != 0:
             return False, f"PlantUML error: {result.stderr.strip()[:200]}"
         # Find the output file

@@ -54,7 +54,7 @@ test('md sanitizer: escapes HTML and refuses javascript:/data: URLs',()=>{
 
 test('md renders subset: headings, lists, tables, code, bold',()=>{
   const o=md('# T\n\n**b** `c`\n\n- a\n- b\n\n| h | i |\n|---|---|\n| 1 | 2 |\n\n```\nraw\n```');
-  assert.match(o,/<h1>T<\/h1>/);assert.match(o,/<strong>b<\/strong>/);
+  assert.match(o,/<h1[^>]*>T<\/h1>/);assert.match(o,/<strong>b<\/strong>/);
   assert.match(o,/<li>a<\/li>/);assert.match(o,/<td>1<\/td>/);assert.match(o,/raw/);
 });
 

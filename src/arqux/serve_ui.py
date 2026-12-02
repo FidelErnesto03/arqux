@@ -29,6 +29,7 @@ import contextlib
 import json
 import mimetypes
 import os
+import re
 import secrets
 import signal
 import sys
@@ -706,8 +707,17 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self._json(200, {"ok": True, "saved": True})
 
         def do_POST(self) -> None:  # noqa: N815
-            if unquote(urlparse(self.path).path) == "/api/portal-state":
+            route = unquote(urlparse(self.path).path)
+            if route == "/api/portal-state":
                 return self._write_portal_state()
+            if route == "/api/plantuml/svg":
+                if not self._authed():
+                    return self._reject()
+                return self._plantuml_post("svg")
+            if route == "/api/plantuml/png":
+                if not self._authed():
+                    return self._reject()
+                return self._plantuml_post("png")
             return self._no_write()
 
         def do_PUT(self) -> None:  # noqa: N815
@@ -724,11 +734,80 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 if not self._authed():
                     return self._reject()
                 return self._read_portal_state()
+            if route.startswith("/api/plantuml/"):
+                if not self._authed():
+                    return self._reject()
+                return self._plantuml(route)
             if route.startswith("/api/"):
                 if not self._authed():
                     return self._reject()
                 return self._api(route[len("/api/"):], parse_qs(parsed.query))
             return self._static(route)
+
+        @staticmethod
+        def _plantuml_normalize(source: str) -> str:
+            """render_puml wraps with @startuml/@enduml; strip if already present."""
+            s = str(source or "").strip()
+            if "@startuml" in s:
+                s = re.sub(r"(?ms)^@startuml[^\n]*\n?", "", s, count=1)
+                s = re.sub(r"(?ms)\n?@enduml\s*$", "", s, count=1)
+            return s.strip()
+
+        def _plantuml_render(self, source: str, fmt: str) -> None:
+            fmt = (fmt or "svg").lower()
+            if fmt not in ("svg", "png"):
+                return self._json(400, {"error": "bad-request", "detail": "format must be svg or png"})
+            try:
+                from .plantuml import render_puml
+                ok, result = render_puml(self._plantuml_normalize(source), format=fmt)
+            except Exception as exc:
+                return self._json(500, {"error": "plantuml-error", "detail": str(exc)})
+            if not ok:
+                return self._json(422, {"error": "plantuml-render-failed", "detail": str(result)})
+            try:
+                out = Path(result)
+                body = out.read_bytes()
+            except Exception as exc:
+                return self._json(500, {"error": "plantuml-read-failed", "detail": str(exc)})
+            finally:
+                with contextlib.suppress(Exception):
+                    out = Path(result)
+                    out.unlink(missing_ok=True)
+                    if out.parent.name.startswith("arqux_puml_"):
+                        out.parent.rmdir()
+            ctype = "image/svg+xml" if fmt == "svg" else "image/png"
+            self._send(200, body, ctype)
+
+        def _plantuml(self, route: str) -> None:
+            """Read-only local PlantUML render: /api/plantuml/<fmt>/<encoded>."""
+            import base64 as _b64
+            parts = route.strip("/").split("/")
+            if len(parts) < 4:
+                return self._json(400, {"error": "bad-request", "detail": "use /api/plantuml/<svg|png>/<encoded>"})
+            fmt = parts[2].lower()
+            encoded = "/".join(parts[3:])
+            try:
+                padded = encoded + "=" * (-len(encoded) % 4)
+                source = _b64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+            except Exception:
+                return self._json(400, {"error": "bad-request", "detail": "invalid plantuml encoding"})
+            return self._plantuml_render(source, fmt)
+
+        def _plantuml_post(self, fmt: str) -> None:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 262144:
+                return self._json(413, {"error": "plantuml source too large or empty"})
+            try:
+                payload = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            source = payload.get("source") if isinstance(payload, dict) else None
+            if not isinstance(source, str) or not source.strip():
+                return self._json(400, {"error": "missing source"})
+            return self._plantuml_render(source, fmt)
 
         def _api(self, tool: str, qs: dict[str, list[str]]) -> None:
             tool = tool.strip("/")

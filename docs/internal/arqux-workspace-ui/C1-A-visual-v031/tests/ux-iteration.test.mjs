@@ -57,20 +57,22 @@ test('cycle layout homologates the BLP card: identity chips, clickable lists and
 
 test('BLP evidence panel: closure summary, resolution coverage and PULSE mentions', () => {
   assert.match(app, /import \{ parseBlueprintDetail, evidenceSummary, resolutionCoverage \}/);
-  assert.match(app, /panel\('Evidencia de cierre del contrato',evBody\)/);
+  assert.match(app, /panel\('Evidencia declarada',summary\.length\?/);
   assert.match(app, /const cov=resolutionCoverage\(tasks,acs\|\|\[\]\)/);
   assert.match(app, /data-ev-id="\$\{esc\(ev\.id\)\}"/);
   assert.match(app, /openEvidenceEvent\(d\.evId\)/);
   assert.match(app, /REL_EV\.set\(ev\.id,ev\)/);
 });
 
-test('BLP card: only contract card with identity, gates lateral, tasks/ACs clickable', () => {
+test('BLP card: contract summary with progress, activity and evidence', () => {
   assert.match(app, /const det=blueprintDetail\(project/);
-  assert.match(app, /data-bp-\$\{kind\}/);
-  assert.match(app, /openBlueprintItem\('task'/);
-  assert.match(app, /class="gmeta"/);
-  assert.match(app, /Criterios de aceptación \(§12\)/);
-  assert.match(app, /Compuertas del contrato',gateItems/);
+  assert.match(app, /Resumen de contrato/);
+  assert.match(app, /Progreso real/);
+  assert.match(app, /Tareas §14/);
+  assert.match(app, /Criterios §12/);
+  assert.match(app, /Compuertas de contrato/);
+  assert.match(app, /Actividad reciente/);
+  assert.match(app, /data-ev-id="\$\{esc\(ev\.id\)\}"/);
   assert.doesNotMatch(app, /donutCard\('Completitud del contrato'/);
 });
 

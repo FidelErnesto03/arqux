@@ -37,6 +37,38 @@ def _call(ctx: PermissionContext, name: str, **kwargs: Any) -> dict[str, Any]:
         return {}
 
 
+def _confidence_signal(
+    *,
+    signal_id: str,
+    kind: str,
+    severity: str,
+    title: str,
+    summary: str,
+    impact: str,
+    action: str,
+    owner: str,
+    technical_detail: str,
+    detail: str,
+) -> dict[str, Any]:
+    """Build a drift signal with a human layer and a technical layer.
+
+    ``detail`` is kept for compatibility with older portal builds and for the
+    raw/technical view. The human fields are what the current portal renders.
+    """
+    return {
+        "id": signal_id,
+        "kind": kind,
+        "severity": severity,
+        "title": title,
+        "summary": summary,
+        "impact": impact,
+        "action": action,
+        "owner": owner,
+        "technical_detail": technical_detail,
+        "detail": detail,
+    }
+
+
 def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
     """Collect the live workspace snapshot AND the shared indicator block.
 
@@ -259,22 +291,70 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
 
     # Live drift signals — computed, not invented.
     drift: list[dict[str, Any]] = []
+    open_list = ", ".join(sorted(open_ids))
+    project_name = proj_dir.name if proj_dir is not None else str(sess_ctx.get("project") or "el proyecto")
+    session_ref = str(sess_ctx.get("ses") or "")
     if len(open_ids) > 1:
-        drift.append({
-            "id": "L-01", "kind": "multi-open",
-            "detail": f"{len(open_ids)} ciclos abiertos simultáneos: {', '.join(sorted(open_ids))}",
-        })
+        drift.append(_confidence_signal(
+            signal_id="L-01",
+            kind="multi-open",
+            severity="warning",
+            title="Hay más de un ciclo abierto a la vez",
+            summary=(
+                f"El proyecto tiene {len(open_ids)} ciclos abiertos: {open_list}. "
+                "El portal no elige uno por vos; el ámbito activo puede ser ambiguo."
+            ),
+            impact="Navegación y foco; no corrompe datos.",
+            action="Cerrar el ciclo que terminó o elegir explícitamente el ciclo de trabajo.",
+            owner="governor",
+            technical_detail=f"L-01 · multi-open · open={open_list}",
+            detail=f"{len(open_ids)} ciclos abiertos simultáneos: {open_list}",
+        ))
     focus_cycle = str(sess_ctx.get("scope") or "")
     if focus_cycle and focus_cycle not in open_ids and open_ids:
-        drift.append({
-            "id": "L-02", "kind": "foco-stale",
-            "detail": f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {', '.join(sorted(open_ids))}",
-        })
+        drift.append(_confidence_signal(
+            signal_id="L-02",
+            kind="foco-stale",
+            severity="decision",
+            title="La sesión apunta a un ciclo que ya no está abierto",
+            summary=(
+                f"El puntero de sesión dice {focus_cycle}, pero {project_name} tiene "
+                f"{open_list} como ciclo abierto. Si un agente confía en el puntero, "
+                "puede trabajar sobre el ciclo equivocado."
+            ),
+            impact=f"Navegación y cobertura de {project_name}. No corrompe datos.",
+            action=(
+                "Re-bindear la sesión al ciclo abierto o cerrar la sesión anterior. "
+                "Lo hace la ejecución dueña de la sesión."
+            ),
+            owner="session",
+            technical_detail=(
+                f"L-02 · foco-stale · {session_ref or 'sesión no informada'} · "
+                f"pointer={focus_cycle} · open={open_list}"
+            ),
+            detail=f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {open_list}",
+        ))
     if ws.get("projects_index") is False:
-        drift.append({
-            "id": "L-03", "kind": "registro",
-            "detail": "projects_index ausente en meta-brain — reconciliación incompleta",
-        })
+        projects_count = int(ws.get("meta_brain_projects") or len(projects) or 0)
+        drift.append(_confidence_signal(
+            signal_id="L-03",
+            kind="registro",
+            severity="false-positive",
+            title="El chequeo del índice de proyectos está desactualizado",
+            summary=(
+                "El chequeo busca un índice de proyectos que ya no se usa. "
+                f"El registro actual de proyectos del workspace contiene {projects_count} "
+                "proyectos. No hay proyectos perdidos."
+            ),
+            impact="Ninguno sobre los datos; es un falso positivo del chequeo.",
+            action="Nada de tu parte. Se corrige en el health check.",
+            owner="product",
+            technical_detail=(
+                "L-03 · registro · projects.cortex/projects_index retirado por GRADIENT-12 · "
+                f"meta-brain REGISTRY={projects_count} entradas DOM"
+            ),
+            detail="projects_index ausente en meta-brain — reconciliación incompleta",
+        ))
 
     # Counts per BLP + task status (for the arqUX breakdown the UI renders).
     per_state: dict[str, int] = {}
@@ -560,18 +640,50 @@ def collect_project(
     ]
 
     drift: list[dict[str, Any]] = []
+    open_list = ", ".join(sorted(open_ids))
+    session_ref = str(sess_ctx.get("ses") or "")
+    project_name = project_root.name
     if len(open_ids) > 1:
-        drift.append({
-            "id": "P-01", "kind": "multi-open",
-            "detail": f"{len(open_ids)} ciclos abiertos simultáneos: {', '.join(sorted(open_ids))}",
-        })
+        drift.append(_confidence_signal(
+            signal_id="P-01",
+            kind="multi-open",
+            severity="warning",
+            title="Hay más de un ciclo abierto a la vez",
+            summary=(
+                f"{project_name} tiene {len(open_ids)} ciclos abiertos: {open_list}. "
+                "El portal no elige uno por vos; el ámbito activo puede ser ambiguo."
+            ),
+            impact="Navegación y foco; no corrompe datos.",
+            action="Cerrar el ciclo que terminó o elegir explícitamente el ciclo de trabajo.",
+            owner="governor",
+            technical_detail=f"P-01 · multi-open · open={open_list}",
+            detail=f"{len(open_ids)} ciclos abiertos simultáneos: {open_list}",
+        ))
     focus_cycle = str(sess_ctx.get("scope") or "")
     session_project = str(sess_ctx.get("project") or "")
     if focus_cycle and focus_cycle not in open_ids and open_ids and session_project == project_root.name:
-        drift.append({
-            "id": "P-02", "kind": "foco-stale",
-            "detail": f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {', '.join(sorted(open_ids))}",
-        })
+        drift.append(_confidence_signal(
+            signal_id="P-02",
+            kind="foco-stale",
+            severity="decision",
+            title="La sesión apunta a un ciclo que ya no está abierto",
+            summary=(
+                f"El puntero de sesión dice {focus_cycle}, pero {project_name} tiene "
+                f"{open_list} como ciclo abierto. Si un agente confía en el puntero, "
+                "puede trabajar sobre el ciclo equivocado."
+            ),
+            impact=f"Navegación y cobertura de {project_name}. No corrompe datos.",
+            action=(
+                "Re-bindear la sesión al ciclo abierto o cerrar la sesión anterior. "
+                "Lo hace la ejecución dueña de la sesión."
+            ),
+            owner="session",
+            technical_detail=(
+                f"P-02 · foco-stale · {session_ref or 'sesión no informada'} · "
+                f"pointer={focus_cycle} · open={open_list}"
+            ),
+            detail=f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {open_list}",
+        ))
 
     open_cycles = len(open_ids)
     indicators = {

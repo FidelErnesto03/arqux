@@ -13,7 +13,8 @@ function section(content, n) {
 function parseItems(block, prefix) {
   const items = [];
   let cur = null;
-  const re = new RegExp(`^- \\[([ xX~])\\] \\*\\*(${prefix}-\\d+(?:\\.\\d+)?):\\*\\*\\s*(.*)$`);
+  const pfx = prefix === 'AC' ? '(?:AC|CA)' : prefix;
+  const re = new RegExp(`^- \\[([ xX~])\\] \\*\\*(${pfx}-\\d+(?:\\.\\d+)?):\\*\\*\\s*(.*)$`);
   for (const raw of String(block).split('\n')) {
     const line = raw.trimEnd();
     const m = line.match(re);
@@ -52,10 +53,34 @@ export function resolutionCoverage(tasks = [], acs = []) {
   };
 }
 
+function plainText(block) {
+  return String(block || '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]+`/g, ' ')
+    .replace(/^>\s?/gm, ' ')
+    .replace(/^\s*[-*]\s+/gm, ' ')
+    .replace(/^\s*\d+\.\s+/gm, ' ')
+    .replace(/\[[^\]]+\]\([^)]+\)/g, '$1')
+    .replace(/[*_#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractObjective(content) {
+  const text = typeof content === 'string' ? content : '';
+  const s2 = section(text, 2);
+  const obj = s2.match(/OBJ:\w+\{[^}]*text:"([^"]+)"/);
+  if (obj) return obj[1].trim();
+  const plain = plainText(s2);
+  return plain ? plain.slice(0, 280).trim() : '';
+}
+
 export function parseBlueprintDetail(content) {
   const text = typeof content === 'string' ? content : '';
   const title = (text.match(/^#\s+(BLP-\d+:[^\n]*)/m) || text.match(/#\s+(BLP-\d+:[^\n]*)/) || [])[1] || '';
   const tasks = parseItems(section(text, 14), 'T');
   const acs = parseItems(section(text, 12), 'AC');
-  return { title: title.trim(), tasks, acs };
+  const objective = extractObjective(text);
+  return { title: title.trim(), tasks, acs, objective };
 }
