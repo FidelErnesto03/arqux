@@ -426,16 +426,18 @@ def update_frontmatter(
     *,
     title: str | None = None,
     cycle: str | None = None,
+    priority: str | None = None,
+    complexity: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
     target_cycle: str | None = None,
 ) -> CortexOUT:
-    """Set/repair frontmatter scalars (``title``, ``cycle``).
+    """Set/repair frontmatter scalars (``title``, ``cycle``, ``priority``, ``complexity``).
 
-    Provides the sanctioned write path for the two fields no other handler
-    can set on an existing Blueprint. When ``title`` is omitted and the
-    frontmatter title is empty, it is derived from the body (``BLP:TITLE``
-    marker or ``# BLP-NNN:`` heading).
+    Provides the sanctioned write path for frontmatter fields that other
+    handlers do not set on an existing Blueprint. When ``title`` is omitted
+    and the frontmatter title is empty, it is derived from the body
+    (``BLP:TITLE`` marker or ``# BLP-NNN:`` heading).
 
     BLP-005 H-03: ``cycle`` is the VALUE to write, not the place to look.
     Those two used to be the same parameter, so a lookup for a homonymous
@@ -466,6 +468,12 @@ def update_frontmatter(
     if cycle is not None:
         fm["cycle"] = cycle.strip()
         changed.append("cycle")
+    if priority is not None:
+        fm["priority"] = priority.strip()
+        changed.append("priority")
+    if complexity is not None:
+        fm["complexity"] = complexity.strip()
+        changed.append("complexity")
 
     if not str(fm.get("title", "")).strip():
         derived = _body_title(body or "")
@@ -475,7 +483,7 @@ def update_frontmatter(
 
     if not changed:
         return CortexOUT.error(
-            "provide 'title' and/or 'cycle' (or a body title to derive)",
+            "provide 'title', 'cycle', 'priority', and/or 'complexity' (or a body title to derive)",
             code="INVALID_ARGS",
         )
 
@@ -487,6 +495,8 @@ def update_frontmatter(
         blueprint_id=bp_id,
         title=fm.get("title", ""),
         cycle=fm.get("cycle", ""),
+        priority=fm.get("priority", ""),
+        complexity=fm.get("complexity", ""),
         path=str(bp_path),
         updated=sorted(changed),
     )

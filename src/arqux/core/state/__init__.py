@@ -227,6 +227,7 @@ from ._project import (
     find_project_root_with_source,
     find_workspace_root,
     find_write_project_root,
+    list_registered_projects,
     parse_cortex_file,
 )
 from ._render import (

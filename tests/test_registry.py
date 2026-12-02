@@ -15,8 +15,8 @@ from arqux.handlers import REGISTRY, handler_count, list_handlers
 from arqux.handlers.handler import NANO_HANDLERS
 
 
-def test_handler_count_is_121() -> None:
-    """Total handler count is 121 (BLP-023 added loop.*, 9 handlers;
+def test_handler_count_is_123() -> None:
+    """Total handler count is 123 (BLP-023 added loop.*, 9 handlers;
     BLP-006 added cortex.corpus.*, 2 handlers; T1 added pulse.gc;
     identity.elevate added for brain→identity lesson elevation;
     backup protocol added cortex.restore_backup;
@@ -24,8 +24,9 @@ def test_handler_count_is_121() -> None:
     CYCLE-18/T-007 added indicators.project;
     CYCLE-18/T-008 added indicators.cycle;
     CYCLE-18/T-009 added indicators.blueprint;
-    CYCLE-18/T-010 added indicators.task)."""
-    assert handler_count() == 121
+    CYCLE-18/T-010 added indicators.task;
+    hygiene added project.hygiene and workspace.hygiene)."""
+    assert handler_count() == 123
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -186,13 +187,13 @@ def test_module_handler_counts() -> None:
         "indicators": 5,  # T-004..T-010: ws, project, cycle, blp, task
         "issue": 4,  # T-027: issue.create/update/list/read
         "loop": 9,  # BLP-023: autonomous loop commands
-        "project": 5,
+        "project": 6,  # +1: project.hygiene
         "protocol": 5,
         "session": 9,  # +3: bootstrap, handoff, pulse.compact; +1: pulse.gc (T1)
         "setup": 1,
         "skill": 8,  # +2: skill.install, skill.get (BLP-012)
         "task": 8,  # +1: task.run
-        "workspace": 3,
+        "workspace": 4,  # +1: workspace.hygiene
     }
     counts: dict[str, int] = {}
     for name in list_handlers():

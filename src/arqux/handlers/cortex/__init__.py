@@ -84,7 +84,7 @@ handler_schemas = [
         "description": (
             "Read and parse a .cortex file. mode='cortex' (default) returns "
             "raw CORTEX entries as dict (canal I); mode='hcortex' renders "
-            "human-readable markdown (canal E)."
+            "human-readable markdown (canal E). Supports section filter and offset/limit pagination for large brains."
         ),
         "input_schema": {
             "type": "object",
@@ -98,6 +98,18 @@ handler_schemas = [
                     "enum": ["cortex", "hcortex"],
                     "default": "cortex",
                     "description": "Output format: cortex (raw dict, canal I) or hcortex (markdown, canal E).",
+                },
+                "section": {
+                    "type": "string",
+                    "description": "Optional section filter (e.g. '$5' or '5').",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Optional max chars to return (pagination window).",
+                },
+                "offset": {
+                    "type": "integer",
+                    "description": "Char offset for pagination window (default 0).",
                 },
             },
             "required": ["path"],
@@ -478,6 +490,10 @@ handler_schemas = [
                         "section/sigil params override selector-derived "
                         "components."
                     ),
+                },
+                "query": {
+                    "type": "string",
+                    "description": "Case-insensitive text search over name, sigil and attributes.",
                 },
                 "format": {
                     "type": "string",

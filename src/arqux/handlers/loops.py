@@ -7,6 +7,7 @@ State transitions go through these commands only — never direct edits.
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -16,16 +17,25 @@ from ..core.state._crud import crud_add, crud_update
 from ..cortex_out import CortexOUT
 
 
+def _canon_name(name: str) -> str:
+    """Canonicalize loop name the same way cortex crud_add stores it."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", str(name))
+
+
 def _brain(path: str | Path) -> Path:
     return Path(path) / ".arqux" / "brain.cortex"
 
 
 def _find(path, name) -> dict | None:
-    return next((l for l in loops_mod.load_loops(_brain(path)) if l["name"] == name), None)
+    cn = _canon_name(name)
+    return next(
+        (l for l in loops_mod.load_loops(_brain(path)) if _canon_name(l.get("name", "")) == cn),
+        None,
+    )
 
 
 def _set(path, name, fields: dict) -> dict:
-    return crud_update(_brain(path), f"LOOP:{name}", set_=fields, force=True)
+    return crud_update(_brain(path), f"LOOP:{_canon_name(name)}", set_=fields, force=True)
 
 
 def loop_register(path: str, name: str, phases: list | None = None,
@@ -33,19 +43,20 @@ def loop_register(path: str, name: str, phases: list | None = None,
                   expected_duration: str = "", owner: str = "",
                   session: str = "", next_: str = "", checkpoint: str = "",
                   content: str | None = None, ctx: Any = None) -> Any:
+    canon = _canon_name(name)
     for text in (next_, checkpoint):
         err = loops_mod.validate_loop_text(text)
         if err:
             return CortexOUT.error(err, code="INVALID_ARGS")
-    if not name:
+    if not canon or canon == "_":
         return CortexOUT.error("name is required", code="INVALID_ARGS")
-    if _find(path, name):
-        return CortexOUT.error(f"loop {name!r} already registered", code="ALREADY_EXISTS")
+    if _find(path, canon):
+        return CortexOUT.error(f"loop {canon!r} already registered", code="ALREADY_EXISTS")
     from ..core.state._crud import crud_section_id_for_title
     brain_path = _brain(path)
     loops_sec = crud_section_id_for_title(brain_path, "LOOPS", fallback="$9")
     res = crud_add(
-        brain_path, loops_sec, "LOOP", name,
+        brain_path, loops_sec, "LOOP", canon,
         {"state": "armed", "index": "0", "retries": "0",
          "phases": phases or [], "recurrence": recurrence,
          "max_stall": str(max_stall or "60"),
@@ -58,7 +69,8 @@ def loop_register(path: str, name: str, phases: list | None = None,
     )
     if "error" in res:
         return CortexOUT.error(str(res["error"]), code="WRITE_FAILED")
-    return CortexOUT.work(f"loop.register ok name={name}", name=name, state="armed")
+    return CortexOUT.work(f"loop.register ok name={canon}", name=canon, state="armed",
+                          original_name=name)
 
 
 def loop_list(path: str, ctx: Any = None) -> Any:

@@ -178,6 +178,45 @@ def find_workspace_root(start: Path | str | None = None) -> Path | None:
         cursor = cursor.parent
 
 
+def list_registered_projects(arqux_dir: Path | str) -> list[dict[str, str]]:
+    """Project DOM entries from the workspace meta-brain, with absolute paths.
+
+    ``arqux_dir`` is the workspace ``.arqux/`` directory (the value returned by
+    :func:`find_workspace_root`). Relative paths are resolved against the
+    workspace base so every entry is actionable. An entry without both ``name``
+    and ``path`` is not a project registration and is skipped.
+
+    Subprojects live outside the workspace root (e.g.
+    ``EXPERTA/subproyectos/Prestadores_Conectados``); the listing must carry
+    that path or the caller is forced to search the filesystem (issue
+    2026-12-01).
+    """
+    meta_path = Path(arqux_dir) / META_BRAIN_CORTEX
+    if not meta_path.exists():
+        return []
+    try:
+        text = meta_path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+
+    base = Path(arqux_dir).parent
+    projects: list[dict[str, str]] = []
+    for match in re.finditer(r"DOM:\w+\s*\{([^}]*)\}", text):
+        body = match.group(1)
+        name_match = re.search(r'name:"([^"]*)"', body)
+        path_match = re.search(r'path:"([^"]*)"', body)
+        if not name_match or not path_match:
+            continue
+        raw_path = path_match.group(1).strip()
+        if not raw_path:
+            continue
+        candidate = Path(raw_path)
+        if not candidate.is_absolute():
+            raw_path = str((base / candidate).resolve())
+        projects.append({"name": name_match.group(1), "path": raw_path})
+    return projects
+
+
 def find_project_root(start: Path | str | None = None) -> Path | None:
     """Find a project-level `.<product>/` directory (must contain brain.cortex).
 

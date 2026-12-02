@@ -11,6 +11,7 @@ Handlers:
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -33,9 +34,46 @@ from ..state import (
     crud_update,
     find_project_root,
     find_workspace_root,
+    list_registered_projects,
     read_brain,
 )
 from ..sync import _normalize_dom_name, sync_brain
+
+
+def _project_not_found(start_path: str | None) -> CortexOUT:
+    """``NOT_FOUND`` that points at registered projects sharing the name.
+
+    The caller usually guessed ``<workspace>/<name>``; a subproject living
+    under another project (e.g. ``EXPERTA/subproyectos/<name>``) must be
+    suggested by its registered absolute path instead of leaving a bare error
+    (issue 2026-12-01).
+    """
+    start = Path(start_path).resolve() if start_path else Path.cwd().resolve()
+    requested = start.name.casefold()
+    suggestions: list[dict[str, str]] = []
+    ws_root = find_workspace_root(start=start) or find_workspace_root()
+    if ws_root is not None and requested:
+        for entry in list_registered_projects(ws_root):
+            path = entry.get("path", "")
+            if entry["name"].casefold() == requested or (
+                path and Path(path).name.casefold() == requested
+            ):
+                suggestions.append(entry)
+    message = "no project initialized"
+    if suggestions:
+        hints = "; ".join(
+            f"{p['name']} is registered at {p['path']}" for p in suggestions
+        )
+        message = (
+            f"no project initialized at {start}: {hints}. "
+            "Pass the registered path explicitly."
+        )
+    return CortexOUT.error(
+        message,
+        code="NOT_FOUND",
+        start=str(start),
+        suggestions=suggestions,
+    )
 
 
 def init_project(
@@ -275,7 +313,7 @@ def bind(
     """
     root = find_project_root(start=path)
     if root is None:
-        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+        return _project_not_found(path)
 
     add_session_to_brain(root, agent_id, role)
 
@@ -296,7 +334,7 @@ def unbind(agent_id: str, path: str | None = None, ctx: PermissionContext | None
     """
     root = find_project_root(start=path)
     if root is None:
-        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+        return _project_not_found(path)
 
     result = remove_session_from_brain(root, agent_id)
     if result == "not_found":
@@ -319,7 +357,7 @@ def status(path: str | None = None, ctx: PermissionContext | None = None) -> Cor
     """
     root = find_project_root(start=path)
     if root is None:
-        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+        return _project_not_found(path)
 
     cycles_dir = root / CYCLES_DIR
     cycles = sorted(p.name for p in cycles_dir.iterdir()) if cycles_dir.exists() else []
@@ -350,7 +388,7 @@ def lessons(path: str | None = None, ctx: PermissionContext | None = None) -> Co
     """
     root = find_project_root(start=path)
     if root is None:
-        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+        return _project_not_found(path)
 
     fm, sections, _ = read_brain(root)
     lessons_raw = sections.get(BRAIN_SECTION_LESSONS, "").strip()
@@ -450,10 +488,170 @@ def _register_in_workspace(ws_root: Path, name: str, target: Path) -> bool:
         return False
 
 
+def _lock_target(lock_path: Path) -> Path:
+    name = lock_path.name
+    if name.endswith(".lock"):
+        return lock_path.with_name(name[:-5])
+    return lock_path
+
+
+def _is_hidden_infra_lock(lock_path: Path) -> bool:
+    name = lock_path.name
+    # Hidden sidecar locks like .sessions.lock/.cycles.lock are infra.
+    if name.startswith(".") and name.endswith(".lock"):
+        return True
+    # Runtime/infra lock files with no governed target artifact.
+    return name in {"serve.lock"}
+
+
+def _cycle_is_closed(project_root: Path, cycle_id: str) -> bool:
+    try:
+        from ..timelog_capture import cycle_is_closed
+        return cycle_is_closed(project_root, cycle_id)
+    except Exception:
+        manifest = project_root / ARQUX_DIR / CYCLES_DIR / cycle_id / "MANIFEST.md"
+        try:
+            return "status: closed" in manifest.read_text(encoding="utf-8")
+        except Exception:
+            return False
+
+
+def _blueprint_status(bp_path: Path) -> str:
+    try:
+        text = bp_path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return ""
+    m = re.search(r'^status:\s*"?([^"\n]+)"?', text, re.M)
+    return (m.group(1).strip().lower() if m else "")
+
+
+def _classify_lock(lock_path: Path, project_root: Path) -> tuple[bool, str]:
+    """Return (safe_to_clean, reason). Conservative by default."""
+    if _is_hidden_infra_lock(lock_path):
+        return False, "infra_lock"
+    target = _lock_target(lock_path)
+    if not target.exists():
+        return True, "orphan_lock_target_missing"
+
+    # BLP lock: clean if BLP terminal or cycle closed.
+    if target.suffix == ".md" and target.name.startswith("BLP-"):
+        status = _blueprint_status(target)
+        if status in {"done", "cancelled", "canceled"}:
+            return True, f"terminal_blueprint:{status}"
+        cycle_id = target.parent.parent.name  # .../cycles/CYCLE-X/blueprints/BLP-*.md
+        if cycle_id.startswith("CYCLE-") and _cycle_is_closed(project_root, cycle_id):
+            return True, f"closed_cycle:{cycle_id}"
+        return False, "active_blueprint"
+
+    # Any lock inside a closed cycle is safe residue if target exists but cycle immutable.
+    parts = lock_path.relative_to(project_root).parts
+    if CYCLES_DIR in parts:
+        try:
+            cidx = parts.index(CYCLES_DIR)
+            cycle_id = parts[cidx + 1]
+            if cycle_id.startswith("CYCLE-") and _cycle_is_closed(project_root, cycle_id):
+                return True, f"closed_cycle:{cycle_id}"
+        except Exception:
+            pass
+
+    # Timelog lock: safe only when target session is closed.
+    if target.suffix == ".cortex" and "/timelog/" in str(lock_path).replace("\\", "/"):
+        try:
+            text = target.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r'^state:\s*"?closed"?', text, re.M):
+                return True, "closed_timelog"
+        except Exception:
+            pass
+        return False, "active_or_unknown_timelog"
+
+    return False, "active_or_unknown_target"
+
+
+def collect_project_lock_hygiene(project_root: Path) -> dict:
+    arqux_dir = project_root / ARQUX_DIR
+    candidates = []
+    skipped = []
+    if not arqux_dir.exists():
+        return {"candidates": [], "skipped": [], "bytes_reclaimable": 0}
+    for lock_path in sorted(arqux_dir.rglob("*.lock")):
+        if lock_path.is_dir():
+            continue
+        safe, reason = _classify_lock(lock_path, project_root)
+        try:
+            size = lock_path.stat().st_size
+        except OSError:
+            size = 0
+        rec = {
+            "path": str(lock_path),
+            "rel": str(lock_path.relative_to(project_root)),
+            "reason": reason,
+            "bytes": size,
+        }
+        if safe:
+            candidates.append(rec)
+        else:
+            skipped.append(rec)
+    return {
+        "candidates": candidates,
+        "skipped": skipped,
+        "bytes_reclaimable": sum(c["bytes"] for c in candidates),
+    }
+
+
+def hygiene(
+    path: str | None = None,
+    dry_run: bool = True,
+    force: bool = False,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Clean safe lock sidecar residue in a project."""
+    root = find_project_root(start=path)
+    if root is None:
+        return _project_not_found(path)
+    project_root = root.parent if root.name == ARQUX_DIR else root
+
+    report = collect_project_lock_hygiene(project_root)
+    candidates = report["candidates"]
+    removed = []
+    errors = []
+    if not dry_run:
+        if not force:
+            return CortexOUT.error(
+                "dry_run=false requires force=true for project.hygiene",
+                code="INVALID_ARGS",
+            )
+        for rec in candidates:
+            p = Path(rec["path"])
+            try:
+                p.unlink(missing_ok=True)
+                removed.append(rec)
+            except Exception as exc:
+                errors.append({"path": rec["rel"], "error": str(exc)})
+
+    bytes_reclaimed = sum(r["bytes"] for r in removed)
+    mode = "dry-run" if dry_run else "apply"
+    msg = (
+        f"project.hygiene {mode} candidates={len(candidates)} removed={len(removed)} "
+        f"skipped={len(report['skipped'])} reclaimable={report['bytes_reclaimable']}"
+    )
+    return CortexOUT.work(
+        msg,
+        mode=mode,
+        project_root=str(project_root),
+        candidates=candidates,
+        removed=removed,
+        skipped=report["skipped"],
+        errors=errors,
+        bytes_reclaimable=report["bytes_reclaimable"],
+        bytes_reclaimed=bytes_reclaimed,
+    )
+
+
 handler_schemas = [
     {"name": "project.init", "fn": init_project, "description": "Initialize .arqux/ in a project directory and register it in the\nworkspace.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Project name"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}, "seed": {"type": "string", "description": "Optional pre-prepared brain.cortex CORTEX content.\nWhen provided, writes it directly as brain.cortex in one step.\nUse when the agent has already studied the project context\nand can provide FCS, OBJ, RSK, KNW, etc. directly."}, "cycle": {"type": "string", "description": "Optional cycle name to auto-create after project init (P1-D)."}}, "required": ["name"]}},
     {"name": "project.bind", "fn": bind, "description": "Bind an agent identity to the current project with a role.", "input_schema": {"type": "object", "properties": {"agent_id": {"type": "string"}, "role": {"type": "string", "enum": ["governor", "executor", "auditor"]}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["agent_id", "role"]}},
     {"name": "project.unbind", "fn": unbind, "description": "Release an agent binding from the current project.", "input_schema": {"type": "object", "properties": {"agent_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["agent_id"]}},
     {"name": "project.status", "fn": status, "description": "Active project status (cycles, tasks, agents).", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "project.lessons", "fn": lessons, "description": "List lessons local to the current project.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
+    {"name": "project.hygiene", "fn": hygiene, "description": "Scan/clean safe lock sidecar residue in a project. dry_run=true by default; apply requires dry_run=false and force=true. Cleans orphan .lock files and locks for terminal BLPs/closed cycles; skips active infra/unknown locks.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to project root. Defaults to cwd."}, "dry_run": {"type": "boolean", "default": True}, "force": {"type": "boolean", "default": False}}, "required": []}},
 ]

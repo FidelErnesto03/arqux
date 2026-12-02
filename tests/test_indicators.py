@@ -68,6 +68,32 @@ def test_indicators_workspace_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_workspace") == "indicators.workspace"
 
 
+def test_collect_workspace_requires_brain_cortex_for_nested_projects(
+    arqux_env, monkeypatch
+):
+    """issue 2026-12-02: an empty .arqux must not become a phantom project.
+
+    ``Mesa_de_entrada_AI/.arqux`` contained only a lock. collect_workspace
+    treated it as governed, so the snapshot inherited the parent's cycles and
+    BLPs and the portal offered a blueprint read that ``blueprint.read``
+    rejected with SCOPE_MISMATCH.
+    """
+    from arqux.handlers.project import init_project
+
+    monkeypatch.chdir(arqux_env.proj_root)
+    base = arqux_env.proj_root / "subproyectos"
+    fake = base / "Mesa_de_entrada_AI"
+    (fake / ".arqux").mkdir(parents=True)
+    real = base / "Real"
+    real.mkdir()
+    init_project(name="Real", path=str(real), ctx=arqux_env.gov_ctx)
+
+    snapshot = collect_workspace(arqux_env.ws_root, arqux_env.gov_ctx)["snapshot"]
+    ids = [p["id"] for p in snapshot["projects"]]
+    assert "Real" in ids
+    assert "Mesa_de_entrada_AI" not in ids
+
+
 def test_indicators_project_registered_and_nano():
     """T-007: project level of the vision-by-indicators pattern."""
     assert "indicators.project" in REGISTRY

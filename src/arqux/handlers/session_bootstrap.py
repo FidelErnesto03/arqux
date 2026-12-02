@@ -25,7 +25,7 @@ from ..execution import authoritative_execution_key
 from ..permissions import PermissionContext
 from ..pulse import record_pulse
 from ..session_identity import current_session_ref
-from ..state import find_workspace_root
+from ..state import find_workspace_root, list_registered_projects
 
 
 def _resolve_bootstrap_scope(start: Path) -> tuple[str, Path] | None:
@@ -122,28 +122,18 @@ def _identity_reference(
 
 
 def _list_projects_from_meta(ws_root: Path) -> list[dict[str, str]]:
-    """Extract project DOM entries from the workspace meta-brain.cortex."""
-    meta_path = ws_root / "meta-brain.cortex"
-    if not meta_path.exists():
-        return []
-    try:
-        text = meta_path.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    projects: list[dict[str, str]] = []
-    for m in re.finditer(
-        r'DOM:(\w+)\s*\{[^}]*?(?:name:"([^"]*)"[^}]*?path:"([^"]*)"'
-        r'|[^}]*?path:"([^"]*)"[^}]*?name:"([^"]*)")[^}]*?\}',
-        text,
-    ):
-        name = m.group(2) or m.group(5) or m.group(1)
-        path_rel = m.group(3) or m.group(4) or ""
-        projects.append({"name": name, "path": path_rel})
+    """Extract project DOM entries from the workspace meta-brain.cortex.
+
+    Paths are resolved to absolute so the listing is actionable: a name alone
+    forced the agent to search the filesystem for subprojects living outside
+    the workspace root (issue 2026-12-01).
+    """
+    projects = list_registered_projects(ws_root)
     # Fallback: scan subdirectories with .arqux/brain.cortex
     if not projects:
         for child in sorted(ws_root.parent.iterdir()):
             if (child / ARQUX_DIR / BRAIN_CORTEX).exists():
-                projects.append({"name": child.name, "path": child.name})
+                projects.append({"name": child.name, "path": str(child.resolve())})
     return projects
 
 
@@ -191,6 +181,7 @@ def _bootstrap_workspace(
         "cycle": None,
         "cycles": [],
         "projects": project_names,
+        "project_entries": projects,
         "agents": [],
         "skills": skills,
         "brain": {},
@@ -210,7 +201,10 @@ def _bootstrap_workspace(
     dashboard_parts.append("## Available Projects")
     if projects:
         for p in projects:
-            dashboard_parts.append(f"- `{p['name']}`")
+            if p.get("path"):
+                dashboard_parts.append(f"- `{p['name']}` — `{p['path']}`")
+            else:
+                dashboard_parts.append(f"- `{p['name']}`")
     else:
         dashboard_parts.append("_No projects registered._")
     dashboard_parts.append("")

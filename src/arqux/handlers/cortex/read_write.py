@@ -39,6 +39,9 @@ def read_handler(
     path: str,
     *,
     mode: str = "cortex",
+    section: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Read and parse a .cortex file using CODEC-CORTEX.
@@ -56,6 +59,9 @@ def read_handler(
     Args:
         path: Path to the ``.cortex`` file.
         mode: Output mode — ``"cortex"`` (default) or ``"hcortex"``.
+        section: Optional section filter (e.g. "$5" or "5").
+        limit: Optional max chars to return in content/raw (pagination window).
+        offset: Char offset for pagination window (default 0).
         ctx: Permission context.
     """
     if mode not in ("cortex", "hcortex"):
@@ -64,7 +70,6 @@ def read_handler(
             code="INVALID_ARGS",
         )
 
-    # Read raw text first — we need it for both modes.
     src_path = Path(path)
     if not src_path.exists():
         return CortexOUT.error(f"file not found: {path}", code="NOT_FOUND")
@@ -73,8 +78,29 @@ def read_handler(
     except OSError as exc:
         return CortexOUT.error(str(exc), code="READ_ERROR")
 
+    sec_filter = str(section).strip() if section is not None else None
+    # Try to normalize like "5" -> "$5"
+    if (
+        sec_filter
+        and not sec_filter.startswith("$")
+        and re.match(r"^\d+(\.\d+)?$", sec_filter)
+    ):
+        sec_filter = f"${sec_filter}"
+
+    def _slice_content(text: str) -> tuple[str, int, int | None]:
+        if offset < 0:
+            raise ValueError("offset must be >= 0")
+        start = min(offset, len(text))
+        if limit is not None and limit >= 0:
+            end = min(start + int(limit), len(text))
+            chunk = text[start:end]
+            next_off = end if end < len(text) else None
+        else:
+            chunk = text[start:]
+            next_off = None
+        return chunk, len(text), next_off
+
     if mode == "hcortex":
-        # Render as HCORTEX markdown using cortex.render logic.
         try:
             md = cortex_render(src_path)
         except FileNotFoundError:
@@ -86,27 +112,52 @@ def read_handler(
             )
         except Exception as exc:  # noqa: BLE001
             return CortexOUT.error(str(exc), code="RENDER_ERROR")
-
+        if sec_filter:
+            # Extract section block from markdown by header
+            m = re.search(rf"(?ms)^##\s+{re.escape(sec_filter)}\b.*?(?=^##\s+\$?\d|^##\s+§|\Z)", md)
+            if not m:
+                # try alternative: "## $5:" or "## §5"
+                m = re.search(rf"(?ms)^##\s+.*\b{re.escape(sec_filter)}\b.*?(?=^##\s+\$?\d|^##\s+§|\Z)", md)
+            md = m.group(0) if m else ""
+            if not md:
+                return CortexOUT.error(f"section {sec_filter} not found in rendered output", code="NOT_FOUND")
+        try:
+            chunk, total, next_off = _slice_content(md)
+        except ValueError as e:
+            return CortexOUT.error(str(e), code="INVALID_ARGS")
         return CortexOUT.work(
-            f"cortex.read ok path={path} mode=hcortex bytes={len(md)}",
+            f"cortex.read ok path={path} mode=hcortex bytes={len(chunk)}",
             path=path,
             mode="hcortex",
             format="hcortex-read",
-            content=md,
-            size_bytes=len(md),
+            content=chunk,
+            size_bytes=len(chunk),
+            total_bytes=total,
+            offset=offset,
+            next_offset=next_off,
         )
 
-    # mode == "cortex" — return raw CORTEX entries as a dict.
+    # mode == "cortex"
     try:
         result = cortex_read(src_path)
     except FileNotFoundError:
         return CortexOUT.error(f"file not found: {path}", code="NOT_FOUND")
     except RuntimeError:
-        # CODEC-CORTEX unavailable — fall back to raw text so the handler
-        # is still useful in degraded environments.
+        sections_out = []
+        if sec_filter:
+            return CortexOUT.work(
+                f"cortex.read ok path={path} mode=cortex (raw fallback, section filtered)",
+                path=path,
+                mode="cortex",
+                format="cortex-raw",
+                raw="" if sec_filter else raw_text,
+                sections=[],
+                glossary={},
+                size_bytes=len(raw_text),
+                degraded=True,
+            )
         return CortexOUT.work(
-            f"cortex.read ok path={path} mode=cortex (raw fallback) "
-            f"bytes={len(raw_text)}",
+            f"cortex.read ok path={path} mode=cortex (raw fallback) bytes={len(raw_text)}",
             path=path,
             mode="cortex",
             format="cortex-raw",
@@ -119,15 +170,28 @@ def read_handler(
     except Exception as exc:  # noqa: BLE001
         return CortexOUT.error(str(exc), code="PARSE_ERROR")
 
+    sections_out = result.get("sections", [])
+    if sec_filter:
+        sections_out = [s for s in sections_out if str(s.get("id", s.get("section", ""))) == sec_filter]
+    raw_out = raw_text
+    if sec_filter:
+        raw_out = ""  # avoid returning full raw for section filter
+    try:
+        chunk, total, next_off = _slice_content(raw_out)
+    except ValueError as e:
+        return CortexOUT.error(str(e), code="INVALID_ARGS")
     return CortexOUT.work(
-        f"cortex.read ok path={path} mode=cortex sections={result['sections']}",
-        path=str(result["path"]),
+        f"cortex.read ok path={path} mode=cortex sections={len(sections_out)}",
+        path=str(result.get("path", path)),
         mode="cortex",
         format="cortex",
-        sections=result["sections"],
-        glossary=result["glossary"],
-        raw=raw_text,
-        size_bytes=result["size_bytes"],
+        sections=sections_out,
+        glossary=result.get("glossary", {}),
+        raw=chunk,
+        size_bytes=len(chunk),
+        total_bytes=total,
+        offset=offset,
+        next_offset=next_off,
     )
 
 

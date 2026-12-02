@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 121 handlers — generated from REGISTRY + permissions.py -->
+<!-- 123 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
@@ -142,6 +142,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `loop.suggest` | AUDITOR | no | read |
 | `loop.wake` | EXECUTOR | no | mutates — auditor denied |
 | `project.bind` | EXECUTOR | no | mutates — auditor denied |
+| `project.hygiene` | AUDITOR | no | read |
 | `project.init` | GOVERNOR | no | governor only |
 | `project.lessons` | AUDITOR | no | read |
 | `project.status` | AUDITOR | no | read |
@@ -184,6 +185,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `timelog.query` | AUDITOR | no | read |
 | `timelog.review` | EXECUTOR | no | mutates — auditor denied |
 | `timelog.summary` | AUDITOR | no | read |
+| `workspace.hygiene` | AUDITOR | no | read |
 | `workspace.init` | GOVERNOR | no | governor only |
 | `workspace.lessons` | AUDITOR | no | read |
 | `workspace.status` | AUDITOR | no | read |

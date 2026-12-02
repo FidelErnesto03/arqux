@@ -105,3 +105,40 @@ def test_project_lessons_returns_contextual_kind(workspace_root: Path, governor_
         assert "behavioral" in text
     finally:
         os.chdir(cwd)
+
+
+def test_project_handlers_suggest_registered_subproject_path(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """issue 2026-12-01: a wrong top-level path must point at the real one.
+
+    Bootstrap listed subprojects by name only, so the agent guessed
+    ``<workspace>/<name>`` and ``project.status`` returned a bare NOT_FOUND
+    even though the project was registered under ``EXPERTA/subproyectos/``.
+    The error now carries the registered path as a suggestion.
+    """
+    workspace.init_workspace(path=str(workspace_root), ctx=governor_ctx)
+    sub_root = (
+        workspace_root / "EXPERTA" / "subproyectos" / "Prestadores_Conectados"
+    )
+    sub_root.mkdir(parents=True)
+    project.init_project(
+        name="Prestadores_Conectados", path=str(sub_root), ctx=governor_ctx
+    )
+    wrong = workspace_root / "Prestadores_Conectados"
+    assert not wrong.exists()
+
+    calls = [
+        lambda: project.status(path=str(wrong)),
+        lambda: project.lessons(path=str(wrong)),
+        lambda: project.bind(agent_id="ex-1", role="executor", path=str(wrong)),
+        lambda: project.unbind(agent_id="ex-1", path=str(wrong)),
+        lambda: project.hygiene(path=str(wrong)),
+    ]
+    for call in calls:
+        result = call()
+        assert result.profile == "OUT-ERROR"
+        assert result.fields["code"] == "NOT_FOUND"
+        suggestions = result.fields["suggestions"]
+        assert any(s["path"] == str(sub_root) for s in suggestions), result.to_text()
+        assert str(sub_root) in result.to_text()

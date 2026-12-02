@@ -21,7 +21,7 @@
 [![Tests](https://img.shields.io/badge/tests-3435-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20solo%20lectura-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-121-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-123-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
 
 [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 
@@ -53,7 +53,7 @@ arqux ui            # portal local de solo lectura
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **121** handlers | **7** contratos | **37** lecturas | **3372** tests |
+| **123** handlers | **7** contratos | **37** lecturas | **3372** tests |
 
 ## Elige tu entrada
 
@@ -289,7 +289,7 @@ arqux call blueprint.list path=.
 arqux call evidence.read event_id=<ID> path=.
 ```
 
-La superficie completa —121 handlers, firmas y permisos— está en
+La superficie completa —123 handlers, firmas y permisos— está en
 [`HANDLERS.md`](HANDLERS.md) y [`docs/es/referencia/handler-guides.md`](docs/es/referencia/handler-guides.md).
 
 ## CLI

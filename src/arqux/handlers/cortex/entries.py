@@ -348,6 +348,36 @@ def entry_add_handler(
             code="INVALID_ARGS",
         )
 
+    # Infer section when omitted: prefer existing section(s) for same sigil.
+    if not section:
+        try:
+            doc = cortex_to_dict(path)
+        except FileNotFoundError:
+            return CortexOUT.error(f"file not found: {path}", code="NOT_FOUND")
+        except Exception as exc:
+            return CortexOUT.error(str(exc), code="ADD_ERROR")
+        sigil_sections: list[str] = []
+        for sec in doc.get("sections", []):
+            sid = sec.get("id") or sec.get("section")
+            if not sid:
+                continue
+            has_sigil = any(e.get("sigil") == sigil for e in sec.get("entries", []))
+            if has_sigil and sid not in sigil_sections:
+                sigil_sections.append(str(sid))
+        if len(sigil_sections) == 1:
+            section = sigil_sections[0]
+        elif len(sigil_sections) > 1:
+            return CortexOUT.error(
+                f"section is required; sigil {sigil} exists in sections {', '.join(sigil_sections)}",
+                code="INVALID_ARGS",
+                sections=sigil_sections,
+            )
+        else:
+            return CortexOUT.error(
+                f"section is required; no existing entries for sigil {sigil} found to infer section",
+                code="INVALID_ARGS",
+            )
+
     # The uniqueness resolution + pre-write snapshot + mutation + guard are
     # one critical section: outside the lock a concurrent add of the same
     # sigil:name resolves the same free suffix and the second write silently
@@ -643,6 +673,7 @@ def entry_list_handler(
     section: str | None = None,
     sigil: str | None = None,
     selector: str | None = None,
+    query: str | None = None,
     format: str = "hcortex",
     limit: int | None = None,
     offset: int = 0,
@@ -709,9 +740,18 @@ def entry_list_handler(
 
     entries = result.get("entries", [])
     if name_filter is not None:
-        # The selector's name component has no dedicated param — apply the
-        # same matching rule as entry.get ('*' any, 'x*' prefix, else exact).
         entries = [e for e in entries if _entry_matches(e, None, name_filter)]
+    if query:
+        q = str(query).lower()
+        filtered = []
+        for e in entries:
+            name = str(e.get("name") or "").lower()
+            sig = str(e.get("sigil") or "").lower()
+            val = e.get("value")
+            val_str = (str(val) if not isinstance(val, dict) else " ".join(f"{k}:{v}" for k, v in val.items())).lower()
+            if q in name or q in sig or q in val_str:
+                filtered.append(e)
+        entries = filtered
     total = len(entries)
     page = entries[offset_i : offset_i + limit_i]
     next_offset = offset_i + limit_i if offset_i + limit_i < total else None
@@ -725,7 +765,7 @@ def entry_list_handler(
     # Echo the effective filters (selector included) so callers can verify
     # which constraints were actually applied.
     filter_fields: dict[str, Any] = {
-        "section": section, "sigil": sigil, "selector": selector,
+        "section": section, "sigil": sigil, "selector": selector, "query": query,
     }
 
     if format == "compact":

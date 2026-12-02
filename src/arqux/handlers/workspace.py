@@ -186,8 +186,98 @@ def lessons(project: str | None = None, path: str | None = None, ctx: Permission
     )
 
 
+def _workspace_project_roots(ws_root: Path) -> list[Path]:
+    """Discover governed project roots under the workspace container."""
+    container = ws_root.parent
+    roots: list[Path] = []
+    seen: set[Path] = set()
+    for brain in container.rglob("brain.cortex"):
+        # project brain is .../<project>/.arqux/brain.cortex
+        try:
+            if brain.parent.name != ARQUX_DIR:
+                continue
+            proj = brain.parent.parent.resolve()
+        except Exception:
+            continue
+        if proj in seen:
+            continue
+        # Skip workspace root itself (it has meta-brain, not project brain normally)
+        if (proj / ARQUX_DIR / META_BRAIN_CORTEX).exists() and not (proj / ARQUX_DIR / "cycles").exists():
+            # heuristic: workspace meta root
+            pass
+        seen.add(proj)
+        roots.append(proj)
+    return sorted(roots)
+
+
+def hygiene(
+    path: str | None = None,
+    dry_run: bool = True,
+    force: bool = False,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Scan/clean safe lock sidecar residue across workspace projects."""
+    root = find_workspace_root(start=path)
+    if root is None:
+        return CortexOUT.error("workspace not initialized", code="NOT_FOUND")
+    if not dry_run and not force:
+        return CortexOUT.error(
+            "dry_run=false requires force=true for workspace.hygiene",
+            code="INVALID_ARGS",
+        )
+
+    from .project import collect_project_lock_hygiene
+
+    projects = _workspace_project_roots(root)
+    all_candidates = []
+    all_removed = []
+    all_skipped = []
+    all_errors = []
+    per_project = []
+    for proj in projects:
+        report = collect_project_lock_hygiene(proj)
+        removed = []
+        errors = []
+        if not dry_run:
+            for rec in report["candidates"]:
+                p = Path(rec["path"])
+                try:
+                    p.unlink(missing_ok=True)
+                    removed.append(rec)
+                except Exception as exc:
+                    errors.append({"path": rec["rel"], "project": str(proj), "error": str(exc)})
+        all_candidates.extend([{**c, "project": str(proj)} for c in report["candidates"]])
+        all_removed.extend([{**r, "project": str(proj)} for r in removed])
+        all_skipped.extend([{**s, "project": str(proj)} for s in report["skipped"]])
+        all_errors.extend(errors)
+        per_project.append({
+            "project": str(proj),
+            "candidates": len(report["candidates"]),
+            "removed": len(removed),
+            "skipped": len(report["skipped"]),
+            "bytes_reclaimable": report["bytes_reclaimable"],
+        })
+
+    mode = "dry-run" if dry_run else "apply"
+    return CortexOUT.work(
+        f"workspace.hygiene {mode} projects={len(projects)} candidates={len(all_candidates)} "
+        f"removed={len(all_removed)} skipped={len(all_skipped)}",
+        mode=mode,
+        workspace_root=str(root.parent),
+        projects_scanned=len(projects),
+        per_project=per_project,
+        candidates=all_candidates,
+        removed=all_removed,
+        skipped=all_skipped,
+        errors=all_errors,
+        bytes_reclaimable=sum(c.get("bytes", 0) for c in all_candidates),
+        bytes_reclaimed=sum(r.get("bytes", 0) for r in all_removed),
+    )
+
+
 handler_schemas = [
     {"name": "workspace.init", "fn": init_workspace, "description": "Initialize .arqux/ at the workspace root.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to initialize as workspace root. Defaults to cwd."}}}},
     {"name": "workspace.status", "fn": status, "description": "Workspace status (OUT-MIN by default). Use --dashboard for rich output.", "input_schema": {"type": "object", "properties": {"verbose": {"type": "boolean", "default": False}, "dashboard": {"type": "boolean", "default": False, "description": "Show visual workspace dashboard."}, "path": {"type": "string", "description": "Path to workspace root. Defaults to cwd."}}}},
     {"name": "workspace.lessons", "fn": lessons, "description": "List lessons elevated to the meta-brain.", "input_schema": {"type": "object", "properties": {"project": {"type": "string", "description": "Filter lessons by source project."}, "path": {"type": "string", "description": "Path to workspace root. Defaults to cwd."}}}},
+    {"name": "workspace.hygiene", "fn": hygiene, "description": "Scan/clean safe lock sidecar residue across governed projects in the workspace. dry_run=true by default; apply requires dry_run=false and force=true.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path inside workspace. Defaults to cwd."}, "dry_run": {"type": "boolean", "default": True}, "force": {"type": "boolean", "default": False}}, "required": []}},
 ]

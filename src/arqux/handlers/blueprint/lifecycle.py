@@ -23,6 +23,7 @@ from ._helpers import (
     BP_DRAFT,
     BP_IN_PROGRESS,
     BP_READY,
+    QUALITY_GATES,
     AmbiguousBlueprint,
     BlueprintCycleClosed,
     _atomic_persist,
@@ -33,6 +34,7 @@ from ._helpers import (
     _now_iso,
     _prefill_from_context,
     _read_blueprint,
+    _read_quality_gates,
     _require_writable_cycle,
     _resolve_root,
     _section,
@@ -304,6 +306,22 @@ def ready_blueprint(
             missing=missing,
         )
 
+    gates = _read_quality_gates(fm)
+    if gates is None:
+        return CortexOUT.error(
+            f"blueprint {bp_id} has missing or invalid quality_gates; all gates must be true before ready",
+            code="VALIDATION",
+            required_gates=list(QUALITY_GATES),
+        )
+    pending_gates = [k for k, v in gates.items() if not v]
+    if pending_gates:
+        return CortexOUT.error(
+            f"blueprint {bp_id} has quality gates not satisfied: {', '.join(pending_gates)}",
+            code="VALIDATION",
+            pending_gates=pending_gates,
+            required_gates=list(QUALITY_GATES),
+        )
+
     err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_READY)
     if err:
         return CortexOUT.error(err, code="INVALID_STATE")
@@ -420,6 +438,22 @@ def claim_blueprint(
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+        )
+
+    gates = _read_quality_gates(fm)
+    if gates is None:
+        return CortexOUT.error(
+            f"blueprint {bp_id} has missing or invalid quality_gates; all gates must be true before claim",
+            code="VALIDATION",
+            required_gates=list(QUALITY_GATES),
+        )
+    pending_gates = [k for k, v in gates.items() if not v]
+    if pending_gates:
+        return CortexOUT.error(
+            f"blueprint {bp_id} has quality gates not satisfied: {', '.join(pending_gates)}",
+            code="VALIDATION",
+            pending_gates=pending_gates,
+            required_gates=list(QUALITY_GATES),
         )
 
     err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_IN_PROGRESS)

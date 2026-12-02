@@ -306,6 +306,31 @@ def test_bootstrap_workspace_nonproject_dir_binds_workspace(tmp_path: Path) -> N
     assert cortex_ctx.get("project") is None
 
 
+def test_bootstrap_workspace_lists_project_paths(tmp_path: Path) -> None:
+    """issue 2026-12-01: the workspace listing must be actionable.
+
+    A name alone forced the agent to search the filesystem to find where a
+    (sub)project lives. The listing carries the resolved absolute path and the
+    dashboard shows it next to the name.
+    """
+    proj_root = _bootstrap_env(tmp_path)
+    ws_root = proj_root.parent
+
+    result = bootstrap(path=str(ws_root), ctx=_CONTEXT)
+    assert result.profile == "OUT-WORK"
+    cortex_ctx = result.fields["cortex_context"]
+    entries = cortex_ctx.get("project_entries", [])
+    assert any(
+        e["name"] == "test-proj" and e["path"] == str(proj_root)
+        for e in entries
+    ), entries
+    # Backward compatibility: ``projects`` still lists names.
+    assert "test-proj" in cortex_ctx.get("projects", [])
+    dashboard = result.fields["hcortex_dashboard"]
+    assert "test-proj" in dashboard
+    assert str(proj_root) in dashboard
+
+
 def test_bootstrap_no_arqux(tmp_path: Path) -> None:
     """bootstrap with no .arqux/ returns informative message (not error)."""
     deep = tmp_path / "a" / "b" / "c"

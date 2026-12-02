@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .constants import ARQUX_DIR
+from .constants import ARQUX_DIR, BRAIN_CORTEX
 from .cortex_out import _out_fields
 from .permissions import PermissionContext
 
@@ -185,8 +185,15 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         })
 
     def _governed(path: Path) -> bool:
+        """A governed project root owns ``.arqux/brain.cortex``.
+
+        An empty ``.arqux/`` (a stray lock, a copied directory) is not a
+        project: treating it as one made the snapshot inherit the parent's
+        cycles/BLPs and the portal offer reads that ``blueprint.read`` rejects
+        with SCOPE_MISMATCH (issue 2026-12-02).
+        """
         try:
-            return (path / ARQUX_DIR).is_dir()
+            return (path / ARQUX_DIR / BRAIN_CORTEX).is_file()
         except OSError:
             return False
 

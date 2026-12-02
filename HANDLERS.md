@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-11-29
+verified: 2026-12-02
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-11-29
 
 # Referencia de handlers MCP
 
-Total: **121** handlers en 19 dominios.
+Total: **123** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -33,7 +33,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
-- [Proyectos](#proyectos) — 5 handlers
+- [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
 - [Sesiones](#sesiones) — 9 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
@@ -41,7 +41,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Skills](#skills) — 8 handlers
 - [Tareas](#tareas) — 8 handlers
 - [Timelog](#timelog) — 5 handlers
-- [Workspace](#workspace) — 3 handlers
+- [Workspace](#workspace) — 4 handlers
 
 ## Blueprints
 
@@ -202,13 +202,15 @@ Blueprint hit an obstacle. State → blocked.
 
 ### `blueprint.frontmatter.update`
 
-Set/repair Blueprint frontmatter scalars (title, cycle) — the sanctioned write path for fields no other handler can set. Derives title from the body marker/heading when omitted.
+Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity). Derives title from the body marker/heading when omitted.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
+| `complexity` | `string` | no | — | New complexity (e.g. low/medium/high). |
 | `cycle` | `string` | no | — | New cycle VALUE to write (optional). |
 | `path` | `string` | no | — |  |
+| `priority` | `string` | no | — | New priority (e.g. low/medium/high/critical). |
 | `target_cycle` | `string` | no | — | Cycle to LOOK the blueprint up in — not the value written. |
 | `title` | `string` | no | — | New title (optional; derived from body if omitted). |
 
@@ -447,11 +449,11 @@ Reopen a closed cycle so its manifest can be amended.
 
 ### `cycle.synthesize`
 
-Populate a cycle's MANIFEST.md sections in a single call.
+Populate a cycle's MANIFEST.md sections in a single call. Pass content as $N:{...} sections ($1..$9); omit content for guide mode showing pending sections, auto-populated sections ($6,$7), and quality gates ($9).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
-| `content` | `string` | **sí** | — |  |
+| `content` | `string` | no | — |  |
 | `cycle_id` | `string` | **sí** | — |  |
 | `path` | `string` | no | — |  |
 
@@ -614,6 +616,7 @@ List entries in a .cortex file, optionally filtered. Filters: section/sigil para
 | `limit` | `integer` | no | 50 | Max entries per page. |
 | `offset` | `integer` | no | 0 | Entries to skip before the page. |
 | `path` | `string` | **sí** | — | Path to .cortex file |
+| `query` | `string` | no | — | Case-insensitive text search over name, sigil and attributes. |
 | `section` | `string` | no | — | Filter by section ID |
 | `selector` | `string` | no | — | CORTEX selector filter: '$N', '$N/SIGIL', '$N/SIGIL:name' or 'SIGIL[:name]'. Explicit section/sigil params override selector-derived components. |
 | `sigil` | `string` | no | — | Filter by sigil |
@@ -804,12 +807,15 @@ Patch multiple entries in a .cortex file from a CORTEX content payload (BLP-010 
 
 ### `cortex.read`
 
-Read and parse a .cortex file. mode='cortex' (default) returns raw CORTEX entries as dict (canal I); mode='hcortex' renders human-readable markdown (canal E).
+Read and parse a .cortex file. mode='cortex' (default) returns raw CORTEX entries as dict (canal I); mode='hcortex' renders human-readable markdown (canal E). Supports section filter and offset/limit pagination for large brains.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `limit` | `integer` | no | — | Optional max chars to return (pagination window). |
 | `mode` | `string` | no | cortex | Output format: cortex (raw dict, canal I) or hcortex (markdown, canal E). |
+| `offset` | `integer` | no | — | Char offset for pagination window (default 0). |
 | `path` | `string` | **sí** | — | REQUIRED. Path to the .cortex file to read (e.g. /ws/PROY/.arqux/brain.cortex). |
+| `section` | `string` | no | — | Optional section filter (e.g. '$5' or '5'). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -1493,9 +1499,25 @@ Bind an agent identity to the current project with a role.
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
-
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `project.hygiene`
+
+Scan/clean safe lock sidecar residue in a project. dry_run=true by default; apply requires dry_run=false and force=true. Cleans orphan .lock files and locks for terminal BLPs/closed cycles; skips active infra/unknown locks.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `dry_run` | `boolean` | no | True |  |
+| `force` | `boolean` | no | False |  |
+| `path` | `string` | no | — | Path to project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -1530,8 +1552,6 @@ List lessons local to the current project.
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
-
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
@@ -1545,8 +1565,6 @@ Active project status (cycles, tasks, agents).
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
-
-**Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -1562,8 +1580,6 @@ Release an agent binding from the current project.
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
-
-**Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -2245,6 +2261,24 @@ Read-only aggregate of the native record by period: day (blocks starting today),
 
 ## Workspace
 
+### `workspace.hygiene`
+
+Scan/clean safe lock sidecar residue across governed projects in the workspace. dry_run=true by default; apply requires dry_run=false and force=true.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `dry_run` | `boolean` | no | True |  |
+| `force` | `boolean` | no | False |  |
+| `path` | `string` | no | — | Path inside workspace. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `workspace.init`
 
 Initialize .arqux/ at the workspace root.
@@ -2300,6 +2334,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-29 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-02 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

@@ -49,8 +49,8 @@ ArqUX es una capa de gobernanza para equipos de agentes IA. Se sitúa entre el u
 ┌─────────────────────────────────────────────────────────┐
 │      Handler Registry — src/arqux/handlers/ (19 módulos) │
 │  blueprint 16 · cortex 24 · session 9 · loop 9 · task 8  │
-│  cycle 6 · protocol 5 · project 5 · timelog 5 · issue 4  │
-│  identity 4 · evidence 3 · workspace 3 · context 2 ·     │
+│  cycle 6 · protocol 5 · project 6 · timelog 5 · issue 4  │
+│  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8 · indicators 5   │
 └────────────┬────────────────────────────────────────────┘
              │
