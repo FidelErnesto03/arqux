@@ -142,7 +142,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `loop.suggest` | AUDITOR | no | read |
 | `loop.wake` | EXECUTOR | no | mutates — auditor denied |
 | `project.bind` | EXECUTOR | no | mutates — auditor denied |
-| `project.hygiene` | AUDITOR | no | read |
+| `project.hygiene` | EXECUTOR* | no | auditor denied if `force` |
 | `project.init` | GOVERNOR | no | governor only |
 | `project.lessons` | AUDITOR | no | read |
 | `project.status` | AUDITOR | no | read |
@@ -185,7 +185,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `timelog.query` | AUDITOR | no | read |
 | `timelog.review` | EXECUTOR | no | mutates — auditor denied |
 | `timelog.summary` | AUDITOR | no | read |
-| `workspace.hygiene` | AUDITOR | no | read |
+| `workspace.hygiene` | EXECUTOR* | no | auditor denied if `force` |
 | `workspace.init` | GOVERNOR | no | governor only |
 | `workspace.lessons` | AUDITOR | no | read |
 | `workspace.status` | AUDITOR | no | read |

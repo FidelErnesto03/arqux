@@ -97,6 +97,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `loop.suggest` | loop | LITE | todos (lectura) |
 | `loop.wake` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `project.bind` | project | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `project.hygiene` | project | FULL | todos (mutación condicional por flag) |
 | `project.init` | project | FULL | governor |
 | `project.lessons` | project | FULL | todos (lectura) |
 | `project.status` | project | NANO | todos (lectura) |
@@ -139,6 +140,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `timelog.query` | timelog | LITE | todos (lectura) |
 | `timelog.review` | timelog | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `timelog.summary` | timelog | FULL | todos (lectura) |
+| `workspace.hygiene` | workspace | FULL | todos (mutación condicional por flag) |
 | `workspace.init` | workspace | FULL | governor |
 | `workspace.lessons` | workspace | FULL | todos (lectura) |
 | `workspace.status` | workspace | NANO | todos (lectura) |

@@ -142,7 +142,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `loop.suggest` | AUDITOR | no | lectura |
 | `loop.wake` | EXECUTOR | no | muta — auditor denegado |
 | `project.bind` | EXECUTOR | no | muta — auditor denegado |
-| `project.hygiene` | AUDITOR | no | lectura |
+| `project.hygiene` | EXECUTOR* | no | auditor denegado si `force` |
 | `project.init` | GOVERNOR | no | solo gobernador |
 | `project.lessons` | AUDITOR | no | lectura |
 | `project.status` | AUDITOR | no | lectura |
@@ -185,7 +185,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `timelog.query` | AUDITOR | no | lectura |
 | `timelog.review` | EXECUTOR | no | muta — auditor denegado |
 | `timelog.summary` | AUDITOR | no | lectura |
-| `workspace.hygiene` | AUDITOR | no | lectura |
+| `workspace.hygiene` | EXECUTOR* | no | auditor denegado si `force` |
 | `workspace.init` | GOVERNOR | no | solo gobernador |
 | `workspace.lessons` | AUDITOR | no | lectura |
 | `workspace.status` | AUDITOR | no | lectura |

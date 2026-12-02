@@ -118,6 +118,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `loop.suggest` | LITE | loops_autonomos |
 | `loop.wake` | LITE | loops_autonomos |
 | `project.bind` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
+| `project.hygiene` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
 | `project.init` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
 | `project.lessons` | FULL | lecciones |
 | `project.status` | NANO | leer_evidencia, pares_handlers |
@@ -160,6 +161,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `timelog.query` | LITE | registro_tiempo |
 | `timelog.review` | FULL | registro_tiempo |
 | `timelog.summary` | FULL | registro_tiempo |
+| `workspace.hygiene` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.init` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.lessons` | FULL | lecciones |
 | `workspace.status` | NANO | leer_evidencia, pares_handlers |

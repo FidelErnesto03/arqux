@@ -307,6 +307,10 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     "timelog.purge": ("!preview",),
     # preview is read-only; prepare/send/reconcile write the batch/receipt.
     "timelog.project": ("action!=preview",),
+    # project/workspace hygiene: dry_run defaults True; mutates iff
+    # dry_run=False and force=True (same gate as cortex.gc).
+    "project.hygiene": ("force",),
+    "workspace.hygiene": ("force",),
 }
 
 def _resolve_call_kwargs(handler: str, call_kwargs: dict[str, Any]) -> dict[str, Any]:
