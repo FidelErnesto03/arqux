@@ -19,6 +19,21 @@ from arqux.handlers.blueprint.lifecycle import claim_blueprint, ready_blueprint
 from arqux.handlers.blueprint.review import complete_blueprint
 
 
+def _satisfy_gates_for_ready(proj_root, bp_id, cycle_id=None):
+    from pathlib import Path as _P
+    root = _P(proj_root)
+    # find bp file
+    candidates = list(root.glob(f".arqux/cycles/*/blueprints/{bp_id}.md"))
+    if not candidates and cycle_id:
+        candidates = [root / ".arqux" / "cycles" / cycle_id / "blueprints" / f"{bp_id}.md"]
+    if not candidates:
+        return
+    bp_file = candidates[0]
+    text = bp_file.read_text(encoding="utf-8")
+    for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
+        text = text.replace(f"{gate}: false", f"{gate}: true")
+    bp_file.write_text(text, encoding="utf-8")
+
 def _bp_file(env) -> Path:
     return (
         env.proj_root / ".arqux" / "cycles" / env.cycle_id
@@ -37,6 +52,7 @@ def _prepare(env) -> None:
     for marker in _pending_placeholders(bp_file, env.proj_root):
         text = bp_file.read_text(encoding="utf-8")
         bp_file.write_text(text.replace(marker, "filled"), encoding="utf-8")
+    _satisfy_gates_for_ready(env.proj_root, env.bp_id)
     ready_blueprint(env.bp_id, path=str(env.proj_root), ctx=env.gov_ctx)
     claim_blueprint(env.bp_id, path=str(env.proj_root), ctx=env.gov_ctx)
 

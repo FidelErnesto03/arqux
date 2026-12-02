@@ -37,6 +37,10 @@ def _prepare(env) -> None:
     for marker in _pending_placeholders(bp_file, env.proj_root):
         text = bp_file.read_text(encoding="utf-8")
         bp_file.write_text(text.replace(marker, "filled"), encoding="utf-8")
+    text = bp_file.read_text(encoding="utf-8")
+    for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
+        text = text.replace(f"{gate}: false", f"{gate}: true")
+    bp_file.write_text(text, encoding="utf-8")
 
 
 class TestFocusCycleCoherence:

@@ -100,6 +100,15 @@ def read_blueprint(
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
 
+    # Canonical identity: legacy BLPs may omit blueprint_id/cycle in their
+    # frontmatter. ``blueprint.list`` already falls back to the file stem and
+    # the directory cycle; ``blueprint.read`` must return the same identity or
+    # the portal's contract check fails (issue 2026-12-02).
+    if not str(fm.get("blueprint_id", "")).strip():
+        fm["blueprint_id"] = bp_path.stem
+    if not str(fm.get("cycle", "")).strip() and bp_path.parent.name == BLUEPRINTS_DIR:
+        fm["cycle"] = bp_path.parent.parent.name
+
     if format == "cortex":
         cortex_body = f"BLP:{bp_id}{{status:{fm.get('status','')}, cycle:{fm.get('cycle','')}, governor:{fm.get('governor','')}"
         return CortexOUT.work(cortex_body, **fm)

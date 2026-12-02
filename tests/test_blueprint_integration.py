@@ -17,6 +17,21 @@ from arqux.handlers.blueprint.lifecycle import (
 )
 
 
+def _satisfy_gates_for_ready(proj_root, bp_id, cycle_id=None):
+    from pathlib import Path as _P
+    root = _P(proj_root)
+    # find bp file
+    candidates = list(root.glob(f".arqux/cycles/*/blueprints/{bp_id}.md"))
+    if not candidates and cycle_id:
+        candidates = [root / ".arqux" / "cycles" / cycle_id / "blueprints" / f"{bp_id}.md"]
+    if not candidates:
+        return
+    bp_file = candidates[0]
+    text = bp_file.read_text(encoding="utf-8")
+    for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
+        text = text.replace(f"{gate}: false", f"{gate}: true")
+    bp_file.write_text(text, encoding="utf-8")
+
 def define_blueprint(bp_id, **kwargs):
     """Legacy wrapper — define_blueprint removed in ISS-002.
     Uses update_blueprint to write sections (synthesize is guide-only).
@@ -171,6 +186,7 @@ def test_define_blueprint(arqux_env) -> None:
 def test_ready_blueprint(arqux_env) -> None:
     """Ready a BLP directly from draft — verify status=ready."""
     define_blueprint(arqux_env.bp_id, scope="x", path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(arqux_env.proj_root, arqux_env.bp_id)
     result = ready_blueprint(arqux_env.bp_id, path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
     assert "blueprint.ready ok" in result.to_text(), result.to_text()
     fm = _read_fm(arqux_env.proj_root, arqux_env.bp_id)
@@ -180,6 +196,7 @@ def test_ready_blueprint(arqux_env) -> None:
 def test_complete_blueprint(arqux_env) -> None:
     """Full path through claim and complete — verify status=done."""
     define_blueprint(arqux_env.bp_id, scope="x", path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(arqux_env.proj_root, arqux_env.bp_id)
     ready_blueprint(arqux_env.bp_id, path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
     claim_blueprint(arqux_env.bp_id, path=str(arqux_env.proj_root), ctx=arqux_env.exec_ctx)
     _clear_sections(arqux_env.proj_root, arqux_env.bp_id)
@@ -208,6 +225,7 @@ def test_ac_verify(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, acceptance_criteria=["first criterion"], path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     result = ac_blueprint(bp, "AC-01", "verified", evidence="looks good", path=str(proj), ctx=arqux_env.gov_ctx)
@@ -220,6 +238,7 @@ def test_ac_fail(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, acceptance_criteria=["first criterion"], path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     result = ac_blueprint(bp, "AC-01", "failed", reason="not met", path=str(proj), ctx=arqux_env.gov_ctx)
@@ -234,6 +253,7 @@ def test_re_delegate(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, scope="x", path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     _clear_sections(proj, bp)
@@ -274,6 +294,7 @@ def test_claim_blueprint(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, scope="x", path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     result = claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     assert "blueprint.claim ok" in result.to_text(), result.to_text()
@@ -316,6 +337,39 @@ def test_read_blueprint(arqux_env) -> None:
     bp = arqux_env.bp_id
     result = read_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     assert "blueprint.read ok" in result.to_text() or "test BLP" in result.to_text() or bp in result.to_text()
+
+
+def test_read_blueprint_canonicalizes_identity_from_path(arqux_env) -> None:
+    """issue 2026-12-02: read must return the same identity list reports.
+
+    Some legacy BLPs carry no ``cycle`` (or ``blueprint_id``) in their
+    frontmatter. ``blueprint.list`` falls back to the directory cycle and the
+    file stem; ``blueprint.read`` returned the raw frontmatter, so the portal's
+    identity check failed with "Identidad del contrato no confirmada".
+    """
+    from arqux.handlers.blueprint._read import list_blueprints, read_blueprint
+
+    project = arqux_env.proj_root
+    path = _bp_path(project, arqux_env.bp_id)
+    cycle = path.parent.parent.name
+    text = path.read_text(encoding="utf-8")
+    legacy = "".join(
+        line for line in text.splitlines(keepends=True)
+        if not line.startswith(("blueprint_id:", "cycle:"))
+    )
+    path.write_text(legacy, encoding="utf-8")
+
+    listed = list_blueprints(cycle=cycle, path=str(project))
+    entry = next(
+        b for b in listed.fields["blueprints"] if b["id"] == arqux_env.bp_id
+    )
+    assert entry["cycle"] == cycle
+
+    result = read_blueprint(
+        arqux_env.bp_id, cycle=cycle, path=str(project), ctx=arqux_env.gov_ctx
+    )
+    assert result.fields["blueprint_id"] == arqux_env.bp_id
+    assert result.fields["cycle"] == cycle
 
 
 def test_exact_blueprint_absence_is_distinct_from_unavailable_or_malformed(arqux_env):
@@ -364,6 +418,7 @@ def test_task_blueprint(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, scope="x", path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
 
@@ -396,6 +451,7 @@ def test_double_complete(arqux_env) -> None:
     proj = arqux_env.proj_root
     bp = arqux_env.bp_id
     define_blueprint(bp, scope="x", path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
     ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     _clear_sections(proj, bp)

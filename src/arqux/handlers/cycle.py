@@ -893,7 +893,7 @@ def _resolve_cycle_root(cycle_id: str, path: str | None = None) -> tuple[Path | 
 
 def synthesize_cycle(
     cycle_id: str,
-    content: str,
+    content: str | None = None,
     *,
     path: str | None = None,
     ctx: PermissionContext | None = None,
@@ -945,12 +945,46 @@ def synthesize_cycle(
     # Parse template markers once for marker-based replacement
     tmpl_markers = parse_cycle_template()
 
+    if not content or not str(content).strip():
+        section_info = []
+        for snum in range(1, 10):
+            markers = tmpl_markers.get(snum, [])
+            remaining = [m for m in markers if m in body]
+            auto = snum in (6, 7)
+            gate = snum == 9
+            section_info.append({
+                "section": f"${snum}",
+                "pending_markers": remaining,
+                "pending": bool(remaining),
+                "auto_populated": auto,
+                "quality_gate": gate,
+            })
+        pending = [s["section"] for s in section_info if s["pending"] and not s["auto_populated"]]
+        return CortexOUT.work(
+            f"cycle.synthesize guide id={cycle_id} pending={len(pending)}",
+            cycle_id=cycle_id,
+            mode="guide",
+            sections=section_info,
+            pending_sections=pending,
+            format="$N:{content}",
+            hint="Pass content with $N:{...} sections. $6/$7 are auto-populated; $9 contains quality gates.",
+        )
+
     sections = parse_content_sections(content)
     if not sections:
         from .blueprint._synthesize_common import no_sections_hint
         return CortexOUT.error(
             f"no sections parsed from content — {no_sections_hint(content)}",
             code="INVALID_ARGS",
+        )
+    valid_ids = {str(i) for i in range(1, 10)}
+    unknown = [sid for sid in sections if sid not in valid_ids]
+    if unknown:
+        return CortexOUT.error(
+            f"unknown section id(s): {sorted(unknown)}; valid ids are $1..$9",
+            code="INVALID_ARGS",
+            unknown_sections=sorted(unknown),
+            valid_sections=[f"${i}" for i in range(1, 10)],
         )
     sections_written = []
     for sid, section_body in sections.items():
@@ -1096,6 +1130,6 @@ handler_schemas = [
     {"name": "cycle.current", "fn": current_cycle, "description": "Get the currently active cycle.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "cycle.close", "fn": close_cycle, "description": "Close a cycle (no new tasks can be added).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "summary": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
     {"name": "cycle.reopen", "fn": reopen_cycle, "description": "Reopen a closed cycle so its manifest can be amended.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
-    {"name": "cycle.synthesize", "fn": synthesize_cycle, "description": "Populate a cycle's MANIFEST.md sections in a single call.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "content": {"type": "string"}, "path": {"type": "string"}}, "required": ["cycle_id", "content"]}},
+    {"name": "cycle.synthesize", "fn": synthesize_cycle, "description": "Populate a cycle's MANIFEST.md sections in a single call. Pass content as $N:{...} sections ($1..$9); omit content for guide mode showing pending sections, auto-populated sections ($6,$7), and quality gates ($9).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "content": {"type": "string"}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
 ]
 

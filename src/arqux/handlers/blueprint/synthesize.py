@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 from ...blueprint.template import parse_blp_template
 from ...constants import BLUEPRINTS_DIR, CYCLES_DIR
+from ...core.timeutil import now_iso as _now_iso
 from ...cortex_out import OUT_ERROR, CortexOUT
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
@@ -349,11 +350,14 @@ def _find_or_create_blueprint(
     # ``_parse_md`` + ``_write_blueprint`` would flatten it into the legacy
     # ``quality_gates: "{"`` form (F-1).
     governor = (ctx or PermissionContext.from_env(project_root=root)).agent_id
+    now = _now_iso()
     body = _set_frontmatter_line(body, "blueprint_id", bp_id)
     body = _set_frontmatter_line(body, "title", "Synthesized")
     body = _set_frontmatter_line(body, "cycle", cycle_id)
     body = _set_frontmatter_line(body, "status", "draft")
     body = _set_frontmatter_line(body, "governor", governor)
+    body = _set_frontmatter_line(body, "created_at", now)
+    body = _set_frontmatter_line(body, "updated_at", now)
     # BLP-005 H-06: same atomic persistence as every other write route. The
     # body is still composed by string replacement on purpose — re-serializing
     # through _write_blueprint would flatten the canonical quality_gates@
