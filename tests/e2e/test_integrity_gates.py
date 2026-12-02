@@ -122,8 +122,8 @@ def test_blueprint_frontmatter_is_valid_yaml(arqux_env):
     assert data.get("blp_markers@"), "marker map missing"
 
 
-def test_synthesize_with_content_actually_writes_sections(arqux_env):
-    """HD-03: a validated payload must be written, not silently ignored."""
+def test_synthesize_with_content_is_deprecated_and_guide_only(arqux_env):
+    """Option A (issue #2): bulk content is ignored; synthesize is GUIDE MODE."""
     from arqux.handlers.blueprint.synthesize import synthesize_blueprint
 
     out = synthesize_blueprint(
@@ -134,12 +134,18 @@ def test_synthesize_with_content_actually_writes_sections(arqux_env):
         ctx=arqux_env.gov_ctx,
     )
     assert out.profile == OUT_WORK, out.to_text()
-    assert set(out.fields.get("sections_written", [])) == {"1", "2"}
+    assert out.fields.get("sections_written") == []
+    assert out.fields.get("content_deprecated") is True
+    assert any(
+        "CONTENT_DEPRECATED" in str(w)
+        for w in out.fields.get("warnings", [])
+    ), out.fields
+    assert out.fields.get("next_section") is not None
 
     bp = (
         arqux_env.proj_root / ".arqux" / "cycles" / arqux_env.cycle_id /
         "blueprints" / "BLP-101.md"
     )
     text = bp.read_text(encoding="utf-8")
-    assert "Problema de prueba" in text
-    assert "Objetivo de prueba" in text
+    assert "Problema de prueba" not in text
+    assert "Objetivo de prueba" not in text

@@ -101,7 +101,7 @@ operation uses `path=PROJECT_ROOT`, never workspace.
 2. **BLP = `.md`+frontmatter, task/cycle = `.cortex`** — two dialects
    coexist by design: BLPs are editorial documents, the others are
    codec artifacts.
-3. **`synthesize` first** — `AXM:blp_synthesize_first_0002`.
+3. **`synthesize` first** — `AXM:blp_synthesize_first_0002`. Bulk `content` is deprecated/ignored; each section is written through `blueprint.update()`.
 4. **Issue = single-content document** — `$1`, no brain-like internal
    sections.
 5. Mutation only via `cycle.*` / `blueprint.*` / `task.*` / `issue.*`.

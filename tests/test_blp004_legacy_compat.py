@@ -35,6 +35,7 @@ from arqux.handlers.blueprint.review import (
 )
 
 from ._blueprint_gates import satisfy_quality_gates
+from .test_blueprint_integration import _scrub_placeholders
 
 FIXTURE = Path(__file__).parent / "fixtures" / "legacy_BLP_pending_table_acs.md"
 OUT_ERROR = "OUT-ERROR"
@@ -52,6 +53,7 @@ def _install_legacy_bp(arqux_env, bp_id: str = "BLP-009") -> Path:
     )
     dest = bp_dir / f"{bp_id}.md"
     dest.write_text(text, encoding="utf-8")
+    _scrub_placeholders(arqux_env.proj_root, bp_id)
     satisfy_quality_gates(arqux_env.proj_root, bp_id, arqux_env.cycle_id)
     return dest
 
@@ -145,10 +147,10 @@ def test_transition_unknown_status_fails_loudly() -> None:
 def test_legacy_pending_can_ready_and_claim(arqux_env) -> None:
     bp_path = _install_legacy_bp(arqux_env)
     r = ready_blueprint("BLP-009", path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx)
-    assert r.profile == OUT_WORK
+    assert r.profile == OUT_WORK, r.to_text()
     assert _read_fm(bp_path)["status"] == "ready"
     r = claim_blueprint("BLP-009", path=str(arqux_env.proj_root), ctx=arqux_env.exec_ctx)
-    assert r.profile == OUT_WORK
+    assert r.profile == OUT_WORK, r.to_text()
     assert _read_fm(bp_path)["status"] == "in_progress"
 
 

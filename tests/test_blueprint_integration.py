@@ -146,13 +146,20 @@ def _set_fm(proj_root: Path, bp_id: str, key: str, value) -> None:
 
 
 def _clear_sections(proj_root: Path, bp_id: str) -> None:
-    """Remove template placeholder content from §13 and §14.
+    """Remove template validation rows and leave one completed task.
 
-    The default BLP template ships with validation rows and unchecked
-    task items that block ``complete_blueprint``.
+    ``complete_blueprint`` needs a declared task and evidence; §14 must not be
+    emptied now that section conformance is enforced (issue #2).
     """
     update_blueprint(bp_id, section="13", content=" ", path=str(proj_root))
-    update_blueprint(bp_id, section="14", content=" ", path=str(proj_root))
+    update_blueprint(
+        bp_id, section="14",
+        content=(
+            "- [x] **T-1.1:** tarea completada\n"
+            "> [2026-12-02T00:00:00Z] done @test-executor — evidencia de prueba"
+        ),
+        path=str(proj_root),
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -42,6 +42,7 @@ from ._helpers import (
     _write_blueprint,
     next_blueprint_id_safe,
     scan_markers,
+    section_conformance,
 )
 
 
@@ -322,6 +323,15 @@ def ready_blueprint(
             required_gates=list(QUALITY_GATES),
         )
 
+    conformance = section_conformance(body)
+    if conformance:
+        return CortexOUT.error(
+            f"blueprint {bp_id} does not satisfy section conformance: "
+            + "; ".join(conformance),
+            code="VALIDATION",
+            missing=conformance,
+        )
+
     err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_READY)
     if err:
         return CortexOUT.error(err, code="INVALID_STATE")
@@ -454,6 +464,15 @@ def claim_blueprint(
             code="VALIDATION",
             pending_gates=pending_gates,
             required_gates=list(QUALITY_GATES),
+        )
+
+    conformance = section_conformance(body)
+    if conformance:
+        return CortexOUT.error(
+            f"blueprint {bp_id} does not satisfy section conformance: "
+            + "; ".join(conformance),
+            code="VALIDATION",
+            missing=conformance,
         )
 
     err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_IN_PROGRESS)

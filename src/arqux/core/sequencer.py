@@ -57,8 +57,10 @@ class Sequencer:
 
     # Word boundaries prevent matching inside SNAKE_CASE identifiers
     # (e.g. LEGACY_STATUS_MAP would otherwise yield a phantom _STATUS_).
+    # The first character accepts non-ASCII uppercase (e.g. _Ítem 1_) so
+    # Spanish template markers are sequenced like their ASCII peers.
     _MARKER_IN_BODY: ClassVar[re.Pattern] = re.compile(
-        r"(?<![A-Za-z0-9_])_([A-Z][^_]{3,}?)_(?![A-Za-z0-9_])"
+        r"(?<![A-Za-z0-9_])_([^\W\d_a-z][^_]{3,}?)_(?![A-Za-z0-9_])"
     )
     _HEADER_RE: ClassVar[re.Pattern] = re.compile(r"## §\d+: .*")
 

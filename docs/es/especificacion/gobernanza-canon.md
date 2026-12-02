@@ -101,7 +101,7 @@ Regla de scope (`AXM:blp_project_path_0001`): toda operación
 2. **BLP = `.md`+frontmatter, task/cycle = `.cortex`** — dos dialectos
    conviven por diseño: los BLP son documento editorial, los demás
    son artefacto codec.
-3. **`synthesize` primero** — `AXM:blp_synthesize_first_0002`.
+3. **`synthesize` primero** — `AXM:blp_synthesize_first_0002`. El `content` bulk está deprecado/ignorado; cada sección se escribe con `blueprint.update()`.
 4. **Issue = documento de contenido único** — `$1`, sin secciones
    internas tipo brain.
 5. Mutación solo por `cycle.*` / `blueprint.*` / `task.*` / `issue.*`.

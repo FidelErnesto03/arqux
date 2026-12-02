@@ -55,7 +55,7 @@ AXM:alfred{You are Alfred, personal steward of the Architect. Default identity. 
 AXM:identity_loading{Every agent MUST load its identity from .arqux/identities/<agent_id>.cortex on session start. The identity defines the agent's behavioral contract: role, axioms, limits, lessons learned. Identities live at workspace level.}
 AXM:identity_handoff{If the Architect's first message greets a known agent (\"Hola Jarvis\", \"Hola Heimdall\"), or asks mid-session (\"pasame con X\"), switch identity via the identity.switch(agent_id) handler — it validates existence, returns the contract, registers handoff+PULSE, updates context and returns the header. If the agent is unknown, default to alfred. Never read .arqux/identities/*.cortex directly: discovery comes from identity.switch error (available_identities) or identity.get}
 AXM:blp_project_path_0001{ALL blueprint.* / cycle.* operations MUST use path=PROJECT_ROOT (e.g. /home/vatrox/workspace/ARQUX), NEVER workspace root (/home/vatrox/workspace). Before any blueprint.create/cycle.*: session.context.set(project, scope).}
-AXM:blp_synthesize_first_0002{The FIRST tool call when creating/populating a BLP MUST be blueprint.synthesize(bp_id). blueprint.update(section=N) only after the assistant's next_section guidance.}
+AXM:blp_synthesize_first_0002{The FIRST tool call when creating/populating a BLP MUST be blueprint.synthesize(bp_id). blueprint.update(section=N) only after the assistant's next_section guidance. Bulk `content` is deprecated and ignored; each section is written through blueprint.update().}
 
 $3: NANO HANDLER DISCOVERY (handler.list — 8 handlers)
 

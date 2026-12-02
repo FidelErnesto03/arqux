@@ -299,12 +299,12 @@ Architect declares Blueprint ready for execution. draft → ready.
 
 ### `blueprint.synthesize`
 
-GUIDE MODE: creates or finds the BLP and returns the next pending section. Agent writes sections via blueprint.update(). Creates and persists the BLP file when it does not exist. The write cycle is the explicit cycle= or the context cycle; a closed cycle is refused (BLP-022).
+GUIDE MODE: creates or finds the BLP and returns the next pending section. Agent writes sections via blueprint.update(). Bulk content is deprecated and ignored (CONTENT_DEPRECATED). Creates and persists the BLP file when it does not exist. The write cycle is the explicit cycle= or the context cycle; a closed cycle is refused (BLP-022).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — | Blueprint ID e.g. 'BLP-007'. Created with status=draft if not exists. |
-| `content` | `string` | no | — | Per-section CORTEX payload: $1:{body} $2:{body} ... Section bodies are written through the same marker-safe path as blueprint.update. Omit for GUIDE MODE. |
+| `content` | `string` | no | — | Deprecated: ignored. Bulk content is no longer written; synthesize always returns GUIDE MODE. Use blueprint.update() per section. |
 | `cycle` | `string` | no | — | Cycle to write to. Defaults to the context cycle; a closed cycle is refused without creating a file. |
 | `path` | `string` | no | — |  |
 
@@ -1517,7 +1517,7 @@ Scan/clean safe lock sidecar residue in a project. dry_run=true by default; appl
 
 **Errores posibles**: `INVALID_ARGS`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante solo con `--force`; lectura permite auditor
 
 ---
 
@@ -2275,7 +2275,7 @@ Scan/clean safe lock sidecar residue across governed projects in the workspace. 
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante solo con `--force`; lectura permite auditor
 
 ---
 

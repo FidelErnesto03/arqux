@@ -181,6 +181,32 @@ def generate_section_report(
 # ---------------------------------------------------------------------------
 
 
+def _format_warnings(text: str) -> list[str]:
+    """Report suspicious section bodies without blocking the write.
+
+    Heuristic: a section whose entire body is a dump of three or more
+    ``key:"value"`` pairs and has no Markdown structure is likely a CORTEX
+    attribute dump, not template prose. Warnings are informational; the
+    placeholder verification remains the blocking gate.
+    """
+    warnings: list[str] = []
+    for match in re.finditer(
+        r"<!-- BLP:(\d+) -->(.*?)<!-- /BLP:\1 -->", text, re.DOTALL
+    ):
+        section_id, block = match.group(1), match.group(2)
+        body = re.sub(r"(?m)^## §\d+:.*$", "", block, count=1).strip()
+        if not body:
+            continue
+        pairs = re.findall(r"\b\w+:\s*[\"'][^\"'\n]*[\"']", body)
+        structural = re.search(r"(?m)^\s*(?:#|[-*+]\s|\||\d+\.\s)", body)
+        if len(pairs) >= 3 and not structural:
+            warnings.append(
+                f"§{section_id}: possible attribute dump "
+                f"({len(pairs)} key:value pairs, no Markdown structure)"
+            )
+    return warnings
+
+
 def verify_no_placeholders(bp_path: str | Path) -> dict[str, object]:
     """Re-read a BLP.md and verify no template placeholders remain.
 
@@ -188,6 +214,7 @@ def verify_no_placeholders(bp_path: str | Path) -> dict[str, object]:
         path (str): the verified file path
         leftover_placeholders (list[str]): any placeholder markers found
         verified (bool): True if no placeholders remain
+        format_warnings (list[str]): suspicious-format signals (non-blocking)
     """
     import re as _re
 
@@ -196,6 +223,7 @@ def verify_no_placeholders(bp_path: str | Path) -> dict[str, object]:
         return {"path": str(bp_path), "error": "file not found", "verified": False}
 
     text = fpath.read_text(encoding="utf-8")
+    format_warnings = _format_warnings(text)
 
     placeholder_patterns = [
         (r"_Describe the problem[^_]*_", "§1 problem statement"),
@@ -228,5 +256,6 @@ def verify_no_placeholders(bp_path: str | Path) -> dict[str, object]:
     return {
         "path": str(bp_path),
         "leftover_placeholders": found,
+        "format_warnings": format_warnings,
         "verified": len(found) == 0,
     }

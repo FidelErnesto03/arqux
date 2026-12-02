@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 from ...blueprint.template import parse_blp_template
 from ...constants import BLUEPRINTS_DIR, CYCLES_DIR
 from ...core.timeutil import now_iso as _now_iso
-from ...cortex_out import OUT_ERROR, CortexOUT
+from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_write_project_root
@@ -60,22 +60,23 @@ def synthesize_blueprint(
     path: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
-    """Write a Blueprint's content sections via guided orchestration.
+    """Create/find a Blueprint and return the next pending section (GUIDE MODE).
 
     Args:
         bp_id: Blueprint ID (e.g. ``"BLP-007"``). Created if not exists.
-        content: CORTEX content payload. Per-section form:
-            ``$1:{full section body}``.
-            Omit for GUIDE MODE.
+        content: Deprecated. The bulk payload is ignored; write sections via
+            ``blueprint.update()`` after reading ``next_section``.
         path: Starting path for resolving the project root.
         ctx: Permission context.
 
     Returns ``OUT-WORK`` with:
         - ``blueprint_id`` (str)
         - ``path`` (str) — path to the written BLP file
-        - ``sections_written`` (list[str])
+        - ``sections_written`` (list[str]) — always empty; bulk is deprecated
         - ``next_section`` (dict | None) — next section to fill
         - ``frontmatter_prompt`` (dict | None) — YAML fields after §18
+        - ``warnings`` (list[str]) — includes ``CONTENT_DEPRECATED`` when content
+          was supplied
     """
     if not bp_id or not isinstance(bp_id, str):
         return CortexOUT.error("bp_id is required", code="INVALID_ARGS")
@@ -91,28 +92,14 @@ def synthesize_blueprint(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    # Validate section IDs against template.
+    # Validate the template exists. Bulk content is no longer validated or
+    # written: GUIDE MODE is the only write path (issue 2026-11-18 / #2).
     tmpl_result = parse_blp_template(path=path)
     if tmpl_result.profile != "OUT-WORK":
         return CortexOUT.error(
             f"cannot validate sections: {tmpl_result.message}",
             code="TEMPLATE_MISSING",
         )
-    valid_ids = set(tmpl_result.fields.get("markers", {}))
-
-    # Validate content section IDs against template (non-GUIDE mode).
-    if content is not None:
-        from ._synthesize_common import parse_content_sections
-        sections = parse_content_sections(content)
-        unknown = [
-            sid for sid in sections
-            if f"BLP:{sid}" not in valid_ids
-        ]
-        if unknown:
-            return CortexOUT.error(
-                f"unknown section(s) {unknown} — not in BLP_TEMPLATE.md markers",
-                code="TEMPLATE_MISMATCH",
-            )
 
     # Find or create the BLP file. When freshly created, the helper persists
     # the canonical template itself (preserving the ``quality_gates@`` block).
@@ -133,37 +120,17 @@ def synthesize_blueprint(
         root, bp_id, ctx, path_hint=path, cycle=target_cycle,
     )
 
-    # HD-03 (audit 2026-11-13, decision: expose content): a payload that is
-    # validated but never written makes the parameter a lie. Apply each
-    # section through blueprint.update — the marker-safe write path — and
-    # report what was written.
-    written: list[str] = []
-    if content is not None:
-        from ._synthesize_common import parse_content_sections
-        from .manage import update_blueprint
-
-        sections_to_write = parse_content_sections(content)
-        for sid in sorted(sections_to_write, key=lambda value: (len(value), value)):
-            result = update_blueprint(
-                bp_id, section=sid, content=sections_to_write[sid],
-                cycle=target_cycle, path=str(root), ctx=ctx,
-            )
-            if result.profile == OUT_ERROR:
-                return CortexOUT.error(
-                    f"blueprint.synthesize could not write section {sid}: "
-                    f"{result.to_text()}",
-                    code=result.fields.get("code", "SECTION_WRITE_ERROR"),
-                    blueprint_id=bp_id,
-                    section=sid,
-                    sections_written=written,
-                )
-            written.append(sid)
-        # Re-read so GUIDE MODE sees the applied content. Keep the original
-        # `created` flag: the re-read always reports False and would make the
-        # response claim an existing file was reused.
-        bp_path, fm, body, _ = _find_or_create_blueprint(
-            root, bp_id, ctx, path_hint=path, cycle=target_cycle,
+    # Issue #2 / Option A: bulk `content` is deprecated. Ignoring it here makes
+    # GUIDE MODE the only write path and eliminates the section-shift class of
+    # corruption; each section is written via blueprint.update().
+    warnings: list[str] = []
+    content_deprecated = content is not None
+    if content_deprecated:
+        warnings.append(
+            "CONTENT_DEPRECATED: bulk content is ignored; use GUIDE MODE and "
+            "blueprint.update() per section."
         )
+    written: list[str] = []
 
     # GUIDE MODE: scan BLP with Sequencer and return next pending section.
     from ...core.sequencer import Sequencer
@@ -171,7 +138,10 @@ def synthesize_blueprint(
     pending_segments = seq.scan(body).pending
     if not pending_segments:
         # All sections filled — prompt for YAML frontmatter.
-        return _prompt_yaml(created, bp_path, bp_id)
+        return _prompt_yaml(
+            created, bp_path, bp_id,
+            warnings=warnings, content_deprecated=content_deprecated,
+        )
     next_seg = pending_segments[0]
     return CortexOUT.work(
         f"blueprint.synthesize guide id={bp_id}",
@@ -184,6 +154,8 @@ def synthesize_blueprint(
             "markers": next_seg.pending_markers if not next_seg.has_content else [],
         },
         sections_pending={s.id: s.pending_markers for s in pending_segments},
+        warnings=warnings,
+        content_deprecated=content_deprecated,
         created=created,
     )
 
@@ -193,13 +165,22 @@ def synthesize_blueprint(
 # ---------------------------------------------------------------------------
 
 
-def _prompt_yaml(created: bool, bp_path: Path, bp_id: str) -> CortexOUT:
+def _prompt_yaml(
+    created: bool,
+    bp_path: Path,
+    bp_id: str,
+    *,
+    warnings: list[str] | None = None,
+    content_deprecated: bool = False,
+) -> CortexOUT:
     """Return YAML frontmatter prompt when all sections are filled."""
     return CortexOUT.work(
         f"blueprint.synthesize complete id={bp_id}",
         blueprint_id=bp_id,
         path=str(bp_path),
         next_section=None,
+        warnings=warnings or [],
+        content_deprecated=content_deprecated,
         frontmatter_prompt={
             "title": "string",
             "priority": "low|medium|high",

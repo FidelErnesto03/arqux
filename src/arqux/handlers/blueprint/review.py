@@ -33,6 +33,7 @@ from ._helpers import (
     _transition,
     _validate_execution_complete,
     _write_blueprint,
+    section_conformance,
 )
 
 #: Roles permitted to certify an acceptance criterion. An executor is
@@ -97,6 +98,15 @@ def complete_blueprint(
             "Cannot complete: Blueprint execution evidence is incomplete.",
             code="EXECUTION_INCOMPLETE",
             **execution_errors,
+        )
+
+    conformance = section_conformance(body)
+    if conformance:
+        return CortexOUT.error(
+            f"Cannot complete: Blueprint {bp_id} does not satisfy section conformance: "
+            + "; ".join(conformance),
+            code="VALIDATION",
+            missing=conformance,
         )
 
     fm["status"] = BP_DONE

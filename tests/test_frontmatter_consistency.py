@@ -214,7 +214,14 @@ def test_complete_sets_governor_and_executor(arqux_env) -> None:
     assert "ok" in ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx).to_text()
     claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
     update_blueprint(bp, section="13", content=" ", path=str(proj), ctx=arqux_env.gov_ctx)
-    update_blueprint(bp, section="14", content=" ", path=str(proj), ctx=arqux_env.gov_ctx)
+    update_blueprint(
+        bp, section="14",
+        content=(
+            "- [x] **T-1.1:** tarea completada\n"
+            "> [2026-12-02T00:00:00Z] done @test-executor — evidencia de prueba"
+        ),
+        path=str(proj), ctx=arqux_env.gov_ctx,
+    )
 
     # Force anonymous to prove complete rewrites it from ctx.agent_id.
     bp_file = _bp_path(proj, bp)

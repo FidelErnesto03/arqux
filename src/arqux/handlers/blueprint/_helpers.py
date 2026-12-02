@@ -540,6 +540,34 @@ def _section(body: str, number: int) -> str:
     return match.group(0) if match else ""
 
 
+_AC_ID_RE = re.compile(r"\b(?:AC|CA)-\d+\b")
+_TASK_ID_RE = re.compile(r"\bT-\d+(?:\.\d+)?\b")
+
+
+def section_conformance(body: str) -> list[str]:
+    """Return deterministic section-conformance problems for ready/complete.
+
+    The BLP template declares the expected shape of §12, §14 and §18. A BLP
+    can be structurally valid (markers, placeholders) and still be semantically
+    empty; this lint catches that class before the contract becomes ready.
+    """
+    problems: list[str] = []
+    if not _AC_ID_RE.search(_section(body, 12)):
+        problems.append("§12: no AC-N/CA-N acceptance criterion")
+    if not _TASK_ID_RE.search(_section(body, 14)):
+        problems.append("§14: no T-N task")
+    section_18 = _section(body, 18)
+    missing_gates = [
+        gate for gate in QUALITY_GATES
+        if not re.search(rf"\|\s*{re.escape(gate)}\s*\|", section_18)
+    ]
+    if missing_gates:
+        problems.append(
+            "§18: missing quality-gate row(s): " + ", ".join(missing_gates)
+        )
+    return problems
+
+
 def _find_ac(body: str, ac_id: str) -> tuple[str, str] | None:
     """Locate an acceptance-criterion line by ID (BLP-004 D-02).
 
