@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+title ArqUX — Identidad, roles y colaboración
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam component {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+package "Workspace" {
+  [Contratos de identidad\n7 archivos .cortex] as IDN
+}
+
+package "Proyecto" {
+  [GOVERNOR\nAlfred] as GOV
+  [EXECUTOR\nJarvis] as EXE
+  [AUDITOR\nHeimdall · Seshat] as AUD
+  [brain.cortex\nestado compartido] as BRAIN
+  [Sesiones y timelog\npor execution] as TL
+}
+
+IDN --> GOV : hidrata contrato
+IDN --> EXE : hidrata contrato
+IDN --> AUD : hidrata contrato
+
+GOV --> BRAIN : muta con permisos plenos
+EXE --> BRAIN : muta salvo init/cancel
+AUD --> BRAIN : solo lectura
+GOV --> EXE : handoff\nHND:<target>
+EXE --> GOV : evidencia y cierre
+AUD --> GOV : veredicto y hallazgos
+GOV --> TL : sesión / execution
+EXE --> TL : sesión / execution
+AUD --> TL : lectura de evidencia
+
+note right of EXE
+  La identidad describe QUIÉN actúa.
+  La execution describe QUÉ ejecución
+  posee la sesión. No se confunden.
+end note
+@enduml

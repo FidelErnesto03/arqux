@@ -1,0 +1,46 @@
+@startuml
+!theme plain
+title ArqUX — Contexto de producto
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam rectangle {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+skinparam actor {
+  BackgroundColor #EAF5EF
+  BorderColor #167A55
+}
+
+actor "Arquitecto / operador humano" as H
+actor "Agentes IA\n(7 contratos de identidad)" as A
+
+rectangle "ArqUX\nCapa de gobernanza" as X {
+  rectangle "Contratos de rol\nGOVERNOR · EXECUTOR · AUDITOR" as R
+  rectangle "Ciclo de vida\nproyecto → ciclo → BLP → tarea → AC" as G
+  rectangle "Memoria determinista\nCORTEX / HCORTEX" as M
+  rectangle "Evidencia y tiempo\nPULSE · timelog · sellos" as E
+}
+
+rectangle "Workspace gobernado\n.contenedor + meta-brain + identidades + skills" as W
+rectangle "24 proyectos gobernados\n(19 ciclos en ARQUX · 688 BLPs)" as P
+rectangle "Portal local\nworkbench de solo lectura" as UI
+rectangle "CODEC-CORTEX\nparser · validador · GC" as C
+rectangle "Extensiones opcionales\nComms · Voice · PlantUML" as EX
+
+H --> UI : inspecciona, investiga, decide
+H --> A : delega trabajo
+A --> X : MCP stdio · CLI
+UI --> X : lecturas allowlisted (GET)
+X --> W : estado, políticas, aprendizaje
+X --> P : ciclos, BLPs, tareas, issues
+X --> C : parsea y valida cada .cortex
+X --> EX : capacidades extra
+
+note bottom of UI
+  La UI no muta: lee el mismo
+  REGISTRY que el agente.
+end note
+@enduml

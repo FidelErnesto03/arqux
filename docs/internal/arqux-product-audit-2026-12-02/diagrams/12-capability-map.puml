@@ -1,0 +1,44 @@
+@startmindmap
+!theme plain
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F7FAF8
+    BorderColor #167A55
+    FontColor #12211B
+  }
+  rootNode {
+    BackgroundColor #167A55
+    FontColor #FFFFFF
+  }
+}
+</style>
+* ArqUX
+** Experiencia humana
+*** Panorama y atención
+*** Investigación con procedencia
+*** Lectura sin mutación
+*** Accesibilidad en evolución
+** Experiencia agéntica
+*** Arranque por tiers
+*** Descubrimiento de handlers
+*** Brain-first
+*** Sesiones y execution aisladas
+*** Skills, loops y handoffs
+** Núcleo de gobierno
+*** Workspace y proyecto
+*** Ciclo y blueprint
+*** Tarea y AC
+*** Identidad y roles
+*** Timelog nativo
+** Confianza y evidencia
+*** CORTEX validado
+*** PULSE append-only
+*** Sellos y firmas
+*** Auditoría y veredicto
+** Adopción
+*** Multi-harness
+*** Portal local
+*** Extensibilidad
+*** Aprendizaje entre proyectos
+@endmindmap

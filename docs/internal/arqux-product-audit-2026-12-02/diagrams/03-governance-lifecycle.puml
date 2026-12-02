@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+title ArqUX — Ciclo de vida del trabajo gobernado
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam activity {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+  DiamondBackgroundColor #FFF7E8
+  DiamondBorderColor #D49A37
+}
+
+start
+:Workspace gobernado\nmeta-brain + identidades + skills;
+:Proyecto gobernado\nbrain.cortex propio;
+:Ciclo abierto\nmanifiesto + objetivos + compuertas;
+:Blueprint\n18 secciones · contrato de calidad;
+if (¿BLP listo y autorizado?) then (sí)
+  :Tarea gobernada\nobjetivo · pasos · AC · evidencia;
+  :Ejecución\nclaim → trabajo → task.complete;
+  :Criterios de aceptación\nverificación por AC;
+  if (¿AC verificados?) then (sí)
+    :Evidencia\nPULSE · timelog · notas;
+    :Verificación / auditoría\nrol AUDITOR;
+    if (¿auditoría conforme?) then (sí)
+      :BLP completo;
+      :Cierre de ciclo\nmanifiesto + sello SHA-256;
+      stop
+    else (no)
+      :Re-delegar o corregir;
+      detach
+    endif
+  else (no)
+    :BLP bloqueado o re-delegado;
+    detach
+  endif
+else (no)
+  :Revisión del Arquitecto\no corrección del contrato;
+  detach
+endif
+@enduml

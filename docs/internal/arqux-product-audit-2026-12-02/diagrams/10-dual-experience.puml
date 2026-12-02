@@ -1,0 +1,48 @@
+@startuml
+!theme plain
+title ArqUX — Experiencia dual sobre un mismo núcleo
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam component {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+package "Cara humana" {
+  [Workbench V6\npanorama · atención · investigación] as H1
+  [Confianza en datos\nfuente · frescura · cobertura] as H2
+  [Ergonomía\npestañas · búsqueda · teclado · foco] as H3
+  [Solo lectura\nlee, no muta] as H4
+}
+
+package "Núcleo gobernado compartido" {
+  [Ciclos · BLPs · tareas · AC] as C1
+  [Brain CORTEX\nmemoria determinista] as C2
+  [Evidencia\nPULSE · timelog · sellos] as C3
+  [Identidad y permisos\n3 roles] as C4
+}
+
+package "Cara agéntica" {
+  [Tiers AGENTS.md\ncontexto proporcional] as A1
+  [MCP-first\n123 handlers] as A2
+  [Brain-first\nno improvisar memoria] as A3
+  [Skills · loops · handoffs\npatrones reutilizables] as A4
+}
+
+H1 --> C1
+H2 --> C3
+H3 --> C1
+H4 --> C4
+A1 --> C1
+A2 --> C1
+A3 --> C2
+A4 --> C3
+
+note bottom of C1
+  La misma verdad alimenta las dos caras:
+  lo que el agente escribe, la persona lo audita;
+  lo que la persona decide, el agente lo ejecuta.
+end note
+@enduml

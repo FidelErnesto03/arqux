@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+title ArqUX — Sesión, execution y timelog nativo
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam sequence {
+  ArrowColor #167A55
+  ActorBorderColor #167A55
+  LifeLineBorderColor #9FB8AD
+  ParticipantBackgroundColor #F7FAF8
+  ParticipantBorderColor #167A55
+}
+
+actor "Arquitecto" as H
+participant "Agente" as A
+participant "session.context.set" as S
+participant "Session identity\nSESxxx" as SES
+participant "Timelog\nSESxxx_*.cortex" as TL
+participant "Handlers de trabajo" as W
+
+H -> A : nombra proyecto y alcance
+A -> S : project, scope, intent=new
+S -> S : resuelve workspace y proyecto
+S -> SES : abre/reanuda sesión ligada\na la execution
+S -> TL : abre bloque de sesión
+S --> A : header ⬡ agente | proyecto | scope\nsession_ref · execution · timelog
+
+A -> W : task.claim / blueprint.claim
+W -> TL : bloque de tarea\nstart + last_activity
+A -> W : trabajo + evidencia
+W -> TL : update / boundary
+A -> W : task.complete / blueprint.complete
+W -> TL : cierre de bloque + evento
+
+A -> SES : session.close(summary)
+SES -> TL : cierra intervalo
+SES --> A : resumen portable para\nla próxima sesión
+
+note over TL
+  Reglas: un bloque por actividad;
+  sin temporizadores; el reloj lo pone
+  el servidor; total null si hay bloque abierto.
+end note
+@enduml

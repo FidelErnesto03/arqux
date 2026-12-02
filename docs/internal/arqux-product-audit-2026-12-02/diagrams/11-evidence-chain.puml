@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+title ArqUX — Cadena de evidencia y confianza
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam activity {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+start
+:Acción gobernada\nhandler autorizado;
+:Evento PULSE\nappend-only;
+:Intervalo de timelog\nstart · last_activity · end;
+:Cierre de sesión\nresumen portable;
+:Sello de ciclo\nSHA-256 por artefacto + raíz;
+:Bundle de evidencia\nexport con gate de privacidad;
+:Firma Ed25519\nverify sobre bytes canónicos;
+:Journal autoritativo\noptimistic locking;
+:Auditoría\nrol AUDITOR + cortex.verify;
+stop
+
+note right
+  La evidencia no es el brain:
+  el brain es estado mutable;
+  la evidencia es el rastro probatorio.
+end note
+@enduml

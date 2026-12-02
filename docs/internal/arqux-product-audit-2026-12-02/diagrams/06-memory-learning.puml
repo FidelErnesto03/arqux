@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+title ArqUX — Memoria y aprendizaje institucional
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam rectangle {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+rectangle "Sesión\nSESxxx" as SES
+rectangle "Evidencia\ntimelog · PULSE" as EVD
+rectangle "Lección\nLNG" as LNG
+rectangle "Conocimiento\nKNW" as KNW
+rectangle "Skill\nprocedimiento reutilizable" as SKL
+rectangle "Identidad\ncontrato de rol" as IDN
+rectangle "Brain del proyecto\n.secciones y sigilos" as BRAIN
+
+SES --> EVD : acciones y límites
+EVD --> LNG : patrón observado
+LNG --> KNW : elevación contextual
+KNW --> SKL : destilación procedural
+LNG --> IDN : lección conductual\n(elevación curada)
+SES --> BRAIN : checkpoint WRK:current
+LNG --> BRAIN : $8 LESSONS
+KNW --> BRAIN : $3 KNOWLEDGE
+IDN --> BRAIN : referencia de contrato
+SKL --> BRAIN : registro de skills
+
+note bottom of BRAIN
+  CORTEX es la forma máquina;
+  HCORTEX es la lectura humana.
+  La misma verdad, dos canales.
+end note
+@enduml

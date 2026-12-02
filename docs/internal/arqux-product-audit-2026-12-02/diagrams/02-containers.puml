@@ -1,0 +1,61 @@
+@startuml
+!theme plain
+title ArqUX — Contenedores y fronteras
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam component {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+package "Interfaces" {
+  [CLI\nclick] as CLI
+  [MCP Server\nstdio] as MCP
+  [Portal HTTP\nloopback · solo lectura] as UI
+}
+
+package "Gobierno" {
+  [Handler Registry\n123 handlers · 19 módulos] as REG
+  [Permisos\nroles · MUTATING_HANDLERS] as PERM
+  [Policy Engine\nCODE · PROMPT · HUMAN] as POL
+  [Indicadores\ncollect_workspace / collect_project] as IND
+}
+
+package "Estado y memoria" {
+  [CODEC-CORTEX\nparse estricto · AST] as CODEC
+  [Estado transaccional\nrollback · post-write guard] as STATE
+  [Memoria institucional\nSES → LNG → KNW → SKILL] as MEM
+}
+
+package "Confianza" {
+  [Seguridad\nHMAC-SHA256] as SEC
+  [Journal\norden total · optimistic lock] as JRN
+  [Evidencia\nPULSE · bundles · Ed25519] as EVD
+}
+
+database "Filesystem gobernado\n.arqux/" as FS
+
+CLI --> REG
+MCP --> REG
+UI --> IND
+IND --> REG
+REG --> PERM
+PERM --> POL
+REG --> STATE
+STATE --> CODEC
+STATE --> FS
+REG --> MEM
+MEM --> FS
+REG --> SEC
+REG --> JRN
+REG --> EVD
+EVD --> FS
+
+note right of REG
+  Un único registro de nombres,
+  esquemas y funciones. CLI, MCP
+  y portal no divergen.
+end note
+@enduml

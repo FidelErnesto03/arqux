@@ -1,0 +1,38 @@
+@startuml
+!theme plain
+title ArqUX — Topología del workspace y sus 24 proyectos
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam rectangle {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+left to right direction
+
+rectangle "Workspace (contenedor)\nmeta-brain · identidades · skills · plantillas" as WS {
+  rectangle "Proyectos top-level" as TOP {
+    rectangle "ARQUX\n225 BLP · 19 ciclos" as ARQ
+    rectangle "Manhattan\n103 BLP · 11 ciclos" as MAN
+    rectangle "ENVX_MCP\n93 BLP · 7 ciclos" as MCP
+    rectangle "heimdall-arqux-audit\n92 BLP · 5 ciclos" as AUD
+    rectangle "Conquistadores\n59 BLP · 6 ciclos" as CON
+    rectangle "EXPERTA\n30 BLP · 4 ciclos" as EXP
+    rectangle "CODEC-CORTEX\n27 BLP · 4 ciclos" as CCX
+    rectangle "mi_club · Proyecto_X\nENVX_INFRA · ENVX · FIDEL\nBanco Familiar · LOCAL\nWHISHPER · ENVX_OPER\nENVX_EXEC · portability-lab" as OTROS
+  }
+  rectangle "Subproyectos" as SUB {
+    rectangle "Manhattan/BEX\nManhattan/DEX\nManhattan/NEX" as MSUB
+    rectangle "EXPERTA/subproyectos\nPrestadores_Conectados\nPrevencion_IA\nMesa_de_entrada_AI" as ESUB
+  }
+}
+
+TOP --> WS : gobernanza de workspace
+SUB --> WS : heredan boundary,\nno datos del padre
+note bottom of WS
+  El workspace nunca es un proyecto:
+  aloja gobernanza compartida.
+end note
+@enduml

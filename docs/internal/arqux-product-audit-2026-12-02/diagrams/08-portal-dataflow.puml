@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+title ArqUX — Flujo de datos del portal humano
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam component {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+}
+
+actor "Persona" as H
+component "Workbench V6\nnavegación · pestañas · búsqueda" as UI
+component "Bootstrap ambiental\ncookie SameSite=Strict + /api/session" as AUTH
+component "Listener loopback\nallowlist de solo lectura" as HTTP
+component "Indicadores compartidos\ncollect_workspace / collect_project" as IND
+component "Handler Registry\nmismo registro que MCP" as REG
+database ".arqux/\nbrain · cycles · timelog · issues" as FS
+
+H --> UI : abre el portal
+UI --> AUTH : reclama token de lectura
+AUTH --> UI : credencial efímera
+UI --> HTTP : GET /api/snapshot
+UI --> HTTP : GET /api/<lectura allowlisted>
+HTTP --> IND : snapshot / drill
+IND --> REG : llamadas de lectura
+REG --> FS : estado gobernado
+HTTP --> UI : envelope {tool, ok, data}
+UI --> H : estado + fuente + frescura
+
+note right of HTTP
+  Sin mutaciones: solo GET.
+  Error ≠ vacío; ausencia solo
+  cuando la fuente la confirma.
+end note
+@enduml

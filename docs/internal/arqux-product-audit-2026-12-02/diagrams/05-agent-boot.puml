@@ -1,0 +1,39 @@
+@startuml
+!theme plain
+title ArqUX — Arranque y ciclo de trabajo del agente
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam activity {
+  BackgroundColor #F7FAF8
+  BorderColor #167A55
+  FontColor #12211B
+  DiamondBackgroundColor #FFF7E8
+  DiamondBorderColor #D49A37
+}
+
+start
+:Leer AGENTS.md\nkernel inmutable;
+:Detectar tier\nNANO · LITE · FULL;
+:Descubrir handlers\nhandler.list(tier);
+:Leer brain primero\nfocus · objetivos · lecciones · riesgos;
+if (¿hay contexto de sesión?) then (sí)
+  :session.resume / context.get;
+else (no)
+  :STANDBY\npreguntar, no auto-vincular;
+endif
+:session.context.set\nproyecto + scope + execution;
+:timelog nativo abierto\ncobertura declarada;
+:Seleccionar trabajo\nciclo · BLP · tarea;
+:Reclamar tarea\nclaim;
+:Ejecutar procedimiento\nhandlers + skills;
+:Registrar evidencia\nPULSE + timelog;
+if (¿AC verificados?) then (sí)
+  :Completar tarea / BLP;
+  :Checkpoint\nWRK:current;
+else (no)
+  :Bloquear o re-delegar\ncon causa y remediación;
+endif
+:session.close\nresumen + lecciones;
+stop
+@enduml
