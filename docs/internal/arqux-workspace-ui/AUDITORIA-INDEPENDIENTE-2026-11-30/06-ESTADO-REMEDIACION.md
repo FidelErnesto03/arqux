@@ -3,7 +3,7 @@
 - **Ciclo:** CYCLE-19 · **BLP:** BLP-006 · **Ejecución:** autónoma autorizada por el Arquitecto (2026-11-30)
 - **Base:** `master@4855db2` + cambios locales de esta ejecución.
 - **Fuente:** `02-HALLAZGOS.md` y `05-BACKLOG-EJECUTABLE.md`.
-- **Nota:** la carpeta de auditoría sigue sin trackear en git; el versionado es una condición de cierre (AC-13) y se difiere a un commit explícito.
+- **Nota:** la carpeta de auditoría quedó versionada en git (commit `32a8320` en `master`, 38 archivos); AC-13 verificado el 2026-12-03.
 
 ## Matriz de estado
 
@@ -68,4 +68,4 @@
 1. **H-011 (resuelto)**: caché TTL 10 s + single-flight en `serve_ui.py`; el portal muestra "Vivo" y responde en ~1 s en frío y ~0.002 s en caché. Riesgo residual: el TTL mantiene hasta 10 s de antigüedad, declarada por `generated_at`.
 2. **H-006/T-4.2**: validación humana con lector de pantalla y participantes pendiente; no certificada.
 3. **AC-07**: no se ejecutó prueba con 3 personas; la mejora de comprensión queda como hipótesis validada solo por inspección.
-4. **AC-13**: carpeta de auditoría sin versionar; el cierre formal de BLP-006 queda condicionado a commit explícito.
+4. **AC-13 (resuelto 2026-12-03)**: la carpeta de auditoría quedó versionada en `master` (commit `32a8320`); AC-13 verificado en BLP-006.
