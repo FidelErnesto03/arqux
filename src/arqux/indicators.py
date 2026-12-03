@@ -22,7 +22,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .constants import ARQUX_DIR, BRAIN_CORTEX
+from .constants import (
+    ARQUX_DIR,
+    BRAIN_CORTEX,
+    TASK_BLOCKED,
+    TASK_DRAFT,
+    TASK_IN_PROGRESS,
+    TASK_OPEN,
+    TASK_REVIEW,
+)
 from .cortex_out import _out_fields
 from .permissions import PermissionContext
 
@@ -812,8 +820,13 @@ def collect_cycle(
         task_state[st] = task_state.get(st, 0) + 1
 
     blocked_blps = [b for b in blps if b["status"] == "blocked"]
-    tasks_open = task_state.get("open", 0)
-    tasks_blocked = task_state.get("blocked", 0)
+    # Same open-family definition as cycle.close (_scan_tasks): draft,
+    # in_progress and review pend the closing gate — not just "open".
+    tasks_open = sum(
+        task_state.get(s, 0)
+        for s in (TASK_OPEN, TASK_DRAFT, TASK_IN_PROGRESS, TASK_REVIEW)
+    )
+    tasks_blocked = task_state.get(TASK_BLOCKED, 0)
 
     # The cycle level's own question — 'what is missing to close?' — computed
     # here once so the portal's closing gate and the agent read the same gate.
