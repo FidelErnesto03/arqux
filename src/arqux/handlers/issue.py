@@ -502,6 +502,19 @@ def create_issue(
             f"desc exceeds {TITLE_MAX} chars and no title was given; the header "
             "shows the truncated first line — pass title= to control it"
         )
+    # BLP-007 BUG-4: an issue report is governance work — warn loudly when no
+    # session is bound so the report is not silently unregistered.
+    from ..timelog_capture import observe, unbound_warning
+
+    lifecycle = observe(
+        root, ctx, event="boundary",
+        operation_ref=f"issue.create:{issue_id}", activity="issue.create",
+    )
+    session_warnings = [
+        w for w in (unbound_warning(lifecycle, action="issue.create"),) if w
+    ]
+    if session_warnings:
+        fields["warnings"] = session_warnings
     return CortexOUT.work(f"issue.create ok id={issue_id}", **fields)
 
 

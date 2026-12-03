@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import loops as loops_mod
-from ..core.state._crud import crud_add, crud_update
+from ..core.state._crud import crud_add
 from ..cortex_out import CortexOUT
 
 
@@ -27,15 +27,35 @@ def _brain(path: str | Path) -> Path:
 
 
 def _find(path, name) -> dict | None:
-    cn = _canon_name(name)
+    """Resolve a loop entry: exact stored-name match first, canonical
+    fallback second — so ``a-b`` and ``a_b`` coexisting stay distinct
+    (BLP-007 BUG-1 / HM-01)."""
+    target = str(name)
+    loops = loops_mod.load_loops(_brain(path))
+    for loop in loops:
+        if loop.get("name", "") == target:
+            return loop
+    cn = _canon_name(target)
     return next(
-        (l for l in loops_mod.load_loops(_brain(path)) if _canon_name(l.get("name", "")) == cn),
+        (l for l in loops if _canon_name(l.get("name", "")) == cn),
         None,
     )
 
 
 def _set(path, name, fields: dict) -> dict:
-    return crud_update(_brain(path), f"LOOP:{_canon_name(name)}", set_=fields, force=True)
+    """Persist *fields* on the LOOP entry stored under exactly *name*.
+
+    *name* must be the stored ``loop["name"]`` — never a re-canonicalized
+    form. Legacy entries may carry names outside ``[A-Za-z0-9_]`` which the
+    shared selector API cannot address (it normalizes ``-``→``_`` on the
+    selector side while stored names compare verbatim); ``set_loop_fields``
+    mutates the parsed doc by exact name instead. Selector-resolution
+    failures surface as NOT_FOUND, never INTERNAL_ERROR (BLP-007 BUG-1).
+    """
+    try:
+        return loops_mod.set_loop_fields(_brain(path), name, fields)
+    except ValueError as exc:
+        return {"error": f"loop {name!r} not found: {exc}", "code": "NOT_FOUND"}
 
 
 def loop_register(path: str, name: str, phases: list | None = None,
@@ -106,11 +126,11 @@ def _transition(path, name, want: str | tuple, fields: dict, event: str,
     err = _claim_check(loop, claimant)
     if err:
         return err
-    res = _set(path, name, fields)
+    res = _set(path, loop["name"], fields)
     if "error" in res:
-        return CortexOUT.error(str(res["error"]), code="WRITE_FAILED")
-    loops_mod.log_event(path, loop.get("session", ""), name, event, detail)
-    return CortexOUT.work(f"loop.{event} ok name={name}", name=name, **fields)
+        return CortexOUT.error(str(res["error"]), code=res.get("code", "WRITE_FAILED"))
+    loops_mod.log_event(path, loop.get("session", ""), loop["name"], event, detail)
+    return CortexOUT.work(f"loop.{event} ok name={loop['name']}", name=loop["name"], **fields)
 
 
 def loop_activate(path: str, name: str, claimant: str = "", ctx: Any = None) -> Any:
@@ -144,13 +164,13 @@ def loop_advance(path: str, name: str, checkpoint: str = "",
     idx = int(loop.get("index") or 0) + 1
     fields = {"index": str(idx), "checkpoint": loops_mod._sanitize(checkpoint),
               "next": loops_mod._sanitize(next_), "last_run": now, "last_activity": now}
-    res = _set(path, name, fields)
+    res = _set(path, loop["name"], fields)
     if "error" in res:
-        return CortexOUT.error(str(res["error"]), code="WRITE_FAILED")
-    loops_mod.log_event(path, loop.get("session", ""), name, "advance",
+        return CortexOUT.error(str(res["error"]), code=res.get("code", "WRITE_FAILED"))
+    loops_mod.log_event(path, loop.get("session", ""), loop["name"], "advance",
                 checkpoint or f"index={idx}")
-    return CortexOUT.work(f"loop.advance ok name={name} index={idx}",
-                          name=name, index=str(idx))
+    return CortexOUT.work(f"loop.advance ok name={loop['name']} index={idx}",
+                          name=loop["name"], index=str(idx))
 
 
 def loop_complete(path: str, name: str, summary: str = "",
@@ -172,12 +192,12 @@ def loop_wake(path: str, name: str, checkpoint: str = "", ctx: Any = None) -> An
     loop = _find(path, name)
     if not loop:
         return CortexOUT.error(f"loop {name!r} not found", code="NOT_FOUND")
-    target = loops_mod.write_wake(path, name, reason="manual",
+    target = loops_mod.write_wake(path, loop["name"], reason="manual",
                           checkpoint=checkpoint or loop.get("checkpoint", ""))
     if not target:
         return CortexOUT.error("could not write wake", code="WRITE_FAILED")
-    loops_mod.log_event(path, loop.get("session", ""), name, "wake", "manual")
-    return CortexOUT.work(f"loop.wake ok name={name}", name=name)
+    loops_mod.log_event(path, loop.get("session", ""), loop["name"], "wake", "manual")
+    return CortexOUT.work(f"loop.wake ok name={loop['name']}", name=loop["name"])
 
 
 def loop_suggest(path: str, name: str = "", ctx: Any = None) -> Any:
@@ -185,9 +205,10 @@ def loop_suggest(path: str, name: str = "", ctx: Any = None) -> Any:
     observed execution pattern — read-only."""
     loops = [l for l in loops_mod.load_loops(_brain(path)) if l.get("state") != "removed"]
     if name:
-        loops = [l for l in loops if l["name"] == name]
-        if not loops:
+        loop = _find(path, name)
+        if not loop or loop.get("state") == "removed":
             return CortexOUT.error(f"loop {name!r} not found", code="NOT_FOUND")
+        loops = [loop]
     suggestions = []
     for l in loops:
         rec = l.get("recurrence", "on_bootstrap")

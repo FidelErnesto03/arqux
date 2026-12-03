@@ -30,6 +30,109 @@ from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_write_project_root
 
+#: Machine-facing markdown contract per BLP section. Returned as
+#: ``next_section.format_contract`` so the agent writes the exact shape the
+#: lifecycle handlers parse (``blueprint.task``, ``blueprint.ac``,
+#: ``blueprint.ready``) instead of paraphrasing the template prose.
+#: English per AXM:agent_lang. Keep in sync with BLP_TEMPLATE.md,
+#: ``TASK_LINE_RE`` (manage.py), ``_find_ac`` and ``_read_gate_table``.
+_SECTION_FORMAT_CONTRACTS: dict[str, str] = {
+    "TITLE": "Title line: `# BLP-NNN: <title>` — single H1, replace NNN with the blueprint id.",
+    "1": (
+        "Problem statement: prose plus `**Evidencia:**` bullet list and "
+        "`**Impacto de no resolverlo:**` line. Concrete, evidenced, verifiable."
+    ),
+    "2": (
+        "Objective: free prose — concrete, verifiable, self-contained. "
+        "An executor reading only this section must understand what to achieve."
+    ),
+    "3": (
+        "Preconditions: one checkbox per item — `- [ ] <verifiable condition>`. "
+        "Every item must be checkable by a command or inspection."
+    ),
+    "4": (
+        "Guiding principle: prose with `**Evidencia del problema:**` and "
+        "`**Impacto si se viola:**` lines."
+    ),
+    "5": (
+        "Context: PUML diagram inside a fenced ```puml block "
+        "(`@startuml` … `@enduml`). Actors, external systems, data flows."
+    ),
+    "6": (
+        "Scope: `**Dentro del alcance:**` bullet list followed by "
+        "`**Fuera del alcance (excluido explícitamente):**` bullet list."
+    ),
+    "7": "Mandatory rules: numbered list `1.` `2.` — non-negotiable constraints.",
+    "8": (
+        "Technical design: prose describing components/flow/layers; "
+        "optional ```puml diagram in a fenced block."
+    ),
+    "9": (
+        "Operational design: sequence diagram — MUST be a fenced ```puml "
+        "block showing the exact execution flow, step by step."
+    ),
+    "10": (
+        "Contracts: `**Entradas esperadas:**`, `**Salidas esperadas:**` and "
+        "`**Comandos:**` bullet lists; commands in backticks — `_cmd_` — purpose."
+    ),
+    "11": (
+        "Work procedure: `### Fase N: <name>` subsections with numbered steps "
+        "(`1.` `2.`), ending with `> **Reversión:** `<command>``."
+    ),
+    "12": (
+        "Acceptance criteria: one checkbox per criterion — "
+        "`- [ ] **CA-NN:** <description — verification: command or procedure>`. "
+        "ID format `CA-NN` (or `AC-NN`) with the colon INSIDE the bold; "
+        "an optional parenthetical may follow the id (`**CA-07 (H-06):**`). "
+        "Parsed by blueprint.ac — malformed lines are invisible to it."
+    ),
+    "13": (
+        "Required validations: markdown table with header "
+        "`| Tipo | Descripción | Comando | Evidencia Esperada |` and one row per check."
+    ),
+    "14": (
+        "Tasks: one checkbox per task — `- [ ] **T-N.M:** <Title — Description>`. "
+        "ID format is STRICT: `T-<group>.<n>` exactly two levels "
+        "(T-1.1, T-2.3) — no `T-1`, no `T-1.1.1` — and the colon goes INSIDE "
+        "the bold (`**T-1.1:**`, never `**T-1.1**`). blueprint.task claim/"
+        "complete only matches this exact shape; anything else is unclaimable."
+    ),
+    "15": (
+        "Risks: markdown table `| ID | Descripción | Impacto | Mitigación |` "
+        "with one `R-NN` row per risk."
+    ),
+    "16": (
+        "Blocking rule: numbered conditions, then `**Acción:** DETENER_E_INFORMAR` "
+        "and `**Escalar a:** <agent or Architect>`."
+    ),
+    "17": (
+        "Expected output: `**Archivos creados:**`, `**Archivos modificados:**` "
+        "and `**Evidencia:**` bullet lists of paths, plus `**Resumen:**` "
+        "followed by a `>` quote line."
+    ),
+    "18": (
+        "Quality contract: markdown table `| Compuerta | Estado |` with EXACTLY "
+        "these rows — `| has_clear_objective | ☐ |`, "
+        "`| has_verifiable_preconditions | ☐ |`, "
+        "`| has_scope_and_exclusions | ☐ |`, `| has_acceptance_criteria | ☐ |`, "
+        "`| has_work_procedure | ☐ |`, `| has_required_validations | ☐ |`, "
+        "`| has_learning_recorded | ☐ |`. Set ☐→✅ only when truly satisfied; "
+        "prose instead of the table leaves every gate false and blocks "
+        "blueprint.ready."
+    ),
+}
+
+_GENERIC_FORMAT_CONTRACT = (
+    "Follow the template skeleton in `template` exactly — preserve checkbox, "
+    "table and code-fence structure; replace every `_..._` marker with real "
+    "content. Do not paraphrase structural markers into prose."
+)
+
+
+def _section_format_contract(section_id: str) -> str:
+    """Return the markdown contract the lifecycle handlers require for *section_id*."""
+    return _SECTION_FORMAT_CONTRACTS.get(section_id, _GENERIC_FORMAT_CONTRACT)
+
 
 def _set_frontmatter_line(text: str, key: str, value: str) -> str:
     """Set a frontmatter scalar by string replace, inserting it if absent.
@@ -56,6 +159,7 @@ def synthesize_blueprint(
     bp_id: str,
     content: str | None = None,
     *,
+    title: str | None = None,
     cycle: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
@@ -66,6 +170,10 @@ def synthesize_blueprint(
         bp_id: Blueprint ID (e.g. ``"BLP-007"``). Created if not exists.
         content: Deprecated. The bulk payload is ignored; write sections via
             ``blueprint.update()`` after reading ``next_section``.
+        title: Optional title for a newly created BLP — written to both the
+            ``# BLP-NNN:`` heading and the frontmatter ``title:`` scalar
+            (BLP-007 BUG-2). Defaults to ``"Synthesized"``; ignored when the
+            BLP already exists.
         path: Starting path for resolving the project root.
         ctx: Permission context.
 
@@ -117,7 +225,7 @@ def synthesize_blueprint(
         )
 
     bp_path, fm, body, created = _find_or_create_blueprint(
-        root, bp_id, ctx, path_hint=path, cycle=target_cycle,
+        root, bp_id, ctx, path_hint=path, cycle=target_cycle, title=title,
     )
 
     # Issue #2 / Option A: bulk `content` is deprecated. Ignoring it here makes
@@ -152,6 +260,7 @@ def synthesize_blueprint(
             "section_id": next_seg.id,
             "template": next_seg.template,
             "markers": next_seg.pending_markers if not next_seg.has_content else [],
+            "format_contract": _section_format_contract(next_seg.id),
         },
         sections_pending={s.id: s.pending_markers for s in pending_segments},
         warnings=warnings,
@@ -247,6 +356,7 @@ def _find_or_create_blueprint(
     *,
     path_hint: str | None = None,
     cycle: str | None = None,
+    title: str | None = None,
 ) -> tuple[Path, dict[str, Any], str, bool]:
     """Find the BLP file in the active cycle, or create a new draft.
 
@@ -310,20 +420,23 @@ def _find_or_create_blueprint(
     bp_dir.mkdir(parents=True, exist_ok=True)
     bp_path = bp_dir / f"{bp_id}.md"
 
+    from ._helpers import _clean_title
+
+    display_title = _clean_title(title) or "Synthesized"
     from ...blueprint.template import _resolve_template
     template_path = _resolve_template(path=str(root.parent))
     if template_path and template_path.exists():
         body = template_path.read_text(encoding="utf-8")
-        body = body.replace("# BLP-NNN: Título", f"# {bp_id}: Synthesized")
+        body = body.replace("# BLP-NNN: Título", f"# {bp_id}: {display_title}")
     else:
         body = (
             "---\n"
             f'blueprint_id: "{bp_id}"\n'
-            'title: "Synthesized"\n'
+            f'title: "{display_title}"\n'
             f'cycle: "{cycle_id}"\n'
             'status: "draft"\n'
             "---\n\n"
-            f"# {bp_id}: Synthesized\n"
+            f"# {bp_id}: {display_title}\n"
         )
 
     # BLP-003: fill the frontmatter scalars by string replacement so the
@@ -333,7 +446,7 @@ def _find_or_create_blueprint(
     governor = (ctx or PermissionContext.from_env(project_root=root)).agent_id
     now = _now_iso()
     body = _set_frontmatter_line(body, "blueprint_id", bp_id)
-    body = _set_frontmatter_line(body, "title", "Synthesized")
+    body = _set_frontmatter_line(body, "title", display_title)
     body = _set_frontmatter_line(body, "cycle", cycle_id)
     body = _set_frontmatter_line(body, "status", "draft")
     body = _set_frontmatter_line(body, "governor", governor)

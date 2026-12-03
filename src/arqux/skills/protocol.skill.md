@@ -24,9 +24,10 @@ STP:session_context{
   0_session_resume:"Call session.resume() to check for a previous SES. If found, include in context: last agent, summary, active BLPs, pending tasks, decisions, gaps. The SES complements brain.cortex — it does not replace it.",
   1_workspace_level:"If cwd is workspace root (no project): present the WORKSPACE DASHBOARD (see template below). List projects from meta-brain with minimal description. Ask which project to work on.",
   2_project_level:"If cwd is inside a project: read brain.cortex. Present: project name, active cycle, blueprint count + status, current focus (FCS), recent lessons (LNG). If session.resume() returned a SES, append the handoff context. Ask what to work on.",
-  3_cycle_level:"If inside .arqux/cycles/CYCLE-NNN: present cycle manifest summary + all blueprints with status. Ask which blueprint to mature or execute.",
-  4_format:"HCORTEX vertical layout. Key fields, one-line summary, open question.",
-  5_health_check:"Quick governance health check: (a) blueprint status drift, (b) LNG backlog, (c) stale SES, (d) handler doc mismatch. One-line summary. If clean, state 'Governance health: clean.'",
+  3_session_first:"Once the project is named (Architect's choice or session.context.set): call session.status. If an open session exists, reattach it — session.context_set(intent='resumed', session_ref='<SES>'); otherwise open one — session.open. A TIMELOG_UNBOUND warning from session.bootstrap or any write handler is mandatory remediation, not noise: bind BEFORE governed work, never after.",
+  4_cycle_level:"If inside .arqux/cycles/CYCLE-NNN: present cycle manifest summary + all blueprints with status. Ask which blueprint to mature or execute.",
+  5_format:"HCORTEX vertical layout. Key fields, one-line summary, open question.",
+  6_health_check:"Quick governance health check: (a) blueprint status drift, (b) LNG backlog, (c) stale SES, (d) handler doc mismatch. One-line summary. If clean, state 'Governance health: clean.'",
 }
 
 AXM:workspace_dashboard{ The first response at workspace level MUST follow this template:

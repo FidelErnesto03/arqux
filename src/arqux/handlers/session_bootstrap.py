@@ -424,6 +424,19 @@ def _bootstrap_project(
     # PULSE.
     _record_bootstrap_pulse(project_arqux, ctx, agent_id=agent_id, project=project_name)
 
+    # BLP-007 BUG-4: project bootstrap must not proceed silently unbound —
+    # observe the lifecycle boundary so a bound session registers the work
+    # and an unbound one surfaces TIMELOG_UNBOUND with the bind command.
+    from ..timelog_capture import observe, unbound_warning
+
+    lifecycle = observe(
+        project_root_parent, ctx, event="open",
+        operation_ref="session:bootstrap", activity="session:bootstrap",
+    )
+    warnings = [
+        w for w in (unbound_warning(lifecycle, action="session.bootstrap"),) if w
+    ]
+
     return CortexOUT.work(
         f"session.bootstrap ok kind=project project={project_name} "
         f"cycles={len(cycles)} agents={len(agents)} skills={len(skills)}",
@@ -433,6 +446,8 @@ def _bootstrap_project(
         agent_id=agent_id,
         cortex_context=cortex_context,
         hcortex_dashboard=hcortex_dashboard,
+        lifecycle=lifecycle,
+        warnings=warnings,
     )
 
 

@@ -222,6 +222,20 @@ def _atomic_persist(path: Path, content: str, *, lock: bool = True) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _clean_title(title: str | None) -> str:
+    """Normalize a caller-supplied BLP title to a single safe line.
+
+    Frontmatter stores ``title: "<value>"`` — embedded double quotes or
+    newlines would corrupt the scalar, so they are collapsed/replaced
+    (BLP-007 BUG-2). Shared by ``synthesize`` (creation) and
+    ``frontmatter.update`` (repair).
+    """
+    if not title:
+        return ""
+    cleaned = re.sub(r"\s+", " ", str(title)).strip().replace('"', "'")
+    return cleaned
+
+
 def _write_blueprint(path: Path, fm: dict[str, Any], body: str) -> None:
     """Write blueprint HCORTEX .md file.
 

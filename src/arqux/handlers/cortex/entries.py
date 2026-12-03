@@ -280,6 +280,27 @@ def _target_sections(path: str, selector: str) -> set[str]:
     return sections
 
 
+def _session_warnings(path: str, ctx: PermissionContext | None, action: str) -> list[str]:
+    """TIMELOG_UNBOUND warning when the write's project has no bound session.
+
+    BLP-007 BUG-4: governance writes must not proceed silently unregistered.
+    ``event="boundary"`` refreshes session evidence without opening a block —
+    entry writes are micro-operations, not work intervals (same rationale as
+    ``identity.switch``). Files outside any project resolve no root and skip.
+    """
+    from ...state import find_write_project_root
+    from ...timelog_capture import observe, unbound_warning
+
+    root = find_write_project_root(start=path)
+    if root is None:
+        return []
+    lifecycle = observe(
+        root, ctx, event="boundary",
+        operation_ref=f"cortex:{action}", activity=action,
+    )
+    return [w for w in (unbound_warning(lifecycle, action=action),) if w]
+
+
 def entry_add_handler(
     path: str,
     section: str = "",
@@ -429,6 +450,9 @@ def entry_add_handler(
     if renamed:
         fields["requested"] = requested_name
         fields["renamed"] = numbered_name
+    session_warnings = _session_warnings(path, ctx, "cortex.entry.add")
+    if session_warnings:
+        fields["warnings"] = session_warnings
     return CortexOUT.work(message, **fields)
 
 
@@ -541,12 +565,18 @@ def entry_update_handler(
         if guard_error is not None:
             return guard_error
 
+    fields: dict[str, Any] = {
+        "path": path, "selector": selector,
+        "bytes_written": result.get("bytes_written"),
+        "file_bytes": result.get("file_bytes", result.get("bytes_written")),
+        "backup": result.get("backup"),
+    }
+    session_warnings = _session_warnings(path, ctx, "cortex.entry.update")
+    if session_warnings:
+        fields["warnings"] = session_warnings
     return CortexOUT.work(
         f"entry.update ok path={path} selector={selector}",
-        path=path, selector=selector,
-        bytes_written=result.get("bytes_written"),
-        file_bytes=result.get("file_bytes", result.get("bytes_written")),
-        backup=result.get("backup"),
+        **fields,
     )
 
 

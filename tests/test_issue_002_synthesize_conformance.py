@@ -8,7 +8,11 @@ from arqux.constants import OUT_ERROR, OUT_WORK
 from arqux.handlers.blueprint._synthesize_common import verify_no_placeholders
 from arqux.handlers.blueprint.lifecycle import ready_blueprint
 from arqux.handlers.blueprint.manage import update_blueprint
-from arqux.handlers.blueprint.synthesize import synthesize_blueprint
+from arqux.handlers.blueprint.synthesize import (
+    _GENERIC_FORMAT_CONTRACT,
+    _section_format_contract,
+    synthesize_blueprint,
+)
 
 from ._blueprint_gates import satisfy_quality_gates
 from .test_blueprint_integration import _scrub_placeholders
@@ -93,6 +97,29 @@ def test_guide_mode_end_to_end_reaches_ready(arqux_env) -> None:
         bp_id, path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx,
     )
     assert ready.profile == OUT_WORK, ready.to_text()
+
+
+def test_synthesize_returns_format_contract(arqux_env) -> None:
+    out = synthesize_blueprint(
+        "BLP-501", path=str(arqux_env.proj_root), ctx=arqux_env.gov_ctx,
+    )
+    assert out.profile == OUT_WORK, out.to_text()
+    nxt = out.fields.get("next_section")
+    assert nxt is not None
+    assert nxt.get("format_contract"), nxt
+
+
+def test_section_format_contracts_cover_machine_sections() -> None:
+    t14 = _section_format_contract("14")
+    assert "T-N.M" in t14
+    assert "**T-1.1:**" in t14
+    t12 = _section_format_contract("12")
+    assert "CA-NN" in t12
+    t18 = _section_format_contract("18")
+    assert "has_clear_objective" in t18
+    assert "☐" in t18
+    # Unmapped section ids fall back to the generic skeleton contract.
+    assert _section_format_contract("99") == _GENERIC_FORMAT_CONTRACT
 
 
 def test_verify_no_placeholders_reports_attribute_dump(tmp_path: Path) -> None:

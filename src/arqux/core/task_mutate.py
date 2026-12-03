@@ -72,6 +72,41 @@ def update_wrk_attrs(text: str, task_id: str, updates: dict[str, Any]) -> str:
     return text[: target.start()] + replacement + text[target.end() :]
 
 
+def _ensure_sigil_declared(text: str, sigil: str) -> str:
+    """Declare *sigil* in the ``$0`` glossary when missing (BLP-007 BUG-3).
+
+    Legacy task artifacts carry the comment pipe-table but not the
+    executable contract; appending ``AUD:`` entries then fails codec
+    re-parse with I001_UNDECLARED_SYMBOL and the whole write rolls back.
+    The declaration is deduped *inside the ``$0`` block only* — a
+    ``type:``-carrying data entry elsewhere must not count as a contract
+    (same scoping rule as ``cortex.migrate`` ``add-dialect``).
+    """
+    from ..formats import contract_line
+
+    line = contract_line(sigil)
+    if line is None:
+        return text
+
+    header = re.search(r"^\$0\b[^\n]*$", text, re.MULTILINE)
+    if header is None:
+        return text
+    tail = text[header.end():]
+    # The $0 block ends at the first $N: (N>=1) section header; $0:format
+    # and $0:sigil-map glossary lines belong to it.
+    section = re.search(r"^\$[1-9]\d*:[^\n]*$", tail, re.MULTILINE)
+    insert_at = header.end() + section.start() if section else len(text.rstrip("\n"))
+    zero_block = text[:insert_at]
+    if re.search(
+        rf"^{re.escape(sigil)}:[\w.\-]+\{{[^}}\n]*\btype\s*:",
+        zero_block, re.MULTILINE,
+    ):
+        return text
+    before = text[:insert_at].rstrip("\n")
+    after = text[insert_at:].lstrip("\n")
+    return before + "\n\n" + line + "\n\n" + after
+
+
 def append_cortex_section(
     text: str,
     title: str,
@@ -91,6 +126,9 @@ def append_cortex_section(
     )
     if not normalized:
         raise TaskMutateError("refusing to append an empty section")
+    # BLP-007 BUG-3: legacy artifacts lack the executable AUD contract in
+    # $0 — declare it first so the codec re-parse accepts the append.
+    text = _ensure_sigil_declared(text, "AUD")
     numbers = [int(m.group(1)) for m in _SECTION_HEADER_RE.finditer(text)]
     next_num = max(numbers) + 1 if numbers else 1
     entry_line = f'AUD:{entry}{{text:"{_escape_attr_string(normalized)}"}}'

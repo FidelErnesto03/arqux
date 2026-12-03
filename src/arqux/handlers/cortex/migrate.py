@@ -46,26 +46,27 @@ _SIGIL_DECLARED_RE = re.compile(
     r"^([A-Z][A-Z0-9_]{1,9}):[\w.\-]+\{[^}\n]*\btype\s*:", re.MULTILINE
 )
 
+#: Sigils a handler may append to an artifact even before the artifact uses
+#: them — declared proactively so the surgical write path never hits
+#: I001_UNDECLARED_SYMBOL (BLP-007 BUG-3). Each anchor identifies the
+#: artifact kind; matched sigils are added to ``missing`` even when unused.
+_EXPECTED_SIGIL_ANCHORS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = (
+    # Task artifacts canonically receive AUD:<section>{text:...} appends on
+    # claim/complete/fail — a legacy file without the contract aborts there.
+    (re.compile(r"^WRK:task\{", re.MULTILINE), ("AUD",)),
+)
+
 
 def _contract_line(sigil: str, sdef: dict) -> str:
     """One executable ``SIGIL:<lower>_contract{...}`` declaration line.
 
-    Named ``<lower>_contract`` (the shape healthy artifacts carry) so the
-    declaration never collides with a data entry of the same sigil
-    (G015_DUPLICATE_SYMBOL — e.g. ``ARQX:artifact`` in $19).
+    Delegates to ``formats.contract_line`` — the single source for the
+    contract shape (BLP-007 BUG-3). *sdef* is accepted for call-site
+    compatibility; the canonical ``_SIGIL_DEFS`` lookup wins.
     """
-    decl = (
-        f'{sigil}:{sigil.lower()}_contract'
-        f'{{type:"{sdef["type"]}", weight:"{sdef["risk"]}", '
-        f'fields:"value:any?", focus:"value", desc:"ArqUX {sigil} entry", '
-        f'open:true}}'
-    )
-    if sdef["type"] == "attrs-pos":
-        # G022/G025: attrs-pos contracts carry the positional contract and
-        # focus names a pos field (same shape as formats._sigil_declarations).
-        decl = decl[:-1] + ', pos:"from:text|to:text|task:text|desc:text|date:text"}'
-        decl = decl.replace('focus:"value"', 'focus:"desc"')
-    return decl
+    from ...formats import contract_line
+
+    return contract_line(sigil) or ""
 
 
 def add_dialect_transform(text: str) -> str:
@@ -100,6 +101,11 @@ def add_dialect_transform(text: str) -> str:
     declared = {m.group(1) for m in _SIGIL_DECLARED_RE.finditer(zero_block)}
     used = {m.group(1) for m in _SIGIL_USE_RE.finditer(text)}
     missing = used - declared
+    # Prospective declarations: sigils the handlers will append to this
+    # artifact kind even though nothing uses them yet (BLP-007 BUG-3).
+    for anchor_re, sigils in _EXPECTED_SIGIL_ANCHORS:
+        if anchor_re.search(text):
+            missing |= set(sigils) - declared
     known = {d["sigil"]: d for d in _SIGIL_DEFS}
     unknown = missing - set(known)
     if unknown:

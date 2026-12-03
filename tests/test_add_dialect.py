@@ -58,6 +58,9 @@ def test_adds_format_and_contracts() -> None:
     assert "$0:format{cortex:1.0, encoding:UTF-8}" in out
     for sigil in ("ARQX", "WRK", "OBJ", "CNST"):
         assert f"{sigil}:{sigil.lower()}_contract{{type:" in out
+    # BLP-007 BUG-3: task artifacts (WRK:task anchor) proactively declare AUD
+    # so later task.complete/update AUD appends never hit I001_UNDECLARED.
+    assert "AUD:aud_contract{type:" in out
     # Declarations live inside $0 — before the first $N section.
     zero_end = out.index("$19:")
     assert out.index("$0:format") < zero_end
@@ -95,7 +98,8 @@ def test_healthy_file_untouched() -> None:
         'WRK:wrk_contract{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"x", open:true}\n'
         'OBJ:obj_contract{type:"attrs", weight:"H", fields:"value:any?", focus:"value", desc:"x", open:true}\n'
         'CNST:cnst_contract{type:"attrs", weight:"H", fields:"value:any?", focus:"value", desc:"x", open:true}\n'
-        'ARQX:arqx_contract{type:"attrs", weight:"M", fields:"value:any?", focus:"value", desc:"x", open:true}\n',
+        'ARQX:arqx_contract{type:"attrs", weight:"M", fields:"value:any?", focus:"value", desc:"x", open:true}\n'
+        'AUD:aud_contract{type:"attrs", weight:"M", fields:"value:any?", focus:"value", desc:"x", open:true}\n',
     )
     assert add_dialect_transform(healthy) == healthy
 

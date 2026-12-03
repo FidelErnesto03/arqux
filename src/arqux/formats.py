@@ -476,6 +476,31 @@ def _sigil_declarations() -> str:
     return "\n\n".join(lines)
 
 
+def contract_line(sigil: str) -> str | None:
+    """Executable ``SIGIL:<lower>_contract{...}`` declaration for *sigil*.
+
+    Returns ``None`` for sigils outside ``_SIGIL_DEFS`` — auto-declaring an
+    unknown sigil would be invention (same rule as ``cortex.migrate``
+    ``add-dialect``). The ``<lower>_contract`` name never collides with a
+    data entry of the same sigil (G015_DUPLICATE_SYMBOL).
+    """
+    sdef = next((d for d in _SIGIL_DEFS if d["sigil"] == sigil), None)
+    if sdef is None:
+        return None
+    decl = (
+        f'{sigil}:{sigil.lower()}_contract'
+        f'{{type:"{sdef["type"]}", weight:"{sdef["risk"]}", '
+        f'fields:"value:any?", focus:"value", desc:"ArqUX {sigil} entry", '
+        f'open:true}}'
+    )
+    if sdef["type"] == "attrs-pos":
+        # G022/G025: attrs-pos contracts carry the positional contract and
+        # focus names a pos field (same shape as _sigil_declarations).
+        decl = decl[:-1] + ', pos:"from:text|to:text|task:text|desc:text|date:text"}'
+        decl = decl.replace('focus:"value"', 'focus:"desc"')
+    return decl
+
+
 def _build_glossary() -> str:
     """Build the full ``$0`` body: format decl + comments + declarations.
 

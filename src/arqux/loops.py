@@ -27,6 +27,7 @@ re-surfaces the loop with ``reason="stall"`` (V-03).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import time
@@ -77,6 +78,32 @@ def load_loops(brain_path: str | Path) -> list[dict]:
         f["name"] = m.group(1)
         loops.append(f)
     return loops
+
+
+def set_loop_fields(brain_path: str | Path, name: str, fields: dict) -> dict:
+    """Merge *fields* into the ``LOOP:`` entry stored under exactly *name*.
+
+    Legacy entries may carry names outside ``[A-Za-z0-9_]`` (hyphens, dots):
+    the shared selector API normalizes the *selector* name (``-`` → ``_``)
+    while stored names are compared verbatim, so those entries are
+    unaddressable through ``crud_update``. Mutating the parsed doc by exact
+    stored name keeps them writable without touching the generic resolver
+    (BLP-007 BUG-1 / Heimdall HM-01). Same lock + codec validation + atomic
+    write path as ``crud_update`` via ``_read_and_mutate``.
+    """
+    from .core.state._crud import _read_and_mutate
+
+    def _mut(doc: dict) -> dict:
+        for sec in doc.get("sections", []):
+            for entry in sec.get("entries", []):
+                if entry.get("sigil") == "LOOP" and entry.get("name") == name:
+                    if not isinstance(entry.get("attrs"), dict):
+                        raise ValueError(f"LOOP:{name} is not an attrs entry")
+                    entry["attrs"] = {**entry["attrs"], **fields}
+                    return doc
+        raise ValueError(f"No LOOP entry named {name!r}")
+
+    return _read_and_mutate(Path(brain_path), _mut, force=True)
 
 
 def _cooldown_hours(rec: str) -> float | None:
@@ -231,13 +258,13 @@ def _stamp_claim(brain_path: Path, name: str, claimant: str) -> None:
     """Mark the loop as surfaced to *claimant* (lease, CLAIM_TTL_S)."""
     if not claimant:
         return
-    try:
-        from .core.state._crud import crud_update
-        crud_update(Path(brain_path), f"LOOP:{name}",
-                    set_={"claimed_by": claimant,
-                          "claim_ts": f"{time.time():.0f}"}, force=True)
-    except Exception:  # noqa: BLE001 — stamping is best-effort
-        pass
+    # set_loop_fields addresses the stored name verbatim — crud_update's
+    # selector cannot reach legacy names outside [A-Za-z0-9_] (BUG-1).
+    # Stamping is best-effort: failures must never break dispatch (V-01).
+    with contextlib.suppress(Exception):
+        set_loop_fields(brain_path, name,
+                        {"claimed_by": claimant,
+                         "claim_ts": f"{time.time():.0f}"})
 
 
 def dispatch_pending_loops(brain_path: str | Path, *,

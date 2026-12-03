@@ -6,6 +6,7 @@ Simplified: update, task
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext
@@ -421,6 +422,29 @@ def task_blueprint(
 # ---------------------------------------------------------------------------
 
 
+def _sync_body_title(body: str, bp_path: Path, title: str) -> str:
+    """Write *title* into the body title surfaces (BLP-007 BUG-2 / HM-06).
+
+    Prefers the ``<!-- BLP:TITLE -->`` block through the same ``Updater``
+    path as ``blueprint.update(section="TITLE")``; falls back to rewriting
+    the ``# BLP-NNN:`` heading for legacy/hand-made BLPs without the marker.
+    Returns *body* unchanged when no title surface exists.
+    """
+    stem = bp_path.stem
+    line = f"# {stem}: {title.strip()}"
+    open_tag = "<!-- BLP:TITLE -->"
+    close_tag = "<!-- /BLP:TITLE -->"
+    if open_tag in body and close_tag in body:
+        from ...core.updater import Updater
+        return Updater("BLP").replace(body, "TITLE", line)
+    return re.sub(
+        rf"(?m)^#\s+{re.escape(stem)}:[^\n]*$",
+        lambda _m: line,
+        body,
+        count=1,
+    )
+
+
 def update_frontmatter(
     bp_id: str,
     *,
@@ -463,7 +487,13 @@ def update_frontmatter(
 
     changed: list[str] = []
     if title is not None:
-        fm["title"] = title.strip()
+        from ._helpers import _clean_title
+
+        fm["title"] = _clean_title(title)
+        # BLP-007 BUG-2: an explicit title must not leave the body heading
+        # stale — sync the BLP:TITLE block (or the # BLP-NNN: heading).
+        if body and fm["title"]:
+            body = _sync_body_title(body, bp_path, str(fm["title"]))
         changed.append("title")
     if cycle is not None:
         fm["cycle"] = cycle.strip()

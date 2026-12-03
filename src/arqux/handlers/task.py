@@ -746,9 +746,16 @@ def _write_task_mutation(
                 _cc_parser.parse_cortex(raw, path=str(path))
             except Exception as exc:  # noqa: BLE001
                 atomic_write_text(previous, str(path), keep_backup=False)
+                remediation = ""
+                if "I001" in str(exc) or "UNDECLARED" in str(exc).upper():
+                    remediation = (
+                        " — undeclared sigil in the $0 glossary; repair with "
+                        "cortex.migrate transform=add-dialect (declares every "
+                        "sigil the artifact uses or will receive)"
+                    )
                 raise RuntimeError(
                     f"write aborted: mutated {path.name} does not re-parse "
-                    f"under codec-cortex ({exc})"
+                    f"under codec-cortex ({exc}){remediation}"
                 ) from exc
 
 
