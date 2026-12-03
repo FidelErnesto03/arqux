@@ -1,138 +1,392 @@
-$0
+# diagram.skill.md — PlantUML Diagram Production Protocol
 
-# -- $0: DIAGRAM SKILL GLOSSARY --
-# Sigil | Name | Type | Risk | Cognitive Layer | Description
-# IDN   | identity   | attrs      | B | Semantic       | Skill identity
-# AXM   | axiom      | cuerpo     | H | Prefrontal     | Non-negotiable rule
-# STP   | step       | attrs      | M | Working        | Procedure step
-# CHK   | checklist  | attrs      | M | Protocol       | Validation checklist
-# PFL   | pitfall    | contenido  | M | Episodic       | Known error
-# HDL   | handler    | attrs-pos  | M | Semantic       | Handler reference
+**Version:** 2.0.0 · **Engine:** PlantUML 1.2024.5 (`~/.arqux/bin/plantuml.jar`, Java 17)
+**Purpose:** Produce correct, validated PUML diagrams for ArqUX standard documents — fast, agent-first.
+**Scope:** All `.puml` files and embedded ` ```puml ` blocks in governed documents (BLP, MANIFEST, task docs, HCORTEX, audits).
 
+---
 
-$1: DIAGRAM PROTOCOL (3 PHASES)
+## 1. DECISION TABLE — pick the type in 10 seconds
 
-IDN:diagram_skill{ name:"Diagram Production Protocol", purpose:"Create, validate, and publish PUML diagrams for HCORTEX documents. 3-phase protocol adapted from DIALECT v5.5.", version:"1.0.0", tags:["arqux","puml","plantuml","diagram","validation"] }
+| You need to show… | Type | Template | Typical ArqUX use |
+|---|---|---|---|
+| Who calls whom, protocol flow, request/response | **sequence** | §5.1 | Handler flows, MCP call chains, session lifecycle |
+| Process, workflow, algorithm, steps with decisions | **activity** | §5.2 | BLP §5/§8 flows, pipelines, gate logic |
+| System parts and their connections | **component** | §5.3 | Architecture, module maps, portal dataflow |
+| Lifecycle / status of one entity | **state** | §5.4 | BLP status machine, task states, session states |
+| Actors ↔ system features (requirements view) | **usecase** | §5.5 | Permissions model, role capabilities |
+| Software deployed on hardware/nodes | **deployment** | §5.6 | Infra topology, environment maps |
+| Code structure: classes, types, relations | **class** | §5.7 | Data models, contract shapes |
 
+Rules of thumb:
+- One diagram = one question. If you need "and also…", split it.
+- Prefer **sequence** for agent/human interactions, **activity** for governed processes, **component** for static architecture.
+- Prohibited types: mindmap, gantt, wireframe, ditaa, nwdiag (not renderable by our pipeline guarantees).
 
-$2: PHASE 1 — CONSULT AND CREATE
+---
 
-STP:phase1{
-  1:"Identify what the diagram needs to express: architecture, sequence, state, or context.",
-  2:"If syntax reference needed: consult PlantUML guide or existing Arqux diagrams (BLP-001).",
-  3:"Write the PUML following Arqux conventions (see §5).",
-  output:"PUML block ready for validation.",
+## 2. RENDER PIPELINE — how diagrams actually render here
+
+| Path | Command / call | Notes |
+|---|---|---|
+| MCP validate+render | `cortex.render.diagram(source, format="svg")` | **Primary.** Auto-wraps `@startuml/@enduml` if absent. Returns SVG/PNG or error detail. |
+| MCP batch validate | `cortex.render.validate_file(path)` | Validates every PUML block in a file → D1–D5 checklist. |
+| CLI | `arqux render-diagram file.puml --format svg` | Fallback without MCP. `arqux setup-plantuml` installs the jar. |
+| Portal | `POST /api/plantuml/{svg\|png}` body `{"source": "…"}` or `GET /api/plantuml/{fmt}/{base64}` | serve-ui strips or wraps delimiters automatically. |
+
+**Version anchor:** everything MUST render on **PlantUML 1.2024.5**. See §7 for gated syntax.
+**Golden rule:** `AXM:validate_before_embed` — NEVER embed a PUML block in a document without a successful `cortex.render.diagram` (or `validate_file`) first. Unvalidated diagrams block document review.
+
+---
+
+## 3. TWO MODES — ATOMIC vs EMBEDDED
+
+### 3.1 ATOMIC — standalone `.puml` file
+
+Use when: the diagram is a reusable asset, too big for inline, or rendered to `.svg` alongside.
+
+- **Location:** `<doc-dir>/diagrams/` (audit convention) or next to the document.
+- **Naming:** `NN-kebab-name.puml` inside `diagrams/` (e.g. `01-context.puml`), or `<doc>_NN_<name>.puml` beside a doc.
+- **Required:** `@startuml` / `@enduml` delimiters, metadata comments (§3.3).
+- **Render:** `arqux render-diagram x.puml --format svg` → keep `.svg` next to source when the doc references the image.
+
+### 3.2 EMBEDDED — fenced block inside `.md` / `.cortex`
+
+Use when: the diagram lives inside a governed document (BLP §5/§8/§9, MANIFEST, task docs).
+
+- **Fence:** ` ```puml ` (portal + GitHub + PlantUML server all recognize it). ` ```plantuml ` also works.
+- **Delimiters:** ALWAYS write `@startuml` / `@enduml` — required by `validate_file` extraction and portability. The render pipeline tolerates their absence; do not rely on it.
+- **Force the type** when the content is ambiguous: `@startuml sequence`, `@startuml activity`, `@startuml component`, etc.
+- **Size:** one screen. If it needs scrolling, split into two diagrams or go atomic.
+
+### 3.3 METADATA HEADER (mandatory in both modes)
+
+Immediately after `@startuml`, before any element:
+
+```puml
+@startuml sequence
+' @name: blp_006_s5_session_close
+' @description: Session close handler sequence
+' @category: architecture
+' @tags: session,handlers
+' @version: 1.0.0
+```
+
+- `@name` format: `<doc>_<section>_<short_desc>` (e.g. `blp_001_s5_create_flow`). Bump `@version` on every revision.
+
+---
+
+## 4. CANONICAL ARQUX STYLE — copy-paste preamble
+
+Optional but recommended for polished diagrams (proven in `docs/internal/arqux-product-audit-2026-12-02/diagrams/`). Place right after the metadata comments:
+
+```puml
+!theme plain
+title <Diagram title — replace me>
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "SansSerif"
+skinparam rectangle { BackgroundColor #F7FAF8 BorderColor #167A55 FontColor #12211B }
+skinparam actor { BackgroundColor #EAF5EF BorderColor #167A55 }
+```
+
+- `!theme plain` works on our jar (bundled theme). Do NOT use `!theme` names that require stdlib downloads (`!include` of remote themes is not available offline).
+- Keep diagrams monochrome-friendly: color only for meaning (errors, external systems, gates).
+
+---
+
+## 5. TEMPLATES — validated skeletons (plantuml 1.2024.5)
+
+Replace `<…>` placeholders. Delete what you don't need — never leave empty placeholders in shipped diagrams.
+
+### 5.1 SEQUENCE — interactions, protocols, handler flows
+
+```puml
+@startuml sequence
+' @name: tpl_sequence_flow
+' @description: <one line>
+' @category: architecture
+' @tags: <tags>
+' @version: 1.0.0
+
+participant "Caller" as C
+participant "Handler" as H
+participant "Store" as S
+
+C -> H : request <what>
+activate H
+H -> S : read/write <what>
+S --> H : result
+H --> C : response <what>
+deactivate H
+
+note right of H : <key invariant or side effect>
+@enduml
+```
+
+Essentials: participants auto-declare on first use; explicit `participant/actor/boundary/control/entity/database/collections/queue X as A`; groups `alt/else`, `opt`, `loop`, `par`, `break`, `critical`, `group label [sub]` … `end`; activation `activate/deactivate`, shortcuts `++` `--` `**` `!!`, `autoactivate on`, `return`; notes `note left/right/over [of] X` … `end note`; divider `== text ==`; delay `...`; arrows `->` solid, `-->` dotted, `<-`/`<--` reverse-read, `->x` lost, `->o`/`o->` async, `<->` bidir, `-[#red]>` colored, `\n` inside message text OK.
+
+### 5.2 ACTIVITY — processes, workflows, algorithms
+
+```puml
+@startuml activity
+' @name: tpl_activity_flow
+' @description: <one line>
+' @category: process
+' @tags: <tags>
+' @version: 1.0.0
+
+start
+:Receive request;
+if (Valid?) then (yes)
+  :Process item;
+  fork
+    :Notify channel A;
+  fork again
+    :Update ledger;
+  end fork
+else (no)
+  :Reject with reason;
+  stop
+endif
+:Emit result;
+stop
+@enduml
+```
+
+Essentials (beta syntax — the only one to write): actions `:label;` auto-sequence in order; `start`/`stop`/`end`; conditionals `if (…) then (…) … else (…) … endif`, `elseif`, `switch/case/endswitch`; loops `repeat … repeat while (…) is (…) not (…)`, `while (…) … endwhile` (both verified on 1.2024.5); parallel `fork`/`fork again`/`end fork` or `end merge` (`{or}`/`{and}` labels); `split`; backward path `backward:` inside repeat/while; `break`; connectors `(A)` + `detach`/`kill`; groups `group`/`partition`/`package`/`rectangle`/`card` `{ … }` (braces!); swimlanes `|Lane| … |Other|`; notes `note left/right/floating … end note`; action color `<<#palegreen>>`; arrows can carry text `-> label` and color `-[#blue,dashed]->`.
+
+### 5.3 COMPONENT — architecture, modules, connections
+
+```puml
+@startuml component
+' @name: tpl_component_map
+' @description: <one line>
+' @category: architecture
+' @tags: <tags>
+' @version: 1.0.0
+
+package "ArqUX" {
+  [Portal UI] as UI
+  [serve-ui API] as API
+  [MCP Registry] as MCP
+  database ".arqux/ state" as ST
 }
 
-AXM:approved_types{ Allowed: sequence, activity, class, state, usecase, component, deployment. Prohibited: mindmap, gantt, wireframe, ditaa, nwdiag. }
+UI --> API : GET /api/*
+API --> MCP : handlers
+API --> ST : reads
 
-AXM:metadata_required{ Every PUML block MUST include a metadata header as comments before @startuml: @name, @description, @category, @tags, @version. }
+note right of MCP : 123 handlers · read-only surface for portal
+@enduml
+```
 
+Essentials: elements `[name]`, `component name`, `() "iface"`, `interface`, plus `node`, `package { }`, `folder`, `frame`, `cloud`, `database`, `agent`, `entity`, `control`, `boundary`, `collections`, `queue`, `rectangle`; links `--` association, `..`/`-->`/`..>` dependency family — add `left to right direction` for horizontal layout; direction keywords `-left->` `-right->` `-up->` `-down->` (use sparingly); notes `note top/left/right/bottom of X` or floating `note as N … end note` + `X .. N`; colors `#Color` after declaration; `skinparam componentStyle uml2|uml1|rectangle` (uml2 is default since 1.2020.13).
 
-$3: PHASE 2 — VALIDATE
+### 5.4 STATE — lifecycles, status machines
 
-STP:phase2{
-  1:"Run validation: cortex.render.diagram(source, format='svg').",
-  2:"If syntax error → fix and re-validate.",
-  3:"Apply checklist D1-D5 (see §6).",
-  4:"Repeat until all checks pass.",
+```puml
+@startuml state
+' @name: tpl_state_machine
+' @description: <one line>
+' @category: lifecycle
+' @tags: <tags>
+' @version: 1.0.0
+
+[*] --> Draft
+Draft --> Ready : declare ready
+Ready --> InProgress : claim
+InProgress --> Done : verify ACs
+InProgress --> Blocked : obstacle
+Blocked --> InProgress : re-delegate
+Done --> [*]
+Blocked --> [*] : cancel
+
+note right of Blocked : requires Architect review or re-delegation
+@enduml
+```
+
+Essentials: `[*]` pseudo-states; `state "Long Name" as alias`, `state Name { … }` composite (nested `A.B` refs, `[H]`/`[H*]` history, `--`/`||` concurrent regions); stereotypes `<<choice>>`, `<<fork>>`, `<<join>>`, `<<start>>`, `<<end>>`, `<<entryPoint>>`, `<<exitPoint>>`, `<<history>>`, `<<history*>>`, `<<inputPin>>`, `<<outputPin>>`, `<<expansionInput>>`, `<<expansionOutput>>`, `<<sdlreceive>>`, `<<sdlsend>>`; arrows `-->`/`->` with `-down-> -left-> -right-> -up->`; `hide empty description`; transition labels `: event`; notes anywhere.
+
+### 5.5 USECASE — actors ↔ features
+
+```puml
+@startuml usecase
+' @name: tpl_usecase_scope
+' @description: <one line>
+' @category: requirements
+' @tags: <tags>
+' @version: 1.0.0
+
+left to right direction
+actor "Architect" as ARCH
+actor "Executor agent" as EXE
+
+rectangle "ArqUX governance" {
+  usecase "Manage cycles & BLPs" as UC1
+  usecase "Verify & audit" as UC2
+  usecase "Close session" as UC3
 }
 
-AXM:validate_before_use{ NEVER embed a PUML diagram in a BLP or HCORTEX document without validating it first. Unvalidated diagrams cause render errors that block document review. }
+ARCH --> UC1 : governs
+EXE --> UC1 : executes
+EXE --> UC2 : verifies
+EXE --> UC3
+UC1 ..> UC2 : includes
+@enduml
+```
 
+Essentials: actors `:Name:` or `actor Name as A`; usecases `(name)` or `usecase name as (alias)`; links `-->` association, `..>` include, `<|--` extend; group with `package`/`rectangle { }`; stereotypes `<<Human>>` etc.; multi-line descriptions inside `"…"` with `--` `..` `==` `__` separators; `left to right direction` almost always wanted.
 
-$4: PHASE 3 — PUBLISH
+### 5.6 DEPLOYMENT — software on nodes/hardware
 
-STP:phase3{
-  1:"Embed the validated PUML in the target BLP section (§5, §8, §9).",
-  2:"Ensure the PUML block is the PRIMARY expression — prose is supplementary.",
-  3:"If the diagram replaces a previous version, update @version in metadata.",
+```puml
+@startuml deployment
+' @name: tpl_deployment_env
+' @description: <one line>
+' @category: infrastructure
+' @tags: <tags>
+' @version: 1.0.0
+
+node "Workstation" {
+  artifact "ARQUX .venv" as VENV
+  node "serve-ui :43100" {
+    artifact "portal dist" as DIST
+  }
+  database ".arqux/ brains" as BRAIN
+  VENV --> DIST
+  VENV --> BRAIN
 }
 
-AXM:puml_as_spec{ PUML diagrams are executable specifications, not illustrations. An agent should be able to follow a sequence diagram like a script. Text outside PUML should be ≤10% of the section content. }
-
-
-$5: PUML CONVENTIONS
-
-AXM:naming{ diagram_name format: blp_NNN_section_N_description. Example: blp_001_s5_create_flow, blp_006_s5a_session_close. }
-
-AXM:prohibited_directives{ DO NOT use: skinparam global, box, newpage, autonumber, skinparam monochrome. Use inline styling if absolutely necessary. }
-
-AXM:delimiters{ Every PUML block MUST have matching @startuml and @enduml. Missing delimiters cause parse failures. }
-
-AXM:text_ratio{ Text outside PUML blocks in diagram sections should be ≤10%. If you need paragraphs to explain the diagram, the diagram is incomplete. }
-
-
-$6: VALIDATION CHECKLIST (D1-D5)
-
-CHK:d1_delimiters{ check:"@startuml and @enduml present and matching", action:"Add missing delimiters" }
-
-CHK:d2_metadata{ check:"Metadata header present: @name, @description, @category, @tags, @version", action:"Add missing metadata fields" }
-
-CHK:d3_syntax{ check:"cortex.render.diagram() returns OK", action:"Fix syntax errors reported by PlantUML parser" }
-
-CHK:d4_semantic_flow{ check:"Arrows and decisions express the complete process. No dead ends without explanation.", action:"Add missing transitions or notes" }
-
-CHK:d5_no_prohibited{ check:"No skinparam global, box, newpage, autonumber, mindmap, gantt, wireframe", action:"Remove prohibited directives" }
-
-CHK:t1_text_ratio{ check:"Text outside PUML ≤10% of section content", action:"Move explanatory text INTO the diagram as notes or reduce prose" }
-
-CHK:t2_no_duplicate_narrative{ check:"No prose paragraphs that describe the same flow already shown in the diagram", action:"Remove duplicate narrative — the diagram IS the specification" }
-
-
-$7: HANDLERS
-
-HDL:cortex_render_diagram{ handler:"cortex.render.diagram", description:"Validate and render PUML to SVG/PNG. Use for individual diagram validation during Phase 2.", risk:"M" }
-
-HDL:cortex_render{ handler:"cortex.render", description:"Render entire .cortex file to HCORTEX. Validates all embedded PUML blocks in batch.", risk:"M" }
-
-HDL:arqux_render_diagram{ cli:"arqux render-diagram <file.puml> --format svg", description:"CLI fallback for diagram validation without MCP.", risk:"L" }
-
-
-$8: PITFALLS — KNOWN FAILURES
-
-PFL:p01_note_on_action_line{ error:"note right on same line as action causes parse failure", example:"Agent -> Agent: do something note right: text", fix:"Always put note on its OWN line after the action.", severity:"HIGH" }
-
-PFL:p02_multiline_note_no_end{ error:"Multi-line notes without end note fail in PlantUML < 1.2025", example:"note right: line1\\nline2\\nline3", fix:"Use single-line notes or add explicit end note block.", severity:"HIGH" }
-
-PFL:p03_unicode_arrows{ error:"Unicode arrow (→) in message text causes parse failure", example:"Agent -> BC: read → adopt", fix:"Replace with ASCII text: 'leer y adoptar'.", severity:"MEDIUM" }
-
-PFL:p04_backslash_n_in_names{ error:"Literal backslash-n (\\n) in participant names fails", example:'participant "Alfred\\n(session)"', fix:"Use spaces: 'Alfred (session)'. No \\n in participant names.", severity:"HIGH" }
-
-PFL:p05_multiline_message{ error:"Message text split across multiple lines without continuation causes parse failure", example:"A -> B: line1\\nline2", fix:"Keep each message on a SINGLE line. Combine long text with commas.", severity:"MEDIUM" }
-
-PFL:p06_nested_repeat{ error:"repeat/repeat while blocks nested 3+ deep cause failure in PlantUML < 1.2025", fix:"Use while/endwhile (newer) or simplify to max 2 nesting levels with repeat.", severity:"HIGH" }
-
-PFL:p07_bullets_in_notes{ error:"Bullet points (-, *) in note right cause failure in PlantUML < 1.2025", example:"note right: - item1\\n- item2", fix:"Use commas: 'item1, item2, item3'. No bullet characters in notes.", severity:"MEDIUM" }
-
-PFL:p08_special_chars_in_names{ error:"Special characters (parentheses, colons, newlines) in participant/actor names cause failure", fix:"Use simple ASCII names. Add detail in message text, not participant names.", severity:"MEDIUM" }
-
-PFL:p09_standalone_text{ error:"Text outside of any actor/message/note in sequence diagram causes failure", example:"A -> B: message\\n¿question?", fix:"All text must be part of a message, note, or divider (==). No standalone lines.", severity:"HIGH" }
-
-
-$9: CONSTRUCTION RULES — BUILD CORRECTLY FROM START
-
-AXM:one_line_per_element{ Every PlantUML element (message, note, action, participant) must be on its OWN line. Never put two elements on the same line. }
-
-AXM:notes_after_actions{ Notes always go on the line AFTER the action they describe. Never on the same line. Keep notes to one line. }
-
-AXM:ascii_only{ Use only ASCII characters in diagram text. No Unicode arrows, no special quotes, no em dashes. Replace → with 'to', replace ¿ with regular text. }
-
-AXM:simple_names{ Actor and participant names: ASCII only, no newlines, no parentheses. Maximum 30 characters. }
-
-AXM:one_message_per_line{ Each message arrow (->, -->, ->o) must fit on a SINGLE line. If the message text is too long, shorten it. Never split across lines. }
-
-AXM:max_nesting_2{ Diagram nesting (repeat, if/else, while) must not exceed 2 levels deep. If you need more, restructure the diagram or split into multiple diagrams. }
-
-AXM:validate_before_embed{ Before embedding any PUML block in a BLP or HCORTEX document, run cortex.render.validate_file on it. Fix all errors before presenting to the Architect. }
-
-
-$9: EXAMPLES
-
-IDN:canonical_diagrams{
-  create_flow:"BLP-001 §5a — activity diagram with partitions, execute_flow_phases",
-  execute_flow:"BLP-001 §5b — activity diagram with task loop and AC validation",
-  operational:"BLP-001 §8 — sequence diagram with 5 phases and explicit handler calls",
-  technical:"BLP-001 §9 — component diagram with 3 handlers and BLP document",
-  state_machine:"blueprint lifecycle: see blueprint-synthesize.skill.md and blueprint.* handlers",
+cloud "External" {
+  artifact "GitHub / Jira" as EXT
 }
+DIST ..> EXT : optional sync
+@enduml
+```
+
+Essentials: elements `node`, `artifact`, `database`, `cloud`, `folder`, `frame`, `rectangle`, `agent`, `component`, `usecase`, `card` (verified on 1.2024.5), `stack`, `storage`, `person`, `file`, `label`, `hexagon`, `circle`, `boundary`, `collections`, `queue`, `control`, `entity`, `interface`, `package`, `process`; long descriptions `element name [ … ]` (multi-line, `----`/`====`/`....` separators); nest elements inside `node { }` to show deployment; links `--` `..` `~~` `==` plus typed `--*` `--o` `--+` `--#` `-->>` `--0` `--^` `--(0` and bidirectional `-0-` `-0)` `-(0-` `-(0)`; `left to right direction`.
+
+### 5.7 CLASS — code structure, types, relations
+
+```puml
+@startuml class
+' @name: tpl_class_model
+' @description: <one line>
+' @category: design
+' @tags: <tags>
+' @version: 1.0.0
+
+class "CortexOUT" {
+  +ok: bool
+  +fields: dict
+  +{static} error(msg): CortexOUT
+}
+
+interface "Handler" {
+  +run(ctx): CortexOUT
+}
+
+CortexOUT ..|> Handler
+package "arqux.handlers" {
+  class "blueprint.read" <<handler>>
+  class "cycle.close" <<handler>>
+}
+blueprint.read --> CortexOUT : returns
+@enduml
+```
+
+Essentials: `class X { +field : type \n +method() }` — visibility `+ - # ~`, `{static}`/`{abstract}` modifiers, `<<stereotype>>`; also `interface`, `enum`, `package { }`, `note`, `abstract class`; relations `<|--` extends, `<|..` implements, `*--` composition, `o--` aggregation, `-->` dependency, `..>` weak dependency — dotted variants with `..`; cardinality `"1" *-- "many"`; generics `List~T~`; non-letter names → `as` alias or `"quotes"`; `hide empty members`; `left to right direction`.
+
+---
+
+## 6. CROSS-TYPE CHEATSHEET
+
+| Need | Syntax |
+|---|---|
+| Title | `title Text` (after `@startuml`) |
+| Header/footer | `header Text` / `footer Text` |
+| Force diagram type | `@startuml sequence` (or activity/component/state/usecase/deployment/class) |
+| Direction | `left to right direction` (structural types only) |
+| Comment | `' text` — anywhere, own line preferred |
+| Bold/italic/mono (creole) | `**b**` `__u__` `//i//` `""mono""` — inside labels/notes |
+| HTML in labels | `<b>…</b>` `<color:red>…</color>` — works in most labels |
+| Scale | `scale 1.5` / `scale width 400` |
+| Hide element | `hide name` / `show name` / `remove name` |
+| New page | `newpage` — **PROHIBITED** (breaks single-image embed) |
+| Autonumber | `autonumber` — **PROHIBITED** (style rule) |
+| Global skin | `skinparam global …` — **PROHIBITED**; style per-element or via §4 preamble |
+
+---
+
+## 7. VERSION ANCHOR — PlantUML 1.2024.5 (verified on local jar)
+
+**Verified working:** all §5 templates; `!theme plain`; creole (`**b** //i// ""m"" __u__`); activity `partition`/`group`/`swimlanes`/`fork`/`end merge`/`repeat … repeat while`/`while … endwhile`/connectors `(A)`/`backward`; `card` element in deployment; `' @name:` metadata comments after `@startuml`; typed `@startuml <type>` headers.
+
+**Verified FAILING — do not use:**
+- Emoji icons `<:white_check_mark:>` / `<<icon>>` actions — parse error on 1.2024.5.
+
+**Gated — verify before use:**
+- `label`/`goto` in activity — experimental upstream; avoid.
+- JSON data blocks on component/deployment — recent feature; avoid unless verified.
+- `allowmixing`/`allow_mixing` directive — recent; avoid.
+- `!include` / remote `!pragma` resources — no network guarantee; avoid.
+- `teoz` pragma (`!pragma teoz true`) — works, but changes layout engine behavior; use only if needed.
+
+**Prohibited regardless of version:** `skinparam global`, `box`, `newpage`, `autonumber`, `skinparam monochrome`, mindmap/gantt/wireframe/diitaa/nwdiag types.
+
+---
+
+## 8. VALIDATION LOOP — the agent path
+
+1. **Draft** from the §5 template of the chosen type (decision table §1).
+2. **Write** to target: `.puml` file (atomic) or fenced block (embedded).
+3. **Validate:** `cortex.render.validate_file(path=<file>)` for files; for a snippet use `cortex.render.diagram(source=<puml>, format="svg")`.
+4. **Fix** every reported error; re-validate. Do not proceed on warnings you don't understand.
+5. **Checklist D1–D5:**
+   - D1 delimiters `@startuml`/`@enduml` present and matching
+   - D2 metadata header present (@name/@description/@category/@tags/@version)
+   - D3 `cortex.render.diagram` returns OK
+   - D4 arrows/decisions express the complete flow — no dead ends unexplained
+   - D5 no prohibited directives/types (§6, §7)
+6. **Extra T-checks:** text outside PUML ≤10% of the section; no prose duplicating what the diagram already specifies (the diagram IS the spec).
+7. **Embed** per §3 mode rules.
+
+---
+
+## 9. PITFALLS — field-tested failures
+
+| # | Error | Fix |
+|---|---|---|
+| P1 | `note` on the SAME line as an action/message | Put the note on its OWN line after the action (safest across versions) |
+| P2 | Multi-line note without `end note` on PlantUML <1.2025 | Single-line notes, or open `note …` and close with `end note` |
+| P3 | Unicode arrows/dashes (`→`, `—`, `¿`) in labels | ASCII only: `->`, `-`, plain words |
+| P4 | Literal `\n` inside participant/state names | Names: ASCII, ≤30 chars, no `\n`, no parens — detail goes in messages/notes |
+| P5 | Message text split across lines | One message per line; shorten or use `\n` inside the text |
+| P6 | `repeat` nested 3+ deep | Max 2 levels; restructure or split diagram |
+| P7 | Bullets (`-`, `*`) inside notes | Commas: `item1, item2, item3` |
+| P8 | Special chars `():` in participant names | Quote the name `"Bob()"` or use a simple alias |
+| P9 | Standalone text line in sequence diagram | Everything must be a message, note, or `==` divider |
+| P10 | Missing `end` for groups (`alt`, `loop`, `fork`…) | Every opener needs `end`/`endif`/`endwhile`/`end fork`/`endswitch` |
+| P11 | `{` `}` unbalanced in partition/state/package | Braces must pair inside the block |
+| P12 | Wrong fence tag ` ```plantuml ` vs ` ```puml ` inconsistencies across docs | Standardize on ` ```puml ` |
+| P13 | `@enduml` missing → whole doc render fails | Delimiters always, both modes |
+| P14 | Emoji icon actions `<:name:>` / `<<icon>>` | Parse error on 1.2024.5 — use text labels instead |
+
+---
+
+## 10. STANDARD-DOCUMENT RULES — where PUML is mandatory
+
+Per `cortex.skill.md` (`AXM:puml_mandatory`): every **BLP-NNN.md** MUST carry three PUML diagrams — **Context (§5)**, **Technical Design (§8)**, **Operational Design (§9)** — as the primary intent channel between Architect and Executor.
+
+- BLP diagrams: embedded ` ```puml ` blocks inside the BLP body sections.
+- MANIFEST.md / cycle docs: embedded blocks for gate evidence.
+- Standalone architecture/audit docs: atomic `.puml` + `.svg` under `diagrams/`.
+- All of the above governed by THIS skill: decision table → template → validate → embed.
+
+---
+
+## 11. CANONICAL REFERENCES
+
+- ArqUX canonical diagrams: `BLP-001` §5a/§5b/§8/§9 (create_flow, execute_flow, operational, technical).
+- Audit diagram set (style reference): `docs/internal/arqux-product-audit-2026-12-02/diagrams/*.puml` — 12 atomic diagrams using the §4 preamble.
+- Official syntax: https://plantuml.com (sequence, activity-diagram-beta, component, state, use-case, deployment, class pages) — this skill mirrors those pages, pinned to engine 1.2024.5.
