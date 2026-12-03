@@ -20,7 +20,13 @@ test('project content defaults to the curated view with optional HCORTEX/CORTEX 
   assert.match(app, /cortex_render',\{path\}/);
   assert.match(app, /class="brainview">\$\{md\(r\.data\)\}/);
   assert.match(app, /data-brain-mode="\$\{m\}"/);
-  assert.match(app, /MANIFEST\.md no está servido/);
+  assert.match(app, /cycle_manifest/);
+  assert.match(app, /Contenido del manifiesto/);
+  // YAML frontmatter rendered as a facts table (BLP parity), body alone in the reader.
+  assert.match(app, /man\.frontmatter/);
+  assert.match(app, /fm\.cycle_id/);
+  assert.match(app, /md\(man\.body\|\|man\.content\)/);
+  assert.doesNotMatch(app, /MANIFEST\.md no está servido/);
 });
 
 test('UX 2 integrates session/event/knowledge modules and removes raw surfaces', () => {

@@ -345,3 +345,73 @@ def test_bootstrap_token_stable_across_restart(tmp_path, monkeypatch):
     token_file.write_text("weak", encoding="utf-8")
     t2 = _workspace_token(ws)
     assert t2 != "weak" and len(t2) >= 24
+
+
+# --- cycle_manifest (portal content card for MANIFEST.md) -------------------
+
+
+_MANIFEST_SAMPLE = """---
+# comment line
+cycle_id: "CYCLE-01"
+name: "Test cycle"
+status: "active"
+closed_at: ""
+quality_gates@: {
+  has_clear_purpose: true,
+  aligns_with_project: false,
+}
+_template_ref: "CYCLE_MANIFEST_TEMPLATE.md"
+---
+
+
+# Manifiesto: {name}
+
+Cuerpo del ciclo.
+"""
+
+
+def _dispatch_ctx():
+    from arqux.permissions import PermissionContext
+
+    return PermissionContext(agent_id="portal", role="governor")
+
+
+def test_cycle_manifest_parses_frontmatter_and_body(tmp_path, monkeypatch):
+    """Frontmatter becomes a clean dict (no gate junk); body excludes YAML."""
+    ws = _workspace(tmp_path, monkeypatch)
+    cdir = ws / "proj" / ".arqux" / "cycles" / "CYCLE-01"
+    cdir.mkdir(parents=True)
+    (cdir / "MANIFEST.md").write_text(_MANIFEST_SAMPLE, encoding="utf-8")
+
+    from arqux.serve_ui import _dispatch
+
+    data = _dispatch("cycle_manifest", {"path": "proj", "cycle": "CYCLE-01"}, str(ws), _dispatch_ctx())
+    assert data["present"] is True
+    fm = data["frontmatter"]
+    assert fm["cycle_id"] == "CYCLE-01"
+    assert fm["name"] == "Test cycle"
+    assert fm["status"] == "active"
+    assert fm["_template_ref"] == "CYCLE_MANIFEST_TEMPLATE.md"
+    # the multi-line gates block must not leak as fake keys
+    assert not [k for k in fm if k.startswith("has_") or k == "}"]
+    assert data["body"].lstrip().startswith("# Manifiesto:")
+    assert "cycle_id:" not in data["body"]
+    assert data["content"].startswith("---")
+
+
+def test_cycle_manifest_absent_reports_present_false(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    from arqux.serve_ui import _dispatch
+
+    data = _dispatch("cycle_manifest", {"path": "missing", "cycle": "CYCLE-09"}, str(ws), _dispatch_ctx())
+    assert data == {"cycle": "CYCLE-09", "present": False}
+
+
+def test_cycle_manifest_rejects_traversal(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    from arqux.serve_ui import _dispatch, _LockError
+
+    with pytest.raises(_LockError):
+        _dispatch("cycle_manifest", {"path": "proj", "cycle": "../etc"}, str(ws), _dispatch_ctx())
+    with pytest.raises(_LockError):
+        _dispatch("cycle_manifest", {"path": "../outside", "cycle": "CYCLE-01"}, str(ws), _dispatch_ctx())

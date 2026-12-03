@@ -118,6 +118,7 @@ READ_ALLOWLIST: dict[str, str] = {
     "identity_get": "identity.get",
     "loop_list": "loop.list",
     "snapshot": "__snapshot__",  # live aggregate, not a single REGISTRY handler
+    "cycle_manifest": "__manifest__",  # read-only MANIFEST.md body for the cycle view
 }
 
 CSP = (
@@ -539,6 +540,91 @@ def _workspace_path(raw: Any, workspace: Path) -> str | None:
     return str(resolved)
 
 
+_MANIFEST_CYCLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,64}$")
+
+
+def _parse_manifest_frontmatter(text: str) -> tuple[dict[str, str], str]:
+    """Split MANIFEST.md into scalar frontmatter and body.
+
+    Mirrors the handler parser (``handlers.cycle._read_cycle_manifest``) but
+    skips ``{...}`` blocks (``quality_gates@``) instead of flattening them
+    into fake keys — the portal shows the gates from ``indicators.cycle``,
+    not from raw YAML. Returns ``({}, text)`` when no frontmatter exists.
+    """
+    parts = text.split("---", 2)
+    if len(parts) < 3:
+        return {}, text
+    fm: dict[str, str] = {}
+    in_block = False
+    for line in parts[1].strip().splitlines():
+        line = line.strip()
+        if in_block:
+            if line.endswith("}") or line == "}":
+                in_block = False
+            continue
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        value = value.strip()
+        if value.endswith("{") or value == "{":
+            in_block = True
+            continue
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            value = value[1:-1]
+        fm[key.strip()] = value
+    return fm, parts[2].lstrip("\n")
+
+
+def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]:
+    """Read-only ``MANIFEST.md`` body for one cycle (portal content card).
+
+    The caller-supplied project path is anchored to the workspace boundary
+    (H-01) and the cycle id is a plain identifier, so neither can traverse.
+    A missing manifest is reported as ``present: false`` — the cycle simply
+    may not declare one; that is not an error.
+    """
+    import hashlib
+
+    cycle = str(params.get("cycle") or "").strip()
+    if not _MANIFEST_CYCLE_RE.match(cycle):
+        raise _LockError("cycle id is not a plain identifier")
+    resolved = _workspace_path(params.get("path"), workspace) or str(workspace.resolve())
+    root = Path(resolved)
+    ws = workspace.resolve()
+    candidates = (
+        root / ARQUX_DIR / "cycles" / cycle / "MANIFEST.md",
+        root / "cycles" / cycle / "MANIFEST.md",
+    )
+    for cand in candidates:
+        try:
+            target = cand.resolve()
+        except OSError:
+            continue
+        if target != ws and ws not in target.parents:
+            raise _LockError(f"manifest path escapes workspace boundary: {cand}")
+        if not target.is_file():
+            continue
+        data = target.read_bytes()
+        try:
+            rel = target.relative_to(ws).as_posix()
+        except ValueError:
+            rel = str(target)
+        text = data.decode("utf-8", errors="replace")
+        frontmatter, body = _parse_manifest_frontmatter(text)
+        return {
+            "cycle": cycle,
+            "present": True,
+            "path": rel,
+            "content": text,
+            "frontmatter": frontmatter,
+            "body": body,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+            "mtime": target.stat().st_mtime,
+        }
+    return {"cycle": cycle, "present": False}
+
+
 def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionContext) -> dict[str, Any]:
     """Route an /api/<tool> call through the same REGISTRY as MCP stdio."""
     from .handlers import REGISTRY
@@ -552,6 +638,8 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         if scope:
             return _drill_payload(workspace, str(scope), ctx)
         return _live_snapshot(workspace, ctx)
+    if name == "__manifest__":
+        return _manifest_payload(workspace, params)
     spec = REGISTRY[name]
     kwargs = {k: v for k, v in params.items() if k != "_"}
     # H-01: every caller-supplied path is anchored to the workspace; an escape
