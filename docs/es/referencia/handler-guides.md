@@ -90,6 +90,8 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `cycle.list` | LITE | ciclo_blueprint |
 | `cycle.reopen` | FULL | ciclo_blueprint |
 | `cycle.synthesize` | FULL | ciclo_blueprint |
+| `cycle.update` | FULL | ciclo_blueprint |
+| `cycle.read` | FULL | ciclo_blueprint |
 | `evidence.list` | LITE | evidencia_pulse, leer_evidencia, pares_handlers |
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |

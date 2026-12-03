@@ -29,7 +29,35 @@ def _fill_manifest_placeholders(manifest_path: Path) -> None:
         "filled",
         text,
     )
+    # T-024: close requires a satisfied §9 gate table (prose/☐ blocks it).
+    import re as _re
+    _m9 = _re.search(r"<!-- CYCLE:9 -->.*?<!-- /CYCLE:9 -->", text, _re.DOTALL)
+    _table = """| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| has_explicit_scope | ✅ |
+| has_measurable_objectives | ✅ |
+| has_operational_guidelines | ✅ |
+| has_control_points | ✅ |
+| aligns_with_project | ✅ |"""
+    if _m9:
+        text = text.replace(_m9.group(0), "<!-- CYCLE:9 -->\n" + _table + "\n<!-- /CYCLE:9 -->")
+    elif "## §9:" in text:
+        text = _re.sub(r"(?ms)(## §9:[^\n]*\n)(.*?)(?=^## §\d+:|\Z)", lambda m: m.group(1) + _table + "\n", text, count=1)
+    else:
+        text = text.rstrip() + "\n\n## §9: Contrato de Calidad\n\n<!-- CYCLE:9 -->\n" + _table + "\n<!-- /CYCLE:9 -->\n"
+    # T-025: close requires terminal objectives in §3.
+    import re as _re3
+    _m3 = _re3.search(r"<!-- CYCLE:3 -->.*?<!-- /CYCLE:3 -->", text, _re3.DOTALL)
+    _obj = "- [x] **CYC-OBJ-1:** Fixture objective [cumplido: fixture]"
+    if _m3:
+        text = text.replace(_m3.group(0), "<!-- CYCLE:3 -->\n" + _obj + "\n<!-- /CYCLE:3 -->")
+    elif "## §3:" in text:
+        text = _re3.sub(r"(?ms)(## §3:[^\n]*\n)(.*?)(?=^## §\d+:|\Z)", lambda m: m.group(1) + _obj + "\n", text, count=1)
+    else:
+        text = text.rstrip() + "\n\n## §3: Objetivos\n\n<!-- CYCLE:3 -->\n" + _obj + "\n<!-- /CYCLE:3 -->\n"
     manifest_path.write_text(text, encoding="utf-8")
+
 
 
 def test_cycle_create_assigns_sequential_id(workspace_root: Path, governor_ctx) -> None:

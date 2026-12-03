@@ -23,9 +23,9 @@ from arqux.permissions import PermissionContext
 _CONTEXT = PermissionContext(agent_id="test-governor", role="governor")
 
 _SYNTH = (
-    "$1:{scope: test}$2:{Inside: a, Outside: b}$3:{CYC-OBJ-1: obj}"
+    "$1:{scope: test}$2:{Inside: a, Outside: b}$3:{- [x] **CYC-OBJ-1:** obj [cumplido: fixture]}"
     "$4:{Directriz: d}$5:{No risks}$6:{CP-01: check}$7:{metric: m}"
-    "$8:{No constraints}$9:{No decisions}"
+    "$8:{No constraints}$9:{| Compuerta | Estado |\n|---|---|\n| has_clear_purpose | ✅ |\n| has_explicit_scope | ✅ |\n| has_measurable_objectives | ✅ |\n| has_operational_guidelines | ✅ |\n| has_control_points | ✅ |\n| aligns_with_project | ✅ |}"
 )
 
 

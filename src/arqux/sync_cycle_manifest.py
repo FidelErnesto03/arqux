@@ -473,29 +473,38 @@ def _rewrite_manifest(
     ts: str,
     result: dict[str, Any],
 ) -> None:
-    """Step 5 — rewrite MANIFEST.md §6/§7 and its frontmatter."""
+    """Step 5 — rewrite MANIFEST.md §6/§7 and its frontmatter.
+
+    T-024: the rewrite is a read-modify-write of a governed artifact — it
+    runs under the manifest lock and persists atomically, so a reconcile
+    can never clobber a concurrent ``cycle.update`` with stale text.
+    """
+    from .concurrency import reentrant_file_lock
+    from .cortex.atomic import atomic_write_text
+
     try:
-        manifest_text = manifest_path.read_text(encoding="utf-8")
+        with reentrant_file_lock(manifest_path.with_name(manifest_path.name + ".lock")):
+            manifest_text = manifest_path.read_text(encoding="utf-8")
 
-        # BLP-005 CA-19: replace only the content between the section's
-        # markers. The previous regex spanned from the header to the next
-        # ``## §N``, which swallowed the closing ``<!-- /CYCLE:N -->`` and
-        # any prose the blueprint had placed in the section, leaving the
-        # manifest structurally invalid after every reconcile.
-        manifest_text = _replace_marked_section(manifest_text, 6, section_6)
-        manifest_text = _replace_marked_section(manifest_text, 7, section_7)
+            # BLP-005 CA-19: replace only the content between the section's
+            # markers. The previous regex spanned from the header to the next
+            # ``## §N``, which swallowed the closing ``<!-- /CYCLE:N -->`` and
+            # any prose the blueprint had placed in the section, leaving the
+            # manifest structurally invalid after every reconcile.
+            manifest_text = _replace_marked_section(manifest_text, 6, section_6)
+            manifest_text = _replace_marked_section(manifest_text, 7, section_7)
 
-        # BLP-003: synchronize the MANIFEST frontmatter with reality.
-        fm_text, m_body = _split_frontmatter(manifest_text)
-        if fm_text is not None:
-            fm_text = _sync_manifest_frontmatter(
-                fm_text, m_body, bp_counts, project_root, ts
-            )
-            manifest_text = f"---\n{fm_text}\n---{m_body}"
+            # BLP-003: synchronize the MANIFEST frontmatter with reality.
+            fm_text, m_body = _split_frontmatter(manifest_text)
+            if fm_text is not None:
+                fm_text = _sync_manifest_frontmatter(
+                    fm_text, m_body, bp_counts, project_root, ts
+                )
+                manifest_text = f"---\n{fm_text}\n---{m_body}"
 
-        manifest_path.write_text(manifest_text, encoding="utf-8")
-        result["reconciled"] = True
-        result["updated_at"] = ts
+            atomic_write_text(manifest_text, str(manifest_path))
+            result["reconciled"] = True
+            result["updated_at"] = ts
 
     except Exception as e:
         result["errors"].append(f"Failed to write MANIFEST.md: {e}")

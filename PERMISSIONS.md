@@ -63,7 +63,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 123 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 125 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | muta — auditor denegado |
@@ -112,8 +112,10 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `cycle.create` | EXECUTOR | no | muta — auditor denegado |
 | `cycle.current` | AUDITOR | no | lectura |
 | `cycle.list` | AUDITOR | no | lectura |
+| `cycle.read` | AUDITOR | no | lectura |
 | `cycle.reopen` | AUDITOR | no | lectura |
 | `cycle.synthesize` | EXECUTOR | no | muta — auditor denegado |
+| `cycle.update` | EXECUTOR | no | muta — auditor denegado |
 | `evidence.list` | AUDITOR | no | lectura |
 | `evidence.read` | AUDITOR | no | lectura |
 | `evidence.record` | EXECUTOR | sí | muta — auditor denegado |

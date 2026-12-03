@@ -200,6 +200,8 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "cycle.create", "cycle.close",
     # T-020: cycle.synthesize rewrites MANIFEST.md sections unconditionally.
     "cycle.synthesize",
+    # T-024: cycle.update rewrites one MANIFEST.md section deterministically.
+    "cycle.update",
     # evidence mutations
     "evidence.record",
     # issue registry mutations (T-027) — the auditor endorses via

@@ -846,6 +846,41 @@ def collect_cycle(
             if k.startswith(("has_", "aligns_")):
                 gates[k] = str(v).rstrip(",").strip('"').lower() == "true"
 
+    # T-025: the cycle closes by OBJECTIVES — parse §3 and link blueprints
+    # so the closing gate answers "what is missing" the same way cycle.close
+    # refuses. Deferred imports keep the module graph acyclic.
+    objectives: list[dict[str, Any]] = []
+    undirected_blps: list[str] = []
+    try:
+        from .constants import BLUEPRINTS_DIR
+        from .handlers.cycle import _parse_objectives
+        from .sync_cycle_manifest import _scan_cycle_blueprints
+
+        mf_path = gov / "cycles" / cycle / "MANIFEST.md"
+        if mf_path.is_file():
+            raw = mf_path.read_text(encoding="utf-8")
+            parts = raw.split("---", 2)
+            m_body = parts[2] if len(parts) >= 3 else raw
+            objectives = _parse_objectives(m_body)
+            _, bp_rows = _scan_cycle_blueprints(gov / "cycles" / cycle / BLUEPRINTS_DIR)
+            by_objective: dict[str, list[dict[str, str]]] = {}
+            for row in bp_rows:
+                ref = row.get("objective") or ""
+                if ref:
+                    by_objective.setdefault(ref, []).append(
+                        {"id": row["id"], "status": row["status"]}
+                    )
+                else:
+                    undirected_blps.append(row["id"])
+            for objective in objectives:
+                objective["blps"] = by_objective.get(objective["id"], [])
+    except Exception:
+        objectives = []
+        undirected_blps = []
+
+    objectives_unresolved = [o["id"] for o in objectives if o.get("status") == "pending"]
+    objectives_resolved = len(objectives) - len(objectives_unresolved)
+
     # H-01/H-02/H-08 remediation (OUT-AUDIT V6): the gate verdict must weigh
     # EVERYTHING it claims to weigh — manifest gates count in pending, the
     # seal and the cycle status drive the verdict, and anomalies surface as
@@ -861,6 +896,8 @@ def collect_cycle(
 
     pending = (
         tasks_open + tasks_blocked + len(blocked_blps) + gates_missing
+        + len(objectives_unresolved) + len(undirected_blps)
+        + (0 if objectives else 1)  # a cycle with no declared objectives is not ready
     )
 
     # One verdict code — the portal renders labels from it, the agent reads
@@ -900,6 +937,11 @@ def collect_cycle(
             else {"present": False}
         ),
         "seal_sha256": seal,
+        "objectives": objectives,
+        "objectives_total": len(objectives),
+        "objectives_resolved": objectives_resolved,
+        "objectives_unresolved": objectives_unresolved,
+        "undirected_blps": undirected_blps,
         "gates_missing": gates_missing,
         "manifest_absent": manifest_absent,
         "sealed_open": sealed_open,

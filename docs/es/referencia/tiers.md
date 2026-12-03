@@ -69,6 +69,8 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `cycle.list` | cycle | LITE | todos (lectura) |
 | `cycle.reopen` | cycle | FULL | todos (lectura) |
 | `cycle.synthesize` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cycle.update` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cycle.read` | cycle | FULL | governor+executor (auditor: solo lectura) |
 | `evidence.list` | evidence | LITE | todos (lectura) |
 | `evidence.read` | evidence | FULL | todos (lectura) |
 | `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |

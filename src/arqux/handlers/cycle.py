@@ -19,12 +19,15 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..concurrency import reentrant_file_lock
 from ..core.timeutil import now_iso as _now_iso
+from ..cortex.atomic import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
 from ..constants import (
     ARQUX_DIR,
+    BLUEPRINTS_DIR,
     CYCLE_CLOSED,
     CYCLE_OPEN,
     CYCLES_DIR,
@@ -234,6 +237,109 @@ def _has_known_markers(content_body: str, tmpl_markers: dict[int, list[str]]) ->
     return False
 
 
+# ---------------------------------------------------------------------------
+# §3 objectives (T-025) — the cycle closes by objectives, not by last BLP.
+# States are icon-based: [ ] pending · [x] fulfilled · [>] superseded · [-]
+# abandoned; tokens carry evidence/motive/successor.
+# ---------------------------------------------------------------------------
+
+_OBJECTIVE_LINE_RE = re.compile(
+    r"^\s*[-*+]\s+\[([ x>~-])\]\s*\*\*(CYC-OBJ-\d+):\*\*\s*(.*)$",
+    re.MULTILINE,
+)
+_OBJECTIVE_STATUS = {" ": "pending", "x": "fulfilled", ">": "superseded", "-": "abandoned"}
+_CUMPLIDO_RE = re.compile(r"\[cumplido(?::\s*([^\]]*))?\]", re.IGNORECASE)
+_SOBRESEIDO_RE = re.compile(
+    r"\[sobrese[ií]do\s+por\s+(CYC-OBJ-\d+)(?::\s*([^\]]*))?\]", re.IGNORECASE
+)
+_ABANDONADO_RE = re.compile(r"\[abandonado(?::\s*([^\]]*))?\]", re.IGNORECASE)
+
+
+def _cycle_section_text(body: str, section_num: int) -> str:
+    """Body of one manifest section (CYCLE markers first, header fallback)."""
+    m = re.search(
+        rf"<!--\s*CYCLE:{section_num}\s*-->(.*?)<!--\s*/CYCLE:{section_num}\s*-->",
+        body, re.DOTALL,
+    )
+    if m:
+        return m.group(1)
+    h = re.search(
+        rf"(?m)^##\s*§{section_num}:[^\n]*\n(.*?)(?=^##\s*§\d+:|\Z)", body, re.DOTALL
+    )
+    return h.group(1) if h else ""
+
+
+def _parse_objectives(body: str) -> list[dict[str, str]]:
+    """Parse §3 objectives with icon states (T-025).
+
+    ``[ ]`` pending · ``[x]`` fulfilled · ``[>]`` superseded · ``[-]``
+    abandoned. ``[~]`` is tolerated as pending. Tokens:
+    ``[cumplido: evidence]``, ``[sobreseído por CYC-OBJ-M: motive]``,
+    ``[abandonado: motive]``.
+    """
+    objectives: list[dict[str, str]] = []
+    section = _cycle_section_text(body, 3)
+    for m in _OBJECTIVE_LINE_RE.finditer(section):
+        icon, obj_id, text = m.group(1), m.group(2), m.group(3).strip()
+        status = _OBJECTIVE_STATUS.get(icon, "pending")
+        reason = ""
+        successor = ""
+        if status == "fulfilled":
+            tok = _CUMPLIDO_RE.search(text)
+            reason = (tok.group(1) or "").strip() if tok else ""
+        elif status == "superseded":
+            tok = _SOBRESEIDO_RE.search(text)
+            if tok:
+                successor = tok.group(1)
+                reason = (tok.group(2) or "").strip()
+        elif status == "abandoned":
+            tok = _ABANDONADO_RE.search(text)
+            reason = (tok.group(1) or "").strip() if tok else ""
+        clean = _ABANDONADO_RE.sub("", _SOBRESEIDO_RE.sub("", _CUMPLIDO_RE.sub("", text))).strip()
+        objectives.append({
+            "id": obj_id,
+            "text": clean,
+            "status": status,
+            "reason": reason,
+            "successor": successor,
+        })
+    return objectives
+
+
+def _objectives_conformance(objectives: list[dict[str, str]]) -> list[str]:
+    """Structural errors for the §3 objective set (T-025)."""
+    errors: list[str] = []
+    if not objectives:
+        errors.append(
+            "§3 declares no objectives — the cycle closes by objectives; "
+            "declare at least one `- [ ] **CYC-OBJ-N:** <objective — success criterion>`"
+        )
+        return errors
+    ids = [o["id"] for o in objectives]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        errors.append(f"duplicate objective id(s): {', '.join(dupes)}")
+    known = set(ids)
+    for o in objectives:
+        if o["status"] == "superseded":
+            if not o["successor"]:
+                errors.append(
+                    f"{o['id']} is superseded but does not name its successor — "
+                    "`[sobreseído por CYC-OBJ-M: motive]`"
+                )
+            elif o["successor"] == o["id"]:
+                errors.append(f"{o['id']} cannot supersede itself")
+            elif o["successor"] not in known:
+                errors.append(f"{o['id']} is superseded by unknown {o['successor']}")
+            if not o["reason"]:
+                errors.append(f"{o['id']} is superseded without a motive")
+        if o["status"] == "abandoned" and not o["reason"]:
+            errors.append(
+                f"{o['id']} is abandoned without a motive — `[abandonado: motive]`"
+            )
+    return errors
+
+
 def _manifest_body_has_placeholders(text: str) -> list[str]:
     """Check if the manifest body contains template placeholders.
 
@@ -315,7 +421,7 @@ def _write_cycle_manifest(cdir: Path, fm: dict[str, Any]) -> None:
     new_fm_lines.append("---")
 
     new_text = "\n".join(new_fm_lines) + "\n" + body
-    mf.write_text(new_text, encoding="utf-8")
+    atomic_write_text(new_text, str(mf))
 
 
 def create_cycle(
@@ -350,7 +456,7 @@ def create_cycle(
         raw = raw.replace('created_at: ""', f'created_at: "{_now_iso()}"')
         # v0.4.0: explicit draft status.
         raw = raw.replace('status: "open"', 'status: "draft"')
-        (cdir / "MANIFEST.md").write_text(raw, encoding="utf-8")
+        atomic_write_text(raw, str(cdir / "MANIFEST.md"))
 
     fm = {
         "id": cycle_id,
@@ -484,30 +590,170 @@ def current_cycle(path: str | None = None, ctx: PermissionContext | None = None)
     )
 
 
-def _reject_draft_with_placeholders(
+def _reject_with_placeholders(
     cdir: Path, cycle_id: str
 ) -> CortexOUT | None:
-    """BLP-003: a draft cycle must be designed before it can be closed.
+    """A cycle must be designed before it can be closed (BLP-003 / T-024).
 
-    Returns the error OUT when MANIFEST.md still carries template
-    placeholders, ``None`` when the close may proceed.
+    Applies in EVERY status: cycles become ``active`` as soon as a blueprint
+    reaches ready/in_progress, so a draft-only gate was effectively bypassed
+    for the cycles that actually close. Returns the error OUT when
+    MANIFEST.md still carries template placeholders, ``None`` otherwise.
     """
     mf_path = cdir / "MANIFEST.md"
     if not mf_path.exists():
         return None
 
     mf_text = mf_path.read_text(encoding="utf-8")
-    mf_fm = _read_cycle_manifest(cdir)
-    if mf_fm and mf_fm.get("status", "") == CYCLE_DRAFT:
-        placeholders = _manifest_body_has_placeholders(mf_text)
-        if placeholders:
-            return CortexOUT.error(
-                f"cycle {cycle_id} is in draft and MANIFEST.md still has template placeholders. "
-                f"Complete the conversational design first via cycle.synthesize(). "
-                f"Found: {placeholders}",
-                code="INVALID_STATE",
-            )
+    placeholders = _manifest_body_has_placeholders(mf_text)
+    if placeholders:
+        return CortexOUT.error(
+            f"cycle {cycle_id} MANIFEST.md still has template placeholders. "
+            f"Complete the conversational design first via "
+            f"cycle.update(section=N, content=...). Found: {placeholders}",
+            code="INVALID_STATE",
+            remediation="cycle.update(cycle_id=..., section=N, content=...) per pending section",
+        )
     return None
+
+
+def _reject_with_failing_gates(
+    cdir: Path, cycle_id: str
+) -> CortexOUT | None:
+    """Close requires a satisfied §9 quality contract (T-024).
+
+    §9 must declare the exact gate table (``MANIFEST_GATE_KEYS`` rows) and
+    every gate must be true. Prose instead of the table leaves every gate
+    false — that is refused with the remediation, not silently closed.
+    """
+    mf_path = cdir / "MANIFEST.md"
+    if not mf_path.exists():
+        return None
+
+    gates = _read_quality_gates_from_manifest(mf_path.read_text(encoding="utf-8"))
+    if not gates:
+        return CortexOUT.error(
+            f"cycle {cycle_id} MANIFEST.md §9 does not declare the quality gate "
+            "table. Write the exact table via cycle.update(section=9); prose "
+            "leaves every gate false and close is refused.",
+            code="INVALID_STATE",
+            remediation="cycle.update(cycle_id=..., section=9, content=<gate table>)",
+        )
+    failing = sorted(k for k, v in gates.items() if not v)
+    if failing:
+        return CortexOUT.error(
+            f"cycle {cycle_id} quality gates not satisfied: {', '.join(failing)}. "
+            "Satisfy them and set ✅ in §9 before closing.",
+            code="INVALID_STATE",
+            failing_gates=failing,
+            remediation="cycle.update(cycle_id=..., section=9, content=<table with ✅>)",
+        )
+    return None
+
+
+def _reject_with_unresolved_objectives(
+    cdir: Path, cycle_id: str
+) -> tuple[CortexOUT | None, list[str], dict[str, Any]]:
+    """The cycle closes by OBJECTIVES, not by last BLP (T-025).
+
+    Hard errors: §3 without objectives, pending objectives, structurally
+    broken states (duplicate id / missing successor / missing motive),
+    blueprints without an objective (D3) and blueprints referencing an
+    unknown objective. ``fulfilled`` with non-terminal blueprints is a
+    WARNING only — sufficiency is a holistic judgement (D4).
+
+    Returns ``(error_or_none, warnings, summary)``.
+    """
+    mf_path = cdir / "MANIFEST.md"
+    summary: dict[str, Any] = {
+        "objectives_total": 0,
+        "objectives_resolved": 0,
+        "unresolved_objectives": [],
+        "undirected_blps": [],
+    }
+    warnings: list[str] = []
+    if not mf_path.exists():
+        return None, warnings, summary
+
+    text = mf_path.read_text(encoding="utf-8")
+    parts = text.split("---", 2)
+    body = parts[2] if len(parts) >= 3 else text
+    objectives = _parse_objectives(body)
+
+    from ..sync_cycle_manifest import _scan_cycle_blueprints
+
+    _, bp_rows = _scan_cycle_blueprints(cdir / BLUEPRINTS_DIR)
+    known = {o["id"] for o in objectives}
+    undirected = [r["id"] for r in bp_rows if not r.get("objective")]
+    unknown_refs = [
+        (r["id"], r["objective"])
+        for r in bp_rows
+        if r.get("objective") and r["objective"] not in known
+    ]
+    pending = [o["id"] for o in objectives if o["status"] == "pending"]
+    summary.update({
+        "objectives_total": len(objectives),
+        "objectives_resolved": sum(1 for o in objectives if o["status"] != "pending"),
+        "unresolved_objectives": pending,
+        "undirected_blps": undirected,
+    })
+
+    errors = _objectives_conformance(objectives)
+    if pending:
+        errors.append(
+            f"cycle {cycle_id} has unresolved objectives: {', '.join(pending)} — "
+            "mark each one [x] fulfilled, [>] superseded or [-] abandoned in §3"
+        )
+    if undirected:
+        errors.append(
+            f"cycle {cycle_id} has blueprints with no objective: {', '.join(undirected)} — "
+            "every blueprint in a cycle must declare its objective "
+            "(blueprint.frontmatter.update(objective='CYC-OBJ-N'))"
+        )
+    for bp_id, ref in unknown_refs:
+        errors.append(
+            f"{bp_id} references unknown objective {ref} — declare it in §3 "
+            "or fix the blueprint link"
+        )
+    for o in objectives:
+        if o["status"] != "fulfilled":
+            continue
+        open_bps = [
+            r["id"]
+            for r in bp_rows
+            if r.get("objective") == o["id"] and r.get("status") not in ("done", "cancelled")
+        ]
+        if open_bps:
+            warnings.append(
+                f"{o['id']} is fulfilled but its blueprints are not all done: "
+                f"{', '.join(open_bps)} — holistic judgement: confirm the objective "
+                "is truly met before closing"
+            )
+
+    if errors:
+        return (
+            CortexOUT.error("; ".join(errors), code="INVALID_STATE", errors=errors),
+            warnings,
+            summary,
+        )
+    return None, warnings, summary
+
+
+def _close_preflight(cdir: Path, cycle_id: str) -> tuple[list[CortexOUT], list[str], dict[str, Any]]:
+    """Run every close preflight and collect errors/warnings (T-024/T-025)."""
+    errors: list[CortexOUT] = []
+    warnings: list[str] = []
+    for check in (_reject_with_placeholders, _reject_with_failing_gates):
+        err = check(cdir, cycle_id)
+        if err is not None:
+            errors.append(err)
+    objectives_error, objective_warnings, summary = _reject_with_unresolved_objectives(
+        cdir, cycle_id
+    )
+    if objectives_error is not None:
+        errors.append(objectives_error)
+    warnings.extend(objective_warnings)
+    return errors, warnings, summary
 
 
 def _scan_tasks(
@@ -709,8 +955,15 @@ def close_cycle(
     summary: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    dry_run: bool = False,
 ) -> CortexOUT:
-    """Close a cycle with automatic lesson generation."""
+    """Close a cycle with automatic lesson generation.
+
+    T-025: the cycle closes by OBJECTIVES — every §3 objective must be
+    terminal (fulfilled/superseded/abandoned) and every blueprint must
+    declare its objective. ``dry_run=True`` returns the verdict without
+    writing anything.
+    """
     ctx = enforce_ctx(ctx, "cycle.close")
     root = _resolve_cycle_root(cycle_id, path)
     if root[0] is None:
@@ -721,10 +974,28 @@ def close_cycle(
     if not cdir.exists():
         return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
 
-    # BLP-003: If cycle is in draft, validate no placeholders in manifest
-    draft_error = _reject_draft_with_placeholders(cdir, cycle_id)
-    if draft_error is not None:
-        return draft_error
+    # T-024/T-025: preflight in EVERY status — placeholders, §9 gates and
+    # unresolved objectives block the close with the exact remediation.
+    errors, warnings, objective_summary = _close_preflight(cdir, cycle_id)
+
+    if dry_run:
+        return CortexOUT.work(
+            f"cycle.close dry_run id={cycle_id} would_close={not errors}",
+            cycle_id=cycle_id,
+            dry_run=True,
+            would_close=not errors,
+            errors=[err.message for err in errors],
+            warnings=warnings,
+            **objective_summary,
+        )
+
+    if errors:
+        first = errors[0]
+        if len(errors) > 1:
+            first.fields["other_errors"] = [err.message for err in errors[1:]]
+        if warnings:
+            first.fields["warnings"] = warnings
+        return first
 
     tasks_dir = cdir / TASKS_DIR
     now = _now_iso()
@@ -774,6 +1045,8 @@ def close_cycle(
         learning_scan=learning_scan["status"],
         learning_candidates=len(learning_scan.get("candidates", [])),
         seal_sha256=seal_sha256,
+        warnings=warnings,
+        **objective_summary,
     instruction="Review cortex.learn candidates; apply elevations only with Architect approval.",
         )
 
@@ -891,6 +1164,95 @@ def _resolve_cycle_root(cycle_id: str, path: str | None = None) -> tuple[Path | 
     )
 
 
+#: Machine-facing markdown contract per MANIFEST section (T-024). Returned as
+#: ``next_section.format_contract`` so the agent writes the exact shape the
+#: lifecycle reads (``_read_quality_gates_from_manifest``, ``close`` preflight,
+#: placeholder detection) instead of paraphrasing the template prose. English
+#: per AXM:agent_lang. Keep in sync with CYCLE_MANIFEST_TEMPLATE.md and
+#: ``sync_cycle_manifest.MANIFEST_GATE_KEYS``.
+_CYCLE_SECTION_FORMAT_CONTRACTS: dict[int, str] = {
+    1: (
+        "Purpose: prose stating why this cycle exists, with its evidence. "
+        "Concrete and verifiable — this is what §9 `has_clear_purpose` checks."
+    ),
+    2: (
+        "Scope: `**Dentro:**` bullet list followed by `**Fuera:**` bullet "
+        "list — what the cycle covers and what it explicitly excludes."
+    ),
+    3: (
+        "Objectives — the cycle closes by these: one checkbox per objective — "
+        "`- [ ] **CYC-OBJ-N:** <objective — success criterion>`. Terminal states: "
+        "`[x]` fulfilled (`[cumplido: evidence]`), `[>]` superseded "
+        "(`[sobreseído por CYC-OBJ-M: motive]`), `[-]` abandoned "
+        "(`[abandonado: motive]`). cycle.close refuses while any objective is "
+        "pending; every blueprint declares exactly one objective "
+        "(`objective: CYC-OBJ-N`)."
+    ),
+    4: (
+        "Guidelines: numbered list `1.` `2.` — non-negotiable operating rules "
+        "for every blueprint in this cycle."
+    ),
+    5: (
+        "Control points: bullet list `- CP-NN: <checkpoint — evidence>` — the "
+        "gates where progress is verified."
+    ),
+    6: (
+        "Auto-derived: the blueprint index is regenerated by reconcile from "
+        "the cycle's blueprints. Do not write this section."
+    ),
+    7: (
+        "Auto-derived: state and metrics are regenerated by reconcile. "
+        "Do not write this section."
+    ),
+    8: (
+        "Cycle rules: prose or bullet list — the operating rules that apply "
+        "to every blueprint (definition of done, review gates)."
+    ),
+    9: (
+        "Quality contract: markdown table `| Compuerta | Estado |` with EXACTLY "
+        "these rows — `| has_clear_purpose | ✅ |`, "
+        "`| has_explicit_scope | ✅ |`, "
+        "`| has_measurable_objectives | ✅ |`, "
+        "`| has_operational_guidelines | ✅ |`, "
+        "`| has_control_points | ✅ |`, `| aligns_with_project | ✅ |`. "
+        "Set ☐→✅ only when truly satisfied; prose instead of the table "
+        "leaves every gate false and blocks cycle.close."
+    ),
+}
+
+_GENERIC_CYCLE_FORMAT_CONTRACT = (
+    "Follow the template skeleton for this section exactly — preserve bullet "
+    "and table structure; replace every `_..._` marker with real content."
+)
+
+
+def _cycle_format_contract(section_num: int) -> str:
+    """Return the markdown contract the lifecycle requires for *section_num*."""
+    return _CYCLE_SECTION_FORMAT_CONTRACTS.get(section_num, _GENERIC_CYCLE_FORMAT_CONTRACT)
+
+
+def _cycle_template_section(root: Path, section_num: int) -> str:
+    """Body of one section from CYCLE_MANIFEST_TEMPLATE.md (best effort)."""
+    template_path = _find_workspace_template(root, "CYCLE_MANIFEST_TEMPLATE.md")
+    if template_path is None:
+        template_path = Path(__file__).resolve().parent.parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
+    try:
+        text = template_path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.search(
+        rf"^## §{section_num}:[^\n]*\n(.*?)(?=^## §\d+:|\Z)",
+        text, re.MULTILINE | re.DOTALL,
+    )
+    if not m:
+        return ""
+    # The template carries its own CYCLE markers; strip them so an agent
+    # copying the skeleton into cycle.update() content never trips the
+    # "markers are owned by the manifest" guard.
+    cleaned = re.sub(r"<!--\s*/?\s*CYCLE:\d+\s*-->[ \t]*\n?", "", m.group(1))
+    return cleaned.strip()
+
+
 def synthesize_cycle(
     cycle_id: str,
     content: str | None = None,
@@ -939,7 +1301,6 @@ def synthesize_cycle(
     parts = text.split("---", 2)
     if len(parts) < 3:
         return CortexOUT.error("invalid MANIFEST.md format", code="INVALID_STATE")
-    fm_text = parts[1]
     body = parts[2]
 
     # Parse template markers once for marker-based replacement
@@ -960,16 +1321,52 @@ def synthesize_cycle(
                 "quality_gate": gate,
             })
         pending = [s["section"] for s in section_info if s["pending"] and not s["auto_populated"]]
+        # T-024: §9 stays actionable until the gate table is declared AND
+        # every gate is ✅ — prose or ☐ rows keep it as the next section.
+        gate_values = _read_quality_gates_from_manifest(body)
+        gates_ready = bool(gate_values) and all(gate_values.values())
+        next_id = next(
+            (s["section"] for s in section_info if s["pending"] and not s["auto_populated"]),
+            None,
+        )
+        if next_id is None and not gates_ready:
+            next_id = "$9"
+        next_section = None
+        if next_id is not None:
+            snum = int(next_id.lstrip("$"))
+            next_section = {
+                "section_id": next_id,
+                "template": _cycle_template_section(root, snum),
+                "pending_markers": next(
+                    (s["pending_markers"] for s in section_info if s["section"] == next_id), []
+                ),
+                "format_contract": _cycle_format_contract(snum),
+            }
+        sections_pending = {
+            s["section"]: s["pending_markers"] for s in section_info if s["pending"]
+        }
         return CortexOUT.work(
             f"cycle.synthesize guide id={cycle_id} pending={len(pending)}",
             cycle_id=cycle_id,
             mode="guide",
+            next_section=next_section,
             sections=section_info,
+            sections_pending=sections_pending,
             pending_sections=pending,
             format="$N:{content}",
-            hint="Pass content with $N:{...} sections. $6/$7 are auto-populated; $9 contains quality gates.",
+            hint=(
+                "Write ONE section per call via cycle.update(section=N, content=...). "
+                "$6/$7 are auto-populated by reconcile; §9 carries the quality gates."
+            ),
         )
 
+    warnings: list[str] = []
+    if content is not None and str(content).strip():
+        warnings.append(
+            "CONTENT_DEPRECATED: bulk $1..$9 content still writes for compatibility; "
+            "the sanctioned path is cycle.update(section=N) per section "
+            "(guide mode returns next_section + format_contract)."
+        )
     sections = parse_content_sections(content)
     if not sections:
         from .blueprint._synthesize_common import no_sections_hint
@@ -986,43 +1383,10 @@ def synthesize_cycle(
             unknown_sections=sorted(unknown),
             valid_sections=[f"${i}" for i in range(1, 10)],
         )
-    sections_written = []
-    for sid, section_body in sections.items():
-        try:
-            snum = int(sid)
-            if snum < 1 or snum > 9:
-                continue
-        except ValueError:
-            continue
-
-        # Check if content contains known markers → marker-level replacement
-        known_markers = tmpl_markers.get(snum, [])
-        marker_map: dict[str, str] = {}
-        for marker in known_markers:
-            if marker in section_body:
-                # Extract value after "→" or after the marker itself
-                after_marker = section_body.split(marker, 1)[1].strip()
-                # Remove leading → or : if present
-                if after_marker.startswith("→") or after_marker.startswith(":"):
-                    after_marker = after_marker[1:].strip()
-                # If there's a quoted value, extract it
-                if after_marker and after_marker[0] in ('"', "'"):
-                    end_quote = after_marker.find(after_marker[0], 1)
-                    if end_quote > 1:
-                        after_marker = after_marker[1:end_quote]
-                marker_map[marker] = after_marker
-
-        if marker_map:
-            # Marker-level replacement: replace each marker in the manifest
-            body = _replace_markers_in_section(body, snum, marker_map)
-            sections_written.append(f"{sid}(markers)")
-        else:
-            # No known markers — replace entire section (backward compat)
-            body = _replace_manifest_section(body, snum, section_body.strip())
-            sections_written.append(sid)
-
-    new_text = f"---{fm_text}---\n{body}"
-    mf.write_text(new_text, encoding="utf-8")
+    try:
+        sections_written = _apply_bulk_sections(mf, sections, tmpl_markers)
+    except ValueError as exc:
+        return CortexOUT.error(str(exc), code="INVALID_STATE")
 
     reconcile_cycle(root, cycle_id)
 
@@ -1031,7 +1395,61 @@ def synthesize_cycle(
         cycle_id=cycle_id,
         sections_written=sections_written,
         path=str(mf),
+        warnings=warnings,
     )
+
+
+def _apply_bulk_sections(
+    mf: Path, sections: dict[str, str], tmpl_markers: dict[int, list[str]]
+) -> list[str]:
+    """Bulk ``$N:{...}`` write — deprecated path, kept for compatibility (T-024).
+
+    Holds the manifest lock and re-reads inside it so a bulk write never
+    clobbers a concurrent ``cycle.update``; the write itself is atomic.
+    """
+    with reentrant_file_lock(mf.with_name(mf.name + ".lock")):
+        text = mf.read_text(encoding="utf-8")
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            raise ValueError("invalid MANIFEST.md format")
+        fm_text, body = parts[1], parts[2]
+        sections_written: list[str] = []
+        for sid, section_body in sections.items():
+            try:
+                snum = int(sid)
+                if snum < 1 or snum > 9:
+                    continue
+            except ValueError:
+                continue
+
+            # Check if content contains known markers → marker-level replacement
+            known_markers = tmpl_markers.get(snum, [])
+            marker_map: dict[str, str] = {}
+            for marker in known_markers:
+                if marker in section_body:
+                    # Extract value after "→" or after the marker itself
+                    after_marker = section_body.split(marker, 1)[1].strip()
+                    # Remove leading → or : if present
+                    if after_marker.startswith("→") or after_marker.startswith(":"):
+                        after_marker = after_marker[1:].strip()
+                    # If there's a quoted value, extract it
+                    if after_marker and after_marker[0] in ('"', "'"):
+                        end_quote = after_marker.find(after_marker[0], 1)
+                        if end_quote > 1:
+                            after_marker = after_marker[1:end_quote]
+                    marker_map[marker] = after_marker
+
+            if marker_map:
+                # Marker-level replacement: replace each marker in the manifest
+                body = _replace_markers_in_section(body, snum, marker_map)
+                sections_written.append(f"{sid}(markers)")
+            else:
+                # No known markers — replace entire section (backward compat)
+                body = _replace_manifest_section(body, snum, section_body.strip())
+                sections_written.append(sid)
+
+        atomic_write_text(f"---{fm_text}---\n{body}", str(mf))
+        return sections_written
 
 
 def _replace_manifest_section(manifest_text: str, section_num: int, new_content: str) -> str:
@@ -1066,13 +1484,205 @@ def _replace_manifest_section(manifest_text: str, section_num: int, new_content:
     return manifest_text
 
 
+def update_cycle_section(
+    cycle_id: str,
+    section: int | str,
+    content: str,
+    *,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Write ONE MANIFEST.md section deterministically (T-024, BLP parity).
+
+    Replaces the section body inside its ``<!-- CYCLE:N -->`` markers (or
+    under its ``## §N:`` header) with guard rails: marker literals and
+    section headers are refused in the content, marker parity/balance is
+    re-checked after the replace, and the whole read-modify-write runs under
+    the manifest lock with an atomic persist.
+    """
+    ctx = enforce_ctx(ctx, "cycle.update")
+    root = _resolve_cycle_root(cycle_id, path)
+    if root[0] is None:
+        return CortexOUT.error(root[1], code="NOT_FOUND")
+    root = root[0]
+    cdir = cycle_dir(root, cycle_id)
+    if not cdir.exists():
+        return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
+    mf = cdir / "MANIFEST.md"
+    if not mf.exists():
+        return CortexOUT.error("MANIFEST.md not found", code="NOT_FOUND")
+
+    from ..timelog_capture import require_open_cycle
+
+    rejection = require_open_cycle(root, cycle_id, action="cycle.update")
+    if rejection:
+        return CortexOUT.error(
+            rejection["message"], code=rejection["code"],
+            remediation=rejection.get("remediation"),
+        )
+
+    sec = str(section).lstrip("§$").strip()
+    if not sec.isdigit() or not 1 <= int(sec) <= 9:
+        return CortexOUT.error(
+            f"invalid section {section!r}; valid sections are 1..9", code="INVALID_ARGS"
+        )
+    snum = int(sec)
+    body_text = str(content or "").strip()
+    if not body_text:
+        return CortexOUT.error("content is required", code="INVALID_ARGS")
+    if re.search(r"<!--\s*/?\s*CYCLE:\d+\s*-->", body_text):
+        return CortexOUT.error(
+            "content must not contain CYCLE marker literals — markers are owned by the manifest",
+            code="VALIDATION",
+        )
+    if re.search(r"(?m)^##\s*§\d+", body_text):
+        return CortexOUT.error(
+            "content must not contain section headers (## §N:) — write the section body only",
+            code="VALIDATION",
+        )
+    if snum == 3:
+        # T-025: §3 is the objective contract — validate its structure here,
+        # not at close time, so the write that introduces the defect fails.
+        objective_errors = _objectives_conformance(
+            _parse_objectives(f"<!-- CYCLE:3 -->\n{body_text}\n<!-- /CYCLE:3 -->")
+        )
+        if objective_errors:
+            return CortexOUT.error(
+                "§3 objective conformance failed: " + "; ".join(objective_errors),
+                code="VALIDATION",
+                errors=objective_errors,
+            )
+
+    with reentrant_file_lock(mf.with_name(mf.name + ".lock")):
+        text = mf.read_text(encoding="utf-8")
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            return CortexOUT.error("invalid MANIFEST.md format", code="INVALID_STATE")
+        fm_text, body = parts[1], parts[2]
+        has_marker = re.search(rf"<!--\s*CYCLE:{snum}\s*-->", body)
+        has_header = re.search(rf"(?m)^##\s*§{snum}:", body)
+        if not has_marker and not has_header:
+            return CortexOUT.error(
+                f"section §{snum} not found in MANIFEST.md", code="NOT_FOUND"
+            )
+        ids_before = sorted(set(re.findall(r"<!--\s*CYCLE:(\d+)\s*-->", body)))
+        opens_before = len(re.findall(r"<!--\s*CYCLE:\d+\s*-->", body))
+        new_body = _replace_manifest_section(body, snum, body_text)
+        ids_after = sorted(set(re.findall(r"<!--\s*CYCLE:(\d+)\s*-->", new_body)))
+        opens_after = len(re.findall(r"<!--\s*CYCLE:\d+\s*-->", new_body))
+        closes_after = len(re.findall(r"<!--\s*/CYCLE:\d+\s*-->", new_body))
+        if (
+            ids_after != ids_before
+            or opens_after != opens_before
+            or opens_after != closes_after
+        ):
+            return CortexOUT.error(
+                "refusing to write: CYCLE markers changed or unbalanced after the update",
+                code="VALIDATION",
+                markers_before=ids_before,
+                markers_after=ids_after,
+            )
+        atomic_write_text(f"---{fm_text}---\n{new_body}", str(mf))
+
+    reconcile_cycle(root, cycle_id)
+
+    return CortexOUT.work(
+        f"cycle.update ok id={cycle_id} section={snum}",
+        cycle_id=cycle_id,
+        section=str(snum),
+        path=str(mf),
+        bytes_written=len(body_text.encode("utf-8")),
+        markers_ok=True,
+    )
+
+
+def read_cycle(
+    cycle_id: str,
+    *,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Read a cycle's MANIFEST.md (frontmatter + body + sections) — read-only."""
+    root = _resolve_cycle_root(cycle_id, path)
+    if root[0] is None:
+        return CortexOUT.error(root[1], code="NOT_FOUND")
+    root = root[0]
+    cdir = cycle_dir(root, cycle_id)
+    if not cdir.exists():
+        return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
+    mf = cdir / "MANIFEST.md"
+    if not mf.exists():
+        return CortexOUT.error("MANIFEST.md not found", code="NOT_FOUND")
+
+    text = mf.read_text(encoding="utf-8")
+    frontmatter = _read_cycle_manifest(cdir) or {}
+    parts = text.split("---", 2)
+    body = parts[2].lstrip("\n") if len(parts) >= 3 else text
+    sections: dict[str, str] = {}
+    for snum in range(1, 10):
+        m = re.search(
+            rf"<!--\s*CYCLE:{snum}\s*-->(.*?)<!--\s*/CYCLE:{snum}\s*-->",
+            body, re.DOTALL,
+        )
+        if m:
+            sections[str(snum)] = m.group(1).strip()
+            continue
+        h = re.search(
+            rf"(?m)^##\s*§{snum}:[^\n]*\n(.*?)(?=^##\s*§\d+:|\Z)", body, re.DOTALL
+        )
+        if h:
+            sections[str(snum)] = h.group(1).strip()
+    markers_ok = len(re.findall(r"<!--\s*CYCLE:\d+\s*-->", body)) == len(
+        re.findall(r"<!--\s*/CYCLE:\d+\s*-->", body)
+    )
+
+    # T-025: objectives with their blueprints — the closure contract.
+    objectives = _parse_objectives(body)
+    from ..sync_cycle_manifest import _scan_cycle_blueprints
+
+    _, bp_rows = _scan_cycle_blueprints(cdir / BLUEPRINTS_DIR)
+    by_objective: dict[str, list[dict[str, str]]] = {}
+    for row in bp_rows:
+        ref = row.get("objective") or ""
+        if ref:
+            by_objective.setdefault(ref, []).append(
+                {"id": row["id"], "status": row["status"]}
+            )
+    for objective in objectives:
+        objective["blps"] = by_objective.get(objective["id"], [])
+
+    return CortexOUT.work(
+        f"cycle.read ok id={cycle_id}",
+        cycle_id=cycle_id,
+        status=str(frontmatter.get("status", "")),
+        frontmatter=frontmatter,
+        body=body,
+        sections=sections,
+        markers_ok=markers_ok,
+        objectives=objectives,
+        blueprints=[
+            {"id": r["id"], "status": r["status"], "objective": r.get("objective", "")}
+            for r in bp_rows
+        ],
+        undirected_blps=[r["id"] for r in bp_rows if not r.get("objective")],
+        path=str(mf),
+    )
+
+
 def _read_quality_gates_from_manifest(manifest_text: str) -> dict[str, bool]:
-    """Extract quality gates from MANIFEST.md body. Reads §9 table."""
+    """Extract quality gates from MANIFEST.md body. Reads §9 table.
+
+    Only rows whose second cell is a gate value (✅/☐/true/false) count —
+    the ``| Compuerta | Estado |`` header and any prose rows are skipped
+    instead of becoming fake gates (T-024).
+    """
     gates: dict[str, bool] = {}
     m = re.search(r"## §9:.*?\n((?:\|.*?\n)+)", manifest_text, re.DOTALL)
     if not m:
         return gates
     table = m.group(1)
+    truthy = ("✅", "true", "☑", "☒")
+    falsey = ("☐", "false")
     for line in table.strip().splitlines():
         line = line.strip()
         if not line.startswith("|") or "---" in line:
@@ -1080,8 +1690,10 @@ def _read_quality_gates_from_manifest(manifest_text: str) -> dict[str, bool]:
         cells = [c.strip() for c in line.split("|")[1:-1]]
         if len(cells) >= 2:
             name = cells[0].strip()
-            val = cells[1].strip()
-            gates[name] = val in ("✅", "true", "☑", "☒")
+            val = cells[1].strip().lower()
+            if val not in truthy + falsey:
+                continue
+            gates[name] = val in truthy
     return gates
 
 
@@ -1128,8 +1740,10 @@ handler_schemas = [
     {"name": "cycle.create", "fn": create_cycle, "description": "Open a new cycle in the active project.", "input_schema": {"type": "object", "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "cycle.list", "fn": list_cycles, "description": "List cycles in the active project.", "input_schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "closed"]}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "cycle.current", "fn": current_cycle, "description": "Get the currently active cycle.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
-    {"name": "cycle.close", "fn": close_cycle, "description": "Close a cycle (no new tasks can be added).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "summary": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
+    {"name": "cycle.close", "fn": close_cycle, "description": "Close a cycle. The cycle closes by OBJECTIVES (T-025): every §3 objective must be terminal ([x] fulfilled / [>] superseded / [-] abandoned) and every blueprint must declare its objective; placeholders and unsatisfied §9 gates also block. dry_run=true returns the verdict without writing.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "summary": {"type": "string"}, "dry_run": {"type": "boolean", "default": False, "description": "Return the preflight verdict (would_close, errors, warnings) without writing."}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
     {"name": "cycle.reopen", "fn": reopen_cycle, "description": "Reopen a closed cycle so its manifest can be amended.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
-    {"name": "cycle.synthesize", "fn": synthesize_cycle, "description": "Populate a cycle's MANIFEST.md sections in a single call. Pass content as $N:{...} sections ($1..$9); omit content for guide mode showing pending sections, auto-populated sections ($6,$7), and quality gates ($9).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "content": {"type": "string"}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
+    {"name": "cycle.synthesize", "fn": synthesize_cycle, "description": "GUIDE MODE: returns next_section (section_id, template, pending_markers, format_contract — the exact markdown shape the lifecycle requires) plus sections_pending; $6/$7 are auto-populated by reconcile and §9 carries the quality gates. Write ONE section per call via cycle.update(section=N). Bulk $1..$9 content still writes for compatibility but is DEPRECATED (CONTENT_DEPRECATED).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "content": {"type": "string", "description": "Deprecated bulk $N:{...} sections. Prefer cycle.update(section=N) per section."}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
+    {"name": "cycle.update", "fn": update_cycle_section, "description": "Write ONE MANIFEST.md section deterministically (BLP parity): replaces the body inside its <!-- CYCLE:N --> markers (or under its ## §N: header), refuses marker literals/section headers in the content, re-checks marker parity/balance, and persists atomically under the manifest lock. Content is the section BODY only.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "section": {"type": "integer", "description": "Section number 1..9 (accepts '§N'/'$N')."}, "content": {"type": "string", "description": "Section body (no ## §N: header, no CYCLE markers)."}, "path": {"type": "string"}}, "required": ["cycle_id", "section", "content"]}},
+    {"name": "cycle.read", "fn": read_cycle, "description": "Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
 ]
 

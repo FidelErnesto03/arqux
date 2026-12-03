@@ -129,10 +129,10 @@ def arqux_env(request, tmp_path, monkeypatch):
     result = create_cycle(name="CYCLE-TEST", path=str(proj_root), ctx=gov_ctx)
     cycle_id = result.fields["cycle_id"]
 
-    synthesize_cycle(cycle_id=cycle_id, content="$1:{Test purpose}$2:{Test scope: inside, outside}$3:{CYC-OBJ-1: Test objective}$4:{Test guideline}$5:{Test checkpoint}$6:{BLP index}$7:{Metrics: 0}$8:{Test rule}$9:{Gates}", path=str(proj_root), ctx=gov_ctx)
+    synthesize_cycle(cycle_id=cycle_id, content="$1:{Test purpose}$2:{Test scope: inside, outside}$3:{- [x] **CYC-OBJ-1:** Test objective — fixture [cumplido: fixture]}$4:{Test guideline}$5:{Test checkpoint}$6:{BLP index}$7:{Metrics: 0}$8:{Test rule}$9:{| Compuerta | Estado |\n|---|---|\n| has_clear_purpose | ✅ |\n| has_explicit_scope | ✅ |\n| has_measurable_objectives | ✅ |\n| has_operational_guidelines | ✅ |\n| has_control_points | ✅ |\n| aligns_with_project | ✅ |}", path=str(proj_root), ctx=gov_ctx)
 
     # BLP-003: mature_cycle removed. Cycles stay in draft (normal active state).
-    result = create_blueprint(obj="test BLP", path=str(proj_root), ctx=gov_ctx)
+    result = create_blueprint(obj="test BLP", objective="CYC-OBJ-1", path=str(proj_root), ctx=gov_ctx)
     bp_id = result.fields["blueprint_id"]
 
     @dataclass

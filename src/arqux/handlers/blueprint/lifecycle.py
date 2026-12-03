@@ -104,8 +104,17 @@ def create_blueprint(
     cycle: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    objective: str | None = None,
 ) -> CortexOUT:
-    """Create a new Blueprint from BLP_TEMPLATE.md."""
+    """Create a new Blueprint from BLP_TEMPLATE.md.
+
+    T-025: ``objective`` (``CYC-OBJ-N``) is the cycle objective this
+    blueprint serves — one blueprint is directed by exactly one objective.
+    """
+    if objective is not None and objective != "" and not re.fullmatch(r"CYC-OBJ-\d+", objective):
+        return CortexOUT.error(
+            f"invalid objective {objective!r}; expected CYC-OBJ-N", code="INVALID_ARGS"
+        )
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
@@ -183,6 +192,8 @@ def create_blueprint(
     body = template_text.replace('blueprint_id: ""', f'blueprint_id: "{bp_id}"')
     body = body.replace('title: ""', f'title: "{obj}"')
     body = body.replace('cycle: ""', f'cycle: "{cycle_id}"')
+    if objective:
+        body = body.replace('objective: ""', f'objective: "{objective}"')
     body = body.replace('governor: ""', f'governor: "{gov}"')
     body = body.replace('created_at: ""', f'created_at: "{_now_iso()}"')
     body = body.replace("# BLP-NNN: Título", f"# {bp_id}: {obj}")

@@ -51,7 +51,7 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
 ┌─────────────────────────────────────────────────────────┐
 │      Handler Registry — src/arqux/handlers/ (19 modules) │
 │  blueprint 16 · cortex 24 · session 9 · loop 9 · task 8  │
-│  cycle 6 · protocol 5 · project 6 · timelog 5 · issue 4  │
+│  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8 · indicators 5   │
 └────────────┬────────────────────────────────────────────┘

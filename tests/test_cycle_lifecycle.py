@@ -129,12 +129,14 @@ _placeholder_
 _placeholder_
 
 ## §9: Contrato de Calidad
-| has_clear_purpose | ☐ |
-| has_explicit_scope | ☐ |
-| has_measurable_objectives | ☐ |
-| has_operational_guidelines | ☐ |
-| has_control_points | ☐ |
-| aligns_with_project | ☐ |
+| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| has_explicit_scope | ✅ |
+| has_measurable_objectives | ✅ |
+| has_operational_guidelines | ✅ |
+| has_control_points | ✅ |
+| aligns_with_project | ✅ |
 """
 
 
@@ -320,7 +322,7 @@ name: close-ph
 status: draft
 ---
 ## §1: Propósito
-_¿Por qué existe este ciclo?_
+_¿Por qué existe este ciclo? ¿Qué problema aborda dentro del proyecto?_
 
 ## §2: Alcance
 - _Ítem 1_
@@ -352,13 +354,32 @@ Validar ciclo de vida simplificado
 
 ## §2: Alcance
 - Tests automatizados
+
+## §3: Objetivos
+
+<!-- CYCLE:3 -->
+- [x] **CYC-OBJ-1:** Fixture objective [cumplido: fixture]
+<!-- /CYCLE:3 -->
+
+## §9: Contrato de Calidad
+
+<!-- CYCLE:9 -->
+| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| has_explicit_scope | ✅ |
+| has_measurable_objectives | ✅ |
+| has_operational_guidelines | ✅ |
+| has_control_points | ✅ |
+| aligns_with_project | ✅ |
+<!-- /CYCLE:9 -->
 """, encoding="utf-8")
 
         result = close_cycle("close-clean", summary="Clean close", path=str(temp_project))
         assert result.profile == "OUT-WORK"
         assert result.fields.get("status") == CYCLE_CLOSED
 
-    def test_close_ready_accepts_without_placeholder_check(self, temp_project, monkeypatch):
+    def test_close_ready_with_placeholders_is_rejected(self, temp_project, monkeypatch):
         """cycle.close works directly when cycle is already ready (legacy compat)."""
         monkeypatch.chdir(temp_project)
         from arqux.core.state._project import find_project_root
@@ -373,12 +394,15 @@ name: close-ready
 status: ready
 ---
 ## §1: Propósito
-Already ready cycle
+_¿Por qué existe este ciclo? ¿Qué problema aborda dentro del proyecto?_
 """, encoding="utf-8")
 
+        # T-024: the placeholder preflight applies in EVERY status — a ready
+        # cycle with template placeholders is refused, never silently closed.
         result = close_cycle("close-ready", summary="Close ready cycle", path=str(temp_project))
-        assert result.profile == "OUT-WORK"
-        assert result.fields.get("status") == CYCLE_CLOSED
+        assert result.profile == "OUT-ERROR"
+        assert "INVALID_STATE" in str(result.fields.get("code", ""))
+        assert "placeholder" in result.message.lower()
 
 
 class TestCloseCycle:
@@ -397,6 +421,25 @@ status: draft
 ---
 ## §1: Propósito
 Test cycle
+
+## §3: Objetivos
+
+<!-- CYCLE:3 -->
+- [x] **CYC-OBJ-1:** Fixture objective [cumplido: fixture]
+<!-- /CYCLE:3 -->
+
+## §9: Contrato de Calidad
+
+<!-- CYCLE:9 -->
+| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| has_explicit_scope | ✅ |
+| has_measurable_objectives | ✅ |
+| has_operational_guidelines | ✅ |
+| has_control_points | ✅ |
+| aligns_with_project | ✅ |
+<!-- /CYCLE:9 -->
 """, encoding="utf-8")
         return cycle_name, cdir
 
@@ -421,6 +464,7 @@ Test cycle
 blueprint_id: "BLP-099"
 status: "in_progress"
 cycle: "close-bp"
+objective: "CYC-OBJ-1"
 ---
 
 # BLP-099: Test
@@ -539,7 +583,7 @@ class TestFullCycleLifecycleSimplified:
         content = (
             "$1:{Propósito completo del ciclo de prueba}\n"
             "$2:{Dentro: tests de ciclo. Fuera: cambios en producción}\n"
-            "$3:{CYC-OBJ-1: Validar w12}\n"
+            "$3:{- [x] **CYC-OBJ-1:** Validar w12 [cumplido: fixture]}\n"
             "$4:{Directriz 1: Todo BLP debe tener tests}\n"
             "$5:{CP-01: Revisión de diseño al 50%}\n"
             "$8:{Regla 1: No modificar templates}"
@@ -891,6 +935,25 @@ status: "draft"
 ---
 ## §1: Propósito
 Test content without placeholders
+
+## §3: Objetivos
+
+<!-- CYCLE:3 -->
+- [x] **CYC-OBJ-1:** Fixture objective [cumplido: fixture]
+<!-- /CYCLE:3 -->
+
+## §9: Contrato de Calidad
+
+<!-- CYCLE:9 -->
+| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| has_explicit_scope | ✅ |
+| has_measurable_objectives | ✅ |
+| has_operational_guidelines | ✅ |
+| has_control_points | ✅ |
+| aligns_with_project | ✅ |
+<!-- /CYCLE:9 -->
 """, encoding="utf-8")
 
         result = close_cycle("CLOSE-TEST", summary="Test close", path=str(temp_project))

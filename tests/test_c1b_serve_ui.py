@@ -415,3 +415,11 @@ def test_cycle_manifest_rejects_traversal(tmp_path, monkeypatch):
         _dispatch("cycle_manifest", {"path": "proj", "cycle": "../etc"}, str(ws), _dispatch_ctx())
     with pytest.raises(_LockError):
         _dispatch("cycle_manifest", {"path": "../outside", "cycle": "CYCLE-01"}, str(ws), _dispatch_ctx())
+
+
+def test_cycle_read_is_allowlisted():
+    """T-024: cycle.read is exposed read-only through the portal allowlist."""
+    from arqux.serve_ui import READ_ALLOWLIST
+
+    assert READ_ALLOWLIST.get("cycle_read") == "cycle.read"
+    assert READ_ALLOWLIST.get("cycle_manifest") == "__manifest__"

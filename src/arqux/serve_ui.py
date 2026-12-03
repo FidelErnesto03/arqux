@@ -103,6 +103,7 @@ READ_ALLOWLIST: dict[str, str] = {
     "cortex_corpus_query": "cortex.corpus.query",
     "blueprint_list": "blueprint.list",
     "blueprint_read": "blueprint.read",
+    "cycle_read": "cycle.read",
     "task_list": "task.list",
     "task_read": "task.read",
     "session_status": "session.status",

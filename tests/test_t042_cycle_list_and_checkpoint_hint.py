@@ -64,7 +64,7 @@ class TestCycleListFilter:
         first, _ = two_cycles
         cdir = cycle_dir(arqux_env.proj_root / ".arqux", first)
         (cdir / "MANIFEST.md").write_text(
-            f'---\ncycle_id: "{first}"\nstatus: draft\n---\n## §1: Propósito\nTest\n',
+            f'---\ncycle_id: "{first}"\nstatus: draft\n---\n## §1: Propósito\nTest\n\n## §3: Objetivos\n\n<!-- CYCLE:3 -->\n- [x] **CYC-OBJ-1:** Fixture objective [cumplido: fixture]\n<!-- /CYCLE:3 -->\n\n## §9: Contrato de Calidad\n\n<!-- CYCLE:9 -->\n| Compuerta | Estado |\n|---|---|\n| has_clear_purpose | ✅ |\n| has_explicit_scope | ✅ |\n| has_measurable_objectives | ✅ |\n| has_operational_guidelines | ✅ |\n| has_control_points | ✅ |\n| aligns_with_project | ✅ |\n<!-- /CYCLE:9 -->\n',
             encoding="utf-8",
         )
         close_cycle(first, summary="cierre de prueba", path=str(arqux_env.proj_root),

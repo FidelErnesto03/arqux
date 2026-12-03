@@ -7,6 +7,7 @@
 blueprint_id: ""
 title: ""
 cycle: ""
+objective: ""
 status: "draft"
 governor: ""
 executor: ""

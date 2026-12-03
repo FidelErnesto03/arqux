@@ -452,6 +452,7 @@ def update_frontmatter(
     cycle: str | None = None,
     priority: str | None = None,
     complexity: str | None = None,
+    objective: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
     target_cycle: str | None = None,
@@ -468,6 +469,11 @@ def update_frontmatter(
     id silently wandered into another cycle and rewrote its ``cycle:`` field.
     The lookup cycle is ``target_cycle`` (or the qualifier in ``bp_id``).
     """
+    if objective is not None and objective != "" and not re.fullmatch(r"CYC-OBJ-\d+", objective):
+        return CortexOUT.error(
+            f"invalid objective {objective!r}; expected CYC-OBJ-N", code="INVALID_ARGS"
+        )
+
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
@@ -504,6 +510,10 @@ def update_frontmatter(
     if complexity is not None:
         fm["complexity"] = complexity.strip()
         changed.append("complexity")
+    if objective is not None:
+        # T-025: one blueprint is directed by exactly one cycle objective.
+        fm["objective"] = objective.strip()
+        changed.append("objective")
 
     if not str(fm.get("title", "")).strip():
         derived = _body_title(body or "")
@@ -527,6 +537,7 @@ def update_frontmatter(
         cycle=fm.get("cycle", ""),
         priority=fm.get("priority", ""),
         complexity=fm.get("complexity", ""),
+        objective=fm.get("objective", ""),
         path=str(bp_path),
         updated=sorted(changed),
     )

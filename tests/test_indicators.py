@@ -242,12 +242,17 @@ def test_indicators_cycle_handler_returns_block(arqux_env, monkeypatch):
     closing = fields["closing"]
     for key in ("tasks_open", "tasks_blocked", "blocked_blps", "pending",
                 "ready", "manifest", "verdict", "gates_missing",
-                "manifest_absent", "sealed_open", "closed_unsealed"):
+                "manifest_absent", "sealed_open", "closed_unsealed",
+                "objectives", "objectives_total", "objectives_resolved",
+                "objectives_unresolved", "undirected_blps"):
         assert key in closing, f"missing closing field: {key}"
-    # pending weighs EVERYTHING it claims to weigh — manifest gates count.
+    # pending weighs EVERYTHING it claims to weigh — manifest gates AND the
+    # T-025 objective contract count.
     assert closing["pending"] == (
         closing["tasks_open"] + closing["tasks_blocked"]
         + closing["blocked_blps"] + closing["gates_missing"]
+        + len(closing["objectives_unresolved"]) + len(closing["undirected_blps"])
+        + (0 if closing["objectives_total"] else 1)
     )
     assert closing["ready"] == (closing["verdict"] == "ready")
     # The fixture cycle carries a real MANIFEST.md — surfaced, not invented.
@@ -263,6 +268,22 @@ def test_indicators_cycle_closing_verdict(arqux_env, monkeypatch):
     from arqux.indicators import collect_cycle
 
     env = arqux_env
+    # T-024: the shared fixture now ships a satisfied §9 table; this test
+    # needs a pending gate. cycle.update reconciles, so the frontmatter
+    # quality_gates@ block (which indicators reads) follows the §9 row.
+    from arqux.handlers.cycle import update_cycle_section
+
+    update_cycle_section(
+        env.cycle_id, 9,
+        "| Compuerta | Estado |\n|---|---|\n"
+        "| has_clear_purpose | ☐ |\n"
+        "| has_explicit_scope | ✅ |\n"
+        "| has_measurable_objectives | ✅ |\n"
+        "| has_operational_guidelines | ✅ |\n"
+        "| has_control_points | ✅ |\n"
+        "| aligns_with_project | ✅ |",
+        path=str(env.proj_root), ctx=env.gov_ctx,
+    )
     cyc = collect_cycle(env.proj_root, env.cycle_id, env.gov_ctx,
                         ws_root=env.ws_root)
     closing = cyc["closing"]

@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-12-02
+verified: 2026-12-03
 ---
 
 <!-- DOC-BRAND -->
@@ -17,14 +17,14 @@ verified: 2026-12-02
 
 # Referencia de handlers MCP
 
-Total: **123** handlers en 19 dominios.
+Total: **125** handlers en 19 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
 ## Índice por dominio
 
 - [Blueprints](#blueprints) — 16 handlers
-- [Ciclos](#ciclos) — 6 handlers
+- [Ciclos](#ciclos) — 8 handlers
 - [Contexto](#contexto) — 2 handlers
 - [Cortex / memoria](#cortex--memoria) — 24 handlers
 - [Evidencia](#evidencia) — 3 handlers
@@ -145,17 +145,18 @@ Declare execution complete. in_progress → done (completado + aprobado en 1 pas
 
 ### `blueprint.create`
 
-Create a new Blueprint from BLP_TEMPLATE.md in draft state.
+Create a new Blueprint from BLP_TEMPLATE.md in draft state. objective=CYC-OBJ-N links it to the cycle objective it serves (T-025: one objective per blueprint).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `cycle` | `string` | no | — | Cycle ID. Uses most recent if omitted. |
 | `obj` | `string` | **sí** | — | Blueprint objective |
+| `objective` | `string` | no | — | Cycle objective this blueprint serves (CYC-OBJ-N). |
 | `path` | `string` | no | — |  |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -202,13 +203,14 @@ Blueprint hit an obstacle. State → blocked.
 
 ### `blueprint.frontmatter.update`
 
-Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity). Derives title from the body marker/heading when omitted.
+Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, objective). Derives title from the body marker/heading when omitted. objective=CYC-OBJ-N links the blueprint to its cycle objective (T-025: every blueprint is directed by exactly one).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
 | `complexity` | `string` | no | — | New complexity (e.g. low/medium/high). |
 | `cycle` | `string` | no | — | New cycle VALUE to write (optional). |
+| `objective` | `string` | no | — | Cycle objective the blueprint serves (CYC-OBJ-N). |
 | `path` | `string` | no | — |  |
 | `priority` | `string` | no | — | New priority (e.g. low/medium/high/critical). |
 | `target_cycle` | `string` | no | — | Cycle to LOOK the blueprint up in — not the value written. |
@@ -299,7 +301,7 @@ Architect declares Blueprint ready for execution. draft → ready.
 
 ### `blueprint.synthesize`
 
-GUIDE MODE: creates or finds the BLP and returns the next pending section. Agent writes sections via blueprint.update(). Bulk content is deprecated and ignored (CONTENT_DEPRECATED). Creates and persists the BLP file when it does not exist. The write cycle is the explicit cycle= or the context cycle; a closed cycle is refused (BLP-022).
+GUIDE MODE: creates or finds the BLP and returns the next pending section (section_id, template, markers, format_contract — the exact markdown shape the lifecycle handlers require). Agent writes sections via blueprint.update(). Bulk content is deprecated and ignored (CONTENT_DEPRECATED). Creates and persists the BLP file when it does not exist. The write cycle is the explicit cycle= or the context cycle; a closed cycle is refused (BLP-022).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -307,6 +309,7 @@ GUIDE MODE: creates or finds the BLP and returns the next pending section. Agent
 | `content` | `string` | no | — | Deprecated: ignored. Bulk content is no longer written; synthesize always returns GUIDE MODE. Use blueprint.update() per section. |
 | `cycle` | `string` | no | — | Cycle to write to. Defaults to the context cycle; a closed cycle is refused without creating a file. |
 | `path` | `string` | no | — |  |
+| `title` | `string` | no | — | Optional title for a NEW blueprint — written to the '# BLP-NNN:' heading and frontmatter title (default 'Synthesized'). Ignored when the BLP already exists. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -363,11 +366,12 @@ Update Blueprint progress with a note or refine a single section.
 
 ### `cycle.close`
 
-Close a cycle (no new tasks can be added).
+Close a cycle. The cycle closes by OBJECTIVES (T-025): every §3 objective must be terminal ([x] fulfilled / [>] superseded / [-] abandoned) and every blueprint must declare its objective; placeholders and unsatisfied §9 gates also block. dry_run=true returns the verdict without writing.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `cycle_id` | `string` | **sí** | — |  |
+| `dry_run` | `boolean` | no | False | Return the preflight verdict (would_close, errors, warnings) without writing. |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 | `summary` | `string` | no | — |  |
 
@@ -430,6 +434,23 @@ List cycles in the active project.
 
 ---
 
+### `cycle.read`
+
+Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `cycle_id` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `cycle.reopen`
 
 Reopen a closed cycle so its manifest can be amended.
@@ -449,13 +470,32 @@ Reopen a closed cycle so its manifest can be amended.
 
 ### `cycle.synthesize`
 
-Populate a cycle's MANIFEST.md sections in a single call. Pass content as $N:{...} sections ($1..$9); omit content for guide mode showing pending sections, auto-populated sections ($6,$7), and quality gates ($9).
+GUIDE MODE: returns next_section (section_id, template, pending_markers, format_contract — the exact markdown shape the lifecycle requires) plus sections_pending; $6/$7 are auto-populated by reconcile and §9 carries the quality gates. Write ONE section per call via cycle.update(section=N). Bulk $1..$9 content still writes for compatibility but is DEPRECATED (CONTENT_DEPRECATED).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
-| `content` | `string` | no | — |  |
+| `content` | `string` | no | — | Deprecated bulk $N:{...} sections. Prefer cycle.update(section=N) per section. |
 | `cycle_id` | `string` | **sí** | — |  |
 | `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `cycle.update`
+
+Write ONE MANIFEST.md section deterministically (BLP parity): replaces the body inside its <!-- CYCLE:N --> markers (or under its ## §N: header), refuses marker literals/section headers in the content, re-checks marker parity/balance, and persists atomically under the manifest lock. Content is the section BODY only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `content` | `string` | **sí** | — | Section body (no ## §N: header, no CYCLE markers). |
+| `cycle_id` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `section` | `integer` | **sí** | — | Section number 1..9 (accepts '§N'/'$N'). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -2334,6 +2374,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-02 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-03 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

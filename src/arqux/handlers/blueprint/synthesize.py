@@ -37,7 +37,7 @@ from ...state import find_write_project_root
 #: English per AXM:agent_lang. Keep in sync with BLP_TEMPLATE.md,
 #: ``TASK_LINE_RE`` (manage.py), ``_find_ac`` and ``_read_gate_table``.
 _SECTION_FORMAT_CONTRACTS: dict[str, str] = {
-    "TITLE": "Title line: `# BLP-NNN: <title>` — single H1, replace NNN with the blueprint id.",
+    "TITLE": "Title line: `# BLP-NNN: <title>` — single H1, replace NNN with the blueprint id. Every blueprint also declares its cycle objective (`objective: CYC-OBJ-N`) via blueprint.frontmatter.update or blueprint.create(objective=...).",
     "1": (
         "Problem statement: prose plus `**Evidencia:**` bullet list and "
         "`**Impacto de no resolverlo:**` line. Concrete, evidenced, verifiable."
