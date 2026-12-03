@@ -29,7 +29,7 @@ def render_validate_file_handler(
     except Exception as exc:
         return CortexOUT.error(str(exc), code="READ_ERROR")
 
-    blocks = re.findall(r"@startuml\n(.*?)@enduml", text, re.DOTALL)
+    blocks = re.findall(r"@startuml[^\n]*\n(.*?)@enduml", text, re.DOTALL)
     if not blocks:
         return CortexOUT.work(
             "validate_file ok — 0 PUML blocks found",

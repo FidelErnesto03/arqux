@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -76,9 +77,24 @@ def render_puml(puml_source: str, format: str = "svg", output_dir: Path | None =
     out_dir = output_dir or Path(tempfile.mkdtemp(prefix="arqux_puml_"))
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # Normalize the source: accept bodies with or without @startuml/@enduml
+    # wrappers and preserve an optional type/name argument (@startuml sequence).
+    # PlantUML names the output after that argument, so the lookup below must
+    # try it before falling back to the input basename ("diagram").
+    src = str(puml_source or "").strip()
+    dtype = ""
+    m = re.search(r"(?m)^\s*@startuml\s+([A-Za-z][A-Za-z0-9_-]*)", src)
+    if m:
+        dtype = m.group(1)
+    if "@startuml" in src:
+        src = re.sub(r"(?ms)^\s*@startuml[^\n]*\n?", "", src, count=1)
+        src = re.sub(r"(?ms)\n?@enduml\s*$", "", src, count=1)
+    src = src.strip()
+
     # Write PUML source to temp file
     puml_file = out_dir / "diagram.puml"
-    puml_file.write_text(f"@startuml\n{puml_source}\n@enduml", encoding="utf-8")
+    header = f"@startuml {dtype}" if dtype else "@startuml"
+    puml_file.write_text(f"{header}\n{src}\n@enduml", encoding="utf-8")
 
     # Run plantuml (headless: avoid X11 dependency on servers/CI)
     cmd = [
@@ -97,9 +113,18 @@ def render_puml(puml_source: str, format: str = "svg", output_dir: Path | None =
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
         if result.returncode != 0:
             return False, f"PlantUML error: {result.stderr.strip()[:200]}"
-        # Find the output file
-        for f in out_dir.glob(f"diagram.{format}"):
-            return True, str(f)
+        # Find the output file: PlantUML names it after the @startuml argument
+        # when present (e.g. "sequence"), else after the input basename.
+        stems = [dtype, "diagram"] if dtype else ["diagram"]
+        for stem in dict.fromkeys(stems):
+            candidate = out_dir / f"{stem}.{format}"
+            if candidate.exists():
+                return True, str(candidate)
+        # Fallback for auto-created temp dirs: accept whatever was produced.
+        if output_dir is None:
+            produced = sorted(out_dir.glob(f"*.{format}"), key=lambda f: f.stat().st_mtime)
+            if produced:
+                return True, str(produced[-1])
         return False, f"Output file not found. PlantUML output: {result.stdout.strip()[:200]}"
     except subprocess.TimeoutExpired:
         return False, "PlantUML rendering timed out (60s)"
