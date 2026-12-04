@@ -1,6 +1,6 @@
 # A11Y CONTRAST — C1-A v0.31
 
-- **Fecha:** 2026-11-30
+- **Fecha:** 2026-12-04
 - **Método:** WCAG 2.x contrast ratio sobre los tokens de la paleta normativa (prototipo UX v4, `styles/app.css`); 4.5:1 para texto normal (1.4.3).
 - **Resultado:** PASS.
 

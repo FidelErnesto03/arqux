@@ -999,3 +999,32 @@ status: "draft"
         assert CYCLE_DRAFT in CYCLE_TRANSITIONS
         assert CYCLE_CLOSED in CYCLE_TRANSITIONS
         assert CYCLE_DRAFT not in CYCLE_TRANSITIONS or CYCLE_TRANSITIONS[CYCLE_DRAFT] == (CYCLE_CLOSED,)
+
+
+def test_current_cycle_orders_numerically_after_99(tmp_path, monkeypatch):
+    """G-11: CYCLE-100/101 sort after CYCLE-99 (not lexicographically)."""
+    from arqux.handlers.cycle import current_cycle
+
+    monkeypatch.chdir(tmp_path)
+    cycles = tmp_path / ARQUX_DIR / "cycles"
+    (tmp_path / ARQUX_DIR).mkdir(parents=True, exist_ok=True)
+    (tmp_path / ARQUX_DIR / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    for cid in ("CYCLE-99", "CYCLE-100", "CYCLE-101"):
+        cdir = cycles / cid
+        cdir.mkdir(parents=True)
+        (cdir / "MANIFEST.md").write_text(
+            f'---\ncycle_id: "{cid}"\nname: "{cid}"\nstatus: "draft"\n---\n',
+            encoding="utf-8",
+        )
+    result = current_cycle(path=str(tmp_path))
+    assert result.fields["open_cycles"] == ["CYCLE-99", "CYCLE-100", "CYCLE-101"]
+    assert result.fields["latest"] == "CYCLE-101"
+
+
+def test_next_cycle_id_orders_numerically_after_99(tmp_path):
+    """G-11: next_cycle_id must produce CYCLE-100 after CYCLE-99."""
+    from arqux.state import next_cycle_id
+
+    cycles = tmp_path / ARQUX_DIR / "cycles"
+    (cycles / "CYCLE-99").mkdir(parents=True)
+    assert next_cycle_id(tmp_path / ARQUX_DIR) == "CYCLE-100"

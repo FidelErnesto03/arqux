@@ -3,7 +3,7 @@
 > Documentación de diseño/decisión **interna** del Workspace UI. No pertenece a la biblioteca pública (`docs/es`/`docs/en`). Índice creado en BLP-010 (higiene) para resolver la descubribilidad de documentos vigentes que estaban huérfanos.
 
 ## Documento maestro vigente
-- `../ArqUX_Workspace_UI_Diseno_v0.31_Especificacion_Maestra.md` — especificación maestra v0.31 con actualización de dirección del 29-11-2026: workbench UX-v4/V6; los requisitos del lienzo continuo quedan sujetos a revisión y adaptación.
+- `../ArqUX_Workspace_UI_Diseno_v0.31_Especificacion_Maestra.md` — especificación maestra **v0.4 (2026-12-04)**: directiva workbench UX-v4/V6 como gramática vigente; canvas/Freeplane marcados como históricos; §17 anexo de brechas vigentes (G-01–G-14).
 
 ## Decisiones de arquitectura (ADR)
 - [ADR-001](ADR-001-ui-embebida-single-owner.md) — UI embebida single-owner.

@@ -254,17 +254,14 @@ def next_cycle_id_safe(project_root: Path) -> str:
     cycles_base.mkdir(parents=True, exist_ok=True)
     lock_file = cycles_base / ".cycles.lock"
     with file_lock(lock_file):
-        existing = sorted(
-            p.name for p in cycles_base.iterdir() if p.is_dir()
-        )
-        if not existing:
-            n = 1
-        else:
-            last = existing[-1].removeprefix("CYCLE-")
-            try:
-                n = int(last) + 1
-            except ValueError:
-                n = len(existing) + 1
+        numbers = []
+        for entry in cycles_base.iterdir():
+            if not entry.is_dir():
+                continue
+            tail = entry.name.removeprefix("CYCLE-")
+            if tail.isdigit():
+                numbers.append(int(tail))
+        n = (max(numbers) + 1) if numbers else 1
         cycle_id = f"CYCLE-{n:02d}"
         # Reserve the ID with a placeholder directory.
         placeholder_dir = cycles_base / cycle_id

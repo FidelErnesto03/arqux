@@ -32,6 +32,7 @@ from .constants import (
     TASK_REVIEW,
 )
 from .cortex_out import _out_fields
+from .cycle_gates import parse_cycle_gates
 from .permissions import PermissionContext
 
 
@@ -835,6 +836,7 @@ def collect_cycle(
     # module's sibling — importing it lazily keeps the module graph acyclic).
     manifest: dict[str, Any] | None = None
     gates: dict[str, bool] = {}
+    gates_source = "none"
     try:
         from .handlers.cycle import _read_cycle_manifest
 
@@ -842,9 +844,9 @@ def collect_cycle(
     except Exception:
         manifest = None
     if manifest:
-        for k, v in manifest.items():
-            if k.startswith(("has_", "aligns_")):
-                gates[k] = str(v).rstrip(",").strip('"').lower() == "true"
+        mf_path = gov / "cycles" / cycle / "MANIFEST.md"
+        raw_gates = mf_path.read_text(encoding="utf-8") if mf_path.is_file() else ""
+        gates, gates_source = parse_cycle_gates(raw_gates, manifest)
 
     # T-025: the cycle closes by OBJECTIVES — parse §3 and link blueprints
     # so the closing gate answers "what is missing" the same way cycle.close
@@ -930,6 +932,7 @@ def collect_cycle(
                 "status": manifest.get("status"),
                 "closed_at": manifest.get("closed_at") or None,
                 "gates": gates,
+                "gates_source": gates_source,
                 "gates_passed": gates_passed,
                 "gates_total": gates_total,
             }

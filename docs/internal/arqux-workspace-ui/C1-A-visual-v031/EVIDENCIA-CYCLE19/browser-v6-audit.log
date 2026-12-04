@@ -1,0 +1,118 @@
+PASS F01 local visibility
+FAIL F02/F04 scope MANHATTAN · INVENTARIO
+Blueprints
+
+1 registros incluidos / 103 reportados
+
+Proyecto
+Detalle leído 2026-12-04T11:58:11.265Z (hora local) · incluye el proyecto actual
+↻
+
+Distribución de 105 estados contabilizados; total reportado: 103.
+
+Finalizado
+96
+Listo
+1
+En curso
+1
+Borrador
+4
+Bloqueado
+0
+Cancelado
+FAIL F03/F05 nested task 
+PASS F06/F08 issues and retry
+PASS F22 lesson body
+PASS F08 session failure
+PASS F09 debounced search
+PASS T2.4 evidence
+PASS T3.1 mobile
+PASS zoom charts
+PASS T3.2 keyboard
+PASS zoom types
+PASS F10 refresh
+PASS F30 filter caret
+PASS F12 auth denied
+STRESS {'rows': 5000, 'pagesWalked': 10, 'walkMs': 864.6, 'tabs': 10, 'heapMB': 9.5367431640625}
+PASS G07 stress 5000 rows
+PASS G02 relations view
+JS errors: []
+[
+  {
+    "test": "F01 local visibility",
+    "pass": true
+  },
+  {
+    "test": "F02/F04 scope",
+    "pass": false,
+    "error": "MANHATTAN · INVENTARIO\nBlueprints\n\n1 registros incluidos / 103 reportados\n\nProyecto\nDetalle leído 2026-12-04T11:58:11.265Z (hora local) · incluye el proyecto actual\n↻\n\nDistribución de 105 estados contabilizados; total reportado: 103.\n\nFinalizado\n96\nListo\n1\nEn curso\n1\nBorrador\n4\nBloqueado\n0\nCancelado\n3\n⤢\n105 estados contabilizados / 103 total reportado. No reconciliado; la barra usa la suma de esta"
+  },
+  {
+    "test": "F03/F05 nested task",
+    "pass": false,
+    "error": ""
+  },
+  {
+    "test": "F06/F08 issues and retry",
+    "pass": true
+  },
+  {
+    "test": "F22 lesson body",
+    "pass": true
+  },
+  {
+    "test": "F08 session failure",
+    "pass": true
+  },
+  {
+    "test": "F09 debounced search",
+    "pass": true
+  },
+  {
+    "test": "T2.4 evidence",
+    "pass": true
+  },
+  {
+    "test": "T3.1 mobile",
+    "pass": true
+  },
+  {
+    "test": "zoom charts",
+    "pass": true
+  },
+  {
+    "test": "T3.2 keyboard",
+    "pass": true
+  },
+  {
+    "test": "zoom types",
+    "pass": true
+  },
+  {
+    "test": "F10 refresh",
+    "pass": true
+  },
+  {
+    "test": "F30 filter caret",
+    "pass": true
+  },
+  {
+    "test": "F12 auth denied",
+    "pass": true
+  },
+  {
+    "test": "G07 stress 5000 rows",
+    "pass": true
+  },
+  {
+    "test": "G02 relations view",
+    "pass": true
+  },
+  {
+    "test": "no JS errors",
+    "pass": true,
+    "errors": []
+  }
+]
+LEGACY KNOWN FAILURES: ['F02/F04 scope', 'F03/F05 nested task']

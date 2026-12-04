@@ -533,6 +533,12 @@ def list_cycles(
     )
 
 
+def _cycle_sequence(name: str) -> int:
+    """Numeric suffix of a cycle directory, so CYCLE-100 sorts after CYCLE-99."""
+    match = re.search(r"(\d+)$", name)
+    return int(match.group(1)) if match else -1
+
+
 def current_cycle(path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
     """Get all currently active cycles (non-closed).
 
@@ -558,9 +564,8 @@ def current_cycle(path: str | None = None, ctx: PermissionContext | None = None)
         return CortexOUT.error("no cycles", code="NOT_FOUND")
 
     open_cycles = []
-    for cdir in sorted(cycles_base.iterdir(), reverse=True):
-        if not cdir.is_dir():
-            continue
+    cycle_dirs = [p for p in cycles_base.iterdir() if p.is_dir()]
+    for cdir in sorted(cycle_dirs, key=lambda p: _cycle_sequence(p.name), reverse=True):
         # Read manifest to verify cycle is not closed.
         fm = _read_cycle_manifest(cdir)
         if fm is None:

@@ -308,8 +308,9 @@ def test_portal_state_round_trip(tmp_path, monkeypatch):
     with urllib.request.urlopen(req, timeout=5) as resp:
         assert resp.status == 200
     code, body = _get(port, "/api/portal-state")
-    assert code == 200 and body["state"] == payload
-    assert json.loads(state_file.read_text()) == payload
+    expected = {**payload, "schema_version": 1}
+    assert code == 200 and body["state"] == expected
+    assert json.loads(state_file.read_text()) == expected
     # requires auth
     code, _ = _get(port, "/api/portal-state", token=None)
     assert code == 401
@@ -397,6 +398,84 @@ def test_cycle_manifest_parses_frontmatter_and_body(tmp_path, monkeypatch):
     assert data["body"].lstrip().startswith("# Manifiesto:")
     assert "cycle_id:" not in data["body"]
     assert data["content"].startswith("---")
+    assert data["gates_source"] == "frontmatter"
+    assert data["gates"]["has_clear_purpose"] is True
+    assert data["gates"]["aligns_with_project"] is False
+
+
+def test_cycle_manifest_prefers_section9_gates(tmp_path, monkeypatch):
+    """G-03: §9 is the single preferred source when it declares the table."""
+    ws = _workspace(tmp_path, monkeypatch)
+    cdir = ws / "proj" / ".arqux" / "cycles" / "CYCLE-01"
+    cdir.mkdir(parents=True)
+    (cdir / "MANIFEST.md").write_text(
+        """---
+cycle_id: "CYCLE-01"
+name: "Test"
+status: "active"
+quality_gates@: {
+  has_clear_purpose: false,
+}
+---
+
+# Manifiesto
+
+## §9: Contrato de Calidad
+| Compuerta | Estado |
+|---|---|
+| has_clear_purpose | ✅ |
+| aligns_with_project | ☐ |
+""",
+        encoding="utf-8",
+    )
+    from arqux.serve_ui import _dispatch
+
+    data = _dispatch("cycle_manifest", {"path": "proj", "cycle": "CYCLE-01"}, str(ws), _dispatch_ctx())
+    assert data["gates_source"] == "§9"
+    assert data["gates"]["has_clear_purpose"] is True
+    assert data["gates"]["aligns_with_project"] is False
+
+
+def test_relations_projection_emits_only_verified_edges(tmp_path, monkeypatch):
+    """G-02: relations are derived from governed readers, never inferred."""
+    ws = _workspace(tmp_path, monkeypatch)
+    import arqux.serve_ui as ui
+
+    monkeypatch.setattr(
+        ui,
+        "_drill_payload",
+        lambda workspace, scope, ctx: {
+            "scope": "P",
+            "cycles": [{"id": "CYCLE-01"}],
+            "blps": [{"id": "BLP-001", "cycle": "CYCLE-01"}],
+            "tasks": [{"id": "T-001", "cycle": "CYCLE-01"}],
+        },
+    )
+    data = ui._dispatch("relations", {"scope": "P"}, str(ws), _dispatch_ctx())
+    assert data["scope"] == "P"
+    got = {
+        (e["from"]["kind"], e["from"]["id"], e["type"], e["to"]["kind"], e["to"]["id"], e["source"])
+        for e in data["edges"]
+    }
+    assert got == {
+        ("project", "P", "contains", "cycle", "CYCLE-01", "cycle.list"),
+        ("cycle", "CYCLE-01", "contains", "blueprint", "BLP-001", "blueprint.list"),
+        ("cycle", "CYCLE-01", "contains", "task", "T-001", "task.list"),
+    }
+    assert all(e["source"] in data["sources"] for e in data["edges"])
+
+
+def test_issue_list_accepts_scope_alias(tmp_path, monkeypatch):
+    """G-01: the deep link carries scope; issue.list maps it to project/.arqux."""
+    ws = _workspace(tmp_path, monkeypatch)
+    gov = ws / "proj" / ".arqux"
+    gov.mkdir(parents=True)
+    (gov / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    from arqux.serve_ui import _dispatch
+
+    data = _dispatch("issue_list", {"scope": "proj"}, str(ws), _dispatch_ctx())
+    assert data["issues"] == []
+    assert data["total"] == 0
 
 
 def test_cycle_manifest_absent_reports_present_false(tmp_path, monkeypatch):
@@ -423,3 +502,106 @@ def test_cycle_read_is_allowlisted():
 
     assert READ_ALLOWLIST.get("cycle_read") == "cycle.read"
     assert READ_ALLOWLIST.get("cycle_manifest") == "__manifest__"
+
+
+def _request(port: int, route: str, *, method="GET", token="tok123", headers=None, data=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{route}", data=data, method=method)
+    if token is not None:
+        req.add_header("X-Arqux-Token", token)
+    for key, value in (headers or {}).items():
+        req.add_header(key, value)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read() or b"{}")
+
+
+def test_api_rejects_token_in_query_string(tmp_path, monkeypatch):
+    """G-12: ?token= on /api/* leaks through history/logs and is refused."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(port, "/api/workspace_status?token=tok123", token=None)
+    assert code == 401
+    assert body["error"] == "unauthorized"
+
+
+def test_cortex_read_rejects_non_governed_files(tmp_path, monkeypatch):
+    """G-12: cortex.read cannot be used to read the portal credential."""
+    ws = _workspace(tmp_path, monkeypatch)
+    (ws / ".arqux" / "serve.token").write_text("secret-token", encoding="utf-8")
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(port, "/api/cortex_read?path=.arqux%2Fserve.token")
+    assert code == 403
+    assert body["error"] == "not-exposed"
+
+
+def test_cortex_read_rejects_sensitive_subtrees(tmp_path, monkeypatch):
+    """G-12 (Option 2 reinforced): identities/timelog/handoffs/issues are not
+    reachable through the generic cortex readers."""
+    ws = _workspace(tmp_path, monkeypatch)
+    for sub in ("identities", "timelog", "handoffs", "issues"):
+        target = ws / ".arqux" / sub
+        target.mkdir()
+        (target / "artifact.cortex").write_text("$0\n", encoding="utf-8")
+    _t, port, _ = _serve_in_thread(ws)
+    for sub in ("identities", "timelog", "handoffs", "issues"):
+        code, body = _request(
+            port, f"/api/cortex_read?path=.arqux%2F{sub}%2Fartifact.cortex"
+        )
+        assert code == 403, (sub, body)
+        assert body["error"] == "not-exposed"
+
+
+def test_portal_state_write_rejects_cross_site(tmp_path, monkeypatch):
+    """G-10/G-12: UI-state writes require a same-site request."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+        data=b'{"favorites": []}',
+    )
+    assert code == 403
+    assert body["error"] == "forbidden"
+    assert not (ws / ".arqux" / "portal-state.json").exists()
+
+
+def test_portal_state_file_is_owner_only(tmp_path, monkeypatch):
+    """G-10: the UI-state file is written 0600 with a unique temp file."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, _ = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        data=b'{"favorites": ["p:ARQUX"]}',
+    )
+    assert code == 200
+    state_file = ws / ".arqux" / "portal-state.json"
+    assert state_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_portal_state_rejects_unknown_schema(tmp_path, monkeypatch):
+    """G-10: the UI-state surface has a closed, versioned schema."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        data=b'{"unexpected": true}',
+    )
+    assert code == 400 and body["error"] == "unknown state keys"
+    code, body = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        data=b'{"schema_version": 2}',
+    )
+    assert code == 400 and body["error"] == "unsupported schema_version"

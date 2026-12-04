@@ -414,19 +414,20 @@ def next_task_id(project_root: Path, cycle_id: str) -> str:
 
 
 def next_cycle_id(project_root: Path) -> str:
-    """Determine the next cycle ID (CYCLE-NN)."""
+    """Determine the next cycle ID (CYCLE-NN), ordered numerically."""
     cycles_base = project_root / CYCLES_DIR
     if not cycles_base.exists():
         return "CYCLE-01"
-    existing = sorted(p.name for p in cycles_base.iterdir() if p.is_dir())
-    if not existing:
+    numbers = []
+    for entry in cycles_base.iterdir():
+        if not entry.is_dir():
+            continue
+        tail = entry.name.removeprefix("CYCLE-")
+        if tail.isdigit():
+            numbers.append(int(tail))
+    if not numbers:
         return "CYCLE-01"
-    last = existing[-1].removeprefix("CYCLE-")
-    try:
-        n = int(last)
-    except ValueError:
-        n = 0
-    return f"CYCLE-{n + 1:02d}"
+    return f"CYCLE-{max(numbers) + 1:02d}"
 
 
 # --- Session/binding helpers (sessions live in the brain) -------------------

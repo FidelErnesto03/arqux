@@ -6,12 +6,12 @@
   {
     "test": "F02/F04 scope",
     "pass": false,
-    "error": "Locator.click: Timeout 3000ms exceeded.\nCall log:\n  - waiting for locator(\"#nav [data-go=\\\"projects\\\"]\").first\n"
+    "error": "MANHATTAN · INVENTARIO\nBlueprints\n\n1 registros incluidos / 103 reportados\n\nProyecto\nDetalle leído 2026-12-04T11:58:11.265Z (hora local) · incluye el proyecto actual\n↻\n\nDistribución de 105 estados contabilizados; total reportado: 103.\n\nFinalizado\n96\nListo\n1\nEn curso\n1\nBorrador\n4\nBloqueado\n0\nCancelado\n3\n⤢\n105 estados contabilizados / 103 total reportado. No reconciliado; la barra usa la suma de esta"
   },
   {
     "test": "F03/F05 nested task",
     "pass": false,
-    "error": "Locator.click: Timeout 3000ms exceeded.\nCall log:\n  - waiting for locator(\"#nav [data-go=\\\"projects\\\"]\").first\n"
+    "error": ""
   },
   {
     "test": "F06/F08 issues and retry",
@@ -51,16 +51,22 @@
   },
   {
     "test": "F10 refresh",
-    "pass": false,
-    "error": "Locator.wait_for: Timeout 4000ms exceeded.\nCall log:\n  - waiting for locator(\"#inner\").get_by_text(\"revalidación requerida\").first to be visible\n"
+    "pass": true
   },
   {
     "test": "F30 filter caret",
-    "pass": false,
-    "error": "Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"#inner .metric\").filter(has_text=\"Blueprints\").first\n"
+    "pass": true
   },
   {
     "test": "F12 auth denied",
+    "pass": true
+  },
+  {
+    "test": "G07 stress 5000 rows",
+    "pass": true
+  },
+  {
+    "test": "G02 relations view",
     "pass": true
   },
   {

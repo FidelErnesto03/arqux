@@ -33,6 +33,7 @@ import re
 import secrets
 import signal
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +43,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE
 from .cortex_out import _out_fields
+from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
 from .indicators import collect_project, collect_workspace
 from .permissions import PermissionContext, PermissionDenied
 
@@ -75,6 +77,11 @@ def _live_snapshot(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
 # --- Read-only allowlist -----------------------------------------------------
 # HTTP tool name (underscores) -> REGISTRY handler name (dots).
 # Only read handlers are admitted; writes are unreachable through /api.
+# G-12: generic cortex readers may not reach these governance subtrees.
+_DENIED_READ_PARTS = frozenset({
+    "identities", "timelog", "handoffs", "issues", "keys", "serve-clients",
+})
+
 READ_ALLOWLIST: dict[str, str] = {
     "workspace_status": "workspace.status",
     "workspace_lessons": "workspace.lessons",
@@ -120,6 +127,7 @@ READ_ALLOWLIST: dict[str, str] = {
     "loop_list": "loop.list",
     "snapshot": "__snapshot__",  # live aggregate, not a single REGISTRY handler
     "cycle_manifest": "__manifest__",  # read-only MANIFEST.md body for the cycle view
+    "relations": "__relations__",  # derived, verified edges for the Relaciones view
 }
 
 CSP = (
@@ -576,6 +584,66 @@ def _parse_manifest_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return fm, parts[2].lstrip("\n")
 
 
+def _relations_payload(workspace: Path, scope: str, ctx: PermissionContext) -> dict[str, Any]:
+    """Read-only, derived relation edges for one project scope.
+
+    Only edges that the governed readers already expose are emitted:
+    project contains cycle, cycle contains blueprint, cycle contains task.
+    No inference, no aliases, no cross-project links.
+    """
+    drill = _drill_payload(workspace, scope, ctx)
+    canonical = str(drill.get("scope") or scope)
+    edges: list[dict[str, Any]] = []
+    nodes: dict[tuple[str, str], dict[str, str]] = {
+        ("project", canonical): {"kind": "project", "id": canonical}
+    }
+
+    def add_node(kind: str, ident: Any) -> None:
+        key = (kind, str(ident))
+        nodes.setdefault(key, {"kind": kind, "id": str(ident)})
+
+    for cycle in drill.get("cycles") or []:
+        cid = str(cycle.get("id") or "")
+        if not cid:
+            continue
+        add_node("cycle", cid)
+        edges.append({
+            "from": {"kind": "project", "id": canonical},
+            "type": "contains",
+            "to": {"kind": "cycle", "id": cid},
+            "source": "cycle.list",
+        })
+    for blp in drill.get("blps") or []:
+        bid, cid = str(blp.get("id") or ""), str(blp.get("cycle") or "")
+        if not bid or not cid:
+            continue
+        add_node("blueprint", bid)
+        edges.append({
+            "from": {"kind": "cycle", "id": cid},
+            "type": "contains",
+            "to": {"kind": "blueprint", "id": bid},
+            "source": "blueprint.list",
+        })
+    for task in drill.get("tasks") or []:
+        tid, cid = str(task.get("id") or ""), str(task.get("cycle") or "")
+        if not tid or not cid:
+            continue
+        add_node("task", tid)
+        edges.append({
+            "from": {"kind": "cycle", "id": cid},
+            "type": "contains",
+            "to": {"kind": "task", "id": tid},
+            "source": "task.list",
+        })
+    return {
+        "scope": canonical,
+        "live": True,
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "sources": ["cycle.list", "blueprint.list", "task.list"],
+    }
+
+
 def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]:
     """Read-only ``MANIFEST.md`` body for one cycle (portal content card).
 
@@ -612,6 +680,7 @@ def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]
             rel = str(target)
         text = data.decode("utf-8", errors="replace")
         frontmatter, body = _parse_manifest_frontmatter(text)
+        gates, gates_source = _parse_cycle_gates(text)
         return {
             "cycle": cycle,
             "present": True,
@@ -619,6 +688,8 @@ def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]
             "content": text,
             "frontmatter": frontmatter,
             "body": body,
+            "gates": gates,
+            "gates_source": gates_source,
             "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data),
             "mtime": target.stat().st_mtime,
@@ -641,14 +712,41 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         return _live_snapshot(workspace, ctx)
     if name == "__manifest__":
         return _manifest_payload(workspace, params)
+    if name == "__relations__":
+        scope = str(params.get("scope") or "").strip()
+        if not scope:
+            raise _LockError("relations requires an explicit scope")
+        return _relations_payload(workspace, scope, ctx)
     spec = REGISTRY[name]
     kwargs = {k: v for k, v in params.items() if k != "_"}
+    # G-01: the UI deep link carries the project scope, not a filesystem path.
+    # Map scope -> <workspace>/<scope>/.arqux for the issue readers.
+    if name in ("issue.read", "issue.list") and "scope" in kwargs and "path" not in kwargs:
+        scope_root = _workspace_path(kwargs.pop("scope"), workspace)
+        if scope_root:
+            kwargs["path"] = str(Path(scope_root) / ARQUX_DIR)
     # H-01: every caller-supplied path is anchored to the workspace; an escape
     # is refused before the handler ever sees it.
     if "path" in kwargs:
         kwargs["path"] = _workspace_path(kwargs["path"], workspace)
     else:
         kwargs["path"] = path
+    # G-12: the read-only cortex surfaces expose artifacts, not arbitrary
+    # workspace files. Restrict them to governed document extensions so the
+    # portal credential or unrelated state cannot be read through them.
+    if name in ("cortex.read", "cortex.render"):
+        allowed = {".cortex"} if name == "cortex.render" else {".cortex", ".md"}
+        target = Path(str(kwargs.get("path") or ""))
+        suffix = target.suffix.lower()
+        if suffix and suffix not in allowed:
+            raise _LockError(
+                f"{name} only reads {', '.join(sorted(allowed))} files"
+            )
+        # G-12 (Option 2 reinforced): the workspace boundary stays, but the
+        # generic cortex readers may not reach sensitive governance subtrees.
+        parts = set(target.parts)
+        if ARQUX_DIR in parts and parts & _DENIED_READ_PARTS:
+            raise _LockError(f"{name} cannot read sensitive governance subtrees")
     ctx.check(name, **kwargs)
     result = spec.fn(**kwargs, ctx=ctx)
     fields = _out_fields(result)
@@ -721,9 +819,11 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             return sfs in ("", "none", "same-origin", "same-site")
 
         def _authed(self) -> bool:
+            # H-01/G-12: the credential travels only in the header (or is
+            # redeemed from the SameSite cookie via /api/session). A token in
+            # the URL leaks through history, referrers and logs, so it is not
+            # accepted on any /api/* surface.
             token = self.headers.get("X-Arqux-Token", "")
-            qs = parse_qs(urlparse(self.path).query)
-            token = token or (qs.get("token") or [""])[0]
             return secrets.compare_digest(token, state.token)
 
         def _session(self) -> None:
@@ -772,6 +872,9 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _write_portal_state(self) -> None:
             if not self._authed():
                 return self._reject()
+            # G-10/G-12: writes are same-site only (same barrier as /api/session).
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -785,14 +888,38 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(400, {"error": "invalid json"})
             if not isinstance(data, dict):
                 return self._json(400, {"error": "state must be a json object"})
+            # G-10: versioned, closed schema for the UI-state surface.
+            allowed = {
+                "schema_version", "tabs", "active", "next", "favorites",
+                "recent", "compare", "showHidden", "prefs", "saved_at",
+            }
+            unknown = set(data) - allowed
+            if unknown:
+                return self._json(400, {"error": "unknown state keys", "keys": sorted(unknown)})
+            version = data.get("schema_version", 1)
+            if version != 1:
+                return self._json(400, {"error": "unsupported schema_version", "schema_version": version})
+            data["schema_version"] = 1
             f = self._portal_state_file()
+            tmp_path = ""
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)
-                tmp = f.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-                os.replace(tmp, f)
+                fd, tmp_path = tempfile.mkstemp(
+                    prefix=".portal-state.", suffix=".tmp", dir=str(f.parent)
+                )
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(data, ensure_ascii=False))
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.chmod(tmp_path, 0o600)
+                os.replace(tmp_path, f)
+                tmp_path = ""
             except OSError as exc:
                 return self._json(500, {"error": "state-write-failed", "detail": str(exc)})
+            finally:
+                if tmp_path:
+                    with contextlib.suppress(OSError):
+                        os.unlink(tmp_path)
             self._json(200, {"ok": True, "saved": True})
 
         def do_POST(self) -> None:  # noqa: N815

@@ -1,12 +1,12 @@
 # ArqUX Workspace UI
 ## Especificación maestra de diseño funcional, motor visual, experiencia humana y arquitectura técnica
 
-**Versión del documento:** 0.3 · Especificación maestra · Visual First / Graph-Driven Navigation / Human-Centered Governance · Propuesta normativa para aprobación del Arquitecto  
-**Fecha:** 27 de noviembre de 2026  
+**Versión del documento:** 0.4 · Especificación maestra · Workbench First / Entity Navigation / Human-Centered Governance · Contrato de diseño vigente  
+**Fecha:** 4 de diciembre de 2026 (enmienda de dirección; base original 27 de noviembre de 2026)  
 **Base:** ArqUX 1.0.0, rama `master`; portal `arqux-landing/preliminar-b`  
 **Naturaleza:** contrato de diseño propuesto; no certificación de implementación.
 
-> **Actualización de dirección — 29 de noviembre de 2026.** Por decisión del Arquitecto, la referencia de interacción vigente es el workbench UX-v4 y su evolución V6. La navegación por entidades, inventarios y vistas de relación sustituye la obligación de usar un lienzo gráfico continuo como espacio principal. Los requisitos de esta especificación sobre seguridad, permisos, integridad, honestidad de datos, accesibilidad y cobertura funcional siguen siendo referencias aplicables; los requisitos que dependen del lienzo, zoom espacial o interacción Freeplane se revisarán y adaptarán al workbench. Esta actualización no declara implementadas las capacidades propuestas ni aprueba una versión. Ante conflicto de navegación prevalece esta decisión. Trazabilidad: [V4-PORT](internal/arqux-workspace-ui/C1-A-visual-v031/V4-PORT.md) y [cierre V6](arqux-workspace-ui/V6-audit/CIERRE-V6.md).
+> **v0.4 (2026-12-04) — Directiva de navegación vigente.** Por decisión del Arquitecto (2026-11-28, ratificada en esta enmienda), la gramática de navegación vigente es el **workbench UX-v4/V6**: navegación por entidad, pestañas con pila propia, inventarios paginados con procedencia, búsqueda global y vistas Resumen/Relaciones/Fuente. El lienzo continuo, el zoom semántico Z0–Z3, el plegado inspirado en Freeplane y los gates AC-FP quedan **superseded** y se conservan en este documento como histórico trazable. Las materias de seguridad, permisos, integridad, honestidad de datos, accesibilidad, modelo semántico y métricas siguen vigentes. Esta versión no declara implementadas las capacidades propuestas ni aprueba una release. Trazabilidad: [V4-PORT](internal/arqux-workspace-ui/C1-A-visual-v031/V4-PORT.md) y [cierre V6](arqux-workspace-ui/V6-audit/CIERRE-V6.md).
 
 > Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 >
@@ -14,9 +14,11 @@
 
 ## 0. Directiva vinculante de diseño
 
-**La aplicación se comprende, navega y opera fundamentalmente a través de representaciones gráficas interactivas.** El mapa es el espacio de trabajo, no una ilustración. La interfaz debe proporcionar una superficie continua de gobierno con foco, plegado de ramas, zoom semántico, navegación relacional, inspector contextual e historial reversible. Freeplane constituye la referencia prioritaria de ergonomía de exploración; `preliminar-b` define la identidad visual y el discurso; el protocolo ArqUX es la autoridad semántica y funcional. El motor visual es sustituible y no constituye una fuente de verdad.
+> **v0.4 (2026-12-04).** Directiva adaptada al workbench UX-v4/V6. Fuente: V4-PORT §1-3 y CIERRE-V6 §1.
 
-Los capítulos 4.1–4.5, 5.12–5.13, 8.5–8.20, 9.8–9.9 y 13.3–13.5 establecen requisitos normativos acumulativos. Ante conflicto prevalecen seguridad, permisos e integridad del núcleo; luego honestidad de datos y accesibilidad; luego las directrices de navegación visual más específicas de esta revisión. No se permite sustituir la experiencia por CRUD convencional, dejar la gramática gráfica a criterio del implementador ni inventar estados o relaciones para llenar un gráfico. Cualquier excepción debe justificarse con evidencia, ADR y aprobación explícita. El presente documento consolida y reemplaza v0.2; no es una orden de ejecución ni una aprobación automática.
+**La aplicación se comprende, navega y opera fundamentalmente a través de un workbench por entidad.** La unidad de navegación es la entidad gobernada (workspace, proyecto, ciclo, blueprint, tarea, criterio, evidencia, sesión, lección), no un lienzo continuo. El workbench combina sidebar por grupos, pestañas con pila propia, breadcrumb canónico, inventarios paginados con procedencia, búsqueda global y vistas por entidad (Resumen / Relaciones / Fuente). `preliminar-b` define la identidad visual y el discurso; el protocolo ArqUX es la autoridad semántica y funcional. El motor visual es sustituible y no constituye una fuente de verdad.
+
+La representación gráfica es una vista acotada y relacional, no el espacio de trabajo primario: responde una pregunta concreta, no reemplaza la lectura exacta ni inventa relaciones. Los capítulos 4.1–4.5, 5.12–5.13, 8.5–8.10, 9.8–9.9 y 13.3–13.5 establecen los requisitos vigentes tras la adaptación; el bloque 8.15–8.20 se conserva como histórico. Ante conflicto prevalecen seguridad, permisos e integridad del núcleo; luego honestidad de datos y accesibilidad; luego las directrices de navegación más específicas. No se permite inventar estados o relaciones para llenar una vista, ni presentar una capacidad ausente como operativa. Cualquier excepción debe justificarse con evidencia, ADR y aprobación explícita. El presente documento consolida y reemplaza v0.3; no es una orden de ejecución ni una aprobación automática.
 
 ### 0.1 Organización de los diez cuerpos normativos
 
@@ -27,7 +29,7 @@ Los capítulos 4.1–4.5, 5.12–5.13, 8.5–8.20, 9.8–9.9 y 13.3–13.5 estab
 | III | Modelo semántico y navegación relacional | 4; 8.12; 8.17–8.18; 9.8 |
 | IV | Arquitectura y selección del motor gráfico | 8.17–8.19; 9.8 |
 | V | Sistema visual y composición | 8.1–8.10; 8.16 |
-| VI | Manual normativo de interacción Freeplane-inspired | 4.1–4.5; 8.15–8.16 |
+| VI | Histórico: manual Freeplane-inspired (superseded v0.4) | 8.15–8.16 |
 | VII | Especificación por módulo y perspectiva | 5; 8.10 |
 | VIII | Escenarios, fixtures y modelos de trabajo | 5.13; 8.11; 8.20 |
 | IX | Arquitectura técnica, seguridad y rendimiento | 9–11; 14 |
@@ -129,38 +131,43 @@ Siete espacios de primer nivel, agrupados por intención humana y no por nombre 
 
 Rutas secundarias propuestas: `/projects/:projectId/cycles/:cycleId`, `/blueprints/:id`, `/tasks/:id`, `/issues/:id`, `/evidence/:id`, `/agents/:id/sessions/:id`, `/knowledge/:id`, `/governance/skills`, `/governance/loops`, `/governance/integrations`, `/governance/health`. Los IDs deben incluir ámbito suficiente para evitar colisiones entre proyectos; no se exponen rutas de filesystem como identificadores navegables. Una búsqueda global indexada en memoria o bajo demanda podrá localizar únicamente información autorizada. Los enlaces profundos deben resolver en frío desde la fuente nativa y no depender de haber visitado una pantalla previa.
 
-### 4.1 El espacio visual continuo (obligatorio)
+### 4.1 Navegación por entidad (obligatoria)
 
-La arquitectura de información se organiza en torno a **entidades focales, perspectivas y recorridos**, no en torno a páginas administrativas. Las rutas del §4 identifican recursos y permiten enlaces profundos, pero no determinan la fragmentación de la interfaz. El shell común permanece mientras el lienzo y el inspector cambian de perspectiva. Un proyecto seleccionado en Inicio debe ser exactamente el mismo proyecto al que se llega desde una lección, un evento o un criterio de aceptación: misma identidad canónica, revisión y ámbito. El mapa no es un editor de archivos ni una base de datos visual.
+> **v0.4 (2026-12-04).** Adaptada al workbench UX-v4/V6. Fuente: V4-PORT §1.
 
-La interfaz mantiene tres conceptos separados: **foco** (entidad que organiza el lienzo), **selección** (entidad que se inspecciona) y **contexto** (workspace, filtros, perspectiva, revisión y permisos). Seleccionar no cambia el foco automáticamente; abrir en profundidad sí. Cambiar de perspectiva mantiene el foco si esa perspectiva lo admite; si no, explica el cambio y propone el ancestro pertinente. El usuario no debe reaprender navegación al pasar de mapa mental a flujo o timeline.
+La arquitectura de información se organiza en torno a **entidades gobernadas, vistas por entidad y recorridos**, no en torno a páginas administrativas ni a un lienzo continuo. Las rutas del §4 identifican recursos y permiten enlaces profundos; el shell común (sidebar, barra de pestañas, breadcrumb e inspector) permanece mientras cambia la entidad. Un proyecto seleccionado en Inicio debe ser exactamente el mismo proyecto al que se llega desde una lección, un evento o un criterio de aceptación: misma identidad canónica, revisión y ámbito. La interfaz no es un editor de archivos ni una base de datos visual.
+
+La interfaz mantiene tres conceptos separados: **contexto** (workspace, proyecto, ciclo y filtros activos), **selección** (entidad inspeccionada en la pestaña activa) y **foco** (entidad raíz de la vista Relaciones). Seleccionar abre o actualiza el detalle sin cambiar el contexto; abrir en profundidad apila una nueva entrada en la pestaña; cambiar de vista no altera la entidad. Cada pestaña conserva su propia pila atrás/adelante.
 
 | Gesto | Resultado contractual |
 |---|---|
-| Clic en nodo | Selecciona y actualiza inspector; sin petición mutante. |
-| Clic en control +/− del nodo | Expande/contrae solo la rama; conserva selección, foco y escala. |
-| Enter o doble clic en cuerpo del nodo | Convierte el nodo en foco y abre su perspectiva natural; historial reversible. |
-| Clic en arista o etiqueta de relación | Selecciona la relación, muestra origen, destino, semántica y fuente. |
+| Clic en fila o tarjeta de inventario | Selecciona la entidad y actualiza el inspector; sin petición mutante. |
+| Enter o clic en el nombre | Abre el detalle de la entidad en la pestaña activa. |
+| Ctrl+clic o control `+` | Abre la entidad en una pestaña nueva con pila propia. |
+| Botones ← / → de la pestaña | Restauran la entrada anterior/siguiente de esa pestaña. |
+| Clic en breadcrumb | Regresa a ese ámbito y restaura la vista previamente visitada cuando sea posible. |
 | Clic en KPI | Abre el subconjunto exacto de registros con ámbito, periodo y filtros; nunca un listado genérico. |
-| Clic en breadcrumb | Regresa a ese ámbito; restaura su vista previamente visitada cuando sea posible. |
-| Clic en perspectiva alternativa | Reinterpreta el mismo foco, sin alterar entidad, permisos o fuente. |
-| Clic en vínculo de inspector | Selecciona y encuadra el destino; Enter/focalizar permite profundizar. |
-| Atrás del navegador o botón de aplicación | Restaura foco, filtros, selección, plegado y viewport; no revierte una mutación de gobierno. |
-| Clic en fondo vacío | Deselecciona, salvo durante pan; no abandona el proyecto. |
+| Clic en vínculo del inspector o de la vista Relaciones | Selecciona el destino; Enter abre su detalle. |
+| Cambio de vista Resumen / Relaciones / Fuente | Reinterpreta la misma entidad sin alterar contexto, permisos ni fuente. |
+| Clic en fondo de la vista Relaciones | Deselecciona la relación; no abandona el proyecto. |
 
-**Perspectivas de representación**: mapa mental (pertenencia y jerarquía); ciclo/flujo (secuencia, gates y dependencias); grafo dirigido (trazabilidad, conocimiento y autoridad); línea temporal (eventos y actividad); indicadores (conjuntos cuantitativos con drill-down); esquema textual accesible (equivalente funcional). La perspectiva predeterminada depende de la pregunta de cada módulo según §5 y §8.10. No existe un selector arbitrario que permita transformar una serie temporal en mapa mental sin una semántica explícita.
+**Vistas por entidad**: Resumen (hechos y estado), Relaciones (grafo acotado y relacional) y Fuente (registro autorizado). Los inventarios paginados (20 por página) con filtro, búsqueda local y columna de procedencia (`Muestra`/`Documento`) son la vista nativa de colecciones, no una alternativa. Los gráficos de negocio usan su propio contrato de datos y comparten selección, filtros y drill-down.
 
-### 4.2 Orientación espacial, URL e historial
+### 4.2 Orientación, URL e historial
 
-Cada vista tiene una ruta estable de ámbito y foco, no una URL dependiente del índice del nodo. Un `ViewState` efímero guarda `workspaceId`, `focusId`, `selectedId`, `lens`, `filters`, `expandedIds`, `viewport`, `layoutVersion`, `snapshotRevision` y `scrollInspector`. El historial guarda hasta 50 estados de navegación de la sesión (objetivo inicial); agrupa movimientos de cámara para no contaminar el historial con cada pixel. Selección, expansión y filtros no añaden una entrada por cada evento; al abandonar el foco se guarda el estado consolidado. La restauración debe validar permisos y existencia antes de mostrar datos. Si una entidad desaparece o se desvincula, el destino es el ancestro autorizado más cercano, con mensaje explícito y sin inventar un nodo histórico.
+> **v0.4 (2026-12-04).** Adaptada: estado de pestañas y vistas, sin cámara. Fuente: V4-PORT §1.
+
+Cada vista tiene una ruta estable de ámbito y entidad, no una URL dependiente del índice de una fila. Un `ViewState` efímero guarda `workspaceId`, `activeTabId`, `tabs[]` (entidad, vista, pila y posición), `filters`, `page`, `theme` y `favorites`. El historial se mantiene por pestaña (objetivo: 50 entradas) y agrupa cambios de filtro o vista; seleccionar no crea una entrada por cada clic. La restauración debe validar permisos y existencia antes de mostrar datos. Si una entidad desaparece o se desvincula, el destino es el ancestro autorizado más cercano, con mensaje explícito y sin inventar una entrada histórica.
 
 Una URL compartida localmente incluye únicamente identificadores opacos autorizados y parámetros de perspectiva no sensibles. Nunca incluye token, ruta de filesystem, cuerpo CORTEX, texto privado ni datos de confirmación. El servidor resuelve nuevamente la identidad y alcance. Recargar restaura estado de presentación solo si pertenece al workspace y sesión autorizados; las preferencias persistidas no contienen corpus ni información privada. Un marcador visual contiene referencia no sensible y tipo de perspectiva, no copia del contenido; puede guardarse durante la sesión. Marcadores persistentes fuera de la sesión requieren una decisión de privacidad documentada.
 
-**Invariante**: el usuario puede navegar Workspace → Proyecto → Ciclo → Blueprint → Tarea → Evidencia, después ir a la decisión que la fundamenta, luego regresar por el historial al mismo encuadre. Una relación no registrada interrumpe explícitamente el recorrido; no se rellena un hueco con inferencias. Siempre hay salida directa a Inicio, búsqueda y breadcrumb; no hay callejones sin salida.
+**Invariante**: el usuario puede navegar Workspace → Proyecto → Ciclo → Blueprint → Tarea → Evidencia, después ir a la decisión que la fundamenta, luego regresar por la pila de la pestaña a la misma vista. Una relación no registrada interrumpe explícitamente el recorrido; no se rellena un hueco con inferencias. Siempre hay salida directa a Inicio, búsqueda y breadcrumb; no hay callejones sin salida.
 
-### 4.3 Zoom semántico y foco (no confundir con escala geométrica)
+### 4.3 Foco y profundidad (zoom semántico histórico)
 
-La escala de cámara transforma posiciones; el nivel semántico cambia qué se dibuja para que la información siga siendo legible. En cada perspectiva, el nivel de detalle depende de la escala y del presupuesto de nodos visibles, no de una animación decorativa. El cambio de foco es una acción explícita y no se dispara por cruzar un umbral de zoom. El zoom jamás invoca una operación de gobierno.
+> **v0.4 (2026-12-04).** Histórico (superseded 2026-11-28): el zoom semántico Z0–Z3 no existe en el workbench. El equivalente vigente es la profundidad de dominio D0–D5 y la navegación por entidad. Se conserva el resto de la sección como antecedente de diseño. Fuente: V4-PORT §3.
+
+El cambio de foco en la vista Relaciones es una acción explícita y no invoca una operación de gobierno. La profundidad de dominio (D0 workspace, D1 proyecto, D2 ciclo, D3 blueprint, D4 tarea/criterio, D5 evidencia o registro) sigue vigente como modelo semántico. El bloque siguiente describe el zoom del modelo anterior y no es una obligación de implementación.
 
 | Nivel | Umbral inicial de escala respecto a encuadre base | Representación |
 |---|---|---|
@@ -199,19 +206,25 @@ Este modelo es una plantilla de navegación, no afirmación de que todas las ins
 
 ### 4.5 Jerarquía de ayudas y descubrimiento
 
-El primer arranque ofrece un breve recorrido contextual, omitible, de tres pasos: seleccionar un nodo, desplegar una rama, regresar al contexto. No se interrumpe la actividad con tutoriales obligatorios ni se muestran indicaciones ficticias sobre proyectos reales. La ayuda `?` abre un panel de atajos, leyenda y glosario; las acciones desconocidas usan verbos humanos. La búsqueda global (atajo `/` cuando el lienzo está activo; botón siempre visible) muestra resultados por tipo y ámbito, permite seleccionar con teclado y entrar directamente al foco. No realiza indexación de material no autorizado. Los resultados incluyen texto coincidente y estado de disponibilidad; navegar a un resultado no altera el contexto agéntico.
+El primer arranque ofrece un breve recorrido contextual, omitible, de tres pasos: abrir una entidad desde el inventario, cambiar de vista y regresar a la pestaña anterior. No se interrumpe la actividad con tutoriales obligatorios ni se muestran indicaciones ficticias sobre proyectos reales. La ayuda `?` abre un panel de atajos, leyenda y glosario; las acciones desconocidas usan verbos humanos. La búsqueda global (Ctrl+K y botón siempre visible) muestra resultados por tipo y ámbito, permite seleccionar con teclado y abrir la entidad. No realiza indexación de material no autorizado. Los resultados incluyen texto coincidente y estado de disponibilidad; navegar a un resultado no altera el contexto agéntico.
 
 ## 5. Especificación de pantallas y comportamiento
 
 ### UI-01 · Inicio / cuadro de mando integral
-**Propósito:** entender en segundos qué existe, cómo evoluciona y dónde intervenir. Cabecera con workspace activo, versión instalada, hora del último refresco y estado de conexión. Bloque de indicadores (proyectos, ciclos, blueprints, tareas, pendientes de intervención y aprendizaje). Mapa de proyectos con sus ciclos, sin atribuir porcentajes ficticios. Tendencia temporal de eventos registrados y bandeja priorizada. Panel de conocimiento transversal con candidatos, lecciones vigentes y reutilización solo si existen referencias explícitas. Cada cifra enlaza al conjunto que la origina, con filtros y denominador.
+
+> **v0.4 (2026-12-04).** Adaptada: Inicio sin mapa obligatorio. Fuente: V4-PORT §1.
+
+**Propósito:** entender en segundos qué existe, cómo evoluciona y dónde intervenir. Cabecera con workspace activo, versión instalada, hora del último refresco y estado de conexión. Bloque de indicadores (proyectos, ciclos, blueprints, tareas, pendientes de intervención y aprendizaje). Resumen de proyectos con su ciclo y señal de atención, sin atribuir porcentajes ficticios. Tendencia temporal de eventos registrados y bandeja priorizada. Panel de conocimiento transversal con candidatos, lecciones vigentes y reutilización solo si existen referencias explícitas. Cada cifra enlaza al conjunto que la origina, con filtros y denominador.
 
 **Interacción:** elegir periodo, proyecto o estado; abrir detalle preservando filtro; actualizar manualmente. Si no hay datos, presentar el primer paso real: inicializar, incorporar o conectar. Si la lectura es parcial, mostrar qué dominios fallaron. No bloquear la carga por consultas lentas; presentar secciones independientes.
 
 **Aceptación:** cada contador reconcilia con su lista; no se mezclan alcance global y proyecto; ninguna cifra desconocida se sustituye por cero; cada alerta identifica origen y acción permitida.
 
-### UI-02 · Proyectos / mapa y catálogo
-Vista inicial obligatoria en mapa relacional interactivo de proyectos, ciclos y lecciones compartidas, con estado nativo, ciclo vigente, última actividad registrada, bloqueos y conteos verificables. Solo se dibujan relaciones existentes. Tarjetas y tabla son alternativas de precisión y accesibilidad. Filtros por estado, actividad y presencia de incidencias; búsqueda por nombre o identificador. Incorporar proyecto mediante formulario guiado con previsualización del alcance y confirmación. Vincular/desvincular según operaciones disponibles; no confundir desvincular con borrar datos.
+### UI-02 · Proyectos / inventario y relaciones
+
+> **v0.4 (2026-12-04).** Adaptada: inventario como vista inicial; Relaciones acotada. Fuente: V4-PORT §1 y §3.
+
+Vista inicial: inventario paginado de proyectos con estado nativo, ciclo vigente, última actividad registrada, bloqueos y conteos verificables, más columna de procedencia. La vista Relaciones ofrece un grafo acotado de proyectos, ciclos y lecciones compartidas; solo se dibujan relaciones existentes. Filtros por estado, actividad y presencia de incidencias; búsqueda por nombre o identificador. Incorporar proyecto mediante formulario guiado con previsualización del alcance y confirmación. Vincular/desvincular según operaciones disponibles; no confundir desvincular con borrar datos.
 
 **Detalle:** propósito, contexto y decisiones, ciclos, blueprints, tareas, issues, evidencia, actividad y lecciones del proyecto. Selector de ciclo histórico y actual; enlaces a artefactos renderizados. Enlaces profundos con IDs compuestos. **Aceptación:** cada proyecto pertenece al workspace seleccionado; ninguna ruta fuera del ámbito; una desvinculación no se presenta como eliminación física.
 
@@ -438,7 +451,7 @@ La UI debe transmitir la misma identidad de ArqUX que el portal: estructura, con
 - Escritorio: navegación lateral plegable de 220–256 px, barra contextual superior, área principal fluida, panel de detalle contextual opcional de 360–420 px. Evitar navegación lateral duplicada. En pantallas estrechas, convertir navegación en menú y detalles en rutas o paneles completos.
 - Inicio: primera lectura con estado del workspace, pendientes humanos y evolución de proyectos. Segunda lectura con actividad, evidencia y aprendizaje. Tercera lectura mediante detalle progresivo. Una llamada principal por sección, no una cuadrícula de botones equivalentes.
 - Proyecto: cabecera con objetivo y ciclo seleccionado; pestañas persistentes; flujo visual de evolución; detalle de entidad en panel o página. Mantener breadcrumb y filtros al volver.
-- Mapas: SVG nativo para relaciones; nodos identificables, leyenda, controles de zoom, encuadre, foco por selección, expansión por nivel y alternativa en lista accesible. No animar continuamente todos los nodos ni depender solo del color. Para muchos elementos, agrupar, filtrar y expandir bajo demanda.
+- Vista Relaciones: SVG nativo para relaciones explícitas; nodos identificables, leyenda, encuadre y vínculo a la entidad; sin lienzo continuo. Los inventarios son la vista primaria de colecciones y los gráficos de negocio usan su propio contrato. No animar continuamente todos los nodos ni depender solo del color. Para muchos elementos, agrupar, filtrar y paginar bajo demanda.
 - Gráficos: barras para comparación, líneas para tendencias, timelines para secuencias, distribuciones para estados. Evitar donuts decorativos y porcentajes de salud opacos. Mostrar cero, ausencia y error como estados diferentes.
 
 ### 8.2 Tokens de diseño y continuidad de marca
@@ -472,13 +485,15 @@ Usar nombres completos y lenguaje del portal: proyecto, ciclo, criterio, evidenc
 ### 8.4 Accesibilidad y ergonomía
 Objetivo WCAG 2.2 AA como criterio de diseño propuesto, no certificación. Navegación completa con teclado, orden de foco coherente, foco al abrir/cerrar diálogos, escape para cancelar, etiquetas de controles, títulos semánticos, anuncios accesibles de cambios críticos y alternativas textuales para mapas y gráficos. No depender de hover, gestos, movimiento ni color. Mantener lectura a zoom 200%, reflow en 320 CSS px cuando sea razonable y scroll horizontal solo en tablas/diagramas necesarios. Objetivo de contraste 4,5:1 en texto normal y 3:1 en componentes relevantes. Formatos locales de fecha y número; preparar i18n ES/EN sin concatenar frases traducidas. No cargar tipografías o iconos desde CDN en ejecución.
 
-### 8.5 Mandato de diseño: Visual First / Graph-Driven Navigation (normativo)
+### 8.5 Mandato de diseño: Workbench First / Entity Navigation (normativo)
 
-**VF-001 — La representación visual es la interfaz primaria del producto, no un complemento de las tablas.** La navegación, comprensión, análisis e intervención se organizan alrededor de mapas, relaciones, procesos, diagramas e indicadores interactivos. Un módulo que entregue una tabla CRUD con un gráfico secundario incumple esta especificación aunque cumpla sus funciones de backend. Este mandato tiene precedencia sobre cualquier formulación permisiva del documento. La accesibilidad y la honestidad de los datos tienen precedencia sobre la estética: no se obliga a usar grafos cuando la relación no existe o cuando un gráfico perjudica la lectura exacta.
+> **v0.4 (2026-12-04).** Adaptado al workbench. Fuente: V4-PORT §1-3.
+
+**VF-001 — El workbench por entidad es la interfaz primaria del producto; la representación gráfica es una vista acotada.** La navegación, comprensión y análisis se organizan alrededor de entidades, inventarios, vistas y relaciones explícitas. Un módulo que solo entregue un formulario CRUD sin contexto, procedencia ni navegación incumple esta especificación; una tabla o inventario bien diseñado no incumple nada por serlo. La accesibilidad y la honestidad de los datos tienen precedencia sobre la estética: no se obliga a usar grafos cuando la relación no existe o cuando un gráfico perjudica la lectura exacta.
 
 **VF-002 — Una imagen debe responder una pregunta y permitir actuar.** Todo objeto visual representa una entidad, conjunto, estado, relación o métrica identificable. Un indicador conduce a sus registros; un nodo conduce a su entidad; una arista conduce a su relación y procedencia. Las ilustraciones decorativas del portal no sustituyen datos vivos. La pantalla debe responder qué ocurre, dónde, por qué (si está registrado), qué puedo hacer y cómo regresar.
 
-**VF-003 — Un mapa continuo, múltiples perspectivas.** El mapa del workspace es la raíz de exploración. Los mapas de proyecto, ciclo, blueprint, conocimiento y trazabilidad conservan la gramática visual y los identificadores. No son diagramas inconexos. El usuario puede pasar de una perspectiva a otra sin perder la entidad focal. El grafo no se impone como única alternativa: búsqueda, teclado, ruta directa y lista accesible constituyen superficies equivalentes.
+**VF-003 — Una entidad, varias vistas.** La entidad gobernada es la raíz de exploración; cada entidad ofrece Resumen, Relaciones y Fuente. La vista Relaciones conserva la gramática visual y los identificadores, y es acotada por diseño. El usuario cambia de vista sin perder la entidad ni el contexto. La búsqueda, el teclado, la ruta directa y el inventario son superficies equivalentes.
 
 **VF-004 — El humano no aprende el esquema interno para poder operar.** Usar preguntas, verbos, nombres de entidades y consecuencias. Exponer sigilos, nombres de handlers, hashes, payloads y detalles técnicos únicamente cuando sean pertinentes, en el inspector o modo técnico. No traducir los estados nativos de modo ambiguo: conservar el valor original en el inspector.
 
@@ -514,24 +529,27 @@ El tema claro será el predeterminado cuando no exista preferencia del sistema; 
 
 ### 8.7 Shell común: composición que no cambia al navegar
 
-A 1440×900, barra contextual de 64 px, rail lateral de 224 px plegable a 64, área de trabajo flexible y un inspector de 360 px abierto bajo demanda. La barra contiene logo, workspace, breadcrumb, búsqueda global, estado de conexión y actualización; el rail tiene Inicio, Proyectos, Mi intervención, Agentes, Conocimiento, Trazabilidad y Gobierno, en ese orden. Mi intervención muestra contador solo si se ha obtenido correctamente. Cada módulo tiene título, pregunta breve, filtros relevantes y máximo una acción primaria. El lienzo ocupa el área disponible, no queda relegado a una tarjeta de 200 px. No replicar la navegación del portal comercial. La única navegación persistente es el rail; los subespacios se abren en el canvas o selector contextual.
+> **v0.4 (2026-12-04).** Adaptado: sidebar + pestañas + contenido + inspector. Fuente: V4-PORT §1-3.
+
+A 1440×900, sidebar de 224 px plegable a 64, barra de pestañas sobre el contenido, área de trabajo flexible y un inspector de 360 px abierto bajo demanda. La barra contiene logo, workspace, breadcrumb, búsqueda global, estado de conexión y actualización; el sidebar tiene Inicio, Proyectos, Mi intervención, Agentes, Conocimiento, Trazabilidad y Gobierno, en ese orden. Mi intervención muestra contador solo si se ha obtenido correctamente. Cada módulo tiene título, pregunta breve, filtros relevantes y máximo una acción primaria. El contenido ocupa el área disponible, no queda relegado a una tarjeta de 200 px. No replicar la navegación del portal comercial. La navegación persistente es el sidebar; las entidades se abren en pestañas.
 
 ```text
 ┌ ArqUX ─ Workspace local ─ Proyecto / Ciclo / Entidad ─ Buscar… ─ Conectado ┐
-│ Inicio        │ Título y contexto                   [Acción principal]  │
-│ Proyectos     │ [Filtros] [Mapa | Lista accesible] [Encuadrar] [ + ][−]   │
-│ Mi intervención│                                                        │
-│ Agentes       │              LIENZO VISUAL            INSPECTOR         │
-│ Conocimiento  │      entidad foco + relaciones       (al seleccionar)  │
-│ Trazabilidad  │          + indicadores útiles        estado / origen   │
-│ Gobierno      │                                     acciones válidas   │
-│               │ Leyenda / datos parciales / última actualización        │
-└───────────────┴─────────────────────────────────────────────────────────┘
+│ Inicio         │ [Entidad 1 ×] [Entidad 2 ×] [+]                          │
+│ Proyectos      │ ← →  Breadcrumb canónico     [Resumen|Relaciones|Fuente]  │
+│ Mi intervención│                                                          │
+│ Agentes        │            CONTENIDO / INVENTARIO        INSPECTOR       │
+│ Conocimiento   │      filas con procedencia y estado      estado / origen  │
+│ Trazabilidad   │      paginación, filtros, búsqueda        acciones válidas │
+│ Gobierno       │                                                          │
+└────────────────┴─────────────────────────────────────────────────────────┘
 ```
 
-A 1024 px el rail se pliega; el inspector se superpone sin desplazar el foco lógico y se cierra con Escape. A 768 px, rail como menú, una columna, canvas encuadrado, selector de vista alternativo y detalle como ruta completa. A 320 CSS px, acciones reordenadas, no scroll horizontal de página; un mapa puede desplazar su propio viewport y siempre dispone de lista. No recortar información imprescindible. En pantallas grandes no estirar textos de detalle más de 75 caracteres por línea. Mantener modo mapa/lista, filtros, posición y zoom al retroceder. Cambiar de workspace descarta contexto visual incompatible tras confirmación si hay edición pendiente.
+A 1024 px el sidebar se pliega; el inspector se superpone sin desplazar la entidad y se cierra con Escape. A 768 px, sidebar como menú, una columna, contenido a ancho completo y detalle como ruta completa. A 320 CSS px, acciones reordenadas, no scroll horizontal de página; la vista Relaciones puede desplazar su propio viewport y siempre dispone de inventario. No recortar información imprescindible. En pantallas grandes no estirar textos de detalle más de 75 caracteres por línea. Mantener pestaña, vista y filtros al retroceder. Cambiar de workspace descarta contexto visual incompatible tras confirmación si hay edición pendiente.
 
 ### 8.8 Gramática de diagramas y grafos
+
+> **v0.4 (2026-12-04).** Aplicable a la vista Relaciones y a los gráficos de negocio; no describe un lienzo continuo. Fuente: V4-PORT §3.
 
 | Entidad | Forma primaria | Contenido mínimo del nodo | Enlaces autorizados |
 |---|---|---|---|
@@ -558,6 +576,8 @@ Arista sólida: relación explícita verificable. Flecha: dirección semántica 
 
 ### 8.9 Biblioteca de patrones obligatorios
 
+> **v0.4 (2026-12-04).** Los patrones de mapa continuo se reinterpretan para la vista Relaciones y los gráficos; el inventario es la vista primaria de colecciones. Fuente: V4-PORT §3.
+
 | Patrón | Uso | Conducta exigida | Uso prohibido |
 |---|---|---|---|
 | P01 mapa de contención | workspace, proyectos | expandir/contraer, mantener raíz, foco | inferir dependencia entre proyectos por proximidad |
@@ -570,11 +590,13 @@ Arista sólida: relación explícita verificable. Flecha: dirección semántica 
 | P08 revisión guiada | intervención, cambios | motivo → contexto → preview → confirmar → resultado | confirmación genérica o éxito optimista |
 | P09 comparación de versiones | contratos, políticas, drift | antes/después, diferencias, origen | reemplazar fuente por diff no verificable |
 | P10 lectura de precisión | evidencia, tablas y CORTEX | fuente autorizada, búsqueda, copia segura | editor raw de gobierno, volcado de secretos |
-| P11 onboarding por mapa | inicio sin workspace | etapas reales, estado y próximo paso | auto-init o wizard que oculte consecuencias |
+| P11 onboarding por entidad | inicio sin workspace | etapas reales, estado y próximo paso | auto-init o wizard que oculte consecuencias |
 
-### 8.10 Especificación visual y de interacción por pantalla (obligatoria)
+### 8.10 Especificación visual por pantalla (histórico)
 
-Los siguientes modelos complementan y endurecen UI-01–UI-11 del capítulo 5. Constituyen modelos de implementación, no sugerencias intercambiables. Los nombres de entidades y cifras en los wireframes son fixtures; no representan datos del usuario. Todos los modelos deben implementar shell, inspector, estados y patrones anteriores. Los mapas son la vista de entrada; la lista equivalente se ofrece como alternativa, no como pantalla predeterminada de escritorio.
+> **v0.4 (2026-12-04).** Histórico (superseded 2026-11-28): los modelos de pantalla basados en mapas fueron reemplazados por el workbench. Los modelos vigentes son V4-PORT §1 y la implementación V6; se conserva esta sección como antecedente de diseño. Fuente: V4-PORT §3 y CIERRE-V6 §1.
+
+Los siguientes modelos describen la versión anterior y no constituyen obligación de implementación. Se conservan para trazabilidad de las decisiones de composición, estados y honestidad de datos que siguen aplicando.
 
 #### UI-01 — Inicio: observatorio integral del workspace
 
@@ -820,6 +842,8 @@ Protocolo de usabilidad: mínimo 5 participantes representativos para prueba for
 
 ### 8.15 Modelo normativo de interacción inspirado en Freeplane
 
+> **Histórico (superseded 2026-11-28).** Manual de interacción Freeplane del modelo canvas; no aplica al workbench. Se conserva como antecedente de diseño. Fuente: V4-PORT §3.
+
 **FP-01 — Freeplane como referencia ergonómica, no dependencia de implementación.** Se adoptan el plegado por ramas, foco, distribución automática, desplazamiento, enlaces entre entidades, marcadores y navegación por teclado. El motor no es un editor mental libre: ArqUX aporta semántica, estados, contratos, permisos y evidencia. No se incorpora Java/Swing ni se copia código o assets de Freeplane. La elección de biblioteca web depende de las pruebas de §8.19, no de su semejanza superficial.
 
 **FP-02 — Mapa mental principal con ramas orgánicas.** En modo workspace o proyecto, se dispone el foco en el centro del área útil (sin inspector abierto), ramas a derecha e izquierda de manera equilibrada, conectores Bézier suaves, tarjetas redondeadas con título breve y un control de plegado externo al cuerpo. Los subárboles se leen de dentro hacia fuera, texto horizontal, sin rotar etiquetas. Si la perspectiva necesita lectura unidireccional (contrato, dependencia o móvil), se ordena de izquierda a derecha o de arriba abajo según contexto. No se adopta el aspecto de un organigrama de cajas uniformes saturadas. La forma semántica y el estado siguen §8.8; las líneas no adquieren color de estado salvo que la relación misma tenga estado registrado.
@@ -852,6 +876,8 @@ Los controles visibles «Abrir», «Expandir», «Plegar», «Centrar» y «Volv
 
 ### 8.16 Gramática espacial, patrones de composición y medidas
 
+> **Histórico (superseded 2026-11-28).** Medidas y composición del canvas continuo; no aplican al workbench. Se conservan como antecedente. Fuente: V4-PORT §3.
+
 Los tokens de §8.6 se conservan. En el área principal el canvas debe dominar el plano inicial: objetivo de al menos 60% del área operativa disponible en escritorio para las vistas de mapa, flujo o grafo, salvo cuando un formulario de decisión requiere lectura completa. No se mide contando píxeles de adornos. El área lateral de inspección es de 360 px, ampliable a 480 px por acción del usuario cuando el artefacto lo requiera; al cerrar recupera el ancho sin variar el foco. El rail, breadcrumb y barra de herramientas no cambian de ubicación por módulo. Una barra de herramientas de 40–48 px contiene modo de vista, búsqueda contextual, filtros, plegado, encuadrar, zoom y leyenda; controles secundarios aparecen bajo «Más». El estado de conexión y revisión siempre es visible.
 
 | Elemento | Medida nominal a escala 1 | Regla |
@@ -872,6 +898,8 @@ Los tokens de §8.6 se conservan. En el área principal el canvas debe dominar e
 **Jerarquía de capas** (de fondo a frente): superficie; contenedores de ámbito; aristas no seleccionadas; nodos; aristas resaltadas sin tapar texto; halo/foco; controles de plegado; etiquetas de relación seleccionadas; toolbar e inspector; diálogo modal. No usar ruido visual, fondos animados, partículas, neón, gradientes dominantes o movimiento permanente. El portal comercial puede tener animaciones narrativas; la UI operativa debe ser serena y responder a hechos.
 
 ### 8.17 ArqUX Visual Engine: contrato modular
+
+> **Histórico (superseded 2026-11-28).** Contrato del motor canvas; el workbench usa la vista Relaciones y el contrato de gráficos de negocio (ADR-006). Se conserva como antecedente. Fuente: V4-PORT §3.
 
 No confundir el motor gráfico con el motor de gobierno. `Visual Engine` es una abstracción frontend; `Semantic Graph` es una proyección autorizada de datos del núcleo. La implementación de layout es sustituible. El motor debe funcionar con el mismo modelo para mapa mental, grafo, flujo y timeline; los gráficos estadísticos usan DTO de métricas y comparten selección, filtros, eventos y drill-down. No forzar un timeline a ser grafo solo para reutilizar el renderer.
 
@@ -935,6 +963,8 @@ type VisualIntent =
 
 ### 8.18 Algoritmos de distribución y semántica de relaciones
 
+> **Histórico (superseded 2026-11-28).** Algoritmos de layout del canvas continuo; no son requisito del workbench. Fuente: V4-PORT §3.
+
 **Layout mental:** construir un árbol de presentación desde relaciones autorizadas de pertenencia; los vínculos transversales quedan aparte. Un nodo con múltiples padres canónicos tiene una instancia focal y referencias visuales adicionales (alias identificados por `occurrenceId`, mismo `entityId`). No duplicar conteos por alias. Si hay ciclos en la relación, el recorrido detecta visitados, genera referencia al nodo ya visible y no recurre infinitamente. El orden de hermanos es el orden explícito del dominio cuando exista; en caso contrario, tipo, nombre normalizado e ID como desempate estable. La asignación de lados se conserva para la misma revisión de topología; nuevos hermanos se insertan en su lado natural o en el lado con menor altura acumulada, con desempate estable. No alternar lados en cada refresco.
 
 Pseudocódigo de referencia, no implementación validada:
@@ -967,6 +997,8 @@ return coordinates, bounding box, overflow groups, collision diagnostics
 
 ### 8.19 Evaluación y selección de motores gráficos (gate previo a implementación)
 
+> **Histórico (superseded 2026-11-28).** Gate de selección de motor para el canvas; el bake-off vigente es ADR-003/ADR-006. Se conserva como antecedente. Fuente: V4-PORT §3.
+
 La selección se realiza en C0/C1 y queda registrada en ADR-003. **Hipótesis inicial preferida:** motor mental Mind Elixir si satisface plegado, layout incremental, control de mutaciones, estética y accesibilidad; alternativa de layout propio acotado + SVG/DOM nativo si no permite control fino. Para grafos transversales se evalúa Cytoscape.js como renderer candidato (con layout compatible y esquema textual sincronizado); no se exige un único renderer para todas las perspectivas, sí un único contrato y lenguaje visual. ELK/elkjs puede ser candidato para distribución por capas; no es por sí solo un motor de interacción. No se incorporará React, Vue u otro framework únicamente por elegir una biblioteca; se justificará cada dependencia. Java/OSGi/Swing de Freeplane queda excluido del runtime normal por el requisito de arquitectura ligera. No se incorpora código GPL ni otros activos incompatibles sin evaluación de licencias y decisión explícita.
 
 | Candidato | Prueba concreta | Riesgo a despejar |
@@ -992,6 +1024,8 @@ Referencias verificadas de capacidades publicadas: [Freeplane primeros pasos](ht
 Cada criterio puntúa 0–5 con evidencia y razón; resultado = suma(peso × puntuación/5), máximo 100. Gate excluyente antes de ponderar: licencia incompatible o no resuelta, CDN/servidor externo obligatorio, modificación canónica por gesto visual, imposibilidad de bloquear edición nativa, imposibilidad de ofrecer alternativa accesible, solapamiento no corregible en corpus objetivo, o degradación del MCP. Una biblioteca con puntuación alta pero gate incumplido no es elegible. Umbral propuesto 80/100 y ningún criterio menor de 3; si nadie cumple, reducir dependencia y diseñar adaptador propio; no rebajar requisito sin aprobación.
 
 ### 8.20 Fixture normativo de interacción y modelo gráfico
+
+> **Histórico (superseded 2026-11-28).** Fixture del canvas continuo; el fixture vigente es el snapshot/workbench V6. Fuente: V4-PORT §3.
 
 Usar un único fixture sintético de laboratorio, etiquetado en todas las pantallas, con versión `fixture-visual-03`. Complementa (no sustituye) el fixture de §8.11. Workspace `W-DEMO`, dos proyectos `P-ALFA` (ciclo `CYCLE-01`) y `P-BETA` (ciclo `CYCLE-02`), blueprint `BLP-001` de ALFA, tareas `T-001` y `T-002`, criterio `AC-01`, evidencia `EV-001`, issue `ISS-001`, sesión `SES-001`, identidad `executor-demo`, lección candidata `L-001` y política `POL-001`. El conjunto debe incluir un proyecto sin actividad, otro con bloqueo, un criterio sin evidencia y un dato no disponible. Estos identificadores son ejemplos de UI; no garantizan sintaxis aceptada por handlers. El equipo debe adaptar fixture de integración al registro instalado.
 
@@ -1096,6 +1130,8 @@ Primera opción: refresco HTTP bajo demanda y polling adaptativo (p. ej. 3–5 s
 
 ### 9.8 Contrato de proyección semántica y actualización visual
 
+> **v0.4 (2026-12-04).** Conservada sin reescritura: aplica a la proyección semántica y a la actualización de vistas del workbench.
+
 No exponer `REGISTRY` como API web genérica. La proyección se construye mediante una lista permitida de consultas y acciones de UI, usando dispatcher compartido con validación y permisos equivalentes a MCP. El registro vivo permite descubrir presencia, esquema y versión, no generar automáticamente botones mutantes. El adaptador debe mapear cada capability de UI a operación aprobada, comprobar semántica y fallar cerrado ante cambios incompatibles. Las salidas textuales CortexOUT se conservan para detalle técnico, pero la UI recibe estructura tipada y procedencia. Cuando un handler no proporciona estructura suficiente, añadir respuesta estructurada común o proyección de dominio revisada; no extraer permisos de mensajes en prosa.
 
 Ejemplo de respuesta ilustrativa, no contrato de handler existente:
@@ -1132,6 +1168,8 @@ Extensiones de lectura propuestas a §9.5: `GET /api/v1/graph?focus=...&lens=...
 La arquitectura de un solo proceso no se modifica por el motor visual: el render y layout se ejecutan en el navegador; el HTTP embebido sirve recursos empaquetados y API. Un Web Worker, si se usa para layout, pertenece al navegador, no es daemon ni servidor adicional. `ThreadingHTTPServer` es candidato POC local, no garantía de seguridad o capacidad productiva; limitar threads, conexiones, tamaño de solicitudes y timeouts; el dispatcher serializa las operaciones donde corresponda y conserva contexto explícito. El HTTP no puede bloquear ni consumir `stdout` de MCP. Revisar que cada ruta y asset no expone directorios del workspace. La selección de motor HTTP y gráfico se valida separadamente.
 
 ### 9.9 Seguridad de interacción visual y modelos de edición
+
+> **v0.4 (2026-12-04).** Conservada sin reescritura: aplica a la seguridad de interacción del workbench.
 
 Todos los labels, sigilos, notas, nombres de archivo y resultados del núcleo son datos no confiables para el navegador. Renderizar como texto o mediante sanitizador con lista permitida, nunca insertar HTML de artefactos sin aislamiento. SVG del renderer debe construirse con nodos/atributos controlados; no importar SVG de usuario como DOM activo. Los enlaces externos se abren solo por decisión explícita; validar protocolo, destino y permiso. No permitir `javascript:`, referencias de archivos locales arbitrarios ni URL de recursos privados en labels. CSP y políticas de navegación de §10 aplican al motor, plugins, exportaciones y tooltips. No usar dependencias que requieran `unsafe-eval` o scripts remotos sin evaluación explícita. Si una biblioteca renderiza contenido editable, desactivar comandos de edición y verificar que ningún gesto dispara mutación canónica. Los datos exportados incluyen alcance, fuente y revisión; un export gráfico no es un certificado de integridad ni reemplaza un bundle de evidencia.
 
@@ -1210,7 +1248,7 @@ Se conserva el plan C0–C4. Se endurecen los gates y se añaden entregables de 
 | Fase | Entregables adicionales | Prohibición de avance |
 |---|---|---|
 | C0 | Inventario de operaciones, relaciones, estados y autoridad; matriz `handler → capability → módulo → evidencia → permiso → prueba`; fijación de SHA del core y portal; ADR-003 candidatos gráficos | No implementar mutaciones ni definir estados sintéticos como nativos |
-| C1-A | Prototipo offline de shell y las 7 perspectivas / 11 módulos; fixture sintético; layout mental, navegación, inspector, teclado, foco, zoom semántico; benchmark de motores | No integrar datos reales hasta validar gramática y navegación; no elegir biblioteca por capturas |
+| C1-A | Prototipo offline del workbench: sidebar, pestañas, inventarios, vistas Resumen/Relaciones/Fuente, búsqueda Ctrl+K, inspector, teclado y accesibilidad; fixture sintético | No integrar datos reales hasta validar gramática y navegación; no elegir biblioteca por capturas |
 | C1-B | HTTP embebido POC, aislamiento, dispatcher lectura, bootstrap y packaging; pruebas de equivalencia MCP | No abrir acciones mutantes; no usar dependencia de servidor externo |
 | C2 | Proyecciones de lectura, indicadores y fuentes; grafo y timeline reales; reconciliación incremental; permisos y parcialidad | No inventar enlaces/métricas; no afirmar cobertura por pantalla solamente |
 | C3 | Identidad humana y aprobación persistente, acciones por capability, prueba E2E de intervención, aprendizaje, cierre; regresiones | No habilitar acciones sin autorización e integridad probadas |
@@ -1222,11 +1260,11 @@ Artefactos de entrega requeridos: catálogo de componentes con estados, tokens e
 
 ### 12.3 Referentes externos y límites de apropiación
 
-Freeplane es la referencia prioritaria de exploración. Los restantes referentes son patrones de diseño a evaluar, no dependencias ni afirmaciones de equivalencia certificada: Obsidian para navegación por relaciones, Figma para cámara continua, Linear para economía operativa, Grafana para procedencia y drill-down estadístico, n8n para diagramas de flujo. No copiar branding, layouts exactos ni código. No transformar ArqUX en un gestor de issues, editor colaborativo cloud o motor de workflows ajeno. Para cada patrón adoptado, el equipo documenta el requisito propio que resuelve y una prueba en el fixture. Referencias oficiales de consulta: https://help.obsidian.md/ ; https://help.figma.com/ ; https://linear.app/docs ; https://grafana.com/docs/grafana/latest/ ; https://docs.n8n.io/ . No se ha hecho auditoría comparativa de UX de estos productos; la equivalencia ergonómica se comprobará contra tareas, no reputación.
+La referencia prioritaria de exploración es el workbench UX-v4/V6 (V4-PORT); Freeplane queda como antecedente histórico del modelo canvas. Los restantes referentes son patrones de diseño a evaluar, no dependencias ni afirmaciones de equivalencia certificada: Obsidian para navegación por relaciones, Linear para economía operativa, Grafana para procedencia y drill-down estadístico, n8n para diagramas de flujo. No copiar branding, layouts exactos ni código. No transformar ArqUX en un gestor de issues, editor colaborativo cloud o motor de workflows ajeno. Para cada patrón adoptado, el equipo documenta el requisito propio que resuelve y una prueba en el fixture. Referencias oficiales de consulta: https://help.obsidian.md/ ; https://help.figma.com/ ; https://linear.app/docs ; https://grafana.com/docs/grafana/latest/ ; https://docs.n8n.io/ . No se ha hecho auditoría comparativa de UX de estos productos; la equivalencia ergonómica se comprobará contra tareas, no reputación.
 
 ## 13. Verificación y criterios de aceptación globales
 
-**Gate adicional obligatorio:** aplicar íntegramente §8.14, AC-V01–AC-V11 y §13.3–13.5 (AC-FP01–20). La aceptación técnica sin aceptación Visual First no autoriza la entrega.
+**Gate adicional obligatorio:** aplicar íntegramente §8.14, AC-V01–AC-V11 y §13.3–13.5 (gates AC-WB). La aceptación técnica sin aceptación de experiencia no autoriza la entrega.
 
 | ID | Escenario | Criterio de aceptación |
 |---|---|---|
@@ -1258,40 +1296,39 @@ Unitarias: DTO, fórmulas, filtros, redacción, normalización y reglas de repre
 ### 13.2 Criterio de terminado
 Un incremento se considera terminado cuando su blueprint está verificado con evidencia, los errores están cubiertos, la documentación corresponde a la versión, no hay bypass ni datos simulados presentados como reales, los límites se exponen en la UI y el Arquitecto acepta el resultado según los mecanismos aplicables. Para la entrega integral, ningún dominio queda sin disposición, los recorridos de gobierno están cubiertos y los riesgos bloqueantes están cerrados o explícitamente aceptados. La existencia de una pantalla no equivale a capacidad implementada.
 
-### 13.3 Gates de aceptación del motor visual y navegación continua (bloqueantes)
+### 13.3 Gates de aceptación del workbench (bloqueantes)
 
-Estos criterios son acumulativos respecto a §8.14 y §13. Las metas numéricas son objetivos de diseño para validación, no resultados obtenidos. En ausencia de aprobación formal de una excepción, un fallo de cualquier gate bloquea la entrega correspondiente. No compensar un fallo de autoridad, accesibilidad o trazabilidad con una puntuación estética alta.
+> **v0.4 (2026-12-04).** Reemplaza el gate AC-FP01–20 del canvas. Fuente: V4-PORT §1-5, CIERRE-V6 §2-4 y GATE-AUDIT.
+
+Estos criterios son acumulativos respecto a §8.14 y §13. Las metas numéricas son objetivos de validación, no resultados obtenidos. Un fallo de cualquier gate bloquea la entrega correspondiente salvo excepción aprobada por el Arquitecto. No compensar un fallo de autoridad, accesibilidad o trazabilidad con una puntuación estética alta.
 
 | ID | Prueba | Aceptación observable |
 |---|---|---|
-| AC-FP01 | Foco/selección | Clic selecciona, Enter focaliza, +/− pliega; ninguno muta el core |
-| AC-FP02 | Layout bilateral | 20/60/200 nodos y etiquetas largas; cero solapamientos de cajas visibles y controles |
-| AC-FP03 | Estabilidad | 30 actualizaciones de atributos sin cambio topológico; coordenadas y cámara no varían salvo tamaño de etiqueta justificable |
-| AC-FP04 | Plegado | Plegar/expandir rama sin alterar las otras innecesariamente; ancla seleccionada permanece visible, desplazamiento objetivo ≤ 8 px en casos locales normales |
-| AC-FP05 | Retorno | 10 transiciones de foco, navegador atrás y adelante; restaura selección, filtros, ramas y viewport cuando siguen autorizados |
-| AC-FP06 | Zoom | Z0–Z3 con histéresis, etiquetas legibles, agregados honestos; escala no cambia foco ni estado de dominio |
-| AC-FP07 | Grafo transversal | Alias no duplican conteos; ciclos no cuelgan; procedencia de cada arista visible |
-| AC-FP08 | Teclado | WF-03 y WF-05 completos sin ratón; todos los controles críticos con foco visible y sin conflicto con edición de texto |
-| AC-FP09 | Accesibilidad | Árbol/lista equivalente sincronizada, lector de pantalla y zoom 200%; no dato exclusivo de color o hover |
-| AC-FP10 | Actualización | Delta incompatible fuerza reconsulta; no pérdida de borrador; revocación retira contenido |
-| AC-FP11 | Separación | Drag, Delete, Escape, undo visual, cambio de perspectiva y plegado no llaman acciones de dominio |
-| AC-FP12 | Rendimiento | Plegado/selección ≤ 100 ms p95 en 60 nodos ya cargados; re-layout local ≤ 200 ms p95 objetivo; 200 nodos ≤ 500 ms p95 o agrupación explícita; medir sin incluir red y separadamente con red |
-| AC-FP13 | Motor sustituible | Mismo fixture y contrato de intent en dos adaptadores de POC; cambio de biblioteca no altera semántica ni API |
-| AC-FP14 | Offline y licencia | Assets disponibles sin red externa; pin, licencia, SBOM y versión; sin Java/Node/daemon adicional en modo normal |
-| AC-FP15 | Consistencia | Comparación visual de todos los módulos, mismos tokens, formas, estados y controles; sin desviaciones no aprobadas |
-| AC-FP16 | Navegación por relación | WF-05 desde resultado a criterio y vuelta, con procedencia o ausencia explícita; no aristas inferidas |
-| AC-FP17 | Profundidad | Búsqueda directa y enlace profundo a entidad, historial recuperable; ningún recurso fuera de ámbito accesible |
-| AC-FP18 | Atención humana | WF-04/WF-06 con preview/revisión/confirmación y resultado real; conflicto no se presenta como aprobación |
-| AC-FP19 | Responsive | 1440/1024/768/390/320 CSS px, sin scroll horizontal de página, inspector y navegación utilizables |
-| AC-FP20 | Prueba de seguridad gráfica | Labels, SVG, enlaces y contenidos adversarios no ejecutan código ni filtran datos; no mutation por gesto |
+| AC-WB01 | Navegación por entidad | Workspace → proyecto → ciclo → blueprint → tarea → evidencia y retorno por breadcrumb/pestaña cuando hay enlaces |
+| AC-WB02 | Pestañas | Ctrl+clic o `+` abre pestaña con pila propia; cerrar restaura el contexto anterior; no se pierde la entidad activa |
+| AC-WB03 | Vistas por entidad | Resumen / Relaciones / Fuente reinterpretan la misma entidad sin alterar contexto, permisos ni fuente |
+| AC-WB04 | Inventarios | Paginación (20/pág), filtro, búsqueda local y columna de procedencia (`Muestra`/`Documento`); ninguna fila inventada |
+| AC-WB05 | Búsqueda global | Ctrl+K abre resultados por tipo/ámbito, navegable por teclado, con recientes y sin indexar material no autorizado |
+| AC-WB06 | Vista Relaciones | Grafo acotado (8 contenedores + 12 vínculos), conteo del resto, sin solapamientos visibles; raíz visible y centrada a 1366×768, 1920×1080 y 390×844 |
+| AC-WB07 | Separación | Selección, pestañas, vistas y navegación no ejecutan mutaciones de dominio |
+| AC-WB08 | Teclado | Recorridos críticos completos sin ratón; foco visible; sin conflicto con inputs ni atajos del navegador |
+| AC-WB09 | Accesibilidad | WCAG 2.2 AA objetivo: contraste 4,5:1, zoom 200%, lector de pantalla y ningún dato exclusivo de color/hover |
+| AC-WB10 | Responsive | 1440/1024/768/390/320 CSS px sin scroll horizontal de página; inspector y navegación utilizables |
+| AC-WB11 | Honestidad de datos | Cero, ausencia, error, parcial y desactualizado se distinguen; procedencia visible; desconocidos no se muestran como cero |
+| AC-WB12 | Rendimiento | Navegación y cambio de vista sin bloqueo del MCP; p95 objetivo documentado y medido en el fixture |
+| AC-WB13 | Seguridad gráfica | CSP local, labels y SVG escapados, sin ejecución de contenido adversario; sin secretos en URLs o estado |
+| AC-WB14 | Estado personal | Pestañas, favoritos y tema persisten a nivel workspace sin mutar gobernanza; aprobación explícita para cualquier persistencia nueva |
+| AC-WB15 | Integración viva | La UI lee del servidor real, sin mock; 401/403/404 y errores de handler se muestran honestos |
+
+> **Histórico (superseded 2026-11-28):** el gate AC-FP01–20 del canvas se conserva en el archivo de auditoría V6 y en V4-PORT §3; no es aplicable al workbench.
 
 ### 13.4 Protocolo de verificación de UX y evidencia de calidad
 
-La evaluación visual no se aprueba por una captura atractiva. Realizar prueba moderada con al menos 5 personas para detección formativa y una prueba de aceptación con 10 participantes representativos como mínimo (objetivo inicial, no estimación estadística universal); incluir perfiles que no conozcan el protocolo, usuarios de mapas mentales y al menos un recorrido completo de teclado/tecnología asistiva. Informar cantidad, perfil, entorno, versión, tareas y limitaciones. Con 10 participantes, 90% equivale a 9 de 10; presentar denominadores y resultados por tarea, no promediar para ocultar fallos. Si no se dispone de participantes, declarar pendiente la aceptación UX, no sustituirla por autoevaluación del agente.
+La evaluación visual no se aprueba por una captura atractiva. Realizar prueba moderada con al menos 5 personas para detección formativa y una prueba de aceptación con 10 participantes representativos como mínimo (objetivo inicial, no estimación estadística universal); incluir perfiles que no conozcan el protocolo, usuarios de inventarios y grafos y al menos un recorrido completo de teclado/tecnología asistiva. Informar cantidad, perfil, entorno, versión, tareas y limitaciones. Con 10 participantes, 90% equivale a 9 de 10; presentar denominadores y resultados por tarea, no promediar para ocultar fallos. Si no se dispone de participantes, declarar pendiente la aceptación UX, no sustituirla por autoevaluación del agente.
 
-**Tareas de comprensión en 5 segundos:** identificar workspace y proyecto focal; distinguir tarea completada de verificada; reconocer bloqueo y próxima acción; distinguir candidata de lección vigente; identificar fuente de un contador. Registrar respuesta correcta sin instrucción previa, tiempo y errores. **Tareas frecuentes ≤ 3 interacciones desde contexto:** abrir detalle de proyecto desde mapa; expandir rama de ciclo; abrir evidencia desde criterio con enlace; localizar motivo de intervención desde su contador; volver al encuadre anterior. Definir interacción como activación deliberada de control o navegación; pan/zoom exploratorio se contabiliza aparte, lectura no cuenta como clic. Confirmaciones de seguridad se miden aparte y no se eliminan. Objetivo: 90% de éxito sin ayuda y sin errores críticos por tarea. Las acciones de gobierno requieren 100% de respeto a permisos/confirmaciones en pruebas automatizadas; ningún fallo crítico es admisible.
+**Tareas de comprensión en 5 segundos:** identificar workspace y proyecto focal; distinguir tarea completada de verificada; reconocer bloqueo y próxima acción; distinguir candidata de lección vigente; identificar fuente de un contador. Registrar respuesta correcta sin instrucción previa, tiempo y errores. **Tareas frecuentes en tres interacciones o menos desde su contexto:** abrir detalle de proyecto desde el inventario; abrir el ciclo desde la ficha del proyecto; abrir evidencia desde un criterio con enlace; localizar el motivo de intervención desde su contador; volver a la pestaña y vista anteriores. Definir interacción como activación deliberada de control o navegación; pan/zoom exploratorio se contabiliza aparte, lectura no cuenta como clic. Confirmaciones de seguridad se miden aparte y no se eliminan. Objetivo: 90% de éxito sin ayuda y sin errores críticos por tarea. Las acciones de gobierno requieren 100% de respeto a permisos/confirmaciones en pruebas automatizadas; ningún fallo crítico es admisible.
 
-Medir fluidez en el mismo fixture, versión y equipo. Separar tiempo de respuesta de API, proyección, layout, render y animación. Documentar p50/p95, memoria, peso de assets y CPU; verificar que una consulta pesada de UI no degrada MCP más allá de presupuesto aprobado. Para estabilidad usar posiciones y viewport antes/después; si cambia ancho por inspector, medir posición del foco respecto al área útil y no confundir compensación de cámara con re-layout. Asegurar que el rendimiento medido no se obtiene suprimiendo etiquetas necesarias o reduciendo accesibilidad. La prueba de screenshot se complementa con inspección humana, pruebas de contraste y navegación efectiva. No comparar contra Freeplane con criterios no equivalentes: ejecutar tareas de plegado, búsqueda, foco y retorno en mapas de estructura comparable; documentar fricciones y diferencias, no afirmar superioridad hasta medir.
+Medir fluidez en el mismo fixture, versión y equipo. Separar tiempo de respuesta de API, proyección, layout, render y animación. Documentar p50/p95, memoria, peso de assets y CPU; verificar que una consulta pesada de UI no degrada MCP más allá de presupuesto aprobado. Para estabilidad usar pestaña, vista y selección antes/después; si cambia el ancho por el inspector, medir la posición de la entidad respecto del área útil y no confundir reflujo con re-layout. Asegurar que el rendimiento medido no se obtiene suprimiendo etiquetas necesarias o reduciendo accesibilidad. La prueba de screenshot se complementa con inspección humana, pruebas de contraste y navegación efectiva. No comparar contra el prototipo v4 con criterios no equivalentes: ejecutar tareas de navegación, búsqueda, cambio de vista y retorno sobre el mismo fixture; documentar fricciones y diferencias, no afirmar superioridad hasta medir.
 
 ### 13.5 Criterio de aceptación integral por dimensión
 
@@ -1347,10 +1384,37 @@ Fuentes consultadas mediante acceso al repositorio, el 27-11-2026. `master` es u
 
 ### 15.1 Referencias adicionales de esta revisión
 
-Fuentes de interacción consultadas el 27-11-2026: documentación oficial de Freeplane (primeros pasos, atajos y marcadores), Mind Elixir (guía de atajos y capacidades), Cytoscape.js (documentación y estrategias de layout), enlazadas en §8.19. No se ejecutaron benchmarks de estos motores ni se comprobó equivalencia ergonómica. Los umbrales de zoom, presupuestos de nodos, medidas, atajos, objetivos y pesos de evaluación son decisiones de diseño propuestas y quedan sujetos a aprobación; no datos observados. Los referentes adicionales de §12.3 son patrones a investigar y no productos auditados. No se ha reconsultado el HEAD del framework para esta revisión: se conserva la base de v0.2, y C0 debe fijar y verificar las revisiones exactas antes de ejecutar. No se han creado blueprints ni modificado repositorios.
+Fuentes de interacción históricas consultadas el 27-11-2026: documentación oficial de Freeplane (primeros pasos, atajos y marcadores), Mind Elixir (guía de atajos y capacidades) y Cytoscape.js (documentación y estrategias de layout), enlazadas en §8.19. No se ejecutaron benchmarks de estos motores ni se comprobó equivalencia ergonómica; quedan como antecedentes y no como fuente normativa tras la directiva v0.4. La referencia de interacción vigente es el workbench UX-v4/V6 (V4-PORT). Los umbrales de zoom, presupuestos de nodos y medidas del canvas son históricos y no requisitos. Los referentes adicionales de §12.3 son patrones a investigar y no productos auditados. No se ha reconsultado el HEAD del framework para esta revisión: se conserva la base de v0.2, y C0 debe fijar y verificar las revisiones exactas antes de ejecutar. No se han creado blueprints ni modificado repositorios en el documento original.
 
 ## 16. Declaración de cierre
 
 ArqUX Workspace UI debe hacer visible lo que el framework conserva, comprensible lo que gobierna y accesible aquello sobre lo que el humano puede decidir. Cada vista deberá responder a una necesidad real del Arquitecto; cada acción deberá expresar una capacidad gobernada; cada cifra deberá poder rastrearse a su fuente. La interfaz no reemplaza a los agentes ni a su entorno: cierra el ciclo de colaboración al proporcionar al humano una experiencia integral, continua y verificable sobre el mismo núcleo.
 
 **Una sola fuente de verdad. Un ciclo completo. El criterio permanece.**
+
+## 17. Anexo — Brechas vigentes del workbench (v0.4)
+
+> **v0.4 (2026-12-04).** Inventario único de brechas declaradas, consolidado desde `CIERRE-V6.md` §2-4 y el informe de auditoría C1B V5. Ninguna brecha se declara cerrada aquí: el cierre exige evidencia de implementación y, cuando corresponda, decisión del Arquitecto. Fuente: CIERRE-V6 §2-4.
+
+> **Avance BLP-009 (2026-12-04):** G-10, G-11 y G-12 con decisiones registradas; G-01/G-02/G-03/G-04/G-07/G-13/G-14 con implementación y evidencia; G-05/G-06 con kit humano y cierre pendiente; G-08 diferida.
+
+**Estados admitidos:** `abierto` (sin trabajo iniciado), `parcial` (hay avance verificado, falta cierre), `diferido` (requiere decisión o aprobación previa), `pendiente-decisión` (depende del Arquitecto), `deprecado-por-diseño` (el criterio anterior no aplica y se documenta).
+
+| ID | Brecha | Severidad | Estado | Fuente | Decisión pendiente |
+|---|---|---|---|---|---|
+| G-01 | Deep link directo a una incidencia desde cualquier vista | media | parcial | CIERRE-V6 §2 (F13–F28) | Backend `scope` en issue.read/list y parser `deep-link.mjs` (BLP-009); verificación en navegador pendiente |
+| G-02 | Relaciones tipadas en la vista Relaciones | media | parcial | CIERRE-V6 §2/§4 (A16/A22) | `/api/relations` + panel “Relaciones verificadas” en UI (BLP-009); aristas de ciclo/tarea/blueprint |
+| G-03 | Manifest y gates reales en la UI (no desde snapshot) | alta | parcial | CIERRE-V6 §2/§4 (A16/A22) | Parser único `cycle_gates.py` consumido por manifest e indicators (BLP-009); §9 fuente preferida |
+| G-04 | Recorrido completo solo con teclado | media | parcial | CIERRE-V6 §2 (F29–F34) | Recorrido crítico PASS en harness (BLP-009); lector de pantalla queda en G-05 |
+| G-05 | Lector de pantalla en recorridos críticos | media | pendiente-decisión | CIERRE-V6 §4 (A13/A30) | Kit `HUMAN-VALIDATION-KIT.md` listo; sesión humana pendiente |
+| G-06 | Primera vista humana en resoluciones reales | media | pendiente-decisión | CIERRE-V6 §4 (A13/A30) | Kit `HUMAN-VALIDATION-KIT.md` listo; sesión humana pendiente |
+| G-07 | Stress 5000 filas / 10 pestañas / polling real | baja | parcial | CIERRE-V6 §4 (A32) | 5000 filas y 10 pestañas medidas (walk 865 ms, heap 9.5 MB); polling real pendiente |
+| G-08 | Exportación y series temporales desde la UI | baja | diferido | CIERRE-V6 §2 (F35–F37/A35) | Diferido por decisión del Arquitecto 2026-12-04 (BLP-009) |
+| G-09 | `check:offline` heredado del prototipo V4 | baja | deprecado-por-diseño | CIERRE-V6 §4 | C1-B requiere lectura viva; no se debilita |
+| G-10 | Persistencia de estado personal (pestañas, favoritos, tema) | media | parcial | CIERRE-V6 §2/§4 (A10/A24) | Aprobada 2026-12-04; schema_version=1, claves cerradas, 0600, same-site (BLP-009) |
+| G-11 | `task.read` con path de proyecto resuelve el ciclo más reciente | baja | parcial | CIERRE-V6 §3 | Decisión 2026-12-04: current-cycle wins; orden numérico corregido y probado |
+| G-12 | Traversal intra-workspace que normaliza y lee | baja | parcial | CIERRE-V6 §3 | Opción 2 reforzada: whitelist, sin `?token=`, same-site y subárboles sensibles denegados |
+| G-13 | Ítems A en estado L/D (contrato real completo / decisión) | media | parcial | CIERRE-V6 §2 | Matriz P0 y evidencias BLP-009; cierre A L/D sigue requiriendo auditor |
+| G-14 | Filtros foco/caret y comparador con drill-down | baja | parcial | CIERRE-V6 §2 (F13–F28) | Caret y filtro verificados (F30 PASS); comparador con drill-down existente |
+
+> **Regla de cierre:** una brecha pasa a `cerrado` únicamente cuando existe evidencia reproducible de implementación o de aceptación humana explícita, registrada en su BLP o tarea. Este anexo no sustituye esa evidencia.
