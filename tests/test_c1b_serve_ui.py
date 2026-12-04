@@ -123,7 +123,7 @@ def test_allowlist_covers_all_spaces(tmp_path, monkeypatch):
     needed = {
         "workspace_status", "project_status", "cycle_list", "handler_list",
         "cortex_read", "blueprint_list", "task_list", "timelog_query",
-        "identity_get", "session_status", "loop_list",
+        "identity_get", "session_status", "loop_list", "identity_contract", "identity_relations",
     }
     assert needed <= set(READ_ALLOWLIST)
 
@@ -377,6 +377,159 @@ def _dispatch_ctx():
     return PermissionContext(agent_id="portal", role="governor")
 
 
+def test_identity_relations_project_participation_is_source_backed(tmp_path, monkeypatch):
+    """UX-04/05: projects come from SES entries, never from notes or names."""
+    from arqux.serve_ui import _dispatch
+
+    ws = _workspace(tmp_path, monkeypatch)
+    source = Path(__file__).resolve().parents[1] / "src" / "arqux" / "identities" / "alfred.cortex"
+    identities = ws / ".arqux" / "identities"
+    identities.mkdir(parents=True)
+    (identities / "alfred.cortex").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    session_rows = {
+        "P1": [("SES001", "Alfred", "open")],
+        "P2": [("SES002", "alfred", "closed"), ("SES003", "heimdall", "open")],
+    }
+    for project, rows in session_rows.items():
+        gov = ws / project / ".arqux"
+        gov.mkdir(parents=True, exist_ok=True)
+        entries = "\n".join(
+            f'SES:{ses}{{date:"2026-12-04T10:00:00Z",state:"{state}",'
+            f'agent:"{agent}",project:"{project}",scope:"C1",timelog:"{ses}.cortex"}}'
+            for ses, agent, state in rows
+        )
+        (gov / "brain.cortex").write_text(
+            f'$0\n$1: SESSION\n{entries}\n', encoding="utf-8"
+        )
+
+    data = _dispatch("identity_relations", {"agent_id": "alfred"}, str(ws), _dispatch_ctx())
+    assert {p["id"] for p in data["projects"]} == {"P1", "P2"}
+    assert {s["id"] for s in data["sessions"]} == {"SES001", "SES002"}
+    assert len(data["edges"]) >= 4
+    assert all(e["source"] in {"brain.cortex SES", "identity_contract"} for e in data["edges"])
+
+
+def test_identity_entry_update_is_confirmed_verified_and_audited(tmp_path, monkeypatch):
+    """UX-03: narrow write, hash guard, post-write verification and audit."""
+    from dataclasses import replace
+
+    from arqux.cortex_out import CortexOUT
+    from arqux.handlers import REGISTRY
+    from arqux.serve_ui import (
+        _identity_contract_payload,
+        _identity_entry_update_payload,
+        _LockError,
+    )
+
+    ws = _workspace(tmp_path, monkeypatch)
+    source = Path(__file__).resolve().parents[1] / "src" / "arqux" / "identities" / "alfred.cortex"
+    identities = ws / ".arqux" / "identities"
+    identities.mkdir(parents=True)
+    (identities / "alfred.cortex").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    ctx = _dispatch_ctx()
+    before = _identity_contract_payload(ws, {"agent_id": "alfred"}, ctx)
+    entry = next(e for e in before["entries"] if e["sigil"] == "AXM")
+    old = entry["attrs"]["body"]
+    monkeypatch.setitem(
+        REGISTRY,
+        "evidence.record",
+        replace(REGISTRY["evidence.record"], fn=lambda **kw: CortexOUT.work("stub", event_id="E-TEST")),
+    )
+
+    with pytest.raises(_LockError):
+        _identity_entry_update_payload(ws, {
+            "agent_id": "alfred", "sigil": "AXM", "name": entry["name"],
+            "text": old + " changed", "expected_sha256": before["sha256"],
+        }, ctx)
+    with pytest.raises(_LockError):
+        _identity_entry_update_payload(ws, {
+            "agent_id": "alfred", "sigil": "AXM", "name": entry["name"],
+            "text": old + " changed", "expected_sha256": "0" * 64, "confirm": True,
+        }, ctx)
+
+    result = _identity_entry_update_payload(ws, {
+        "agent_id": "alfred", "sigil": "AXM", "name": entry["name"],
+        "text": old + " changed", "expected_sha256": before["sha256"], "confirm": True,
+    }, ctx)
+    assert result["event_id"] == "E-TEST"
+    after = _identity_contract_payload(ws, {"agent_id": "alfred"}, ctx)
+    updated = next(e for e in after["entries"] if e["sigil"] == "AXM" and e["name"] == entry["name"])
+    assert updated["attrs"]["body"] == old + " changed"
+    with pytest.raises(_LockError):
+        _identity_entry_update_payload(ws, {
+            "agent_id": "alfred", "sigil": "ARQX", "name": "artifact",
+            "text": "x", "expected_sha256": after["sha256"], "confirm": True,
+        }, ctx)
+
+
+def test_identity_update_post_route_is_token_guarded(tmp_path, monkeypatch):
+    """UX-03: only the exact identity-update route is writable, with token."""
+    import arqux.serve_ui as ui
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        ui,
+        "_identity_entry_update_payload",
+        lambda workspace, data, ctx: {"agent_id": data.get("agent_id"), "event_id": "E-TEST"},
+    )
+    _t, port, _ = _serve_in_thread(ws)
+
+    body = json.dumps({"agent_id": "alfred", "confirm": True}).encode()
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/identity_entry_update", data=body, method="POST"
+    )
+    req.add_header("Content-Type", "application/json")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 401
+
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/identity_entry_update", data=body, method="POST"
+    )
+    req.add_header("Content-Type", "application/json")
+    req.add_header("X-Arqux-Token", "tok123")
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        payload = json.loads(resp.read())
+    assert resp.status == 200 and payload["ok"] is True
+    assert payload["data"]["event_id"] == "E-TEST"
+
+
+def test_identity_contract_is_scoped_and_projects_the_contract(tmp_path, monkeypatch):
+    """BLP-003: curated contract, agent_id only, omissions declared, G-12 intact."""
+    from arqux.serve_ui import _dispatch, _LockError
+
+    ws = _workspace(tmp_path, monkeypatch)
+    source = Path(__file__).resolve().parents[1] / "src" / "arqux" / "identities" / "alfred.cortex"
+    identities = ws / ".arqux" / "identities"
+    identities.mkdir(parents=True)
+    (identities / "alfred.cortex").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+    data = _dispatch("identity_contract", {"agent_id": "alfred"}, str(ws), _dispatch_ctx())
+    assert data["agent_id"] == "alfred"
+    assert len(data["sections"]) == 4
+    assert len(data["entries"]) == 12
+    assert {entry["sigil"] for entry in data["entries"]} == {"ARQX", "IDN", "AXM", "LIM", "DESC"}
+    assert data["glossary"]["AXM"]["risk"] == "H"
+    assert data["glossary"]["AXM"]["layer"] == "Prefrontal"
+    assert data["hcortex"] and data["content"]
+    assert {(row["sigil"], row["plevel"]) for row in data["omissions"]} == {
+        ("ARQX", "P5"),
+        ("DESC", "P4"),
+    }
+
+    with pytest.raises(_LockError):
+        _dispatch("identity_contract", {"agent_id": "alfred", "path": "x"}, str(ws), _dispatch_ctx())
+    with pytest.raises(_LockError):
+        _dispatch("identity_contract", {"agent_id": "../escape"}, str(ws), _dispatch_ctx())
+    with pytest.raises(_LockError):
+        _dispatch(
+            "cortex_read",
+            {"path": str(identities / "alfred.cortex")},
+            str(ws),
+            _dispatch_ctx(),
+        )
+
+
 def test_cycle_manifest_parses_frontmatter_and_body(tmp_path, monkeypatch):
     """Frontmatter becomes a clean dict (no gate junk); body excludes YAML."""
     ws = _workspace(tmp_path, monkeypatch)
@@ -496,6 +649,29 @@ def test_cycle_manifest_rejects_traversal(tmp_path, monkeypatch):
         _dispatch("cycle_manifest", {"path": "../outside", "cycle": "CYCLE-01"}, str(ws), _dispatch_ctx())
 
 
+def test_revision_changes_with_blueprint(tmp_path, monkeypatch):
+    """T-003: /api/rev detects external BLP/MANIFEST changes cheaply."""
+    ws = _workspace(tmp_path, monkeypatch)
+    bp_dir = ws / "proj" / ".arqux" / "cycles" / "CYCLE-01" / "blueprints"
+    bp_dir.mkdir(parents=True)
+    bp = bp_dir / "BLP-001.md"
+    bp.write_text("# BLP-001\n", encoding="utf-8")
+    from arqux.serve_ui import _dispatch
+
+    first = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    bp.write_text("# BLP-001\n\ncontenido nuevo\n", encoding="utf-8")
+    second = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    assert set(first) == {"rev", "files"}
+    assert first["rev"] != second["rev"]
+    assert second["files"] >= 1
+
+
+def test_rev_is_allowlisted():
+    from arqux.serve_ui import READ_ALLOWLIST
+
+    assert READ_ALLOWLIST.get("rev") == "__rev__"
+
+
 def test_cycle_read_is_allowlisted():
     """T-024: cycle.read is exposed read-only through the portal allowlist."""
     from arqux.serve_ui import READ_ALLOWLIST
@@ -583,6 +759,36 @@ def test_portal_state_file_is_owner_only(tmp_path, monkeypatch):
     assert code == 200
     state_file = ws / ".arqux" / "portal-state.json"
     assert state_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_portal_state_accepts_real_payload_size(tmp_path, monkeypatch):
+    """G-10 regression: the portal's own state (~72 KB) must not be rejected."""
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    payload = {"prefs": {"note": "x" * 80000}}
+    code, body = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        data=json.dumps(payload).encode(),
+    )
+    assert code == 200, body
+    stored = json.loads((ws / ".arqux" / "portal-state.json").read_text())
+    assert stored["prefs"]["note"].startswith("x" * 100)
+
+
+def test_portal_state_rejects_oversized_payload(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(
+        port,
+        "/api/portal-state",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        data=b'{"prefs": {"note": "' + b"x" * 270000 + b'"}}',
+    )
+    assert code == 413 and body["error"] == "state too large or empty"
 
 
 def test_portal_state_rejects_unknown_schema(tmp_path, monkeypatch):

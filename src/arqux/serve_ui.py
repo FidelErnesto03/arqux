@@ -20,7 +20,9 @@ Non-negotiables (§7 of BLP-007):
   - No external traffic: loopback only; static assets carry the same CSP as
     the C1-A demo (connect-src 'none', script-src 'self').
   - stdout stays clean: every log line goes to stderr (RNF-01).
-  - Read-only: /api/* outside the allowlist -> 403; any non-GET -> 403.
+  - Read-only by default: /api/* outside the allowlist -> 403; any non-GET
+    -> 403. The single exception is the narrow, token+same-site, confirmed
+    and audited /api/identity_entry_update for one identity main-text field.
 """
 
 from __future__ import annotations
@@ -124,10 +126,13 @@ READ_ALLOWLIST: dict[str, str] = {
     "skill_list": "skill.list",
     "skill_get": "skill.get",
     "identity_get": "identity.get",
+    "identity_contract": "__identity_contract__",  # curated contract: agent_id only
+    "identity_relations": "__identity_relations__",  # participation + contract edges
     "loop_list": "loop.list",
     "snapshot": "__snapshot__",  # live aggregate, not a single REGISTRY handler
     "cycle_manifest": "__manifest__",  # read-only MANIFEST.md body for the cycle view
     "relations": "__relations__",  # derived, verified edges for the Relaciones view
+    "rev": "__rev__",  # lightweight governance revision for client polling
 }
 
 CSP = (
@@ -644,6 +649,54 @@ def _relations_payload(workspace: Path, scope: str, ctx: PermissionContext) -> d
     }
 
 
+def _revision_payload(workspace: Path) -> dict[str, Any]:
+    """Lightweight revision of cycle/BLP governance files.
+
+    The client polls this cheap endpoint instead of re-reading the full
+    snapshot. Only relative paths feed the hash; no path or content is
+    returned. Changes to MANIFEST.md or blueprints change the revision.
+    """
+    import hashlib
+
+    root = workspace.resolve()
+    digest = hashlib.sha256()
+    files = 0
+    bases = [root / ARQUX_DIR / "cycles"]
+    try:
+        for project in root.iterdir():
+            if project.is_dir():
+                base = project / ARQUX_DIR / "cycles"
+                if base.is_dir():
+                    bases.append(base)
+    except OSError:
+        pass
+    seen: set[str] = set()
+    for base in bases:
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*.md")):
+            try:
+                resolved = path.resolve()
+                stat = resolved.stat()
+                rel = resolved.relative_to(root).as_posix()
+            except (OSError, ValueError):
+                continue
+            if rel in seen:
+                continue
+            seen.add(rel)
+            digest.update(f"{rel}\0{stat.st_mtime_ns}\0{stat.st_size}\n".encode())
+            files += 1
+    brain = root / ARQUX_DIR / "brain.cortex"
+    if brain.is_file():
+        try:
+            stat = brain.stat()
+            digest.update(f"brain.cortex\0{stat.st_mtime_ns}\0{stat.st_size}\n".encode())
+            files += 1
+        except OSError:
+            pass
+    return {"rev": digest.hexdigest()[:16], "files": files}
+
+
 def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]:
     """Read-only ``MANIFEST.md`` body for one cycle (portal content card).
 
@@ -697,6 +750,378 @@ def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]
     return {"cycle": cycle, "present": False}
 
 
+_IDENTITY_AGENT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_IDENTITY_GLOSSARY_RE = re.compile(
+    r"^#\s*([A-Z][A-Z0-9_]{1,9})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([HMB])\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*$"
+)
+
+
+def _identity_glossary(content: str) -> dict[str, dict[str, str]]:
+    """Read the sigil glossary declared in the CORTEX $0 comments."""
+    out: dict[str, dict[str, str]] = {}
+    for line in str(content or "").splitlines():
+        match = _IDENTITY_GLOSSARY_RE.match(line)
+        if not match:
+            continue
+        sigil, name, kind, risk, layer, desc = (part.strip() for part in match.groups())
+        out[sigil] = {
+            "name": name,
+            "type": kind,
+            "risk": risk,
+            "layer": layer,
+            "description": desc,
+        }
+    return out
+
+
+def _hcortex_omissions(markdown: str) -> list[dict[str, str]]:
+    """Extract the HCORTEX 'Omissions by profile' table."""
+    marker = "Omissions by profile"
+    if marker not in str(markdown or ""):
+        return []
+    tail = str(markdown).split(marker, 1)[1]
+    rows: list[dict[str, str]] = []
+    for line in tail.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 5:
+            continue
+        if cells[0].lower() in {"section", "---"} or set(cells[0]) <= {"-", ":", " "}:
+            continue
+        rows.append({
+            "section": cells[0],
+            "sigil": cells[1],
+            "name": cells[2],
+            "plevel": cells[3],
+            "reason": "|".join(cells[4:]).strip(),
+        })
+    return rows
+
+
+def _identity_contract_payload(
+    workspace: Path, params: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Project one identity contract into curated, HCORTEX and raw CORTEX.
+
+    Scoped by ``agent_id`` only: the handler resolves the identity through
+    ``identity.get`` and never accepts a caller-supplied path. The generic
+    cortex readers keep denying ``identities/`` (G-12); this derived endpoint
+    is the narrow, read-only exception for the identity detail.
+    """
+    from .handlers import REGISTRY
+
+    if "path" in params:
+        raise _LockError("identity_contract does not accept path")
+    agent_id = str(params.get("agent_id") or "alfred").strip().casefold()
+    if not _IDENTITY_AGENT_RE.match(agent_id):
+        raise _LockError("agent_id is not a plain identifier")
+
+    ctx.check("identity.get", agent_id=agent_id, path=str(workspace))
+    identity = _out_fields(
+        REGISTRY["identity.get"].fn(agent_id=agent_id, path=str(workspace), ctx=ctx)
+    )
+    content = identity.get("content")
+    identity_path = identity.get("path")
+    if not isinstance(content, str) or not identity_path:
+        raise _LockError(f"identity not found or unreadable: {agent_id}")
+
+    ctx.check("cortex.read", path=identity_path)
+    parsed = _out_fields(
+        REGISTRY["cortex.read"].fn(path=identity_path, mode="cortex", ctx=ctx)
+    )
+    hcortex = _out_fields(
+        REGISTRY["cortex.read"].fn(path=identity_path, mode="hcortex", ctx=ctx)
+    )
+    glossary = _identity_glossary(content)
+    sections: list[dict[str, Any]] = []
+    flat: list[dict[str, Any]] = []
+    for section in parsed.get("sections") or []:
+        entries: list[dict[str, Any]] = []
+        for raw_entry in section.get("entries") or []:
+            sigil = str(raw_entry.get("sigil") or "")
+            meta = glossary.get(sigil, {})
+            entry = {
+                "sigil": sigil,
+                "name": raw_entry.get("name"),
+                "attrs": raw_entry.get("value") or {},
+                "risk": meta.get("risk"),
+                "layer": meta.get("layer"),
+                "type": meta.get("type"),
+                "description": meta.get("description"),
+            }
+            entries.append(entry)
+            flat.append({**entry, "section": section.get("id"), "section_title": section.get("title")})
+        sections.append({
+            "id": section.get("id"),
+            "title": section.get("title"),
+            "entries": entries,
+        })
+
+    return {
+        "agent_id": identity.get("agent_id") or agent_id,
+        "source": identity.get("source"),
+        "path": identity_path,
+        "size_bytes": identity.get("size_bytes") or len(content.encode("utf-8")),
+        "sha256": __import__("hashlib").sha256(content.encode("utf-8")).hexdigest(),
+        "content": content,
+        "hcortex": hcortex.get("content") or "",
+        "sections": sections,
+        "entries": flat,
+        "glossary": glossary,
+        "omissions": _hcortex_omissions(hcortex.get("content") or ""),
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+
+
+def _identity_relations_payload(
+    workspace: Path, params: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Participation of one identity, derived from declared session records.
+
+    Source: ``SES:<id>{...}`` entries in each project's brain.cortex. Only
+    sessions whose ``agent`` matches exactly are included; the project is the
+    one that declared the session, never a guess from a note or name.
+    """
+    from .core.primitives import parse_attrs
+
+    if "path" in params:
+        raise _LockError("identity_relations does not accept path")
+    agent_id = str(params.get("agent_id") or "alfred").strip().casefold()
+    if not _IDENTITY_AGENT_RE.match(agent_id):
+        raise _LockError("agent_id is not a plain identifier")
+
+    contract = _identity_contract_payload(workspace, {"agent_id": agent_id}, ctx)
+    sessions: dict[tuple[str, str], dict[str, Any]] = {}
+    scanned = 0
+    for project in sorted(workspace.iterdir(), key=lambda p: p.name.casefold()):
+        if not project.is_dir():
+            continue
+        brain = project / ARQUX_DIR / "brain.cortex"
+        if not brain.is_file():
+            continue
+        scanned += 1
+        try:
+            text = brain.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            match = re.match(r"^SES:([A-Za-z0-9_.-]+)\{(.*)\}\s*$", line.strip())
+            if not match:
+                continue
+            try:
+                attrs = parse_attrs("{" + match.group(2) + "}")
+            except Exception:
+                continue
+            recorded_agent = str(attrs.get("agent") or "").strip().casefold()
+            if recorded_agent != agent_id:
+                continue
+            project_id = project.name
+            ses_id = match.group(1)
+            if not re.match(r"^SES\d{3,}$", ses_id):
+                continue
+            key = (project_id, ses_id)
+            if key in sessions:
+                continue
+            sessions[key] = {
+                "id": ses_id,
+                "project": project_id,
+                "agent": attrs.get("agent") or agent_id,
+                "state": attrs.get("state") or "",
+                "scope": attrs.get("scope") or "",
+                "date": attrs.get("date") or "",
+                "timelog": attrs.get("timelog") or "",
+            }
+
+    rows = sorted(sessions.values(), key=lambda s: (str(s.get("date") or ""), s["id"]), reverse=True)
+    project_map: dict[str, dict[str, Any]] = {}
+    for session in rows:
+        pid = session["project"]
+        item = project_map.setdefault(pid, {
+            "id": pid,
+            "sessions": 0,
+            "open": 0,
+            "latest": "",
+            "session_ids": [],
+        })
+        item["sessions"] += 1
+        item["open"] += 1 if session.get("state") == "open" else 0
+        item["session_ids"].append(session["id"])
+        if not item["latest"] or str(session.get("date") or "") > item["latest"]:
+            item["latest"] = str(session.get("date") or "")
+    projects = sorted(project_map.values(), key=lambda p: (p["latest"], p["id"]), reverse=True)
+
+    edges: list[dict[str, Any]] = []
+    for project in projects:
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "participates_in",
+            "to": {"kind": "project", "id": project["id"]},
+            "source": "brain.cortex SES",
+        })
+    for session in rows:
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "opened",
+            "to": {"kind": "session", "id": session["id"]},
+            "source": "brain.cortex SES",
+        })
+    for section in contract.get("sections") or []:
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "has_contract",
+            "to": {"kind": "section", "id": str(section.get("id") or "")},
+            "source": "identity_contract",
+        })
+
+    return {
+        "agent_id": contract.get("agent_id") or agent_id,
+        "source": contract.get("source"),
+        "sessions": rows,
+        "projects": projects,
+        "edges": edges,
+        "contract": {
+            "sections": len(contract.get("sections") or []),
+            "entries": len(contract.get("entries") or []),
+            "omissions": len(contract.get("omissions") or []),
+        },
+        "scanned_projects": scanned,
+        "sources": ["identity_contract", "brain.cortex SES"],
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+
+
+def _identity_entry_update_payload(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Apply one confirmed edit to an identity entry's main idea.
+
+    Scope is intentionally narrow: existing identity, one entry, one declared
+    text field, confirmed and hash-guarded. The write goes through
+    ``cortex.entry.update``; the result is re-read, and a PULSE audit is
+    required. Any failure after the write rolls the entry back.
+    """
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    agent_id = str(data.get("agent_id") or "").strip().casefold()
+    sigil = str(data.get("sigil") or "").strip().upper()
+    name = str(data.get("name") or "").strip()
+    text = data.get("text")
+    if not _IDENTITY_AGENT_RE.match(agent_id):
+        raise _LockError("agent_id is not a plain identifier")
+    if sigil not in {"AXM", "LIM", "IDN", "DESC"}:
+        raise _LockError(f"sigil {sigil!r} is not editable from this surface")
+    if not re.match(r"^[A-Za-z0-9_.-]{1,80}$", name):
+        raise _LockError("entry name is not a plain identifier")
+    if not isinstance(text, str) or not (1 <= len(text) <= 8000):
+        raise _LockError("text must be a non-empty string up to 8000 characters")
+    expected = str(data.get("expected_sha256") or "").strip().lower()
+    if not re.match(r"^[0-9a-f]{64}$", expected):
+        raise _LockError("expected_sha256 is required")
+
+    fields_by_sigil = {"AXM": "body", "LIM": "limit", "IDN": "purpose", "DESC": "body"}
+    field = fields_by_sigil[sigil]
+
+    before_contract = _identity_contract_payload(workspace, {"agent_id": agent_id}, ctx)
+    if before_contract.get("sha256") != expected:
+        raise _LockError("identity changed since it was read; reload before editing")
+    target = next(
+        (entry for entry in before_contract.get("entries") or []
+         if entry.get("sigil") == sigil and entry.get("name") == name),
+        None,
+    )
+    if target is None:
+        raise _LockError(f"entry {sigil}:{name} not found in this identity")
+    before_text = (target.get("attrs") or {}).get(field)
+    if not isinstance(before_text, str):
+        raise _LockError(f"entry {sigil}:{name} has no editable {field}")
+    if before_text == text:
+        raise _LockError("text is unchanged")
+
+    identity_path = before_contract["path"]
+    selector = f"{sigil}:{name}"
+
+    def _apply(value: str) -> dict[str, Any]:
+        payload = json.dumps({field: value}, ensure_ascii=False)[1:-1]
+        ctx.check("cortex.entry.update", path=identity_path, selector=selector, set_=payload)
+        return _out_fields(
+            REGISTRY["cortex.entry.update"].fn(
+                path=identity_path, selector=selector, set_=payload, ctx=ctx
+            )
+        )
+
+    result = _apply(text)
+    if result.get("error") or result.get("ok") is False:
+        raise _LockError(f"entry update failed: {result.get('error') or 'unknown error'}")
+
+    after_contract = _identity_contract_payload(workspace, {"agent_id": agent_id}, ctx)
+    after_entry = next(
+        (entry for entry in after_contract.get("entries") or []
+         if entry.get("sigil") == sigil and entry.get("name") == name),
+        None,
+    )
+    after_text = (after_entry.get("attrs") or {}).get(field) if after_entry else None
+    if after_text != text:
+        rollback = _apply(before_text)
+        raise _LockError(
+            "post-write verification failed; change rolled back"
+            if not rollback.get("error") else
+            "post-write verification failed and rollback also failed"
+        )
+
+    audit_payload = json.dumps({
+        "agent_id": agent_id,
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_contract.get("sha256"),
+        "sha256_after": after_contract.get("sha256"),
+        "reason": str(data.get("reason") or "")[:500],
+    }, ensure_ascii=False)
+    try:
+        audit = _out_fields(
+            REGISTRY["evidence.record"].fn(
+                task_id="T-006",
+                kind="decision",
+                payload=audit_payload,
+                path=str(workspace / "ARQUX"),
+                ctx=ctx,
+            )
+        )
+    except Exception as exc:
+        _apply(before_text)
+        raise _LockError(f"audit failed; change rolled back: {exc}") from exc
+    if audit.get("error") or not audit.get("event_id"):
+        rollback = _apply(before_text)
+        raise _LockError(
+            "audit failed; change rolled back"
+            if not rollback.get("error") else
+            "audit failed and rollback also failed"
+        )
+
+    return {
+        "agent_id": agent_id,
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_contract.get("sha256"),
+        "sha256_after": after_contract.get("sha256"),
+        "event_id": audit.get("event_id"),
+        "bytes_written": result.get("bytes_written"),
+        "file_bytes": result.get("file_bytes"),
+        "warnings": result.get("warnings") or [],
+    }
+
+
 def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionContext) -> dict[str, Any]:
     """Route an /api/<tool> call through the same REGISTRY as MCP stdio."""
     from .handlers import REGISTRY
@@ -717,6 +1142,12 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         if not scope:
             raise _LockError("relations requires an explicit scope")
         return _relations_payload(workspace, scope, ctx)
+    if name == "__identity_contract__":
+        return _identity_contract_payload(workspace, params, ctx)
+    if name == "__identity_relations__":
+        return _identity_relations_payload(workspace, params, ctx)
+    if name == "__rev__":
+        return _revision_payload(workspace)
     spec = REGISTRY[name]
     kwargs = {k: v for k, v in params.items() if k != "_"}
     # G-01: the UI deep link carries the project scope, not a filesystem path.
@@ -848,8 +1279,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self._json(401, {"error": "unauthorized", "hint": "X-Arqux-Token header required"})
 
         # Any non-GET write attempt is refused before routing — except the
-        # single UI-state surface /api/portal-state (Architect directive
-        # 2026-11-29: workspace-level persistence of the personalized portal).
+        # single UI-state surface /api/portal-state and the narrow governed
+        # identity-entry update (token, same-site, confirmed, audited).
         def _no_write(self) -> None:
             self._json(403, {"error": "read-only portal", "hint": "mutations are disabled in C1-B"})
 
@@ -879,7 +1310,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
-            if length <= 0 or length > 65536:
+            if length <= 0 or length > 262144:
                 return self._json(413, {"error": "state too large or empty"})
             body = self.rfile.read(length)
             try:
@@ -922,10 +1353,40 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                         os.unlink(tmp_path)
             self._json(200, {"ok": True, "saved": True})
 
+        def _identity_entry_update(self) -> None:
+            """Narrow governed write: one confirmed identity main-text edit."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._json(413, {"error": "body too large or empty"})
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "body must be a json object"})
+            try:
+                result = _identity_entry_update_payload(state.workspace, data, ctx)
+            except PermissionDenied as exc:
+                return self._json(403, {"error": "forbidden", "detail": str(exc)})
+            except _LockError as exc:
+                return self._json(400, {"error": "identity-update-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — surface a bounded local error
+                return self._json(500, {"error": "identity-update-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
             if route == "/api/portal-state":
                 return self._write_portal_state()
+            if route == "/api/identity_entry_update":
+                return self._identity_entry_update()
             if route == "/api/plantuml/svg":
                 if not self._authed():
                     return self._reject()

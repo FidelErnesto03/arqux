@@ -475,6 +475,8 @@ details.panel[open]>summary{margin-bottom:10px}
 
 /* T-019: BLP reader UX — TOC, PlantUML inline controls, focus mode. */
 .md-layout.has-toc{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:16px;align-items:start}
+.md-panel>.sectionhead{position:sticky;top:0;z-index:6;background:var(--panel);border-bottom:1px solid var(--line);padding-top:8px;padding-bottom:8px}
+.md-panel>.sectionhead .row{flex-wrap:wrap;gap:6px}
 .md-toc{position:sticky;top:8px;max-height:calc(100vh - 140px);overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px}
 .md-toc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px}
 .md-toc-item{display:block;padding:4px 6px;border-radius:6px;color:var(--muted);font-size:12px;text-decoration:none;line-height:1.35}
@@ -546,3 +548,61 @@ details.panel[open]>summary{margin-bottom:10px}
 .confidence-tech{border-top:1px dashed var(--line);padding-top:7px;margin-top:2px}
 .confidence-tech summary{cursor:pointer;color:var(--muted);font-size:11px;font-weight:650}
 .confidence-tech code{display:block;margin-top:6px;padding:8px 9px;border-radius:7px;background:var(--bg);color:var(--muted);font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* BLP-003: contrato curado de identidad. */
+.contract-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.contract-filters label{display:grid;gap:4px;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.contract-filters select,.contract-filters input{min-width:120px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:12px}
+.contract-entries{display:grid;gap:9px;margin-top:10px}
+.contract-entry{border:1px solid var(--line);border-radius:9px;padding:11px 12px;background:var(--panel)}
+.contract-entry-head{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:5px}
+.contract-entry-head b{font-size:13px}
+.contract-entry p{margin:5px 0;line-height:1.5}
+.contract-entry details{border-top:1px dashed var(--line);margin-top:7px;padding-top:6px}
+.contract-entry summary{cursor:pointer;color:var(--muted);font-size:11px;font-weight:650}
+.sigil-badge{font-family:var(--mono,ui-monospace,monospace);font-size:10.5px;font-weight:800;letter-spacing:.5px;padding:3px 6px;border-radius:5px;background:var(--soft);color:var(--teal)}
+
+/* T-006: contrato colapsable y ajuste gobernado. */
+.contract-section{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.contract-section h2{margin:0;font-size:15px}
+.contract-section-toggle{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;background:none;border:0;padding:6px 0;color:var(--fg);font:inherit;font-weight:750;cursor:pointer}
+.contract-section-toggle:hover{color:var(--teal)}
+.contract-section-toggle .chev{color:var(--teal);font-size:12px;width:12px}
+.contract-section-purpose{margin:2px 0 8px 20px}
+.contract-section-body{padding-left:10px;border-left:2px solid var(--line);margin-left:4px}
+.contract-entry-name{font-size:13px;line-height:1.3;margin:0}
+.contract-entry-actions{align-items:flex-start;gap:10px;flex-wrap:wrap;margin-top:6px}
+.contract-entry-actions details{flex:1;min-width:180px}
+.contract-edit{border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
+.contract-diff{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+.contract-diff pre{max-height:180px;overflow:auto}
+.contract-diff textarea{width:100%;min-height:120px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:12px}
+.contract-confirm{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);margin:6px 0 10px}
+@media(max-width:640px){.contract-diff{grid-template-columns:1fr}}
+
+/* T-007: Resumen de identidad compacto y ordenado. */
+.identity-summary .metric{min-height:78px;padding:10px 12px}
+.identity-summary .metric .num{font-size:22px;letter-spacing:-.6px}
+.identity-summary .metric .label{font-size:11.5px;margin:2px 0}
+.identity-summary .metric .note{font-size:10.5px}
+.identity-summary .donut-num{font-size:20px}
+.identity-summary .donut-card{padding:12px 8px}
+.identity-summary .donut-card h3{font-size:12px;letter-spacing:.6px;padding-inline:20px}
+.identity-summary .donut .legend{font-size:12px;gap:6px 10px}
+.identity-summary .donut .legend i{width:9px;height:9px}
+.identity-card{padding:14px}
+.identity-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.identity-card-head h2{font-size:22px;letter-spacing:-.5px;margin:2px 0 6px}
+.identity-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
+.idfact{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 9px;min-width:0}
+.idfact span{display:block;font-size:9.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.idfact b{display:block;font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.idfact.wide{grid-column:span 4}
+.idfact.wide b{font-size:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:550}
+@media(max-width:900px){.identity-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.idfact.wide{grid-column:span 3}}
+@media(max-width:700px){.identity-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.idfact.wide{grid-column:span 2}.identity-summary .metric .num{font-size:20px}}
+
+/* T-008: participación y árbol de identidad. */
+.identity-participation-grid{grid-template-columns:minmax(220px,.85fr) minmax(0,1.6fr);align-items:start}
+.identity-participation-grid .donut-card{margin-bottom:0}
+@media(max-width:900px){.identity-participation-grid{grid-template-columns:1fr}}

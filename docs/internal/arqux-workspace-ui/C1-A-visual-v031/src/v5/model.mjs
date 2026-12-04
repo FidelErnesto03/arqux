@@ -76,8 +76,25 @@ export async function apiCall(token, tool, qs={}, fetcher=globalThis.fetch) {
   if(!token) fail('401');
   const q=new URLSearchParams(qs).toString();
   const res=await fetcher('/api/'+tool+(q?'?'+q:''),{method:'GET',headers:{'X-Arqux-Token':token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
-  if(!res.ok)throw new Error(String(res.status));
+  if(!res.ok){
+    let code='';
+    try{const p=await res.json();code=p?.error||''}catch{}
+    throw new Error(code==='not-exposed'?`${res.status}:not-exposed`:String(res.status));
+  }
   const payload=await res.json();
   if(payload?.ok!==true)throw new Error(payload?.error||'handler-error');
+  return payload.data;
+}
+
+export async function apiPost(token, tool, body={}, fetcher=globalThis.fetch) {
+  if(!token) fail('401');
+  const res=await fetcher('/api/'+tool,{method:'POST',headers:{'Content-Type':'application/json','X-Arqux-Token':token},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
+  if(!res.ok){
+    let detail='';
+    try{const p=await res.json();detail=p?.detail||p?.error||''}catch{}
+    throw new Error(detail?`${res.status}: ${detail}`:String(res.status));
+  }
+  const payload=await res.json();
+  if(payload?.ok!==true)throw new Error(payload?.detail||payload?.error||'handler-error');
   return payload.data;
 }

@@ -45,7 +45,7 @@ test('UX 2 integrates session/event/knowledge modules and removes raw surfaces',
 });
 
 test('sessions indicator is mounted at workspace and project levels', () => {
-  assert.match(app, /import \{ normalizeSessionSets, sessionStats, renderSessionsPanel \} from '\.\/sessions\.mjs'/);
+  assert.match(app, /import \{ normalizeSessionSets, sessionStats, renderSessionsPanel(?:, formatDuration)? \} from '\.\/sessions\.mjs'/);
   assert.match(app, /sessionPanel\('workspace'\)/);
   assert.match(app, /sessionPanel\('project',p\.id\)/);
   assert.match(app, /apiCall\(token,'timelog_summary'/);
