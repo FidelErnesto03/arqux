@@ -491,7 +491,9 @@ class PermissionContext:
     def from_env(cls, project_root: str | Path | None = None) -> PermissionContext:
         prefix = f"{PRODUCT_NAME_UPPER}_"
         agent_id = os.environ.get(f"{prefix}AGENT_ID", "anonymous")
-        role = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_GOVERNOR)
+        # An absent role defaults to EXECUTOR, not GOVERNOR: the privileged role
+        # must be asked for explicitly, never inherited from a missing variable.
+        role = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_EXECUTOR)
         project = os.environ.get(f"{prefix}PROJECT")
         signature = os.environ.get(f"{prefix}AGENT_SIGNATURE")
         timestamp_str = os.environ.get(f"{prefix}AGENT_TIMESTAMP")
@@ -570,6 +572,25 @@ class PermissionContext:
             PermissionDenied: if the role cannot access this handler.
         """
         strict = os.environ.get("ARQUX_STRICT_ROLES", "0") == "1"
+
+        # No-identity default (found by Heimdall, 2026-12-06): a context without
+        # an actor used to inherit ROLE_GOVERNOR, so an unconfigured process was
+        # an anonymous governor. Absence of identity is not absence of
+        # permission — it is absence of authorization. Mutation always requires
+        # a named actor; reads stay open so diagnostics keep working.
+        if str(self.agent_id or "").strip().lower() in ("", "anonymous"):
+            if handler_name in MUTATING_HANDLERS or handler_name in GOVERNOR_ONLY:
+                raise PermissionDenied(
+                    self.agent_id or "anonymous", self.role, handler_name,
+                    "no resolved identity; a governed mutation requires a named actor",
+                )
+            if handler_name in CONDITIONAL_MUTATING and _is_mutating_invocation(
+                handler_name, _resolve_call_kwargs(handler_name, call_kwargs)
+            ):
+                raise PermissionDenied(
+                    self.agent_id or "anonymous", self.role, handler_name,
+                    "no resolved identity; a governed mutation requires a named actor",
+                )
 
         # Always allow in non-strict mode if role is governor (legacy).
         if not strict and self.role == ROLE_GOVERNOR:

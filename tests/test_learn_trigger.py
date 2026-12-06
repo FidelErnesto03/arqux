@@ -100,7 +100,7 @@ def test_learn_elevate_writes_knw(workspace_root: Path, governor_ctx) -> None:
     )
     candidates = scan.fields.get("candidates", [])
     if candidates:
-        cid = candidates[0]["id"]
+        cid = candidates[0].get("candidate_id") or candidates[0].get("id")
         dry = _run_in_project(
             project_dir,
             cortex.learn_elevate_handler,

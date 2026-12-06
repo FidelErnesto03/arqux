@@ -124,6 +124,7 @@ def test_allowlist_covers_all_spaces(tmp_path, monkeypatch):
         "workspace_status", "project_status", "cycle_list", "handler_list",
         "cortex_read", "blueprint_list", "task_list", "timelog_query",
         "identity_get", "session_status", "loop_list", "identity_contract", "identity_relations",
+        "cortex_learn",
     }
     assert needed <= set(READ_ALLOWLIST)
 

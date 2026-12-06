@@ -42,6 +42,7 @@ def read_handler(
     section: str | None = None,
     limit: int | None = None,
     offset: int = 0,
+    profile: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Read and parse a .cortex file using CODEC-CORTEX.
@@ -62,6 +63,9 @@ def read_handler(
         section: Optional section filter (e.g. "$5" or "5").
         limit: Optional max chars to return in content/raw (pagination window).
         offset: Char offset for pagination window (default 0).
+        profile: HCORTEX reading profile for mode='hcortex' — ``MIN``,
+            ``RECOVERY``, ``WORK`` (default) or ``FULL``. ``WORK`` omits every
+            P3-P5 entry; ``FULL`` projects the complete content.
         ctx: Permission context.
     """
     if mode not in ("cortex", "hcortex"):
@@ -102,7 +106,7 @@ def read_handler(
 
     if mode == "hcortex":
         try:
-            md = cortex_render(src_path)
+            md = cortex_render(src_path, profile=profile)
         except FileNotFoundError:
             return CortexOUT.error(f"file not found: {path}", code="NOT_FOUND")
         except RuntimeError as exc:
@@ -280,11 +284,17 @@ def verify_handler(
 
 def render_handler(
     path: str,
+    profile: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
-    """Render a .cortex file to HCORTEX READ markdown."""
+    """Render a .cortex file to HCORTEX READ markdown.
+
+    ``profile`` selects the reading profile (MIN, RECOVERY, WORK, FULL).
+    The default ``WORK`` omits every P3-P5 entry; pass ``"FULL"`` to project
+    the complete content.
+    """
     try:
-        md = cortex_render(Path(path))
+        md = cortex_render(Path(path), profile=profile)
     except FileNotFoundError:
         return CortexOUT.error(f"file not found: {path}", code="NOT_FOUND")
     except RuntimeError as exc:

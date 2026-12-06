@@ -21,8 +21,16 @@ Non-negotiables (§7 of BLP-007):
     the C1-A demo (connect-src 'none', script-src 'self').
   - stdout stays clean: every log line goes to stderr (RNF-01).
   - Read-only by default: /api/* outside the allowlist -> 403; any non-GET
-    -> 403. The single exception is the narrow, token+same-site, confirmed
-    and audited /api/identity_entry_update for one identity main-text field.
+    -> 403. Exactly two narrow, token+same-site, confirmed and audited writes
+    are exposed (BLP-005):
+      * /api/identity_entry_update — one identity main-text field.
+      * /api/cortex_entry_update   — one entry of an editable CORTEX artifact
+        (identity, skill, project brain). The artifact path is DERIVED on the
+        server from a validated identifier; the client never sends a path.
+        Both share the same chain: explicit confirmation, expected_sha256
+        guard, post-write verification, rollback on any mismatch, and a PULSE
+        audit that also rolls back when it fails. The editable sigil→field
+        allowlist is ``_EDITABLE_FIELDS``.
 """
 
 from __future__ import annotations
@@ -43,7 +51,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE
+from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE, PRODUCT_NAME_UPPER
 from .cortex_out import _out_fields
 from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
 from .indicators import collect_project, collect_workspace
@@ -110,6 +118,7 @@ READ_ALLOWLIST: dict[str, str] = {
     "cortex_verify": "cortex.verify",
     "cortex_corpus_list": "cortex.corpus.list",
     "cortex_corpus_query": "cortex.corpus.query",
+    "cortex_learn": "cortex.learn",
     "blueprint_list": "blueprint.list",
     "blueprint_read": "blueprint.read",
     "cycle_read": "cycle.read",
@@ -1008,6 +1017,12 @@ def _identity_entry_update_payload(
         raise _LockError("body must be a json object")
     if data.get("confirm") is not True:
         raise _LockError("explicit confirmation is required")
+    # Misma regla que la ruta general: sin actor resuelto no hay escritura.
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
     agent_id = str(data.get("agent_id") or "").strip().casefold()
     sigil = str(data.get("sigil") or "").strip().upper()
     name = str(data.get("name") or "").strip()
@@ -1120,6 +1135,259 @@ def _identity_entry_update_payload(
         "file_bytes": result.get("file_bytes"),
         "warnings": result.get("warnings") or [],
     }
+
+
+# --- BLP-005: gobernanza de edición para artefactos CORTEX --------------------
+# Allowlist declarativa sigil→campo por tipo de artefacto. Derivada de los
+# campos de texto medidos en artefacts reales (brain.cortex, cortex.skill.md,
+# arqux-issues.skill.md). Solo se edita lo que aquí aparezca: un sigilo o un
+# campo ausente se declara no editable y no se ofrece control en la UI.
+_EDITABLE_FIELDS: dict[str, dict[str, str]] = {
+    "identity": {"AXM": "body", "LIM": "limit", "IDN": "purpose", "DESC": "body"},
+    "skill": {
+        "IDN": "body", "AXM": "body", "SKL": "body", "OUT": "body",
+        "FMT": "body", "HDL": "body", "DESC": "body", "ADA": "body",
+    },
+    "brain": {
+        "AXM": "body", "KNW": "content", "LNG": "lesson",
+        "DESC": "body", "HND": "note", "LOOP": "checkpoint",
+    },
+}
+_ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-/]{0,127}$")
+# Tarea de auditoría de las ediciones del portal. Debe existir en el ciclo del
+# proyecto; el cliente nunca la elige. Cambiar aquí si el ciclo de soporte cambia.
+_AUDIT_TASK_ID = "T-018"
+
+
+def _resolve_artifact_path(workspace: Path, kind: str, ident: str) -> Path:
+    """Derive the artifact path on the server — the client never sends a path.
+
+    ``ident`` is an artifact identifier, not a filesystem path: a project name
+    for a brain, a skill name for a skill, an agent id for an identity. Every
+    form is validated against its own pattern and anchored to the workspace.
+    """
+    if kind == "identity":
+        agent = str(ident or "").strip().casefold()
+        if not _IDENTITY_AGENT_RE.match(agent):
+            raise _LockError("identity id is not a plain identifier")
+        candidate = workspace / ARQUX_DIR / "identities" / f"{agent}.cortex"
+        if not candidate.exists():
+            raise _LockError(f"identity {agent!r} not found")
+        return candidate
+    if kind == "skill":
+        name = str(ident or "").strip()
+        if not _ARTIFACT_ID_RE.match(name) or "/" in name or ".." in name:
+            raise _LockError("skill name is not a plain identifier")
+        # Las skills viven en el workspace (`.arqux/skills`), no en el proyecto;
+        # se prefiere la raíz del workspace y se cae al proyecto solo si no hay.
+        candidates = [
+            workspace / ARQUX_DIR / "skills" / f"{name}.skill.md",
+            workspace / "ARQUX" / ARQUX_DIR / "skills" / f"{name}.skill.md",
+        ]
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+        raise _LockError(f"skill {name!r} not found")
+    if kind == "brain":
+        project = str(ident or "").strip()
+        if not _ARTIFACT_ID_RE.match(project) or ".." in project:
+            raise _LockError("project scope is not a plain identifier")
+        candidate = workspace / project / ARQUX_DIR / "brain.cortex"
+        if not candidate.exists():
+            raise _LockError(f"brain for {project!r} not found")
+        return candidate
+    raise _LockError(f"artifact kind {kind!r} is not editable from this surface")
+
+
+def _cortex_entry_update_payload(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Apply one confirmed edit to a CORTEX entry of an editable artifact.
+
+    Same guarantees as ``_identity_entry_update_payload`` (the narrow identity
+    exception this generalises): explicit confirmation, artifact hash guard,
+    post-write verification, rollback on any mismatch, and a PULSE audit that
+    also rolls back when it fails. The route is derived here, never supplied by
+    the client.
+    """
+    import hashlib as _hashlib
+
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    artifact = data.get("artifact") or {}
+    if not isinstance(artifact, dict):
+        raise _LockError("artifact must be an object")
+    kind = str(artifact.get("kind") or "").strip().lower()
+    ident = str(artifact.get("id") or "").strip()
+    sigil = str(data.get("sigil") or "").strip().upper()
+    name = str(data.get("name") or "").strip()
+    text = data.get("text")
+    expected = str(data.get("expected_sha256") or "").strip().lower()
+
+    fields_by_sigil = _EDITABLE_FIELDS.get(kind)
+    if not fields_by_sigil:
+        raise _LockError(f"artifact kind {kind!r} is not editable from this surface")
+    # Una escritura sin actor no es gobernable: el PULSE quedaría sin atribución.
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
+    if sigil not in fields_by_sigil:
+        raise _LockError(f"sigil {sigil!r} is not editable for {kind}")
+    field = fields_by_sigil[sigil]
+    if not re.match(r"^[A-Za-z0-9_.\-]{1,120}$", name):
+        raise _LockError("entry name is not a plain identifier")
+    if not isinstance(text, str) or not (1 <= len(text) <= 8000):
+        raise _LockError("text must be a non-empty string up to 8000 characters")
+    if not re.match(r"^[0-9a-f]{64}$", expected):
+        raise _LockError("expected_sha256 is required")
+
+    target_path = _resolve_artifact_path(workspace, kind, ident)
+    before_bytes = target_path.read_bytes()
+    before_sha = _hashlib.sha256(before_bytes).hexdigest()
+    if before_sha != expected:
+        raise _LockError("artifact changed since it was read; reload before editing")
+
+    # La entrada debe existir y declarar ese campo como texto.
+    parsed = _out_fields(
+        REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx)
+    )
+    entries = [
+        e for sec in (parsed.get("sections") or []) for e in (sec.get("entries") or [])
+    ]
+    target_entry = next(
+        (e for e in entries if e.get("sigil") == sigil and e.get("name") == name), None
+    )
+    if target_entry is None:
+        raise _LockError(f"entry {sigil}:{name} not found in this artifact")
+    value = target_entry.get("value")
+    before_text = value.get(field) if isinstance(value, dict) else None
+    if not isinstance(before_text, str):
+        raise _LockError(f"entry {sigil}:{name} has no editable {field}")
+    if before_text == text:
+        raise _LockError("text is unchanged")
+
+    selector = f"{sigil}:{name}"
+
+    def _apply(value_text: str) -> dict[str, Any]:
+        payload = json.dumps({field: value_text}, ensure_ascii=False)[1:-1]
+        ctx.check("cortex.entry.update", path=str(target_path), selector=selector, set_=payload)
+        return _out_fields(
+            REGISTRY["cortex.entry.update"].fn(
+                path=str(target_path), selector=selector, set_=payload, ctx=ctx
+            )
+        )
+
+    result = _apply(text)
+    if result.get("error") or result.get("ok") is False:
+        raise _LockError(f"entry update failed: {result.get('error') or 'unknown error'}")
+
+    after_bytes = target_path.read_bytes()
+    after_sha = _hashlib.sha256(after_bytes).hexdigest()
+    after = _out_fields(
+        REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx)
+    )
+    after_entries = [
+        e for sec in (after.get("sections") or []) for e in (sec.get("entries") or [])
+    ]
+    after_entry = next(
+        (e for e in after_entries if e.get("sigil") == sigil and e.get("name") == name), None
+    )
+    after_value = after_entry.get("value") if after_entry else None
+    after_text = after_value.get(field) if isinstance(after_value, dict) else None
+    if after_text != text:
+        _apply(before_text)
+        raise _LockError("post-write verification failed; change rolled back")
+
+    audit_payload = json.dumps({
+        "artifact_kind": kind,
+        "artifact_id": ident,
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_sha,
+        "sha256_after": after_sha,
+        "reason": str(data.get("reason") or "")[:500],
+    }, ensure_ascii=False)
+    audit_project = ident if kind == "brain" else "ARQUX"
+    # ``evidence.record`` exige que la tarea exista en algún ciclo del proyecto.
+    # El cliente no puede elegirla: se toma de la allowlist de auditoría y, si no
+    # hay ninguna válida, la escritura se rechaza (nunca se audita a ciegas).
+    audit_task = _AUDIT_TASK_ID
+    try:
+        audit = _out_fields(
+            REGISTRY["evidence.record"].fn(
+                task_id=audit_task,
+                kind="decision",
+                payload=audit_payload,
+                path=str(workspace / audit_project),
+                ctx=ctx,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — any audit failure must roll back
+        _apply(before_text)
+        raise _LockError(f"audit failed; change rolled back: {exc}") from exc
+    if audit.get("error") or not audit.get("event_id"):
+        _apply(before_text)
+        raise _LockError("audit failed; change rolled back")
+
+    return {
+        "artifact": {"kind": kind, "id": ident},
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_sha,
+        "sha256_after": after_sha,
+        "event_id": audit.get("event_id"),
+        "bytes_written": result.get("bytes_written"),
+        "file_bytes": result.get("file_bytes"),
+        "warnings": result.get("warnings") or [],
+    }
+
+
+def _portal_context(workspace: Path) -> PermissionContext:
+    """Resolve the portal's identity, never silently falling back to anonymous.
+
+    The portal is a long-lived process, so an absent ``ARQUX_AGENT_ID`` used to
+    leave every governed write audited as ``agent:"anonymous"`` — the change was
+    recorded with before/after hashes but without an actor. Resolution order:
+
+      1. ``ARQUX_AGENT_ID`` / ``ARQUX_AGENT_ROLE`` from the environment;
+      2. the active identity of the workspace's project brain (who is governing);
+      3. ``alfred`` — the framework's default identity and governor.
+
+    ``anonymous`` is never chosen here: it is reserved for callers with no
+    identity at all, and governed writes reject it explicitly.
+    """
+    env_id = os.environ.get(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "").strip()
+    if env_id and env_id != "anonymous":
+        return PermissionContext.from_env()
+    candidate = ""
+    try:
+        pointer = workspace / ARQUX_DIR / "session-context.json"
+        if pointer.is_file():
+            data = json.loads(pointer.read_text(encoding="utf-8"))
+            candidate = str(data.get("agent") or data.get("agent_id") or "").strip()
+    except (OSError, ValueError):
+        candidate = ""
+    if not candidate:
+        candidate = "alfred"
+    os.environ[f"{PRODUCT_NAME_UPPER}_AGENT_ID"] = candidate
+    ctx = PermissionContext.from_env()
+    sys.stderr.write(
+        f"[{PRODUCT_NAME_TITLE}] serve-ui: identity resolved to {candidate!r} "
+        f"(no ARQUX_AGENT_ID in the environment)\n"
+    )
+    return ctx
 
 
 def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionContext) -> dict[str, Any]:
@@ -1381,12 +1649,42 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(500, {"error": "identity-update-failed", "detail": str(exc)})
             self._json(200, {"ok": True, "data": result})
 
+        def _cortex_entry_update(self) -> None:
+            """Governed write for any editable CORTEX artifact (BLP-005)."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._json(413, {"error": "body too large or empty"})
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "body must be a json object"})
+            try:
+                result = _cortex_entry_update_payload(state.workspace, data, ctx)
+            except PermissionDenied as exc:
+                return self._json(403, {"error": "forbidden", "detail": str(exc)})
+            except _LockError as exc:
+                return self._json(400, {"error": "cortex-update-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — surface a bounded local error
+                return self._json(500, {"error": "cortex-update-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
             if route == "/api/portal-state":
                 return self._write_portal_state()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
+            if route == "/api/cortex_entry_update":
+                return self._cortex_entry_update()
             if route == "/api/plantuml/svg":
                 if not self._authed():
                     return self._reject()
@@ -1581,7 +1879,7 @@ def run_ui_server(
         return 1
 
     token = token or _workspace_token(workspace)
-    ctx = PermissionContext.from_env()
+    ctx = _portal_context(workspace)
     state = _PortalState(workspace, static_root, token)
     handler = _make_handler(state, ctx)
 

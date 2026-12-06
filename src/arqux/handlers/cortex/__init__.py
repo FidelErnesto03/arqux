@@ -111,6 +111,11 @@ handler_schemas = [
                     "type": "integer",
                     "description": "Char offset for pagination window (default 0).",
                 },
+                "profile": {
+                    "type": "string",
+                    "enum": ["MIN", "RECOVERY", "WORK", "FULL"],
+                    "description": "HCORTEX reading profile for mode='hcortex'. WORK (default) omits every P3-P5 entry; FULL projects the complete content.",
+                },
             },
             "required": ["path"],
         },
@@ -243,11 +248,16 @@ handler_schemas = [
     {
         "name": "cortex.render",
         "fn": render_handler,
-        "description": "Render a .cortex file to HCORTEX READ markdown.",
+        "description": "Render a .cortex file to HCORTEX READ markdown. profile=FULL projects the complete content.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "path": {"type": "string"},
+                "profile": {
+                    "type": "string",
+                    "enum": ["MIN", "RECOVERY", "WORK", "FULL"],
+                    "description": "HCORTEX reading profile. WORK (default) omits every P3-P5 entry; FULL projects the complete content.",
+                },
             },
             "required": ["path"],
         },

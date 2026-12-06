@@ -651,8 +651,12 @@ def _seal_hash_errors(seal_path: Path) -> list[str]:
     return errors
 
 
-def cortex_render(path: str | Path) -> str:
+def cortex_render(path: str | Path, profile: str | None = None) -> str:
     """Render a .cortex file to HCORTEX READ markdown.
+
+    ``profile`` selects the HCORTEX reading profile (MIN, RECOVERY, WORK,
+    FULL). ``None`` keeps the renderer default (WORK, P0-P2), which omits
+    every P3-P5 entry. Pass ``"FULL"`` to project the complete content.
 
     Returns the rendered markdown text.
 
@@ -663,7 +667,9 @@ def cortex_render(path: str | Path) -> str:
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     doc = _cc_parser.parse_cortex(text, path=str(path))
-    return _cc_renderer.render_hcortex_read(doc)
+    if profile is None:
+        return _cc_renderer.render_hcortex_read(doc)
+    return _cc_renderer.render_hcortex_read(doc, profile=profile)
 
 
 # --- _cortex_crud -- partial file mutation via ArqUX CRUD (BLP-005) ---------

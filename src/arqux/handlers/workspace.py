@@ -50,14 +50,25 @@ def init_workspace(
     """
     target = Path(path or os.getcwd()).resolve()
     gov_dir = target / ARQUX_DIR
-    gov_dir.mkdir(parents=True, exist_ok=True)
-    (gov_dir / "packages").mkdir(exist_ok=True)
 
     # Bootstrap: first caller becomes governor.
     if ctx is None:
         ctx = PermissionContext.from_env()
     if ctx.role != ROLE_GOVERNOR:
         ctx = promote_first_governor(ctx.agent_id)
+    # A bootstrap is still a governed write: the caller must be a named actor,
+    # not an unconfigured process. Without an identity there is nobody to
+    # attribute the workspace's creation to. This runs BEFORE any mkdir so a
+    # rejected bootstrap leaves no residue behind.
+    if str(ctx.agent_id or "").strip().lower() in ("", "anonymous"):
+        return CortexOUT.error(
+            "workspace.init requires a resolved actor: set ARQUX_AGENT_ID "
+            "before bootstrapping a workspace",
+            code="NO_IDENTITY",
+        )
+
+    gov_dir.mkdir(parents=True, exist_ok=True)
+    (gov_dir / "packages").mkdir(exist_ok=True)
 
     # Copy AGENTS.md template to workspace root for agent discovery.
     agents_tmpl = Path(__file__).resolve().parent.parent / "templates" / "AGENTS.md"

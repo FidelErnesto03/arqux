@@ -95,6 +95,15 @@ def init_project(
     """
     target = Path(path or os.getcwd()).resolve()
     gov_dir = target / ARQUX_DIR
+    # Resolve the caller once, here: downstream handlers receive this ctx and
+    # must not fall back to an environment that may carry no identity.
+    if ctx is None:
+        ctx = PermissionContext.from_env()
+    if str(ctx.agent_id or "").strip().lower() in ("", "anonymous"):
+        return CortexOUT.error(
+            "project.init requires a resolved actor: set ARQUX_AGENT_ID first",
+            code="NO_IDENTITY",
+        )
     # Create .arqux/ skeleton.
     gov_dir.mkdir(parents=True, exist_ok=True)
     (gov_dir / CYCLES_DIR).mkdir(exist_ok=True)

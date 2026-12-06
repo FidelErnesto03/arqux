@@ -85,10 +85,18 @@ def _transport_execution_key():
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remove any ARQUX_* env vars set by previous tests."""
+    """Remove any ARQUX_* env vars set by previous tests.
+
+    A test process must still BE an agent: the governance layer now rejects
+    governed mutations from an unattributed context, so the harness binds a
+    named identity (as the transport does) instead of running as anonymous.
+    Tests that exercise the keyless/anonymous path clear it themselves.
+    """
     for key in list(os.environ.keys()):
         if key.startswith(f"{PRODUCT_NAME_UPPER}_"):
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "test-governor")
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ROLE", "governor")
 
 
 @pytest.fixture
@@ -113,8 +121,8 @@ def arqux_env(request, tmp_path, monkeypatch):
     for key in list(os.environ.keys()):
         if key.startswith(f"{PRODUCT_NAME_UPPER}_"):
             monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("ARQUX_AGENT", "test-governor")
-    monkeypatch.setenv("ARQUX_ROLE", "governor")
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "test-governor")
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ROLE", "governor")
 
     ws_root = Path(tmp_path)
     proj_root = ws_root / "test-proj"
