@@ -1,0 +1,88 @@
+{
+  "panel_class": "panel section md-panel",
+  "toolbar_order": [
+    "mode-group",
+    "md-toc",
+    "md-filters",
+    "md-refresh",
+    "zoom-label",
+    "md-zoom-out",
+    "md-zoom-reset",
+    "md-zoom-in"
+  ],
+  "filters": {
+    "id": "knowFilters",
+    "hidden": true,
+    "cls": "contract-filters-panel"
+  },
+  "sections": [
+    {
+      "header": "▸ $1 · CANONICAL RULES 3 entradas · AXM",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $2 · NATIVE MEMORY (Agent Memory in CORTEX) 4 entradas · AXM · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $3 · INTERNAL FILES 2 entradas · AXM · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $4 · CORTEX-OUT — OUTPUT PROTOCOL (HCORTEX) 6 entradas · IDN · AXM · FMT · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $5 · PROFILE SELECTION MATRIX 2 entradas · AXM · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $6 · HCORTEX OUTPUT EXAMPLES 4 entradas · OUT",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $7 · PROFILE RULES 1 entrada · AXM",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $8 · BRAIN SYNC — AUTO-UPDATE BRAIN.CORTEX (sync_brain) 7 entradas · IDN · AXM · HDL · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $9 · KEY PRINCIPLES 3 entradas · AXM",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $10 · PLANTUML IN HCORTEX DOCUMENTS 3 entradas · AXM · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    },
+    {
+      "header": "▸ $11 · IDENTITY SERVICE (P2 IdentityManager) 7 entradas · IDN · AXM · HDL · SKL",
+      "kind": "contract-section",
+      "hidden": true
+    }
+  ],
+  "card": {
+    "article": "contract-entry",
+    "badge": "sigil-badge",
+    "name": "contract-entry-name",
+    "pills": [
+      "cuerpo",
+      "Riesgo H",
+      "Prefrontal"
+    ],
+    "body": "brainview contract-entry-body md-reader",
+    "actions": null
+  },
+  "reader": true
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../src/v5/app.mjs', import.meta.url), 'utf8');
+const shared = readFileSync(new URL('../src/v5/cortex-contract.mjs', import.meta.url), 'utf8');
 
 test('identity relations reuse the project hierarchy renderer', () => {
   assert.match(app, /renderHierarchy\(treeNodes/);
@@ -18,5 +19,7 @@ test('project participation is a horizontal top-5 bar chart with a grouped rest'
 test('HCORTEX omissions are explained as profile-only exclusions', () => {
   assert.match(app, /Entradas que HCORTEX no muestra/);
   assert.match(app, /siguen siendo parte del contrato/);
-  assert.match(app, /Ver todas en Curado/);
+  // El aviso ya no remite a una vista «Curado» que no existe.
+  assert.doesNotMatch(app, /Ver todas en Curado/);
+  assert.match(app, /La vista de contrato incluye todas las entradas/);
 });

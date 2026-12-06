@@ -23,10 +23,12 @@ export function renderKnowledgeEntry(sigil, entry = {}, opts = {}) {
   const value = entry.value && typeof entry.value === 'object' ? entry.value : entry;
   const fields = entryFields(sigil, value);
   const body = fields.length
-    ? `<div class="gmeta">${fields.map(f => `<div class="gmetaitem"><span>${kdEsc(f.label)}</span><b>${kdEsc(redactText(f.value))}</b></div>`).join('')}</div>`
+    ? (opts.detail
+      ? `<div class="k-detail-fields">${fields.map(f => `<section class="k-detail-block"><h3>${kdEsc(f.label)}</h3><div class="k-detail-text">${kdEsc(redactText(f.value))}</div></section>`).join('')}</div>`
+      : `<div class="gmeta">${fields.map(f => `<div class="gmetaitem"><span>${kdEsc(f.label)}</span><b>${kdEsc(redactText(f.value))}</b></div>`).join('')}</div>`)
     : `<div class="notice neutral">La entrada no suministra campos semánticos para ${kdEsc(sigil)}.</div>`;
   return `<div class="kentry" data-sigil="${kdEsc(sigil)}">
-    <div class="between"><b>${kdEsc(name)}</b><span class="pill">${kdEsc(sigil)}</span></div>
+    ${opts.hideHeader ? '' : `<div class="between"><b>${kdEsc(name)}</b><span class="pill">${kdEsc(sigil)}</span></div>`}
     ${body}
     <details class="kentry-raw"><summary>Ver registro original</summary><pre class="raw">${kdEsc(rawText({ name, value }))}</pre></details>
   </div>`;

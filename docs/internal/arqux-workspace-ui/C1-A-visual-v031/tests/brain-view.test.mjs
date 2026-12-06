@@ -62,16 +62,17 @@ test('brain view tolerates missing artifact and declares sigil semantics', () =>
   assert.equal(SIGIL_META.KNW.label, 'Conocimiento');
 });
 
-test('app defaults to curated brain view with three modes', async () => {
+test('project brain uses the shared contract viewer with two modes', async () => {
   const fs = await import('node:fs');
   const app = fs.readFileSync(new URL('../src/v5/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /import \{ renderBrainView \} from '\.\/brain-view\.mjs'/);
-  assert.match(app, /includes\(cur\(\)\.brainMode\)\?cur\(\)\.brainMode:'curated'/);
-  assert.match(app, /\[\[?'curated','Curado'\],\['hcortex','HCORTEX'\],\['cortex','CORTEX'\]/);
-  assert.match(app, /data-brain-mode="\$\{m\}"/);
-  assert.match(app, /d\.brainFilter/);
-  assert.match(app, /d\.brainExpand/);
-  assert.match(app, /id==='brainQ'/);
+  const shared = fs.readFileSync(new URL('../src/v5/cortex-contract.mjs', import.meta.url), 'utf8');
+  // BLP-005: el brain deja de tener selector propio; usa la barra compartida.
+  assert.match(app, /function projectBrainPanel/);
+  assert.match(app, /normalizeCortex\(\{sections:r\.data\.sections\|\|\[\]/);
+  assert.match(app, /modeToggle\('contract-view-mode',mode\)/);
+  assert.match(shared, /aria-label="Vista del contrato"/);
+  assert.doesNotMatch(app, /data-brain-mode=/);
+  assert.doesNotMatch(app, /\['curated','Curado'\]/);
 });
 
 test('refreshing a project detail invalidates its knowledge/indicator caches', async () => {

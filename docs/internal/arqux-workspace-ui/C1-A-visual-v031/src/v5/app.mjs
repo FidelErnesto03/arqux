@@ -12,6 +12,7 @@ import { normalizeSessionSets, sessionStats, renderSessionsPanel, formatDuration
 import { renderSessionFicha } from './session-detail.mjs';
 import { renderEventFicha } from './event-detail.mjs';
 import { renderKnowledgeEntry, renderSkillFicha, renderLoopFicha } from './knowledge-detail.mjs';
+import { normalizeCortex, parseGlossary, contractBody, entryCard, modeToggle, filtersToggle } from './cortex-contract.mjs';
 let S=normalizeSnapshot(snapshot), W=S.workspace,A=S.arqUX;
 let token = new URLSearchParams(location.search).get('token');
 if(new URLSearchParams(location.search).get('engine')==='custom')globalThis.__ARQUX_CHART_ENGINE__='custom';
@@ -116,9 +117,10 @@ function applyMdZoom(){
   const l=document.getElementById('mdZoomLabel');
   if(r){
     const z=MD_ZOOM/100;
-    r.style.transformOrigin='top left';
-    r.style.transform = z===1 ? '' : `scale(${z})`;
-    r.style.width = z===1 ? '' : `${100/z}%`;
+    const target=r.querySelector('pre.md-source')||r;
+    target.style.transformOrigin='top left';
+    target.style.transform = z===1 ? '' : `scale(${z})`;
+    target.style.width = z===1 ? '' : `${100/z}%`;
   }
   if(l){ l.textContent = 'Zoom '+MD_ZOOM+'%'; }
 }
@@ -515,7 +517,7 @@ function handlerHint(e){const src=String(e?.source||'').split(' / ')[0],t=glosar
 function detail(e){let r=e.raw||{},body='';if(e.id.startsWith('cycle:')){let ind=cycleIndicators(e.scope.project,r.id);if(ind&&ind.state==='loading')body=notice('Consultando indicadores del ciclo vía indicators.cycle…',true);else if(ind&&ind.error)body=notice('Indicadores del ciclo no disponibles: '+ind.error,true);else if(ind)body=cycleVision(e,ind);else body=notice('Lectura viva requerida para los indicadores del ciclo.',true);}
 else if(e.id.startsWith('blp:')){let ind=blpIndicators(e.scope.project,e.scope.cycle,r.id);if(ind&&ind.state==='loading')body=notice('Consultando indicadores del blueprint vía indicators.blueprint…',true);else if(ind&&ind.error)body=notice('Indicadores del blueprint no disponibles: '+ind.error,true);else if(ind)body=blpVision(e,ind);else body=notice('Lectura viva requerida para los indicadores del blueprint.',true);}
 else if(e.id.startsWith('task:')){let ind=taskIndicators(e.scope.project,e.scope.cycle,r.id);if(ind&&ind.state==='loading')body=notice('Consultando indicadores de la tarea vía indicators.task…',true);else if(ind&&ind.error)body=notice('Indicadores de la tarea no disponibles: '+ind.error,true);else if(ind)body=taskVision(e,ind);else body=notice('Lectura viva requerida para los indicadores de la tarea.',true);}else if(e.id.startsWith('event:')){body=eventVision(e);}else if(e.id.startsWith('skill:')){body=skillVision(e);}else if(e.id.startsWith('loop:')){body=loopVision(e);}else if(e.id.startsWith('identity:')){body=identityView(e);}else body=panel('Detalle documentado',`${facts(Object.fromEntries(Object.entries(r).filter(([k,v])=>typeof v!=='object'||v===null).map(([k,v])=>[k,v])))}${e.id.startsWith('session:')?notice(r.total_seconds==null?'elapsed_seconds representa una ventana; tiempo total no suministrado.':'Tiempo total reportado por la fuente; no se interpreta como productividad.'):notice('Solo se muestra la información incluida en el paquete.',true)}`);return entityHead(e,e.scope?.project?[e.scope.project,e.scope.cycle,e.name!==e.scope.cycle?e.name:null].filter(Boolean).join(' / '):undefined)+(cur().sourceOpen?sourceView(e):'')+handlerHint(e)+(e.scope?.project&&e.scope.project!=='ARQUX'?scopeStatus(e.scope.project):'')+(cur().view==='contract'?identityContract(e):cur().view==='content'?artifactView(e):cur().view==='relations'?relations(e):cur().view==='source'?sourceView(e):body)}
-function sources(){const r=S.drift;return heading('Inteligencia de gobierno','Fuentes y confianza','Comprueba la procedencia, distingue discrepancias y conoce el límite de cada lectura.')+`<div class="grid columns"><div>${panel('Reconciliación del inventario',`<div class="comparebars" data-chart="Reconciliación del inventario">${[['Listados',W.registered_projects],['meta-brain',W.meta_brain_projects],['Raíces .arqux',W.governed_roots]].map(([k,v])=>`<div class="compareline"><span>${esc(k)}</span><div class="bar"><i style="width:${typeof v==='number'?v/Math.max(W.registered_projects||0,W.meta_brain_projects||0,W.governed_roots||0,1)*100:0}%;background:var(--teal)"></i></div><b>${fmt(v)}</b></div>`).join('')}</div><div style="margin-top:12px">${notice('Son conjuntos con definiciones distintas. No se conoce la correspondencia individual; no son una serie temporal.')}</div>`)}${panel('Consistencia de ARQUX',dist(A.blps))}${confidencePanel(r)}</div><div>${panel('Cobertura individual',`<div class="stack" data-chart="Cobertura individual">${[['Blueprints',S.blps.length,A.blps?.total,'blueprints'],['Tareas',S.tasks.length,A.tasks?.total,'tasks'],['Eventos',S.events.length,A.events,'trace'],['Lecciones',Array.isArray(S.knowledge.lessons)?S.knowledge.lessons.length:0,A.lessons,'knowledge']].map(([k,n,t,id])=>`<div data-go="${esc(id)}"><div class="between"><button class="link" data-go="${id}">${k}</button><b class="small">${fmt(n)} / ${fmt(t)}</b></div><div class="bar"><i style="width:${typeof t==='number'&&t>0?Math.min(100,n/t*100):0}%;background:var(--teal)"></i></div></div>`).join('')}</div><div style="margin-top:12px">${facts({'Filas de proyectos':S.projects.length,'Identidades':S.identities.length,'Sesiones':S.sessions.length,'Ciclos incluidos':S.cycles.length,'Señales de deriva':S.drift.length})}</div><p class="tiny muted" style="margin-top:10px">Cobertura del archivo, no completitud del workspace. El detalle individual se incluye solo para el proyecto activo.</p>`)}${panel('Fuente activa',`${facts({'Modo':sourceMode(),'Fuente':sourceLabel(),'Gráficos':engineMode()==='custom'?'Custom SVG · rollback':ENGINE.id+' · '+ENGINE.license,'Captura':S.generated_at,'Autoridad':'Solo lectura'})}<p class="tiny muted">Los datos de otras capturas no se mezclan con la lectura activa.</p>`)}</div></div>`}
+function sources(){const r=S.drift;return heading('Inteligencia de gobierno','Fuentes y confianza','Comprueba la procedencia, distingue discrepancias y conoce el límite de cada lectura.')+`<div class="grid columns"><div>${panel('Reconciliación del inventario',`<div class="comparebars" data-chart="Reconciliación del inventario">${[['Listados',W.registered_projects],['meta-brain',W.meta_brain_projects],['Raíces .arqux',W.governed_roots]].map(([k,v])=>`<div class="compareline"><span>${esc(k)}</span><div class="bar"><i style="width:${typeof v==='number'?v/Math.max(W.registered_projects||0,W.meta_brain_projects||0,W.governed_roots||0,1)*100:0}%;background:var(--teal)"></i></div><b>${fmt(v)}</b></div>`).join('')}</div><div style="margin-top:12px">${notice('Son conjuntos con definiciones distintas. No se conoce la correspondencia individual; no son una serie temporal.')}</div>`)}${panel('Consistencia de ARQUX',dist(A.blps))}${confidencePanel(r)}</div><div>${panel('Cobertura individual',`<div class="stack" data-chart="Cobertura individual">${[['Blueprints',S.blps.length,A.blps?.total,'blueprints',true],['Tareas',S.tasks.length,A.tasks?.total,'tasks',true],['Eventos',S.events.length,A.events,'trace',true],['Lecciones',null,A.lessons,'knowledge',false]].map(([k,n,t,id,detail])=>`<div data-go="${esc(id)}"><div class="between"><button class="link" data-go="${id}">${k}</button><b class="small">${detail?`${fmt(n)} / ${fmt(t)}`:`${fmt(t)} reportadas · sin detalle individual`}</b></div>${detail?`<div class="bar"><i style="width:${typeof t==='number'&&t>0?Math.min(100,n/t*100):0}%;background:var(--teal)"></i></div>`:''}</div>`).join('')}</div><div style="margin-top:12px">${facts({'Filas de proyectos':S.projects.length,'Identidades':S.identities.length,'Sesiones':S.sessions.length,'Ciclos incluidos':S.cycles.length,'Señales de deriva':S.drift.length})}</div><p class="tiny muted" style="margin-top:10px">Cobertura del archivo, no completitud del workspace. El detalle individual se incluye solo para el proyecto activo; Lecciones se declara como conteo reportado, sin detalle individual en la lectura.</p>`)}${panel('Fuente activa',`${facts({'Modo':sourceMode(),'Fuente':sourceLabel(),'Gráficos':engineMode()==='custom'?'Custom SVG · rollback':ENGINE.id+' · '+ENGINE.license,'Captura':S.generated_at,'Autoridad':'Solo lectura'})}<p class="tiny muted">Los datos de otras capturas no se mezclan con la lectura activa.</p>`)}</div></div>`}
 function governance(){return heading('Gobierno','Salud y políticas','Controles del workspace, señales de deriva y reglas aplicables.',btn('sources','Fuentes y confianza','button primary'))+`<div class="grid metrics">${metric('governance',W.health.pass,'Pass','Controles de governance','greentext')}${metric('governance',W.health.warn,'Warn','Controles de governance','warntext')}${metric('governance',W.health.fail,'Fail','Controles de governance')}${metric('sources',S.governance.health.length,'Controles detallados','Incluidos en el archivo')}</div><div class="grid columns"><div><section class="panel flush section"><div class="panelhead"><h2>Controles suministrados</h2></div>${entityTable(children('governance'))}</section>${panel('Distribución de salud',dist(W.health))}</div><div>${panel('Políticas e integración',facts({'Política reportada':S.governance.policies,'Skills':S.governance.skills,'Loops':S.governance.loops,'Integraciones':S.governance.integrations})+notice('Contenido y permisos efectivos no suministrados; no se habilitan acciones mutantes.',true))}</div></div>`}
 function openSession(project,ref){
   if(!token)return toast('La ficha de sesión requiere lectura viva.');
@@ -550,22 +552,134 @@ function skillVision(e){
   return renderSkillFicha({name:r.data.name||e.name},md(requireText(r.data,'content')),{size:r.data.size});
 }
 function loopVision(e){return renderLoopFicha(e.raw||{})}
-function knowledgeEntityList(kind){
-  const rows=children('knowledge').filter(e=>e.id.startsWith(kind));
-  if(!rows.length)return notice('No se incluyeron '+kind+' en esta lectura.',true);
-  return `<div class="bp-list">${rows.map(e=>`<button class="bp-item" data-go="${esc(e.id)}"><span class="bp-item-main"><b>${esc(e.name)}</b><span>${esc(e.sub||e.raw?.state||e.raw?.recurrence||'—')}</span></span>${statusIcon(e.raw?.state||'current')}</button>`).join('')}</div>`;
-}
-function knowledgeEntriesPanel(sigil,title){
-  if(!token)return panel(title,notice('El detalle de '+sigil+' requiere lectura viva.',true));
-  const key='knowledge:entries:'+sigil,r=resource(key,async()=>{const d=await apiCall(token,'cortex_entry_list',{path:projectPath(S.projects,'ARQUX')+'/.arqux/brain.cortex',sigil,limit:500});requireArray(d,'entries');return d});
-  if(r.state==='loading')return panel(title,notice('Consultando '+sigil+'…',true));
-  if(r.state==='error')return panel(title,readError(r,key));
-  const q=(cur().knowledgeQ||'').toLowerCase(),all=r.data.entries||[],rows=q?all.filter(e=>JSON.stringify(e).toLowerCase().includes(q)):all;
-  const limit=Math.max(60,Number(cur().knowledgeLimit)||60),shown=rows.slice(0,limit);
-  return panel(title+` · ${fmt(r.data.total??r.data.count)} reportadas`,stamp(r)+`<p class="tiny muted">${shown.length} de ${rows.length} visibles${q?' con el filtro actual':''} · clic para abrir el detalle semántico</p>`+(shown.map(e=>`<details class="lesson kentry-fold"><summary><b>${esc(e.name)}</b>${e.value?.type?` · ${esc(e.value.type)}`:''}</summary>${renderKnowledgeEntry(sigil,{name:e.name,value:e.value})}</details>`).join('')||notice('La lectura no devolvió entradas para '+sigil+'.',true))+(rows.length>shown.length?`<button class="button" data-knowledge-more="1">Ver más · ${Math.min(rows.length,shown.length+60)} de ${rows.length}</button>`:''));
-}
 function agents(){const sr=workspaceSessionResource();const stats=sr.state==='success'?sessionStats(sr.data.rows):null;const sVal=stats?String(stats.count):(sr.state==='loading'?'…':'—');const sNote=stats?`${stats.closedCount} cerradas · ${stats.openCount} abiertas${sr.data.failed?` · ${sr.data.failed} fallidas`:''}`:(sr.state==='error'?`No disponible: ${sr.error}`:'Se calcula desde timelog.summary');const tNote=stats&&stats.closedSeconds?`Tiempo cerrado registrado: ${formatDuration(stats.closedSeconds)} · no productivo`:'No disponible; una ventana abierta no es tiempo productivo';return heading('Responsabilidad','Agentes e identidades','Identidades vigentes y sesiones documentadas; no inferir agentes activos individuales.')+`<div class="grid metrics">${metric('agents',W.identities,'Identidades workspace','Identidades vigentes')}${metric(pid('ARQUX'),A.agents,'Agentes reportados ARQUX','Proyecto ARQUX')}${metric('agents',sVal,'Sesiones incluidas',sNote)}${metric('agents','—','Tiempo productivo',tNote)}</div><section class="panel flush section"><div class="panelhead"><h2>Identidades</h2></div>${entityTable(children('agents').filter(e=>e.id.startsWith('identity:')))}</section>${sessionPanel('workspace')}<p class="tiny muted">Ventana abierta ≠ tiempo productivo. La lista de sesiones agrega por proyecto y une intervalos; no suma totales.</p>`}
-function knowledge(){return heading('Aprendizaje','Conocimiento','Lecciones (LNG), conocimiento consolidado (KNW) y skills (capacidades reutilizables) del proyecto ARQUX.')+`<div class="grid metrics">${metric('knowledge',A.lessons,'Lecciones reportadas',`${Array.isArray(S.knowledge.lessons)?S.knowledge.lessons.length:0} contenidos individuales incluidos`)}${metric('knowledge',A.skills,'Skills','Listado incluido')}${metric('knowledge',A.loops,'Loops','Configuración parcial')}${metric('governance','—','Políticas efectivas','Contenido no suministrado')}</div><div class="filters"><input type="search" id="knowledgeQ" aria-label="Filtrar conocimiento" placeholder="Filtrar lecciones y conocimiento…" value="${esc(cur().knowledgeQ||'')}"><span class="tiny muted">Filtro local sobre las entradas incluidas</span></div><div class="grid columns"><div>${panel('Skills',knowledgeEntityList('skill:'))}${panel('Loops',knowledgeEntityList('loop:'))}</div><div>${knowledgeEntriesPanel('LNG','Lecciones')}${knowledgeEntriesPanel('KNW','Conocimiento consolidado')}</div></div>`}
+const KNOW={};
+function knowLoad(key,load){
+  if(!token)return {state:'auth'};
+  if(KNOW[key])return KNOW[key];
+  KNOW[key]={state:'loading'};
+  Promise.resolve().then(load).then(d=>{KNOW[key]={state:'success',data:d,at:new Date().toISOString()};render()}).catch(e=>{KNOW[key]={state:'error',error:String(e?.message||e)};render()});
+  return KNOW[key];
+}
+function knowN(res,kind){
+  if(!res||res.state!=='success')return null;
+  const d=res.data||{};
+  if(kind==='entries'||kind==='skills'||kind==='loops')return Number(d.total??d.count??(Array.isArray(d[kind])?d[kind].length:0));
+  return Number(d[kind]??d.count??0);
+}
+function knowEntries(res){return res?.state==='success'?(res.data.entries||[]):[]}
+function knowKey(sigil,e){return sigil+':'+(e?.name||'')}
+function knowTitle(sigil,e,full=false){
+  const v=e?.value||{};
+  const raw=sigil==='KNW'?(v.topic||v.content||e?.name):(v.lesson||v.cause||v.prevention||e?.name);
+  const text=String(raw||'').replace(/\s+/g,' ').trim();
+  if(!text)return e?.name||'—';
+  const cut=text.search(/[.!?]\s/);
+  const first=cut>20?text.slice(0,cut+1):text;
+  const limit=full?260:96;
+  return first.length>limit?first.slice(0,limit-3).trim()+'…':first;
+}
+function knowDetail(sigil,e){
+  const v=e?.value||{},refs=[],title=knowTitle(sigil,e,true),type=v.type||v.topic,status=v.status;
+  if(v.evidence_ref)refs.push(`<span class="pill">evidencia ${esc(v.evidence_ref)}</span>`);
+  if(v.source_lesson)refs.push(`<span class="pill">lección ${esc(v.source_lesson)}</span>`);
+  const body=`<div class="knowledge-detail-head"><div class="eyebrow">${sigil==='LNG'?'Lección seleccionada':'Conocimiento seleccionado'}</div><h2>${esc(title)}</h2><p class="small muted">Nombre canónico: <code>${esc(e?.name||'—')}</code></p><div class="row" style="margin:8px 0">${type?`<span class="pill">${esc(type)}</span>`:''}${status?`<span class="pill ${status==='current'?'ok':''}">${esc(status)}</span>`:''}<span class="pill">${esc(sigil)}</span></div><p class="tiny muted">Fuente: brain.cortex §8 · solo campos y referencias declaradas; no se infiere uso ni impacto.</p>${refs.length?`<div class="row" style="margin:8px 0">${refs.join('')}</div>`:''}${renderKnowledgeEntry(sigil,{name:e?.name,value:v},{hideHeader:true,detail:true})}</div>`;
+  return `<div class="knowledge-detail">${mdReaderSection('Detalle de la entrada','Lector Markdown · índice, zoom y Actualizar.',body)}</div>`;
+}
+function knowledgeCandidates(learn){
+  if(learn.state==='auth')return panel('Candidatos de aprendizaje',notice('Requiere lectura viva autorizada.',true));
+  if(learn.state==='loading')return panel('Candidatos de aprendizaje',notice('Consultando cortex.learn…',true));
+  if(learn.state==='error')return panel('Candidatos de aprendizaje',notice('cortex.learn no disponible: '+learn.error,true));
+  const data=learn.data||{},cands=data.candidates||[];
+  if(!cands.length)return panel('Candidatos de aprendizaje',notice('El scan no devolvió candidatos en esta lectura. No equivale a ausencia de aprendizaje.',true));
+  return panel('Candidatos de aprendizaje · solo lectura',`<p class="small muted">Señales del motor de aprendizaje. Un candidato no es una elevación aplicada.</p><div class="tablewrap"><table><thead><tr><th>Target</th><th>Acción</th><th>Score</th><th>Fuentes</th><th>Prioridad</th></tr></thead><tbody>${cands.slice(0,8).map(c=>`<tr><td>${esc(c.target||'—')}</td><td>${esc(c.suggested_action||'—')}</td><td>${esc(c.promotion_score??c.hotness_score??'—')}</td><td>${fmt((c.source_entries||[]).length)}</td><td>${esc(c.read_priority||'—')}</td></tr>`).join('')}</tbody></table></div>${cands.some(c=>(c.source_entries||[]).length)?`<details><summary>Ver fuentes de los candidatos</summary>${cands.slice(0,3).map(c=>`<p class="tiny muted">${esc(c.target||'—')} · ${(c.source_entries||[]).slice(0,12).map(esc).join(', ')}${(c.source_entries||[]).length>12?' …':''}</p>`).join('')}</details>`:''}<p class="tiny muted">Fuente: cortex.learn · ${fmt(data.total)} entradas escaneadas. Sin botón de aplicar.</p>`, `<span class="tiny muted">${fmt(cands.length)} candidato(s)</span>`);
+}
+function knowledgeCircuit(lng,knw,learn,lessons,skills,loops){
+  const lngN=knowN(lng,'entries'),knwN=knowN(knw,'entries'),ctxN=knowN(lessons,'count'),skillsN=knowN(skills,'skills'),loopsN=knowN(loops,'loops'),learnN=knowN(learn,'total'),cands=learn.state==='success'?(learn.data.candidates||[]):[];
+  const entries=[...knowEntries(lng),...knowEntries(knw)],refs=entries.filter(e=>e.value?.evidence_ref||e.value?.source_lesson).length;
+  const diff=lngN!=null&&ctxN!=null?ctxN-lngN:null;
+  const stage=(label,n,note,tab)=>{const tag=tab?'button':'article';return `<${tag} class="knowledge-stage"${tab?` data-knowtab="${tab}"`:''}><span class="eyebrow">${esc(label)}</span><b>${n==null?'…':fmt(n)}</b><p>${esc(note)}</p></${tag}>`};
+  return `<div class="knowledge-circuit">${stage('Captura',learn.state==='success'?cands.length:null,`${fmt(learnN)} entradas escaneadas · señal, no elevación`)}${stage('Lecciones LNG',lngN,'entradas declaradas','lng')}${stage('Consolidación KNW',knwN,lngN!=null&&knwN!=null?`ratio ${knwN}/${lngN+knwN} declarado`:'conteo separado','knw')}${stage('Capacidades',skillsN,`${fmt(loopsN)} loops · ${fmt(skillsN)} skills`,'cap')}${stage('Aplicación declarada',refs,'entradas con evidence_ref/source_lesson')}</div>${panel('Reconciliación',facts({'Lecciones contextuales':ctxN,'Entradas LNG':lngN,'Diferencia':diff==null?'—':diff,'KNW':knwN,'Skills':skillsN,'Loops':loopsN})+`<p class="tiny muted">Contextuales y entradas LNG son fuentes distintas: no se suman. La diferencia se declara, no se corrige con una cifra inventada.</p>`)}${knowledgeCandidates(learn)}<p class="tiny muted">Las etapas no forman un embudo 1:1. Un candidato no es una lección; una lección no es KNW; un KNW no es una skill. La aplicación solo cuenta referencias declaradas.</p>`;
+}
+function knowledgeExplorer(sigil,res,title){
+  if(!token)return panel(title,notice('El detalle de '+sigil+' requiere lectura viva.',true));
+  if(res.state==='loading')return panel(title,notice('Consultando '+sigil+'…',true));
+  if(res.state==='error')return panel(title,notice('No disponible: '+res.error,true));
+  const entries=knowEntries(res),f=cur().knowledgeFilter||{},q=String(cur().knowledgeQ||'').trim().toLowerCase();
+  const val=e=>e?.value||{};
+  const filtered=entries.filter(e=>{const v=val(e);return (!f.type||v.type===f.type)&&(!f.status||v.status===f.status)&&(!q||JSON.stringify(e).toLowerCase().includes(q))});
+  const opts=k=>[...new Set(entries.map(e=>val(e)[k]).filter(Boolean))].sort();
+  const sel=(key,label,values)=>`<label>${esc(label)}<select data-knowfilter="${key}"><option value="">Todos</option>${values.map(v=>`<option value="${esc(v)}" ${f[key]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+  const limit=Math.max(60,Number(cur().knowledgeLimit)||60),shown=filtered.slice(0,limit);
+  const selectedKey=cur().knowledgeSel||(shown[0]?knowKey(sigil,shown[0]):null),selected=entries.find(e=>knowKey(sigil,e)===selectedKey)||shown[0];
+  const list=shown.length?`<div class="knowledge-master-head"><b>Entradas</b><span class="tiny muted">${shown.length} de ${filtered.length} · seleccioná para abrir el detalle</span></div><div class="bp-list knowledge-list">${shown.map(e=>{const k=knowKey(sigil,e),active=k===selectedKey,human=knowTitle(sigil,e),fullTitle=knowTitle(sigil,e,true),v=val(e);return `<button class="bp-item ${active?'active':''}" data-knowsel="${esc(k)}" aria-current="${active?'true':'false'}" title="${esc(fullTitle+' · '+e.name)}"><span class="bp-item-main"><b>${esc(human)}</b><span>${esc(e.name)} · ${esc(v.type||v.topic||v.status||'—')}</span></span><span class="pill ${active?'ok':''}">${active?'Seleccionada':esc(sigil)}</span></button>`}).join('')}</div>`:notice('Ninguna entrada coincide con los filtros actuales; no equivale a ausencia de entradas.',true);
+  return panel(title+` · ${fmt(knowN(res,'entries'))}`,stamp(res)+`<div class="filters knowledge-filters">${sel('type','Tipo',opts('type'))}${sel('status','Estado',opts('status'))}<label>Texto<input type="search" id="knowledgeQ" value="${esc(cur().knowledgeQ||'')}" placeholder="Nombre, causa, lección, prevención…" aria-label="Filtrar conocimiento"></label><span class="tiny muted">${filtered.length} coincidencias / ${entries.length} cargadas</span></div><div class="knowledge-explorer"><div>${list}${filtered.length>shown.length?`<button class="button" data-knowmore="1">Ver más · ${Math.min(filtered.length,shown.length+60)} de ${filtered.length}</button>`:''}</div><div>${selected?knowDetail(sigil,selected):notice('Seleccioná una entrada para ver su detalle.',true)}</div></div>`);
+}
+function skillReadable(content){
+  const lines=String(content||'').split('\n'),start=lines.findIndex(line=>/^(IDN:|##\s)/.test(line.trim()));
+  return start>0?lines.slice(start).join('\n'):String(content||'');
+}
+function skillProjection(name,res,content,tools=''){
+  const plan=(res&&res.state==='success'&&res.data&&res.data.sections)||[];
+  if(!plan.length)return null;
+  const canon=normalizeCortex({sections:plan,raw:content});
+  const gloss=parseGlossary(content);
+  // El glosario de la skill describe sus sigilos; se adjunta a cada sección
+  // para que el componente compartido resuelva la línea de propósito.
+  for(const sec of canon)sec.glossary=gloss;
+  const filtersOpen=cur().contractFiltersOpen===true;
+  const body=contractBody({
+    sections:canon,
+    filters:{...(cur().contractFilter||{}),q:cur().contractQ||''},
+    filtersOpen,
+    open:cur().contractOpen||{},
+    renderEntry:e=>entryCard(e,{
+      idPrefix:'contract-entry',
+      render:x=>`<div class="brainview contract-entry-body md-reader">${md(x.text)}</div>`,
+    }),
+    footer:'<p class="tiny muted">Proyección de solo lectura del contrato CORTEX de la skill. La fuente original está en CORTEX.</p>',
+  });
+  const toolsBar=filtersToggle(filtersOpen,body.active);
+  return mdReaderSection('Contrato curado · '+name,'Proyección del CORTEX · secciones colapsables · herramientas globales de lectura.',body.html,toolsBar,tools);
+}
+function knowledgeCapabilities(skills,loops){
+  if(skills.state==='auth'||loops.state==='auth')return panel('Capacidades',notice('Requiere lectura viva autorizada.',true));
+  if(skills.state==='loading'||loops.state==='loading')return panel('Capacidades',notice('Consultando skills y loops…',true));
+  if(skills.state==='error'||loops.state==='error')return panel('Capacidades',notice('Capacidades no disponibles: '+(skills.error||loops.error),true));
+  const sk=skills.data.skills||[],lp=loops.data.loops||[],selected=cur().knowledgeCapSel||'',mode=cur().knowledgeCapMode==='cortex'?'cortex':'hcortex';
+  const skillList=sk.length?sk.map(s=>{const key='skill:'+s.name;return `<button class="bp-item ${selected===key?'active':''}" data-knowcap="${esc(key)}" aria-current="${selected===key?'true':'false'}"><span class="bp-item-main"><b>${esc(s.name)}</b><span>${fmt(s.size)} bytes${s.imported?' · importada':''}</span></span><span class="pill ${selected===key?'ok':''}">${selected===key?'Seleccionada':'SKILL'}</span></button>`}).join(''):notice('No se listaron skills en esta lectura.',true);
+  const loopList=lp.length?lp.map(l=>{const key='loop:'+l.name;return `<button class="bp-item ${selected===key?'active':''}" data-knowcap="${esc(key)}" aria-current="${selected===key?'true':'false'}"><span class="bp-item-main"><b>${esc(l.name)}</b><span>${esc(l.state||'—')} · ${esc(l.recurrence||'sin recurrencia')}</span></span><span class="pill ${selected===key?'ok':''}">${selected===key?'Seleccionado':'LOOP'}</span></button>`}).join(''):notice('No se listaron loops en esta lectura.',true);
+  let detail=notice('Seleccioná una skill o un loop.',true);
+  if(selected.startsWith('skill:')){
+    const name=selected.slice(6),rec=knowLoad('skill:'+name,()=>apiCall(token,'skill_get',{name,path:projectPath(S.projects,'ARQUX')}));
+    const tools=modeToggle('contract-mode',mode);
+    const title='Skill · '+name;
+    if(rec.state==='loading')detail=mdReaderSection(title,'Consultando la skill…',notice('Consultando skill…',true),tools);
+    else if(rec.state==='error')detail=mdReaderSection(title,'La skill no está disponible',notice('Skill no disponible: '+rec.error,true),tools);
+    else if(mode==='cortex')detail=mdReaderSection(title,'Fuente original CORTEX · skill.md sin interpretación',`<pre class="raw md-source">${esc(requireText(rec.data,'content'))}</pre>`,tools);
+    else{
+      const plan=knowLoad('skill-plan:'+name,()=>apiCall(token,'cortex_read',{path:rec.data.path,mode:'cortex'}));
+      if(plan.state==='loading')detail=mdReaderSection(title,'Proyectando el contrato HCORTEX…',notice('Proyectando el contrato HCORTEX…',true),tools);
+      else if(plan.state==='error')detail=mdReaderSection(title,'No se pudo proyectar el contrato',notice('cortex.read no disponible: '+plan.error,true),tools);
+      else detail=skillProjection(name,plan,requireText(rec.data,'content'),tools)||mdReaderSection(title,'HCORTEX sin secciones declaradas',md(skillReadable(requireText(rec.data,'content'))),tools);
+    }
+  }
+  else if(selected.startsWith('loop:')){const name=selected.slice(5),loop=lp.find(l=>l.name===name);detail=loop?renderLoopFicha(loop):notice('Loop no incluido en la lectura.',true)}
+  return `<div class="grid columns knowledge-capabilities"><div>${panel('Skills',skillList)}${panel('Loops',loopList)}</div><div>${detail}</div></div>`;
+}
+function knowledge(){
+  const proj=projectPath(S.projects,'ARQUX'),brain=proj+'/.arqux/brain.cortex';
+  const lng=knowLoad('lng',()=>apiCall(token,'cortex_entry_list',{path:brain,sigil:'LNG',limit:500}));
+  const knw=knowLoad('knw',()=>apiCall(token,'cortex_entry_list',{path:brain,sigil:'KNW',limit:500}));
+  const learn=knowLoad('learn',()=>apiCall(token,'cortex_learn',{path:proj,scope:'project'}));
+  const lessons=knowLoad('lessons',()=>apiCall(token,'project_lessons',{path:proj}));
+  const skills=knowLoad('skills',()=>apiCall(token,'skill_list',{path:proj}));
+  const loops=knowLoad('loops',()=>apiCall(token,'loop_list',{path:proj}));
+  const tab=cur().knowledgeTab||'circuito';
+  const bar=`<div class="viewbar" role="group" aria-label="Vistas de Conocimiento">${[['circuito','Circuito'],['lng','Lecciones'],['knw','Conocimiento'],['cap','Capacidades']].map(([v,l])=>`<button data-knowtab="${v}" class="${tab===v?'active':''}" aria-pressed="${tab===v}">${l}</button>`).join('')}</div>`;
+  const body=tab==='lng'?knowledgeExplorer('LNG',lng,'Lecciones'):tab==='knw'?knowledgeExplorer('KNW',knw,'Conocimiento consolidado'):tab==='cap'?knowledgeCapabilities(skills,loops):knowledgeCircuit(lng,knw,learn,lessons,skills,loops);
+  return heading('Aprendizaje','Conocimiento','Circuito gobernado: captura, lecciones, consolidación, capacidades y aplicación declarada.')+bar+body+`<p class="tiny muted">Fuente: cortex.entry.list · project.lessons · cortex.learn · skill.list · loop.list. Solo lectura; ninguna elevación se aplica.</p>`;
+}
 const IDV=new Map();
 function identityRecord(e){
   const id=e.raw?.id||String(e.id).slice(9);
@@ -690,62 +804,98 @@ function identityContract(e){
   const rec=identityContractRecord(e);
   if(rec.state==='loading'||rec.state==='auth')return notice('Consultando identity_contract para '+id+'…',true);
   if(rec.state==='error')return panel('Contrato',`${notice('No se pudo leer el contrato: '+rec.error,true)}<button class="button" data-view="contract">Reintentar</button>`);
-  const data=rec.data||{},mode=cur().identityMode||'curado';
-  const bar=`<div class="viewbar" role="group" aria-label="Modo del contrato">${[['curado','Curado'],['hcortex','HCORTEX'],['cortex','CORTEX']].map(([v,l])=>`<button data-idmode="${v}" class="${mode===v?'active':''}" aria-pressed="${mode===v}">${l}</button>`).join('')}</div>`;
-  if(mode==='cortex')return bar+panel('CORTEX',`<p class="tiny muted">Texto crudo devuelto por identity.get dentro de identity_contract.</p><pre class="raw">${esc(data.content||'')}</pre>`);
-  if(mode==='hcortex')return bar+(data.hcortex?mdReaderSection('HCORTEX · '+id,'Representación legible · las omisiones se declaran abajo.',md(data.hcortex)):notice('HCORTEX no suministrado por identity_contract.',true))+identityOmissions(data);
-  return bar+identityCurated(data);
+  const data=rec.data||{},mode=cur().contractViewMode==='cortex'?'cortex':'hcortex';
+  if(data.sha256)CONTRACT_SHA['identity:'+id]=data.sha256;
+  const tools=modeToggle('contract-view-mode',mode);
+  const title='Contrato · '+id;
+  const subtitle='Proyección del CORTEX · secciones colapsables · herramientas globales de lectura.';
+  if(mode==='cortex')return mdReaderSection(title,'Fuente original CORTEX · texto crudo de identity_contract',`<pre class="raw md-source">${esc(data.content||'')}</pre>`,tools,filtersToggle(false,0));
+  const canon=normalizeCortex({sections:data.sections||[],glossary:data.glossary||{},raw:data.content||''});
+  const filtersOpen=cur().contractFiltersOpen===true;
+  const body=contractBody({
+    sections:canon,
+    filters:{...(cur().contractFilter||{}),q:cur().contractQ||''},
+    filtersOpen,
+    open:cur().contractOpen||{},
+    renderEntry:entry=>identityContractCard(entry,id,data),
+    footer:`<p class="tiny muted">Ajustes gobernados: cada cambio exige confirmación, verificación y auditoría. La lectura por defecto es de solo lectura.</p>`,
+  });
+  const facts=identityOmissionsPanel(data);
+  return mdReaderSection(title,subtitle,body.html,tools+filtersToggle(filtersOpen,body.active))+facts;
 }
-function identityOmissions(data){
+function identityContractCard(entry,id,data){
+  const key=`${entry.sigil}:${entry.name}`;
+  const editing=cur().identityEdit===key;
+  const editable=!!identityEditableField(entry);
+  const actions=editable?`<button class="button tinybtn" data-idedit="${esc(key)}">Ajustar idea principal</button>`:`<span class="tiny muted">Sin texto editable en esta superficie.</span>`;
+  const edit=editing?identityEditForm(entry,key):'';
+  return entryCard(entry,{
+    idPrefix:'contract-entry',
+    render:x=>`<div class="brainview contract-entry-body md-reader">${md(x.text)}</div>`,
+    actions,
+    footer:edit,
+  });
+}
+function identityOmissionsPanel(data){
   const om=data.omissions||[];
   const body=om.length?`<div class="tablewrap"><table><thead><tr><th>Sección</th><th>Sigilo</th><th>Entrada</th><th>P-level (perfil)</th><th>Motivo</th></tr></thead><tbody>${om.map(row=>`<tr><td>${esc(row.section)}</td><td>${esc(row.sigil)}</td><td>${esc(row.name)}</td><td>${esc(row.plevel)}</td><td>${esc(row.reason)}</td></tr>`).join('')}</tbody></table></div>`:notice('HCORTEX no declaró omisiones de perfil en esta lectura.',true);
-  return panel('Entradas que HCORTEX no muestra',`<p class="small muted">HCORTEX aplica un perfil de lectura (WORK: P0–P2). Las entradas con P-level fuera del perfil no se renderizan en HCORTEX, pero <b>siguen siendo parte del contrato</b>: están completas en CORTEX y en Curado. No son entradas faltantes ni un juicio de valor.</p>`+body+`<p class="tiny muted">P-level = nivel de perfil de lectura; no es criticidad. La vista Curado incluye todas las entradas.</p>`,`<button class="button tinybtn" data-idmode="curado">Ver todas en Curado</button>`);
+  return panel('Entradas que HCORTEX no muestra',`<p class="small muted">HCORTEX aplica un perfil de lectura (WORK: P0–P2). Las entradas con P-level fuera del perfil no se renderizan en HCORTEX, pero <b>siguen siendo parte del contrato</b>: están completas en CORTEX y en la vista por defecto. No son entradas faltantes ni un juicio de valor.</p>`+body+`<p class="tiny muted">P-level = nivel de perfil de lectura; no es criticidad. La vista de contrato incluye todas las entradas.</p>`);
 }
-function identityCurated(data){
-  const entries=data.entries||[],f=cur().identityFilter||{},q=String(cur().identityQ||'').trim().toLowerCase();
-  const openMap=cur().identityOpen||{};
-  const statusOf=e=>String(e?.attrs?.status||'');
-  const filtered=entries.filter(e=>(!f.sigil||e.sigil===f.sigil)&&(!f.risk||e.risk===f.risk)&&(!f.layer||e.layer===f.layer)&&(!f.status||statusOf(e)===f.status)&&(!q||JSON.stringify(e).toLowerCase().includes(q)));
-  const options=(key,map=x=>x)=>[...new Set(entries.map(e=>key(e)).filter(Boolean))].sort().map(v=>[v,map(v)]);
-  const sel=(key,label,opts)=>`<label>${esc(label)}<select data-idfilter="${key}"><option value="">Todos</option>${opts.map(([v,l])=>`<option value="${esc(v)}" ${f[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  const filters=`<div class="filters contract-filters">${sel('sigil','Sigilo',options(e=>e.sigil))}${sel('risk','Riesgo',options(e=>e.risk,v=>ID_RISK[v]||v))}${sel('layer','Capa',options(e=>e.layer))}${sel('status','Estado',options(statusOf))}<label>Texto<input type="search" id="identityQ" value="${esc(cur().identityQ||'')}" placeholder="Nombre, cuerpo o atributo…" aria-label="Filtrar entradas del contrato"></label><button class="button" data-idreset="1">Limpiar</button><span class="tiny muted">${filtered.length} visibles / ${entries.length} declaradas</span></div>`;
-  const bySection=(data.sections||[]).map(sec=>({...sec,visible:filtered.filter(e=>e.section===sec.id)})).filter(sec=>sec.visible.length);
-  const sectionHtml=bySection.map(sec=>{
-    const sigs=[...new Set(sec.visible.map(e=>e.sigil))];
-    const purposes=[...new Set(sigs.map(s=>data.glossary?.[s]?.description).filter(Boolean))];
-    const open=!!openMap[sec.id],idPart=String(sec.id||'').replace(/[^A-Za-z0-9_.-]/g,'');
-    return `<section class="contract-section" data-contract-section="${esc(sec.id)}"><h2 id="contract-sec-${esc(idPart)}"><button type="button" class="contract-section-toggle" data-idsec="${esc(sec.id)}" aria-expanded="${open}"><span class="chev" aria-hidden="true">${open?'▾':'▸'}</span> §${esc(sec.id)} · ${esc(sec.title)} <span class="tiny muted">${sec.visible.length} entradas · ${sigs.map(esc).join(' · ')}</span></button></h2>${purposes.length?`<p class="tiny muted contract-section-purpose">${esc(purposes.join(' · '))}</p>`:''}<div class="contract-section-body" ${open?'':'hidden'}>${sec.visible.map(e=>identityEntryCard(e,sec.id)).join('')}</div></section>`;
-  }).join('');
-  const body=filters+(sectionHtml||notice('Ninguna entrada coincide con los filtros actuales; no equivale a ausencia de entradas.',true))+`<p class="tiny muted">Ajustes gobernados: cada cambio exige confirmación, verificación y auditoría. La lectura por defecto es de solo lectura.</p>`;
-  return mdReaderSection('Contrato curado','Proyección del CORTEX · secciones colapsables · herramientas globales de lectura.',body);
+/* Edición gobernada del contrato (BLP-005). La allowlist vive en el servidor;
+ * aquí solo se decide si hay un campo de texto que pueda editarse en pantalla. */
+const CONTRACT_EDIT_FIELD={identidad:{AXM:'body',LIM:'limit',IDN:'purpose',DESC:'body'}};
+function identityEditableField(entry){
+  const fields=CONTRACT_EDIT_FIELD.identidad||{};
+  const field=fields[entry.sigil];
+  if(!field)return null;
+  const raw=(entry.value||{})[field];
+  return typeof raw==='string'&&raw.trim()?{field,text:raw}:null;
 }
-function identityEntryCard(entry,secId){
-  const a=entry.attrs||{},status=a.status,sev=a.severity,scope=a.scope;
-  const fields={AXM:'body',LIM:'limit',IDN:'purpose',DESC:'body'};
-  const field=fields[entry.sigil],before=field&&typeof a[field]==='string'?a[field]:'';
-  const key=`${entry.sigil}:${entry.name}`,editing=cur().identityEdit===key;
-  const editable=!!(field&&before);
-  const edit=editing?`<div class="contract-edit"><div class="contract-diff"><div><b class="small">Antes</b><pre class="raw">${esc(before)}</pre></div><div><b class="small">Después</b><textarea id="identityEditText" rows="6" aria-label="Nueva idea principal">${esc(before)}</textarea></div></div><label class="contract-confirm"><input type="checkbox" id="identityConfirm"> Confirmo que este cambio altera la identidad de ${esc(entry.sigil)}:${esc(entry.name)}.</label><div class="row"><button class="button primary" id="identitySave" data-ideditsave="${esc(key)}" disabled>Aplicar ajuste</button><button class="button" data-ideditcancel="1">Cancelar</button></div><div class="notice" id="identityEditError" role="status"></div></div>`:'';
-  return `<article class="contract-entry"><div class="contract-entry-head"><span class="sigil-badge">${esc(entry.sigil)}</span><h3 id="contract-entry-${esc(entry.sigil)}-${esc(entry.name)}" class="contract-entry-name">${esc(entry.name)}</h3>${status?pill(status):''}${entry.risk?`<span class="pill">Riesgo ${esc(ID_RISK[entry.risk]||entry.risk)}</span>`:''}${entry.layer?`<span class="tiny muted">${esc(entry.layer)}</span>`:''}</div><p>${esc(identityEntrySummary(entry))}</p><div class="tiny muted">${esc(entry.type||'tipo no declarado')}${entry.description?' · '+esc(entry.description):''}${sev?' · severidad '+esc(sev):''}${scope?' · ámbito '+esc(scope):''}</div><div class="row contract-entry-actions">${editable?`<button class="button tinybtn" data-idedit="${esc(key)}">Ajustar idea principal</button>`:`<span class="tiny muted">Sin texto editable en esta superficie.</span>`}<details><summary>Atributos declarados</summary><pre class="raw">${esc(JSON.stringify(a,null,2))}</pre></details></div>${edit}</article>`;
+function identityEditForm(entry,key){
+  const target=identityEditableField(entry);
+  if(!target)return '';
+  return `<div class="contract-edit"><div class="contract-diff"><div><b class="small">Antes</b><pre class="raw">${esc(target.text)}</pre></div><div><b class="small">Después</b><textarea id="identityEditText" rows="6" aria-label="Nuevo texto de la entrada">${esc(target.text)}</textarea></div></div><label class="contract-confirm"><input type="checkbox" id="identityConfirm"> Confirmo que este cambio altera ${esc(entry.sigil)}:${esc(entry.name)}.</label><div class="row"><button class="button primary" id="identitySave" data-ideditsave="${esc(key)}" disabled>Aplicar ajuste</button><button class="button" data-ideditcancel="1">Cancelar</button></div><div class="notice" id="identityEditError" role="status"></div></div>`;
 }
-async function applyIdentityEdit(key){
-  const e=entity(),id=e?.raw?.id||String(e?.id||'').slice(9),rec=IDC.get(id);
-  if(!rec||rec.state!=='success')return;
+/* Guarda de hash del artefacto leído, para que toda edición pase por la misma
+ * ruta gobernada (`/api/cortex_entry_update`). La ruta la deriva el servidor. */
+const CONTRACT_SHA={};
+/* SHA-256 del texto crudo del artefacto, en el mismo formato que espera el
+ * servidor. Solo es la guarda anti-carrera del cliente: la escritura la valida
+ * el servidor contra los bytes reales del archivo. */
+async function sha256Hex(text){
+  try{
+    const buf=new TextEncoder().encode(String(text||''));
+    const d=await crypto.subtle.digest('SHA-256',buf);
+    return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }catch{return null}
+}
+function contractArtifact(){
+  const e=entity();
+  if(!e)return null;
+  if(e.id.startsWith('identity:'))return {kind:'identity',id:e.raw?.id||String(e.id).slice(9),project:'ARQUX'};
+  if(e.scope?.project&&e.view==='content'&&e.id.startsWith('p:'))return {kind:'brain',id:projectOf(e),project:projectOf(e)};
+  return null;
+}
+async function applyContractEdit(key){
+  const art=contractArtifact();
+  if(!art){setIdentityEditError('Esta superficie no declara un artefacto editable.');return}
   const sep=key.indexOf(':'),sigil=key.slice(0,sep),name=key.slice(sep+1);
-  const entry=(rec.data.entries||[]).find(x=>x.sigil===sigil&&x.name===name);
   const text=$('identityEditText')?.value??'';
   if(!$('identityConfirm')?.checked){setIdentityEditError('Confirmá explícitamente el cambio antes de aplicar.');return}
-  if(!text.trim()){setIdentityEditError('La idea principal no puede quedar vacía.');return}
+  if(!text.trim()){setIdentityEditError('El texto no puede quedar vacío.');return}
   const btn=$('identitySave');if(btn){btn.disabled=true;btn.textContent='Aplicando…'}
   try{
-    const res=await apiPost(token,'identity_entry_update',{agent_id:id,sigil,name,text,expected_sha256:rec.data.sha256,confirm:true,reason:'Ajuste desde Contrato'});
-    IDC.delete(id);IDR.delete(id);IDV.delete(id);cur().identityEdit=null;cur().identityEditError='';toast('Ajuste aplicado · auditoría '+res.event_id);
-    identityContractRecord(e);render(true);
+    const res=await apiPost(token,'cortex_entry_update',{artifact:{kind:art.kind,id:art.id},sigil,name,text,expected_sha256:CONTRACT_SHA[art.kind+':'+art.id],confirm:true,reason:'Ajuste desde Contrato'});
+    if(art.kind==='identity'){IDC.delete(art.id);IDR.delete(art.id);IDV.delete(art.id);identityContractRecord(entity())}
+    else{for(const k of Object.keys(KNOW))delete KNOW[k]}
+    cur().identityEdit=null;cur().identityEditError='';toast('Ajuste aplicado · auditoría '+res.event_id);
+    render(true);
   }catch(err){
     if(btn){btn.disabled=false;btn.textContent='Aplicar ajuste'}
     setIdentityEditError(String(err?.message||err));
   }
 }
+const applyIdentityEdit=applyContractEdit;
 function setIdentityEditError(msg){cur().identityEditError=msg;const el=$('identityEditError');if(el){el.textContent=msg;el.hidden=!msg}}
 const EV=new Map();
 function evidenceReadPanel(e){
@@ -793,7 +943,36 @@ return `<h2>${esc(e.raw.id)} · ${esc(e.scope.cycle)}</h2>${facts({Proyecto:proj
   return notice('Contenido documental no disponible para esta entidad.',true);
 }
 function entrySummary(v){const short=x=>{const t=x==null?'—':String(x);return t.length>120?t.slice(0,117)+'…':t};if(v==null)return '—';if(typeof v!=='object')return short(v);const out=Object.entries(v).filter(([,x])=>x==null||typeof x!=='object').slice(0,4).map(([k,x])=>k+': '+short(x)).join(' · ');return out?short(out.replace(/\s+/g,' ')):'—'}
-function projectBrainPanel(e){if(!token)return notice('La definición central del proyecto requiere lectura viva autorizada.',true);const name=projectOf(e);if(name!=='ARQUX'&&scopedMeta.get(name)?.state!=='success')return notice('El detalle del proyecto no está cargado; cárgalo para leer su brain.',true)+`<button class="button" data-drill="${esc(name)}" data-then="${esc(e.id)}">Cargar proyecto</button>`;const path=projPath(e)+'/brain.cortex',mode=['curated','hcortex','cortex'].includes(cur().brainMode)?cur().brainMode:'curated',key=mode==='hcortex'?'brain:hcortex:'+e.id:'brain:read:'+e.id,load=mode==='hcortex'?async()=>requireText(await apiCall(token,'cortex_render',{path}),'content'):async()=>{const d=await apiCall(token,'cortex_read',{path,mode:'cortex'});if(!Array.isArray(d?.sections))throw Error('brain sin secciones');return d},r=resource(key,load);let body;if(r.state==='loading')body=notice(mode==='curated'?'Preparando la vista curada del brain…':mode==='hcortex'?'Renderizando HCORTEX…':'Leyendo CORTEX crudo…',true);else if(r.state==='error')body=readError(r,key);else if(mode==='curated')body=stamp(r)+renderBrainView(r.data,{filter:cur().brainFilter||{},q:cur().brainQ||'',expanded:cur().brainExpanded||{}});else if(mode==='hcortex')body=stamp(r)+`<div class="brainview">${md(r.data)}</div>`;else body=stamp(r)+(typeof r.data?.raw==='string'?`<pre class="raw brain-cortex">${esc(r.data.raw)}</pre>`:notice('CORTEX no disponible en esta lectura.',true));const modes=[['curated','Curado'],['hcortex','HCORTEX'],['cortex','CORTEX']],buttons=modes.map(([m,l])=>`<button class="button ${mode===m?'primary':''}" data-brain-mode="${m}" aria-pressed="${mode===m}">${l}</button>`).join('');return `<section class="panel section"><div class="between"><div><h2>Definición central del proyecto</h2><p class="small muted">${mode==='curated'?'Vista curada por semántica (secciones y sigilos), solo lectura.':mode==='hcortex'?'Proyección HCORTEX estándar, solo lectura.':'CORTEX crudo (opcional), solo lectura.'}</p></div><div class="row">${buttons}</div></div>${body}</section>`}
+function projectBrainPanel(e){
+  if(!token)return notice('La definición central del proyecto requiere lectura viva autorizada.',true);
+  const name=projectOf(e);
+  if(name!=='ARQUX'&&scopedMeta.get(name)?.state!=='success')return notice('El detalle del proyecto no está cargado; cárgalo para leer su brain.',true)+`<button class="button" data-drill="${esc(name)}" data-then="${esc(e.id)}">Cargar proyecto</button>`;
+  const path=projPath(e)+'/brain.cortex',mode=cur().contractViewMode==='cortex'?'cortex':'hcortex';
+  const tools=modeToggle('contract-view-mode',mode);
+  const title='Definición central · '+name;
+  const subtitle=mode==='cortex'?'Fuente original CORTEX · brain.cortex sin interpretación':'Proyección del CORTEX · secciones colapsables · herramientas globales de lectura.';
+  const key=mode==='cortex'?'brain:cortex:'+e.id:'brain:read:'+e.id;
+  const load=mode==='cortex'
+    ?async()=>requireText(await apiCall(token,'cortex_render',{path}),'content')
+    :async()=>{const d=await apiCall(token,'cortex_read',{path,mode:'cortex'});if(!Array.isArray(d?.sections))throw Error('brain sin secciones');return d};
+  const r=resource(key,load);
+  if(r.state==='loading')return mdReaderSection(title,subtitle,notice(mode==='cortex'?'Leyendo CORTEX crudo…':'Proyectando el contrato…',true),tools);
+  if(r.state==='error')return mdReaderSection(title,subtitle,readError(r,key),tools);
+  if(mode==='cortex')return mdReaderSection(title,subtitle,`<pre class="raw md-source">${esc(typeof r.data?.raw==='string'?r.data.raw:r.data)}</pre>`,tools,filtersToggle(false,0));
+  const canon=normalizeCortex({sections:r.data.sections||[],glossary:r.data.glossary||{},raw:r.data.raw||''});
+  for(const sec of canon)sec.glossary=parseGlossary(r.data.raw||'');
+  sha256Hex(r.data.raw||'').then(v=>{if(v)CONTRACT_SHA['brain:'+name]=v});
+  const filtersOpen=cur().contractFiltersOpen===true;
+  const body=contractBody({
+    sections:canon,
+    filters:{...(cur().contractFilter||{}),q:cur().contractQ||''},
+    filtersOpen,
+    open:cur().contractOpen||{},
+    renderEntry:x=>entryCard(x,{idPrefix:'contract-entry',render:y=>`<div class="brainview contract-entry-body md-reader">${md(y.text)}</div>`}),
+    footer:'<p class="tiny muted">Lectura de solo lectura del brain del proyecto. Cada cifra y cada entrada proviene del artefacto; no se infiere estado.</p>',
+  });
+  return mdReaderSection(title,subtitle,stamp(r)+body.html,tools+filtersToggle(filtersOpen,body.active));
+}
 function knowledgeHint(c){const total=c.AXM+c.KNW+c.LNG+c.LIM,hints=[];if(c.LNG>Math.max(c.KNW*LNG_ELEVATE_RATIO,LNG_ELEVATE_MIN))hints.push('Sugerencia: elevar lecciones a conocimiento');if(total>BRAIN_TOTAL_HINT)hints.push('Sugerencia: evaluar compresión del brain');return `${hints.length?hints.join(' · '):'Sin acción sugerida'} · ${fmt(total)} entradas (AXM ${fmt(c.AXM)} · KNW ${fmt(c.KNW)} · LNG ${fmt(c.LNG)} · LIM ${fmt(c.LIM)}) · heurística configurable`}
 function knowledgeCard(p){const k=projectKnowledge(p.id);let inner,foot;if(k.state==='loading'){inner=donut([],'…');foot='Consultando el brain del proyecto…';}else if(k.error){inner=donut([],'—');foot='Brain no disponible: '+k.error;}else{const c=k.counts;inner=donut([{v:c.AXM,c:HPAL.pass,l:'Axiomas'},{v:c.KNW,c:HPAL.ready,l:'Conocimiento'},{v:c.LNG,c:HPAL.warn,l:'Lecciones'},{v:c.LIM,c:HPAL.open,l:'Límites'}],fmt(c.AXM+c.KNW+c.LNG+c.LIM));foot=knowledgeHint(c);}return donutCard('Conocimiento',inner,foot,p.id==='ARQUX'?'knowledge':null)}
 function cycleManifestPanel(e){const ind=cycleIndicators(e.scope.project,e.scope.cycle);if(ind&&ind.state==='loading')return notice('Consultando el manifiesto del ciclo…',true);if(ind&&ind.error)return notice('Manifiesto del ciclo no disponible: '+ind.error,true);const m=ind?.closing?.manifest||{},g=m.gates||{};const rows=m.present?facts({'Estado del manifiesto':m.status,'Fecha de cierre':m.closed_at,'Compuertas':m.gates_total?m.gates_passed+'/'+m.gates_total:'—','Sello':m.closed_at&&ind?.closing?.seal_sha256?String(ind.closing.seal_sha256).slice(0,10)+'…':'—'}):notice('El ciclo no declara manifiesto.',true);const gates=m.present&&m.gates_total?`<div class="gateitems">${Object.entries(g).map(([k,v])=>`<div class="gateitem ${v?'ok':'pend'}"><i></i><span>${esc(k.replace(/^aligns_with_/,'aligns with ').replace(/^has_/,'').replace(/_/g,' '))}</span><b>${v?'cumplida':'pendiente'}</b></div>`).join('')}</div>`:'';const man=cycleManifest(e.scope.project,e.scope.cycle||e.raw.id);const reader=man.state==='loading'?notice('Consultando el cuerpo MANIFEST.md…',true):man.error?notice('Cuerpo MANIFEST.md no disponible: '+man.error,true):man.present===false?notice('El ciclo no declara MANIFEST.md en esta lectura; el resumen de indicadores se conserva y no se afirma ausencia de contenido.',true):typeof man.content==='string'?(()=>{const fm=man.frontmatter||{};const head=facts({'Ciclo':fm.cycle_id,'Nombre':fm.name,'Proyecto':fm.project_ref,'Estado':fm.status,'Gobernador':fm.governor,'Creado':fm.created_at,'Actualizado':fm.updated_at,'Cierre':fm.closed_at||'—','Plantilla':fm._template_ref});return head+mdReaderSection('Contenido del manifiesto','Lector Markdown · documento completo, solo lectura.',md(man.body||man.content))})():notice('Cuerpo del manifiesto no suministrado.',true);return `<section class="panel section"><h2>Manifiesto del ciclo</h2><p class="small muted">Resumen desde indicators.cycle + cuerpo MANIFEST.md en solo lectura.</p>${rows}${gates}</section>`+reader}
@@ -845,8 +1024,8 @@ function searchResults(q){
 function closeDialog(){cancelSearch();if(!UI.dialog)return;UI.dialog=null;$('overlay').hidden=true;document.querySelector('.app').inert=false;dialogOrigin?.focus();dialogOrigin=null}function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,2000)}
 document.addEventListener('click',ev=>{const pumlBtn=ev.target.closest('[data-puml-act]');if(pumlBtn){ev.preventDefault();const node=document.getElementById(pumlBtn.dataset.pumlTarget)||pumlBtn.closest('.md-puml');handlePumlAction(pumlBtn.dataset.pumlAct,node);return;}const tocA=ev.target.closest('a[data-toc-id]');if(tocA){ev.preventDefault();const id=tocA.dataset.tocId,el=document.getElementById(id);if(el){const sec=el.closest('[data-contract-section]'),body=el.closest('.contract-section-body');if(sec&&body&&body.hidden){cur().identityOpen={...(cur().identityOpen||{}),[sec.dataset.contractSection]:true};render();requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:'start',behavior:'smooth'}));return}el.scrollIntoView({block:'start',behavior:'smooth'});document.querySelectorAll('.md-toc-item.active').forEach(x=>x.classList.remove('active'));tocA.classList.add('active');}return;}if(ev.target.closest('input,select,textarea,summary'))return;let b=ev.target.closest('button,[data-go],[data-issue],[data-sesref]');if(!b)return;let d=b.dataset;if(d.filterGo){go(d.filterGo);cur().filter=d.status||'all';render();return}if(d.zoom){const w=b.closest('[data-chart]');if(w){let zhtml='';if(w.dataset.chartSpec){try{const holder=document.createElement('div');d3Adapter.renderForZoom(holder,JSON.parse(decodeURIComponent(w.dataset.chartSpec)));zhtml=holder.innerHTML}catch{}}if(!zhtml){const c=w.cloneNode(true);c.querySelectorAll('.zoombtn').forEach(x=>x.remove());const hd=[...c.querySelectorAll('h2,h3')].find(x=>(x.textContent||'').trim()===d.zoom);if(hd){const pb=hd.closest('button');if(pb&&pb.textContent.trim()===d.zoom)pb.remove();else hd.remove()}zhtml=c.innerHTML}const pageTitle=$('inner').querySelector('h1')?.textContent?.trim()||'Vista actual';const sc=entity()?.scope;const where=sc?.project?sc.project+(sc.cycle?' / '+sc.cycle:''):(cur().id==='home'?'Workspace':'');openZoom(d.zoom,zhtml,'Desde '+pageTitle+(where?' · '+where:'')+' · escala ampliada')}return}if(d.relToggle){UI.relExpanded=UI.relExpanded||new Set();UI.relExpanded.has(d.relToggle)?UI.relExpanded.delete(d.relToggle):UI.relExpanded.add(d.relToggle);render();return}if(d.brainMode){cur().brainMode=d.brainMode;render();return}if(d.brainFilter){const f={...(cur().brainFilter||{})};f[d.brainFilter]=!f[d.brainFilter];cur().brainFilter=f;render();return}if(d.brainClear){cur().brainFilter={};cur().brainQ='';render();return}if(d.brainExpand){cur().brainExpanded={...(cur().brainExpanded||{}),[d.brainExpand]:true};render();return}if(d.brainJump){const t=document.getElementById('brain-sec-'+d.brainJump);if(t)t.scrollIntoView({block:'start'});return}if(d.cyclePick){cur().selCycle=d.cyclePick;render();return}if(d.bpTask){openBlueprintItem('task',d.bpTask);return}if(d.bpAc){openBlueprintItem('ac',d.bpAc);return}if(d.evId){openEvidenceEvent(d.evId);return}if(d.go){closeDialog();go(d.go,ev.ctrlKey||ev.metaKey);return}if(d.new){go(d.new,true);return}if(d.expand){UI.openBlocks=UI.openBlocks||new Set();UI.openBlocks.has(d.expand)?UI.openBlocks.delete(d.expand):UI.openBlocks.add(d.expand);render();return}if(d.dismiss){UI.dismissed=UI.dismissed||new Set();UI.dismissed.has(d.dismiss)?UI.dismissed.delete(d.dismiss):UI.dismissed.add(d.dismiss);render();toast('Visibilidad local actualizada; el estado reportado no cambia');return}if(d.srcview){closeDialog();go(d.srcview);cur().sourceOpen=true;render(true);return}if(d.focus){closeDialog();go(d.focus);return}if(d.evidenceRead){readEvidence('event:'+d.evidenceRead);return}if(d.corpus){const path=d.corpus;const veid='content:'+path;if(!E.has(veid)){VIRTUAL[veid]={name:path.split('/').pop(),type:'file',parent:'sources',raw:{path},source:'corpus.query',sub:path};add(veid,VIRTUAL[veid].name,VIRTUAL[veid].type,VIRTUAL[veid].parent,VIRTUAL[veid].raw,VIRTUAL[veid].source,VIRTUAL[veid].sub)}closeDialog();go(veid);cur().view='content';render(true);return}
 if(d.retry){READ.retry(d.retry);render();return}if(d.retryIdentity){IDV.delete(d.retryIdentity);render();return}if(d.issueProject){cur().issueProject=d.issueProject;cur().issueStatus='open';cur().issueSeverity='all';cur().selIssue=null;render();return}if(d.issue){cur().selIssue=d.issue;render();return}
-if(d.checkMissing){checkMissing();return}if(d.mcp){copyMcp(E.get(d.mcp));return}if(d.knowledgeMore){cur().knowledgeLimit=(Number(cur().knowledgeLimit)||60)+60;render();return}if(d.sesref){openSession(d.sesproject,d.sesref);return}if(d.drill){drill(d.drill,d.then);return}if(d.issuego){go('issues');cur().issueProject=d.issuego;render();return}if(d.preview){UI.preview=d.preview;cur().preview=d.preview;renderInspector();return}if(d.view){cur().view=d.view;render();$('content').scrollTop=0;return}if(d.idmode){cur().identityMode=d.idmode;render();return}if(d.idreset){cur().identityFilter={};cur().identityQ='';render();return}if(d.idsec){cur().identityOpen={...(cur().identityOpen||{}),[d.idsec]:!(cur().identityOpen||{})[d.idsec]};render();return}if(d.idedit){cur().identityEdit=d.idedit;cur().identityEditError='';render();return}if(d.ideditcancel){cur().identityEdit=null;cur().identityEditError='';render();return}if(d.ideditsave){applyIdentityEdit(d.ideditsave);return}if(d.tab){UI.active=Number(d.tab);save();UI.preview=cur().preview||null;render(true);announce('Pestaña '+(E.get(tab().stack[tab().pos].id)?.name||UI.active));return}if(d.closeTab){let id=Number(d.closeTab),i=UI.tabs.findIndex(t=>t.id===id);if(UI.tabs.length===1)return;save();UI.tabs.splice(i,1);if(UI.active===id)UI.active=UI.tabs[Math.max(0,i-1)].id;UI.preview=null;render(true);return}if(d.favorite){let i=d.favorite;UI.favorites=UI.favorites.includes(i)?UI.favorites.filter(x=>x!==i):[...UI.favorites,i];render();toast('Favoritos actualizados');return}if(d.prefPalette){setPref('palette',d.prefPalette);return}if(d.prefSeg){setPref(d.prefSeg,d.prefSeg==='scale'?Number(d.val):d.val);return}switch(d.act){case'close-zoom':closeZoom();break;case'md-toc':{const lay=document.querySelector('.md-layout.has-toc');if(lay){lay.classList.toggle('toc-collapsed');const on=!lay.classList.contains('toc-collapsed');const b=document.querySelector('[data-act="md-toc"]');if(b)b.setAttribute('aria-pressed',on?'true':'false');}}break;case'md-zoom-in':MD_ZOOM=Math.min(200,MD_ZOOM+10);applyMdZoom();break;case'md-zoom-out':MD_ZOOM=Math.max(70,MD_ZOOM-10);applyMdZoom();break;case'md-zoom-reset':MD_ZOOM=100;applyMdZoom();break;case'md-refresh':refreshMarkdown();break;case'reset-prefs':resetPrefs();break;case'prev-page':cur().page=Math.max(0,(cur().page||0)-1);render();break;case'next-page':cur().page=(cur().page||0)+1;render();break;case'show-hidden':UI.showHidden=!UI.showHidden;render();break;case'back':move(-1);break;case'forward':move(1);break;case'up':up();break;case'new-tab':go('home',true);break;case'search':openDialog('search');break;case'help':openDialog('help');break;case'close-dialog':closeDialog();break;case'close-preview':UI.preview=null;cur().preview=null;renderInspector();break;case'toggle-source':cur().sourceOpen=!cur().sourceOpen;render();break;case'toggle-brain-mode':cur().brainMode=cur().brainMode==='cortex'?'hcortex':'cortex';render();break;case'refresh':refreshAll();break;case'theme':setPref('theme',document.body.classList.contains('dark')?'light':'dark',false);break;case'focus':document.body.classList.toggle('focus');break;case'menu':$('sidebar').classList.toggle('open');break}});
-document.addEventListener('input',ev=>{if(ev.target.id==='globalQ')searchResults(ev.target.value);if(ev.target.id==='filterQ'){let pos=ev.target.selectionStart;cur().q=ev.target.value;cur().page=0;render();$('filterQ').focus();$('filterQ').setSelectionRange(pos,pos)}if(ev.target.id==='brainQ'){let pos=ev.target.selectionStart;cur().brainQ=ev.target.value;render();const el=$('brainQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='knowledgeQ'){let pos=ev.target.selectionStart;cur().knowledgeQ=ev.target.value;render();const el=$('knowledgeQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityQ'){let pos=ev.target.selectionStart;cur().identityQ=ev.target.value;render();const el=$('identityQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityConfirm'){const b=$('identitySave');if(b)b.disabled=!ev.target.checked}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs()}});document.addEventListener('change',ev=>{if(ev.target.dataset?.idfilter){cur().identityFilter={...(cur().identityFilter||{}),[ev.target.dataset.idfilter]:ev.target.value};render();return}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs();render();return}if(ev.target.id==='issueSeverity'){cur().issueSeverity=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueStatus'){cur().issueStatus=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueProject'){cur().issueProject=ev.target.value;cur().issueSeverity='all';cur().selIssue=null;render()}if(ev.target.id==='filterState'){cur().filter=ev.target.value;cur().page=0;render()}if(ev.target.id==='subprojSel'&&ev.target.value){go(pid(ev.target.value));return}if(/^cmp[01]$/.test(ev.target.id)){cur().compare=cur().compare||[...UI.compare];cur().compare[Number(ev.target.id.slice(-1))]=ev.target.value;render()}});document.addEventListener('keydown',ev=>{const sesrow=ev.target.closest?.('[data-sesref]');if(sesrow&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openSession(sesrow.dataset.sesproject,sesrow.dataset.sesref);return}if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();openDialog('search')}if(ev.key==='Escape'){if(!$('zoomback').hidden)closeZoom();else if(UI.dialog)closeDialog();else{UI.preview=null;renderInspector()}}if(ev.altKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();move(ev.key==='ArrowLeft'?-1:1)}if(ev.altKey&&ev.key==='ArrowUp'){ev.preventDefault();up()}if(UI.dialog==='search'&&['ArrowDown','ArrowUp'].includes(ev.key)){let items=[...$('results').querySelectorAll('button')];if(items.length){ev.preventDefault();let i=items.indexOf(document.activeElement);items[Math.max(0,Math.min(items.length-1,i+(ev.key==='ArrowDown'?1:-1)))].focus()}}if(UI.dialog==='search'&&ev.target.id==='globalQ'&&ev.key==='Enter'){let b=$('results').querySelector('button');if(b&&$('results').querySelectorAll('button').length===1)b.click();else if(b)b.focus()}if(UI.dialog&&ev.key==='Tab'){let nodes=[...$('overlay').querySelectorAll('button,input')],first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus()}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus()}}});$('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeDialog()});$('zoomback').addEventListener('click',e=>{if(e.target===$('zoomback'))closeZoom()});window.addEventListener('popstate',ev=>{const st=ev.state,t=UI.tabs.find(x=>x.id===st?.tab);if(t&&Number.isInteger(st.pos)&&t.stack[st.pos]){save();UI.active=t.id;t.pos=st.pos;UI.preview=null;render(true);focusHeading();}});
+if(d.checkMissing){checkMissing();return}if(d.mcp){copyMcp(E.get(d.mcp));return}if(d.sesref){openSession(d.sesproject,d.sesref);return}if(d.drill){drill(d.drill,d.then);return}if(d.issuego){go('issues');cur().issueProject=d.issuego;render();return}if(d.preview){UI.preview=d.preview;cur().preview=d.preview;renderInspector();return}if(d.view){cur().view=d.view;render();$('content').scrollTop=0;return}if(d.knowtab){cur().knowledgeTab=d.knowtab;cur().knowledgeSel=null;cur().knowledgeFilter={};cur().knowledgeQ='';render();return}if(d.knowsel){cur().knowledgeSel=d.knowsel;render();return}if(d.knowmore){cur().knowledgeLimit=(Number(cur().knowledgeLimit)||60)+60;render();return}if(d.knowcap){cur().knowledgeCapSel=d.knowcap;render();return}if(d.contractSec){cur().contractOpen={...(cur().contractOpen||{}),[d.contractSec]:!(cur().contractOpen||{})[d.contractSec]};render();return}if(d.contractReset){cur().contractFilter={};cur().contractQ='';render();return}if(d.contractMode){cur().knowledgeCapMode=d.contractMode;render();return}if(d.contractViewMode){cur().contractViewMode=d.contractViewMode;render();return}if(d.idmode){cur().identityMode=d.idmode;render();return}if(d.idreset){cur().identityFilter={};cur().identityQ='';render();return}if(d.idsec){cur().identityOpen={...(cur().identityOpen||{}),[d.idsec]:!(cur().identityOpen||{})[d.idsec]};render();return}if(d.idedit){cur().identityEdit=d.idedit;cur().identityEditError='';render();return}if(d.ideditcancel){cur().identityEdit=null;cur().identityEditError='';render();return}if(d.ideditsave){applyIdentityEdit(d.ideditsave);return}if(d.tab){UI.active=Number(d.tab);save();UI.preview=cur().preview||null;render(true);announce('Pestaña '+(E.get(tab().stack[tab().pos].id)?.name||UI.active));return}if(d.closeTab){let id=Number(d.closeTab),i=UI.tabs.findIndex(t=>t.id===id);if(UI.tabs.length===1)return;save();UI.tabs.splice(i,1);if(UI.active===id)UI.active=UI.tabs[Math.max(0,i-1)].id;UI.preview=null;render(true);return}if(d.favorite){let i=d.favorite;UI.favorites=UI.favorites.includes(i)?UI.favorites.filter(x=>x!==i):[...UI.favorites,i];render();toast('Favoritos actualizados');return}if(d.prefPalette){setPref('palette',d.prefPalette);return}if(d.prefSeg){setPref(d.prefSeg,d.prefSeg==='scale'?Number(d.val):d.val);return}switch(d.act){case'close-zoom':closeZoom();break;case'md-toc':{const lay=document.querySelector('.md-layout.has-toc');if(lay){lay.classList.toggle('toc-collapsed');const on=!lay.classList.contains('toc-collapsed');const b=document.querySelector('[data-act="md-toc"]');if(b)b.setAttribute('aria-pressed',on?'true':'false');}}break;case'md-zoom-in':MD_ZOOM=Math.min(200,MD_ZOOM+10);applyMdZoom();break;case'md-zoom-out':MD_ZOOM=Math.max(70,MD_ZOOM-10);applyMdZoom();break;case'md-zoom-reset':MD_ZOOM=100;applyMdZoom();break;case'contract-filters-toggle':{const p=document.getElementById('contractFilters'),b=document.querySelector('[data-act="contract-filters-toggle"]');if(p){const open=p.hidden;p.hidden=!open;if(b){b.setAttribute('aria-expanded',String(open));b.classList.toggle('active',open)}cur().contractFiltersOpen=open;if(open)p.querySelector('select,input')?.focus()}break}case'md-refresh':refreshMarkdown();break;case'reset-prefs':resetPrefs();break;case'prev-page':cur().page=Math.max(0,(cur().page||0)-1);render();break;case'next-page':cur().page=(cur().page||0)+1;render();break;case'show-hidden':UI.showHidden=!UI.showHidden;render();break;case'back':move(-1);break;case'forward':move(1);break;case'up':up();break;case'new-tab':go('home',true);break;case'search':openDialog('search');break;case'help':openDialog('help');break;case'close-dialog':closeDialog();break;case'close-preview':UI.preview=null;cur().preview=null;renderInspector();break;case'toggle-source':cur().sourceOpen=!cur().sourceOpen;render();break;case'toggle-brain-mode':cur().brainMode=cur().brainMode==='cortex'?'hcortex':'cortex';render();break;case'refresh':refreshAll();break;case'theme':setPref('theme',document.body.classList.contains('dark')?'light':'dark',false);break;case'focus':document.body.classList.toggle('focus');break;case'menu':$('sidebar').classList.toggle('open');break}});
+document.addEventListener('input',ev=>{if(ev.target.id==='globalQ')searchResults(ev.target.value);if(ev.target.id==='filterQ'){let pos=ev.target.selectionStart;cur().q=ev.target.value;cur().page=0;render();$('filterQ').focus();$('filterQ').setSelectionRange(pos,pos)}if(ev.target.id==='brainQ'){let pos=ev.target.selectionStart;cur().brainQ=ev.target.value;render();const el=$('brainQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='knowledgeQ'){let pos=ev.target.selectionStart;cur().knowledgeQ=ev.target.value;render();const el=$('knowledgeQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='contractQ'){let pos=ev.target.selectionStart;cur().contractQ=ev.target.value;render();const el=$('contractQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityQ'){let pos=ev.target.selectionStart;cur().identityQ=ev.target.value;render();const el=$('identityQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityConfirm'){const b=$('identitySave');if(b)b.disabled=!ev.target.checked}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs()}});document.addEventListener('change',ev=>{if(ev.target.dataset?.contractFilter){cur().contractFilter={...(cur().contractFilter||{}),[ev.target.dataset.contractFilter]:ev.target.value};render();return}if(ev.target.dataset?.knowfilter){cur().knowledgeFilter={...(cur().knowledgeFilter||{}),[ev.target.dataset.knowfilter]:ev.target.value};render();return}if(ev.target.dataset?.idfilter){cur().identityFilter={...(cur().identityFilter||{}),[ev.target.dataset.idfilter]:ev.target.value};render();return}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs();render();return}if(ev.target.id==='issueSeverity'){cur().issueSeverity=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueStatus'){cur().issueStatus=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueProject'){cur().issueProject=ev.target.value;cur().issueSeverity='all';cur().selIssue=null;render()}if(ev.target.id==='filterState'){cur().filter=ev.target.value;cur().page=0;render()}if(ev.target.id==='subprojSel'&&ev.target.value){go(pid(ev.target.value));return}if(/^cmp[01]$/.test(ev.target.id)){cur().compare=cur().compare||[...UI.compare];cur().compare[Number(ev.target.id.slice(-1))]=ev.target.value;render()}});document.addEventListener('keydown',ev=>{const sesrow=ev.target.closest?.('[data-sesref]');if(sesrow&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openSession(sesrow.dataset.sesproject,sesrow.dataset.sesref);return}if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();openDialog('search')}if(ev.key==='Escape'){if(!$('zoomback').hidden)closeZoom();else if(UI.dialog)closeDialog();else{UI.preview=null;renderInspector()}}if(ev.altKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();move(ev.key==='ArrowLeft'?-1:1)}if(ev.altKey&&ev.key==='ArrowUp'){ev.preventDefault();up()}if(UI.dialog==='search'&&['ArrowDown','ArrowUp'].includes(ev.key)){let items=[...$('results').querySelectorAll('button')];if(items.length){ev.preventDefault();let i=items.indexOf(document.activeElement);items[Math.max(0,Math.min(items.length-1,i+(ev.key==='ArrowDown'?1:-1)))].focus()}}if(UI.dialog==='search'&&ev.target.id==='globalQ'&&ev.key==='Enter'){let b=$('results').querySelector('button');if(b&&$('results').querySelectorAll('button').length===1)b.click();else if(b)b.focus()}if(UI.dialog&&ev.key==='Tab'){let nodes=[...$('overlay').querySelectorAll('button,input')],first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus()}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus()}}});$('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeDialog()});$('zoomback').addEventListener('click',e=>{if(e.target===$('zoomback'))closeZoom()});window.addEventListener('popstate',ev=>{const st=ev.state,t=UI.tabs.find(x=>x.id===st?.tab);if(t&&Number.isInteger(st.pos)&&t.stack[st.pos]){save();UI.active=t.id;t.pos=st.pos;UI.preview=null;render(true);focusHeading();}});
 window.addEventListener('focus',()=>{checkRevision()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRevision()});
 setInterval(checkRevision,8000);let initialHash='';try{initialHash=decodeURIComponent(location.hash.slice(1));const issueLink=parseIssueLink(location.hash,location.search);if(issueLink){tab().stack[0]=newState('issues');cur().issueProject=issueLink.scope;cur().selIssue=issueLink.id}else if(initialHash==='projects'){tab().stack[0]=newState('home');tab().stack[0].view='projects'}else if(E.has(initialHash))tab().stack[0]=newState(initialHash)}catch{}render(true);
@@ -874,14 +1053,16 @@ function cycleIndicators(project,cycleId){const key=project+'/'+cycleId,rec=CI[k
 // Cuerpo MANIFEST.md del ciclo — lectura viva autorizada, solo lectura.
 function cycleManifest(project,cycleId){const key=project+'/'+cycleId,rec=CM[key];if(rec)return rec;if(!token){CM[key]={error:'sin lectura viva'};return CM[key]}CM[key]={state:'loading'};const p=S.projects.find(x=>x.id===project);const rel=p?.relpath||(p?.parent?p.parent+'/'+project:project);const g=scopeEpoch;(async()=>{try{CM[key]=await apiCall(token,'cycle_manifest',{path:rel,cycle:cycleId})}catch(e){CM[key]={error:String(e?.message||e)}}finally{if(g===scopeEpoch)render(true)}})();return CM[key]}
 // Lector Markdown reutilizable (BLP y MANIFEST): índice, zoom y documento completo.
-function mdReaderSection(title,subtitle,body){const toc=[];const re=/<h([1-3]) id="([^"]+)"[^>]*>(.*?)<\/h\1>/g;let m;while((m=re.exec(body))){toc.push({level:Number(m[1]),id:m[2],text:String(m[3]).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')});}const tocHtml=toc.length?`<details class="md-toc" open><summary class="md-toc-head"><b>Índice</b><span class="tiny muted">${toc.length} secciones</span></summary><div class="md-toc-body">${toc.map(t=>`<a class="md-toc-item lv${t.level}" href="#${esc(t.id)}" data-toc-id="${esc(t.id)}">${esc(t.text)}</a>`).join('')}</div></details>`:'';return `<section class="panel section md-panel"><div class="sectionhead"><div><h3>${esc(title)}</h3><p class="small muted">${esc(subtitle)}</p></div><div class="row">${toc.length?`<button type="button" class="button tinybtn" data-act="md-toc" aria-pressed="false">Índice</button>`:''}<button type="button" class="button tinybtn" data-act="md-refresh" aria-label="Actualizar contenido Markdown" title="Volver a leer el documento">↻ Actualizar</button><span class="tiny muted" id="mdZoomLabel">Zoom 100%</span><button type="button" class="button tinybtn" data-act="md-zoom-out">A−</button><button type="button" class="button tinybtn" data-act="md-zoom-reset">A</button><button type="button" class="button tinybtn" data-act="md-zoom-in">A+</button></div></div>${UI.mdError?`<div class="notice" role="status">No se pudo actualizar: ${esc(UI.mdError)} · se conserva la lectura anterior.</div>`:''}<div class="md-layout${toc.length?' has-toc toc-collapsed':''}">${tocHtml}<div class="brainview md-reader" id="mdReader">${body}</div></div></section>`}
+function mdReaderSection(title,subtitle,body,tools='',mode=''){const toc=[];const re=/<h([1-3]) id="([^"]+)"[^>]*>(.*?)<\/h\1>/g;let m;while((m=re.exec(body))){toc.push({level:Number(m[1]),id:m[2],text:String(m[3]).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')});}const tocHtml=toc.length?`<details class="md-toc" open><summary class="md-toc-head"><b>Índice</b><span class="tiny muted">${toc.length} secciones</span></summary><div class="md-toc-body">${toc.map(t=>`<a class="md-toc-item lv${t.level}" href="#${esc(t.id)}" data-toc-id="${esc(t.id)}">${esc(t.text)}</a>`).join('')}</div></details>`:'';return `<section class="panel section md-panel"><div class="sectionhead"><div><h3>${esc(title)}</h3><p class="small muted">${esc(subtitle)}</p></div><div class="row md-tools"><span class="md-mode">${mode}</span><button type="button" class="button tinybtn" data-act="md-toc" aria-pressed="false" ${toc.length?'':'disabled title="Esta vista no tiene secciones" aria-disabled="true"'}>Índice</button>${tools}<button type="button" class="button tinybtn" data-act="md-refresh" aria-label="Actualizar contenido Markdown" title="Volver a leer el documento">↻ Actualizar</button><span class="tiny muted" id="mdZoomLabel">Zoom 100%</span><button type="button" class="button tinybtn" data-act="md-zoom-out">A−</button><button type="button" class="button tinybtn" data-act="md-zoom-reset">A</button><button type="button" class="button tinybtn" data-act="md-zoom-in">A+</button></div></div>${UI.mdError?`<div class="notice" role="status">No se pudo actualizar: ${esc(UI.mdError)} · se conserva la lectura anterior.</div>`:''}<div class="md-layout${toc.length?' has-toc toc-collapsed':''}">${tocHtml}<div class="brainview md-reader" id="mdReader">${body}</div></div></section>`}
 async function refreshMarkdown(){
   const e=entity();if(!e||!token)return;
   const btn=document.querySelector('[data-act="md-refresh"]');
   if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.textContent='Actualizando…'}
   UI.mdError='';
   try{
-    if(String(e.id).startsWith('identity:')){
+    if(String(e.id)==='knowledge'){
+      for(const key of Object.keys(KNOW))delete KNOW[key];
+    }else if(String(e.id).startsWith('identity:')){
       const id=e.raw?.id||String(e.id).slice(9);
       const d=await apiCall(token,'identity_contract',{agent_id:id});
       IDC.set(id,{state:'success',data:d,at:new Date().toISOString()});

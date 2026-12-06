@@ -15,11 +15,12 @@ test('tab matrix hides Fuente as a tab and maps content by entity type', () => {
 test('project content defaults to the curated view with optional HCORTEX/CORTEX and multiline-safe text', () => {
   assert.match(app, /id\.startsWith\('p:'\)\)return projectBrainPanel\(e\)/);
   assert.match(app, /id\.startsWith\('cycle:'\)\)return cycleManifestPanel\(e\)/);
-  assert.match(app, /mode=\['curated','hcortex','cortex'\]\.includes\(cur\(\)\.brainMode\)\?cur\(\)\.brainMode:'curated'/);
+  // BLP-005: dos modos desde la barra compartida; el brain se proyecta como contrato.
+  assert.match(app, /const path=projPath\(e\)\+'\/brain\.cortex',mode=cur\(\)\.contractViewMode==='cortex'\?'cortex':'hcortex'/);
   assert.match(app, /cortex_read',\{path,mode:'cortex'\}\)/);
   assert.match(app, /cortex_render',\{path\}/);
-  assert.match(app, /class="brainview">\$\{md\(r\.data\)\}/);
-  assert.match(app, /data-brain-mode="\$\{m\}"/);
+  assert.match(app, /contractBody\(\{/);
+  assert.match(app, /modeToggle\('contract-view-mode',mode\)/);
   assert.match(app, /cycle_manifest/);
   assert.match(app, /Contenido del manifiesto/);
   // YAML frontmatter rendered as a facts table (BLP parity), body alone in the reader.
@@ -40,8 +41,10 @@ test('UX 2 integrates session/event/knowledge modules and removes raw surfaces',
   assert.doesNotMatch(app, /function lessonsPanel\(/);
   assert.doesNotMatch(app, /data-ses=/);
   assert.doesNotMatch(app, /raw\(e\.value\|\|\{\}\)/);
-  assert.match(app, /sigil,limit:500/);
-  assert.match(app, /data-knowledge-more/);
+  assert.match(app, /sigil:'LNG',limit:500/);
+  assert.match(app, /data-knowmore/);
+  assert.doesNotMatch(app, /data-knowledge-more/);
+  assert.doesNotMatch(app, /function knowledgeEntriesPanel\(/);
 });
 
 test('sessions indicator is mounted at workspace and project levels', () => {
