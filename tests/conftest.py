@@ -95,7 +95,7 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ.keys()):
         if key.startswith(f"{PRODUCT_NAME_UPPER}_"):
             monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "test-governor")
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "governor")
     monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ROLE", "governor")
 
 
@@ -121,7 +121,7 @@ def arqux_env(request, tmp_path, monkeypatch):
     for key in list(os.environ.keys()):
         if key.startswith(f"{PRODUCT_NAME_UPPER}_"):
             monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "test-governor")
+    monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ID", "governor")
     monkeypatch.setenv(f"{PRODUCT_NAME_UPPER}_AGENT_ROLE", "governor")
 
     ws_root = Path(tmp_path)

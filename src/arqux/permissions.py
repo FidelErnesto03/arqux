@@ -410,6 +410,13 @@ class PermissionContext:
     # execution binding — mutating session handlers must reject rather than
     # borrow another execution's session.
     execution_key: str | None = None
+    # Declared-vs-held identity (Heimdall, 2026-12-06). ``unverified`` marks a
+    # context built by ``from_env``; ``is_verified_identity`` is True only when
+    # the id resolved to a real identity artifact. Explicitly constructed
+    # contexts (tests, in-process tools) keep both defaults: their caller is
+    # the authority and they are not gated.
+    unverified: bool = False
+    is_verified_identity: bool = True
 
     @staticmethod
     def _normalize_project_root(root: str | Path) -> Path:
@@ -500,10 +507,12 @@ class PermissionContext:
         timestamp = int(timestamp_str) if timestamp_str else None
 
         # Resolve runtime agent_id to canonical ArqUX identity (BLP-008 GOV-001 P2.2)
+        resolved_identity = False
         try:
             name = cls._canonical_agent_id(agent_id, project_root)
             if name:
                 agent_id = name
+                resolved_identity = True
             else:
                 # Never fail silently: a run under the raw env value instead of
                 # the canonical identity is a governance-visible degradation.
@@ -537,6 +546,10 @@ class PermissionContext:
             timestamp=timestamp,
             verified=False,
             execution_key=authoritative_execution_key(),
+            # A context built from the environment must prove its identity
+            # resolves; an invented ARQUX_AGENT_ID no longer counts as an actor.
+            unverified=True,
+            is_verified_identity=resolved_identity,
         )
 
     def check(self, handler_name: str, **call_kwargs: Any) -> None:
@@ -590,6 +603,28 @@ class PermissionContext:
                 raise PermissionDenied(
                     self.agent_id or "anonymous", self.role, handler_name,
                     "no resolved identity; a governed mutation requires a named actor",
+                )
+
+        # Unverified actor (second Heimdall finding, 2026-12-06): the guard above
+        # matched a literal, so any invented string ("x", "anon", "-") passed as
+        # an actor and inherited the role. Declaring an identity is not holding
+        # one: a governed mutation now requires that the id resolve to a real
+        # identity artifact. Callers that construct a context explicitly (tests,
+        # in-process tools) are unaffected — only `from_env` marks this.
+        if self.unverified and not self.is_verified_identity:
+            if handler_name in MUTATING_HANDLERS or handler_name in GOVERNOR_ONLY:
+                raise PermissionDenied(
+                    self.agent_id, self.role, handler_name,
+                    "identity does not resolve to a known identity artifact; "
+                    "a governed mutation requires a verified actor",
+                )
+            if handler_name in CONDITIONAL_MUTATING and _is_mutating_invocation(
+                handler_name, _resolve_call_kwargs(handler_name, call_kwargs)
+            ):
+                raise PermissionDenied(
+                    self.agent_id, self.role, handler_name,
+                    "identity does not resolve to a known identity artifact; "
+                    "a governed mutation requires a verified actor",
                 )
 
         # Always allow in non-strict mode if role is governor (legacy).

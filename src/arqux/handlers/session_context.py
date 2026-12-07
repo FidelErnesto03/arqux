@@ -683,8 +683,14 @@ def context_get(
     # CTX:{agent_id} k="v" line still found in older context files.
     # The $0 glossary declares ``CTX:ctx_contract{...}`` — a *_contract
     # sigil is a declaration, never the live entry, so it is skipped.
+    #
+    # The agent id may contain spaces: the writer emits ``CTX:{agent}{...}``
+    # with the resolved display name (e.g. "Governor Role", "Executor Role"),
+    # so the reader must accept everything up to the opening brace instead of
+    # stopping at the first space. A space-free pattern silently dropped the
+    # whole entry and returned only ``agent``, losing scope/project/session.
     entry_match = None
-    for m in re.finditer(r"CTX:([^\s{]+)\{([^}]*)\}", raw):
+    for m in re.finditer(r"CTX:([^{\n]+?)\{([^}]*)\}", raw):
         if m.group(1).endswith("_contract"):
             continue
         entry_match = m
