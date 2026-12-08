@@ -44,7 +44,7 @@ export function parseGlossary(raw) {
   let m;
   while ((m = re.exec(text))) {
     const rec = {};
-    for (const key of ['desc', 'description', 'type', 'risk', 'layer', 'weight']) {
+    for (const key of ['desc', 'description', 'type', 'risk', 'layer', 'weight', 'focus', 'fields']) {
       const hit = m[2].match(new RegExp(key + ':"((?:[^"\\\\]|\\\\.)*)"'));
       if (hit) rec[key] = hit[1].replace(/\\(.)/g, '$1');
     }
@@ -71,16 +71,33 @@ export function parseGlossary(raw) {
 }
 
 /** Cuerpo de texto de una entrada: `value` puede ser string u objeto. */
-export function entryText(value) {
+export function entryText(value, opts = {}) {
   if (typeof value === 'string') return value.trim();
   if (!value || typeof value !== 'object') return '';
-  for (const key of ['body', 'value', 'text', 'content', 'lesson', 'result', 'summary']) {
+  const preferred = [];
+  if (opts.focus && typeof opts.focus === 'string') preferred.push(opts.focus);
+  const known = ['body', 'value', 'text', 'content', 'action', 'criterion', 'lesson', 'result', 'summary', 'detail', 'description', 'motivo', 'reason', 'objetivo', 'objective'];
+  const keys = [...new Set([...preferred, ...known])];
+  for (const key of keys) {
     const raw = value[key];
     if (typeof raw === 'string' && raw.trim()) return raw;
-    if (raw && typeof raw === 'object') {
-      const nested = entryText(raw);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const nested = entryText(raw, opts);
       if (nested) return nested;
     }
+  }
+  // Fallback genérico: primer string escalar significativo no técnico.
+  const skip = new Set(['id', 'name', 'sigil', 'section', 'type', 'status', 'state', 'date', 'created', 'updated', 'created_at', 'updated_at', 'closed_at', 'cycle', 'project', 'agent', 'governor', 'executor', 'priority', 'complexity', 'source', 'path', 'ref', 'severity', 'scope', 'survive', 'weight', 'risk', 'layer']);
+  for (const [k, raw] of Object.entries(value)) {
+    if (skip.has(k.toLowerCase())) continue;
+    if (typeof raw === 'string') {
+      const t = raw.trim();
+      if (t && (t.includes(' ') || t.length > 24)) return t;
+    }
+  }
+  for (const [k, raw] of Object.entries(value)) {
+    if (skip.has(k.toLowerCase())) continue;
+    if (typeof raw === 'string' && raw.trim()) return raw.trim();
   }
   return '';
 }
@@ -114,11 +131,12 @@ export function normalizeCortex(input = {}) {
         sigil: e.sigil,
         name: e.name,
         value,
-        text: entryText(value),
+        text: entryText(value, { focus: g.focus }),
         fields: entryFields(value),
         type: e.type || g.type || '',
         risk: e.risk || g.risk || '',
         layer: e.layer || g.layer || '',
+        focus: g.focus || '',
         desc: e.description || g.desc || g.description || '',
       };
     }),
@@ -237,12 +255,18 @@ export function entryCard(entry, opts = {}) {
   const body = render ? render(entry) : (entry.text
     ? `<div class="brainview contract-entry-body md-reader">${bodyAs === 'md' ? entry.text : esc(entry.text)}</div>`
     : '');
+  const fields = entry.fields || {};
+  const hiddenKeys = new Set(['body', 'value', 'text', 'content', 'action', 'criterion', 'lesson', 'result', 'summary', 'detail', 'description']);
+  const attrPairs = Object.entries(fields).filter(([k, v]) => !hiddenKeys.has(k) && v !== '' && v != null);
+  const attrsVisible = !entry.text && attrPairs.length
+    ? `<div class="contract-entry-attrs">${attrPairs.slice(0, 8).map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(String(v))}</span></div>`).join('')}${attrPairs.length > 8 ? `<div class="tiny muted">+${attrPairs.length - 8} attrs</div>` : ''}</div>`
+    : '';
   const raw = entry.value && Object.keys(entry.value).length
     ? `<details class="kentry-raw"><summary>Atributos declarados</summary><pre class="raw">${esc(JSON.stringify(entry.value, null, 2))}</pre></details>`
     : '';
   return `<article class="contract-entry"><div class="contract-entry-head">`
     + `<span class="sigil-badge">${esc(entry.sigil || '—')}</span>`
     + `<h3 id="${idPrefix}-${esc(entry.sigil || '')}-${esc(entry.name || '')}" class="contract-entry-name">${esc(entry.name || '—')}</h3>`
-    + `${pills}</div>${body}${meta ? `<div class="tiny muted">${meta}</div>` : ''}`
+    + `${pills}</div>${body}${attrsVisible}${meta ? `<div class="tiny muted">${meta}</div>` : ''}`
     + `<div class="row contract-entry-actions">${actions}</div>${footer}${raw}</article>`;
 }
