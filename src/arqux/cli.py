@@ -1663,3 +1663,402 @@ def cmd_metrics_handlers(ctx: click.Context, limit: int, export_file: str | None
             _json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         click.echo(f"exported: {export_file}")
+
+
+# ---------------------------------------------------------------------------
+# vault — governed per-project credential safe (BLP-009)
+# ---------------------------------------------------------------------------
+
+
+def _vault_root(path: str | None):
+    from .vault import VaultError, project_root
+
+    try:
+        return project_root(path)
+    except VaultError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _vault_call(fn, *args, **kwargs):
+    from .vault import VaultError
+
+    try:
+        return fn(*args, **kwargs)
+    except VaultError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@main.group()
+def vault():
+    """Governed per-project credential vault (BLP-009)."""
+
+
+@vault.command("init")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--reinit-empty", is_flag=True, help="Reset an existing non-empty vault (TTY).")
+def vault_init(path: str | None, reinit_empty: bool):
+    """Initialize the project vault, master key, index and deny-all policy."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_init, root, reinit_empty=reinit_empty)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@vault.command("set")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--stdin", "from_stdin", is_flag=True, help="Read the value from stdin.")
+@click.option("--from-env", "env_var", default=None, help="Read the value from this env var.")
+@click.option("--note", default="", help="Non-secret note.")
+@click.option("--tag", "tags", multiple=True, help="Non-secret tag (repeatable).")
+@click.option("--rotation-days", default=None, type=int, help="Rotation hint in days.")
+@click.option("--expires-at", default="", help="Expiry date YYYY-MM-DD.")
+def vault_set(key: str, path, from_stdin, env_var, note, tags, rotation_days, expires_at):
+    """Add or update a credential (TTY; value never in argv)."""
+    import getpass
+    import os
+
+    root = _vault_root(path)
+    if env_var:
+        value = os.environ.get(env_var, "")
+    elif from_stdin:
+        value = sys.stdin.read().rstrip("\n")
+    else:
+        value = getpass.getpass(f"Value for {key}: ")
+    _vault_call(_vault_set, root, key, value, note=note, tags=list(tags),
+                rotation_days=rotation_days, expires_at=expires_at)
+    click.echo(f"secret.set ok name={key}")
+
+
+@vault.command("list")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--json", "as_json", is_flag=True, help="Emit JSON.")
+def vault_list(path: str | None, as_json: bool):
+    """List credential metadata (never values)."""
+    import json as _json
+
+    root = _vault_root(path)
+    index = _vault_call(_vault_read_index, root)
+    if as_json:
+        click.echo(_json.dumps(index, ensure_ascii=False, indent=2))
+        return
+    rows = index.get("entries", [])
+    if not rows:
+        click.echo("no credentials")
+        return
+    for row in rows:
+        flag = " disabled" if row.get("disabled") else ""
+        click.echo(f"{row.get('name')}\t{row.get('updated', '')}{flag}")
+
+
+@vault.command("get")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--reveal", is_flag=True, help="Reveal the value (human TTY only).")
+def vault_get(key: str, path: str | None, reveal: bool):
+    """Show metadata, or reveal the value with --reveal (TTY)."""
+    import json as _json
+
+    root = _vault_root(path)
+    if reveal:
+        value = _vault_call(_vault_reveal, root, key)
+        click.echo(value)
+        return
+    index = _vault_call(_vault_read_index, root)
+    row = next((item for item in index.get("entries", []) if item.get("name") == key), None)
+    if row is None:
+        raise click.ClickException("VAULT_SECRET_NOT_FOUND: credential not found")
+    click.echo(_json.dumps(row, ensure_ascii=False, indent=2))
+
+
+@vault.command("remove")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+def vault_remove(key: str, path: str | None):
+    """Remove a credential (TTY)."""
+    root = _vault_root(path)
+    _vault_call(_vault_remove, root, key)
+    click.echo(f"secret.remove ok name={key}")
+
+
+@vault.command("rotate")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--generate/--no-generate", default=True, help="Generate a random value.")
+def vault_rotate(key: str, path: str | None, generate: bool):
+    """Rotate a credential value (TTY)."""
+    import getpass
+
+    root = _vault_root(path)
+    value = None if generate else getpass.getpass(f"New value for {key}: ")
+    _vault_call(_vault_rotate, root, key, value)
+    click.echo(f"secret.rotate ok name={key}")
+
+
+@vault.command("import")
+@click.argument("source", type=click.Path(exists=True, dir_okay=False))
+@click.option("--path", default=None, help="Project root.")
+@click.option("--keep-original", is_flag=True, help="Keep the plaintext source.")
+@click.option("--overwrite", is_flag=True, help="Overwrite existing entries.")
+def vault_import(source: str, path: str | None, keep_original: bool, overwrite: bool):
+    """Import a KEY=VALUE file, encrypt the original and remove plaintext (TTY)."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_import, root, Path(source),
+                         keep_original=keep_original, overwrite=overwrite)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@vault.command("exec", context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
+@click.option("--path", default=None, help="Project root.")
+@click.option("--only", default=None, help="Comma-separated name prefixes.")
+@click.option("--keys", default=None, help="Comma-separated exact names.")
+@click.argument("cmd", nargs=-1, type=click.UNPROCESSED)
+def vault_exec(path: str | None, only: str | None, keys: str | None, cmd: tuple[str, ...]):
+    """Run a command with selected credentials in its environment."""
+    root = _vault_root(path)
+    selection = _vault_call(_vault_expand, root, only=only, keys=keys)
+    code = _vault_call(_vault_exec, root, selection, list(cmd))
+    raise SystemExit(code)
+
+
+@vault.command("request")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--reason", default="", help="Why the credential is needed.")
+@click.option("--ttl", "ttl_minutes", default=10, type=int, help="TTL in minutes.")
+def vault_request(key: str, path: str | None, reason: str, ttl_minutes: int):
+    """Create a single-use request for the Architect to fulfill."""
+    import json as _json
+
+    root = _vault_root(path)
+    payload = _vault_call(_vault_request, root, key, reason=reason, ttl_minutes=ttl_minutes)
+    click.echo(_json.dumps(payload, ensure_ascii=False, indent=2))
+    click.echo(f"Ask the Architect to run: arqux vault fulfill {payload['id']}")
+
+
+@vault.command("fulfill")
+@click.argument("vrq")
+@click.option("--path", default=None, help="Project root.")
+def vault_fulfill(vrq: str, path: str | None):
+    """Fulfill a pending request (Architect TTY)."""
+    root = _vault_root(path)
+    result = _vault_call(_vault_fulfill, root, vrq)
+    click.echo(f"secret.grant ok name={result['key']} state={result['state']}")
+
+
+@vault.command("disable")
+@click.argument("key")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--enable", is_flag=True, help="Re-enable the credential.")
+def vault_disable(key: str, path: str | None, enable: bool):
+    """Kill switch: disable (or re-enable) one credential (TTY)."""
+    root = _vault_root(path)
+    _vault_call(_vault_disable, root, key, not enable)
+    click.echo(f"secret.disable ok name={key} disabled={not enable}")
+
+
+@vault.command("verify")
+@click.option("--path", default=None, help="Project root.")
+def vault_verify(path: str | None):
+    """Deep verification: key, ciphertext, index, policy, usage and integrity."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_verify, root)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+    if not result.get("ok"):
+        raise SystemExit(1)
+
+
+@vault.group("policy")
+def vault_policy():
+    """Policy inspection (read-only)."""
+
+
+@vault_policy.command("check")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--explain", is_flag=True, help="Simulate one decision and show per-rule reasons.")
+@click.option("--agent", default=None, help="Actor to evaluate (defaults to ARQUX_AGENT_ID).")
+@click.option("--key", default=None, help="Credential name to evaluate.")
+@click.option("--action", default="exec", show_default=True, help="exec, request or reveal.")
+@click.option("--binary", default=None, help="Binary for an exec decision.")
+def vault_policy_check(
+    path: str | None,
+    explain: bool,
+    agent: str | None,
+    key: str | None,
+    action: str,
+    binary: str | None,
+):
+    """Validate the vault policy and report the number of active rules."""
+    root = _vault_root(path)
+    rules = _vault_call(_vault_load_policy, root)
+    if not explain:
+        click.echo(f"vault.policy ok rules={len(rules)}")
+        return
+    import os
+
+    from .vault import explain_authorization
+
+    actor = (agent or os.environ.get("ARQUX_AGENT_ID", "")).strip()
+    if not actor:
+        click.echo("error: --agent or ARQUX_AGENT_ID is required with --explain", err=True)
+        raise SystemExit(2)
+    result = _vault_call(
+        explain_authorization, root, actor, key, action, binary=binary
+    )
+    click.echo(
+        json.dumps(
+            {
+                "project": root.name,
+                "actor": actor,
+                "action": action,
+                "key": key,
+                "binary": binary,
+                "rules": rules,
+                **result,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    if result.get("decision") != "allow":
+        raise SystemExit(1)
+
+
+@vault_policy.command("add")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--name", required=True, help="Rule name [A-Za-z0-9_.-]+.")
+@click.option("--agent", required=True, help="Agent id, or * for any agent.")
+@click.option("--project", default=None, help="Project name; defaults to this project.")
+@click.option("--allow", required=True, help="Comma-separated actions: exec,request,reveal,...")
+@click.option("--keys", default="", help="Comma-separated key names or prefixes.")
+@click.option("--binaries", default="", help="Comma-separated absolute binaries for exec.")
+@click.option("--max-per-day", default=0, type=int, show_default=True, help="Daily quota (0 = none).")
+@click.option("--expires-at", default="", help="Rule expiry YYYY-MM-DD.")
+@click.option("--human-only", is_flag=True, help="Allow reveal only for a human TTY.")
+@click.option("--read-metadata", is_flag=True, help="Allow read_metadata for this actor.")
+def vault_policy_add(
+    path: str | None,
+    name: str,
+    agent: str,
+    project: str | None,
+    allow: str,
+    keys: str,
+    binaries: str,
+    max_per_day: int,
+    expires_at: str,
+    human_only: bool,
+    read_metadata: bool,
+):
+    """Add or replace one policy rule (Architect TTY only)."""
+    root = _vault_root(path)
+    result = _vault_call(
+        _vault_add_policy_rule,
+        root,
+        name=name,
+        agent=agent,
+        project=project,
+        allow=allow,
+        keys=keys,
+        binaries=binaries,
+        max_per_day=max_per_day,
+        expires_at=expires_at,
+        human_only=human_only,
+        read_metadata=read_metadata,
+    )
+    click.echo(f"vault.policy rule={result['name']} ok rules={result['rules']}")
+
+
+def _vault_init(*args, **kwargs):
+    from .vault import init_vault
+
+    return init_vault(*args, **kwargs)
+
+
+def _vault_add_policy_rule(*args, **kwargs):
+    from .vault import add_policy_rule
+
+    return add_policy_rule(*args, **kwargs)
+
+
+def _vault_set(*args, **kwargs):
+    from .vault import set_secret
+
+    return set_secret(*args, **kwargs)
+
+
+def _vault_remove(*args, **kwargs):
+    from .vault import remove_secret
+
+    return remove_secret(*args, **kwargs)
+
+
+def _vault_rotate(*args, **kwargs):
+    from .vault import rotate_secret
+
+    return rotate_secret(*args, **kwargs)
+
+
+def _vault_reveal(*args, **kwargs):
+    from .vault import reveal_secret
+
+    return reveal_secret(*args, **kwargs)
+
+
+def _vault_read_index(*args, **kwargs):
+    from .vault import read_index
+
+    return read_index(*args, **kwargs)
+
+
+def _vault_import(*args, **kwargs):
+    from .vault import import_dotenv
+
+    return import_dotenv(*args, **kwargs)
+
+
+def _vault_expand(*args, **kwargs):
+    from .vault import expand_key_selection
+
+    return expand_key_selection(*args, **kwargs)
+
+
+def _vault_exec(*args, **kwargs):
+    from .vault import exec_with_secrets
+
+    return exec_with_secrets(*args, **kwargs)
+
+
+def _vault_request(*args, **kwargs):
+    from .vault import request_secret
+
+    return request_secret(*args, **kwargs)
+
+
+def _vault_fulfill(*args, **kwargs):
+    from .vault import fulfill_request
+
+    return fulfill_request(*args, **kwargs)
+
+
+def _vault_disable(*args, **kwargs):
+    from .vault import disable_secret
+
+    return disable_secret(*args, **kwargs)
+
+
+def _vault_verify(*args, **kwargs):
+    from .vault import verify_vault
+
+    return verify_vault(*args, **kwargs)
+
+
+def _vault_load_policy(*args, **kwargs):
+    from .vault import load_policy
+
+    return load_policy(*args, **kwargs)
+

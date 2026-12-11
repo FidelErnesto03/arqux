@@ -18,6 +18,7 @@ from arqux.doctor import (
     CheckResult,
     check_bak_files,
     check_meta_brain_integrity,
+    check_orphan_dirs,
     check_residue,
     detect_context,
     fix_bak_files,
@@ -188,6 +189,54 @@ class TestCheckResidue:
         )
         result = check_residue(arqux)
         assert result.status == "warn"
+
+    def test_portal_lock_is_not_residue(self, tmp_path: Path) -> None:
+        """serve.lock is portal runtime infra: no `serve` target exists by design."""
+        arqux = tmp_path / ".arqux"
+        arqux.mkdir()
+        (arqux / "serve.lock").write_text("", encoding="utf-8")
+        (arqux / "portal-state.json").write_text("{}", encoding="utf-8")
+        result = check_residue(arqux)
+        assert result.status == "pass", result.message
+
+    def test_orphan_lock_still_detected_beside_portal_files(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        arqux.mkdir()
+        (arqux / "serve.lock").write_text("", encoding="utf-8")
+        (arqux / "ghost.lock").write_text("", encoding="utf-8")
+        result = check_residue(arqux)
+        assert result.status == "warn"
+        assert "ghost.lock" in result.detail
+        assert "serve.lock" not in result.detail
+
+    def test_portal_exemption_is_root_only(self, tmp_path: Path) -> None:
+        """A nested serve.lock is not the portal lock and stays residue."""
+        arqux = tmp_path / ".arqux"
+        nested = arqux / "cycles" / "CYCLE-01"
+        nested.mkdir(parents=True)
+        (nested / "serve.lock").write_text("", encoding="utf-8")
+        result = check_residue(arqux)
+        assert result.status == "warn"
+        assert "serve.lock" in result.detail
+
+
+class TestCheckOrphanDirs:
+    """check_orphan_dirs must know the portal runtime directory (issue 2026-12-10)."""
+
+    def test_serve_clients_is_not_orphan(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        (arqux / "serve-clients").mkdir(parents=True)
+        result = check_orphan_dirs(arqux, "workspace")
+        assert result.status == "pass", result.message
+
+    def test_unknown_dir_still_flagged(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        (arqux / "serve-clients").mkdir(parents=True)
+        (arqux / "custom-dir").mkdir()
+        result = check_orphan_dirs(arqux, "workspace")
+        assert result.status == "warn"
+        assert "custom-dir" in result.message
+        assert "serve-clients" not in result.message
 
 
 class TestCheckResult:

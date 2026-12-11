@@ -31,6 +31,7 @@ from . import (
     cortex_corpus,
     cycle,
     evidence,
+    governance,
     handler,
     indicators,
     issue,
@@ -46,6 +47,9 @@ from . import (
 )
 from . import context as context_pkg
 from . import identity as identity_pkg
+from . import (
+    vault as vault_handlers,
+)
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,7 @@ def _register(spec: HandlerSpec) -> None:
 
 # --- Register all handlers from each module ---------------------------------
 
-for mod in (workspace, project, cycle, task, evidence, issue, protocol, session, cortex, cortex_corpus, skill, blueprint, sync, timelog, context_pkg, identity_pkg, loops, handler, indicators):
+for mod in (workspace, project, cycle, task, evidence, issue, protocol, session, cortex, cortex_corpus, skill, blueprint, sync, timelog, context_pkg, identity_pkg, loops, handler, indicators, governance, vault_handlers):
     for info in mod.handler_schemas:
         _register(HandlerSpec(**info))
 

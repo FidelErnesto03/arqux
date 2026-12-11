@@ -99,6 +99,21 @@ META_BRAIN_CORTEX: str = "meta-brain.cortex"
 #: Workspace-level meta-brain (human-readable).
 META_BRAIN_HCORTEX: str = "meta-brain.md"
 
+#: Portal runtime artifacts owned by the detached UI process (serve_ui.py).
+#: They live at the root of the workspace .arqux and have no governed target,
+#: so health checks must not report them as orphan dirs or residue.
+PORTAL_RUNTIME_DIRS: frozenset[str] = frozenset({"serve-clients"})
+PORTAL_RUNTIME_FILES: frozenset[str] = frozenset({
+    "serve.lock",
+    "serve.url",
+    "serve.token",
+    "serve-ui.log",
+    "portal-state.json",
+})
+
+#: Runtime/infra lock files with no governed target artifact (project hygiene).
+PORTAL_INFRA_LOCKS: frozenset[str] = frozenset({"serve.lock"})
+
 #: Per-cycle tasks directory.
 TASKS_DIR: str = "tasks"
 

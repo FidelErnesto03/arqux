@@ -46,12 +46,13 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE, PRODUCT_NAME_UPPER
+from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE, PRODUCT_NAME_UPPER, ROLE_AUDITOR
 from .cortex_out import _out_fields
 from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
 from .indicators import collect_project, collect_workspace
@@ -135,6 +136,9 @@ READ_ALLOWLIST: dict[str, str] = {
     "skill_list": "skill.list",
     "skill_get": "skill.get",
     "identity_get": "identity.get",
+    # BLP-009: project credential metadata, read-only for the portal.
+    "secret_list": "secret.list",
+    "secret_verify": "secret.verify",
     "identity_contract": "__identity_contract__",  # curated contract: agent_id only
     "identity_relations": "__identity_relations__",  # participation + contract edges
     "loop_list": "loop.list",
@@ -1354,6 +1358,62 @@ def _cortex_entry_update_payload(
     }
 
 
+def _secret_write_payload(
+    workspace: Path, data: dict[str, Any], action: str
+) -> dict[str, Any]:
+    """Portal-only credential write. Values travel in the POST body, never out.
+
+    This is the Architect's local human surface (token + same-site), so it does
+    not use an agent policy rule; the audit records only the credential name.
+    """
+    from .vault import VaultError, remove_secret_from_portal, set_secret_from_portal
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    project = str(data.get("project") or "").strip()
+    name = str(data.get("name") or "").strip()
+    if not project:
+        raise _LockError("project is required")
+    if not name:
+        raise _LockError("name is required")
+    raw_root = _workspace_path(project, workspace)
+    if raw_root is None:
+        raise _LockError("project is required")
+    root = Path(raw_root)
+    if root == workspace.resolve() or not root.is_dir():
+        raise _LockError(f"project {project!r} is not a project directory")
+    if not (root / ARQUX_DIR / "vault" / "vault.enc").is_file():
+        raise _LockError(f"vault is not initialized in {root.name}")
+    try:
+        if action == "remove":
+            if data.get("confirm") is not True:
+                raise _LockError("explicit confirmation is required")
+            remove_secret_from_portal(root, name)
+        elif action == "set":
+            value = data.get("value")
+            if value is not None and not isinstance(value, str):
+                raise _LockError("value must be a string")
+            tags = data.get("tags") or []
+            if isinstance(tags, str):
+                tags = [item.strip() for item in tags.split(",") if item.strip()]
+            if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+                raise _LockError("tags must be a list of strings")
+            set_secret_from_portal(
+                root,
+                name,
+                value,
+                note=str(data.get("note") or ""),
+                tags=tags,
+                rotation_days=data.get("rotation_days"),
+                expires_at=str(data.get("expires_at") or ""),
+            )
+        else:
+            raise _LockError(f"unknown secret action {action!r}")
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {"project": root.name, "name": name, "action": action}
+
+
 def _portal_context(workspace: Path) -> PermissionContext:
     """Resolve the portal's identity, never silently falling back to anonymous.
 
@@ -1447,6 +1507,12 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         if ARQUX_DIR in parts and parts & _DENIED_READ_PARTS:
             raise _LockError(f"{name} cannot read sensitive governance subtrees")
     ctx.check(name, **kwargs)
+    # The portal is the Architect's read-only human surface: metadata reads are
+    # allowed as auditor (names/status only, never values), independent of the
+    # per-project MCP read_metadata rule. Writes use their own token+same-site
+    # route and never pass through an agent policy.
+    if name in ("secret.list", "secret.verify") and getattr(ctx, "role", "") != ROLE_AUDITOR:
+        ctx = replace(ctx, role=ROLE_AUDITOR)
     result = spec.fn(**kwargs, ctx=ctx)
     fields = _out_fields(result)
     if name == "blueprint.read" and getattr(result, "message", ""):
@@ -1677,10 +1743,44 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(500, {"error": "cortex-update-failed", "detail": str(exc)})
             self._json(200, {"ok": True, "data": result})
 
+        def _secret_write(self, action: str) -> None:
+            """Token+same-site human write for credential add/edit/remove."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._json(413, {"error": "body too large or empty"})
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            try:
+                result = _secret_write_payload(state.workspace, data, action)
+            except _LockError as exc:
+                return self._json(400, {"error": "secret-write-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — bounded local error, never the value
+                return self._json(500, {"error": "secret-write-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
+        def _secret_set(self) -> None:
+            return self._secret_write("set")
+
+        def _secret_remove(self) -> None:
+            return self._secret_write("remove")
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
             if route == "/api/portal-state":
                 return self._write_portal_state()
+            if route == "/api/secret_set":
+                return self._secret_set()
+            if route == "/api/secret_remove":
+                return self._secret_remove()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
             if route == "/api/cortex_entry_update":

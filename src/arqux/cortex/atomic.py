@@ -9,6 +9,7 @@ No dependency on CODEC-CORTEX (``cortex.core`` or ``codec_cortex``).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import tempfile
@@ -89,6 +90,17 @@ def atomic_write_json(
     return atomic_write_text(text, path, dry_run=dry_run, keep_backup=keep_backup)
 
 
+def _sha256_file(path: str) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
 def atomic_write_text(
     text: str,
     path: str,
@@ -127,6 +139,7 @@ def atomic_write_text(
     """
     path = str(Path(path).resolve())
     bytes_to_write = len(text.encode("utf-8"))
+    before_sha = _sha256_file(path)
 
     if dry_run:
         return WriteResult(
@@ -145,13 +158,24 @@ def atomic_write_text(
     # elevate) is now covered by default.
     try:
         with reentrant_file_lock(Path(path + ".lock")):
-            return _replace_file(path, text, bytes_to_write, keep_backup=keep_backup)
+            result = _replace_file(path, text, bytes_to_write, keep_backup=keep_backup)
     except AtomicWriteError:
         raise
     except (OSError, TimeoutError) as exc:
         # Lock acquisition itself failed (read-only dir, lock timeout) —
         # surface as the module's own error type, like every other failure.
         raise AtomicWriteError(f"Cannot acquire artifact lock: {exc}") from exc
+
+    # C2 (issue 2026-12-09): every governed write refreshes the project's
+    # integrity registry. Recording is opt-in per project (the registry must
+    # exist) and never fails the write it observes.
+    try:
+        from ..integrity import record_governance_write
+
+        record_governance_write(path, previous_sha256=before_sha)
+    except Exception:  # noqa: BLE001 — integrity must not break governance writes
+        pass
+    return result
 
 
 def _replace_file(path: str, text: str, bytes_to_write: int, *, keep_backup: bool) -> WriteResult:

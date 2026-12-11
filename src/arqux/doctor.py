@@ -10,7 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from .constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX, PRODUCT_NAME
+from .constants import (
+    ARQUX_DIR,
+    BRAIN_CORTEX,
+    META_BRAIN_CORTEX,
+    PORTAL_RUNTIME_DIRS,
+    PORTAL_RUNTIME_FILES,
+    PRODUCT_NAME,
+)
 from .cortex_out import CortexOUT
 from .state import find_project_root, find_workspace_root
 
@@ -387,7 +394,7 @@ _WS_DIRS = {"archive", "contexts", "identities", "issues", "packages", "skills",
 _PROJ_DIRS = {
     "archive", "audits", "backups", "blueprints", "contexts", "cycles",
     "handoffs", "identities", "issues", "loops", "packages", "reports",
-    "scripts", "skills", "templates", "timelog",
+    "scripts", "skills", "templates", "timelog", "vault",
 }
 _RESIDUE_ALWAYS = (".bck", ".pre-")
 _RESIDUE_ORPHAN = (".bak", ".lock")  # residue only when the target is gone
@@ -400,6 +407,7 @@ _RESIDUE_CHAIN = re.compile(r"\.bak(?:\.\d+|\.pre-restore)?$")
 def check_orphan_dirs(arqux_dir: Path, ctx: str = "both") -> CheckResult:
     """Directories inside .arqux/ that no handler writes at this level."""
     allowed = _WS_DIRS if ctx == "workspace" else _PROJ_DIRS if ctx == "project" else _WS_DIRS | _PROJ_DIRS
+    allowed = allowed | PORTAL_RUNTIME_DIRS
     orphans = [
         d.name for d in sorted(arqux_dir.iterdir())
         if d.is_dir() and not d.is_symlink() and d.name not in allowed
@@ -433,6 +441,8 @@ def check_residue(arqux_dir: Path) -> CheckResult:
         if not f.is_file() or "archive" in f.parts:
             continue
         name = f.name
+        if name in PORTAL_RUNTIME_FILES and f.parent == arqux_dir:
+            continue
         if (
             name.endswith(_RESIDUE_ALWAYS)
             or f.match("*.bak-*")
@@ -638,6 +648,73 @@ def fix_readme_badge(arqux_dir: Path) -> str:
         return f"Fix failed: {exc}"
 
 
+def check_vault(arqux_dir: Path) -> CheckResult:
+    """Project credential vault: plaintext source, permissions and readability."""
+    project_root = arqux_dir.parent
+    plaintext = project_root / ".config" / "credentials"
+    try:
+        from .vault import VaultError, index_path, key_path, policy_path, vault_path, verify_vault
+
+        if plaintext.is_file():
+            return CheckResult(
+                name="vault",
+                status="warn",
+                message=".config/credentials is still plaintext",
+                detail="migrate it with 'arqux vault import .config/credentials' (TTY)",
+                context="project",
+            )
+        if not vault_path(project_root).exists():
+            return CheckResult(
+                name="vault",
+                status="pass",
+                message="no vault initialized",
+                context="project",
+            )
+        key = key_path()
+        if key.exists():
+            mode = key.stat().st_mode & 0o777
+            if mode & 0o077:
+                return CheckResult(
+                    name="vault",
+                    status="fail",
+                    message=f"master key mode {oct(mode)} is too open",
+                    detail="run: chmod 600 ~/.config/arqux/vault.key",
+                    context="project",
+                )
+        if not index_path(project_root).exists():
+            return CheckResult(
+                name="vault", status="warn", message="vault index missing",
+                detail="run 'arqux vault verify'", context="project",
+            )
+        if not policy_path(project_root).exists():
+            return CheckResult(
+                name="vault", status="warn", message="vault policy missing",
+                detail="run 'arqux vault init'", context="project",
+            )
+        result = verify_vault(project_root)
+        if not result.get("ok"):
+            return CheckResult(
+                name="vault", status="fail",
+                message=f"vault verification failed: {result.get('error')}",
+                detail=result.get("message", ""), context="project",
+            )
+        return CheckResult(
+            name="vault", status="pass",
+            message=f"vault ok ({result.get('entries', 0)} entries)",
+            context="project",
+        )
+    except VaultError as exc:
+        return CheckResult(
+            name="vault", status="warn", message=f"vault check unavailable: {exc.code}",
+            context="project",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return CheckResult(
+            name="vault", status="warn", message=f"vault check failed: {exc}",
+            context="project",
+        )
+
+
 # ---------------------------------------------------------------------------
 # Main runner
 # ---------------------------------------------------------------------------
@@ -693,6 +770,7 @@ def run_all(path: str | None = None, fix: bool = False) -> CortexOUT:
         checks.append(check_pulse_density(arqux_dir))
         checks.append(check_bak_files(arqux_dir))
         checks.append(check_readme_badge(arqux_dir))
+        checks.append(check_vault(arqux_dir))
         fixes["fix_bak_files"] = fix_bak_files
         fixes["fix_readme_badge"] = fix_readme_badge
 

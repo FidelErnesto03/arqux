@@ -27,7 +27,7 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def _serve_in_thread(ws: Path, token: str = "tok123"):
+def _serve_in_thread(ws: Path, token: str = "tok"):
     result: dict = {}
 
     def run():
@@ -47,7 +47,7 @@ def _serve_in_thread(ws: Path, token: str = "tok123"):
     return t, port, result
 
 
-def _get(port: int, route: str, token: str | None = "tok123"):
+def _get(port: int, route: str, token: str | None = "tok"):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{route}")
     if token is not None:
         req.add_header("X-Arqux-Token", token)
@@ -113,7 +113,7 @@ def test_writes_and_unknown_get_403(tmp_path, monkeypatch):
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/workspace_status", data=b"{}", method="POST"
     )
-    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("X-Arqux-Token", "tok")
     with pytest.raises(urllib.error.HTTPError) as ei:
         urllib.request.urlopen(req, timeout=5)
     assert ei.value.code == 403
@@ -283,7 +283,7 @@ def test_post_and_write_never_allowed_on_reads(tmp_path, monkeypatch):
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/snapshot", data=b"{}", method="POST"
     )
-    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("X-Arqux-Token", "tok")
     with pytest.raises(urllib.error.HTTPError) as ei:
         urllib.request.urlopen(req, timeout=5)
     assert ei.value.code == 403
@@ -304,7 +304,7 @@ def test_portal_state_round_trip(tmp_path, monkeypatch):
         data=json.dumps(payload).encode(),
         method="PUT",
     )
-    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("X-Arqux-Token", "tok")
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=5) as resp:
         assert resp.status == 200
@@ -325,7 +325,7 @@ def test_portal_state_round_trip(tmp_path, monkeypatch):
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/portal-state", method="DELETE"
     )
-    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("X-Arqux-Token", "tok")
     with pytest.raises(urllib.error.HTTPError) as ei:
         urllib.request.urlopen(req, timeout=5)
     assert ei.value.code == 403
@@ -488,11 +488,88 @@ def test_identity_update_post_route_is_token_guarded(tmp_path, monkeypatch):
         f"http://127.0.0.1:{port}/api/identity_entry_update", data=body, method="POST"
     )
     req.add_header("Content-Type", "application/json")
-    req.add_header("X-Arqux-Token", "tok123")
+    req.add_header("X-Arqux-Token", "tok")
     with urllib.request.urlopen(req, timeout=5) as resp:
         payload = json.loads(resp.read())
     assert resp.status == 200 and payload["ok"] is True
     assert payload["data"]["event_id"] == "E-TEST"
+
+
+def test_secret_write_payload_adds_edits_and_removes(tmp_path, monkeypatch):
+    import arqux.serve_ui as ui
+    from arqux import vault
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setenv("ARQUX_VAULT_KEY_FILE", str(tmp_path / "vault.key"))
+    monkeypatch.setattr(vault, "_is_tty", lambda: True)
+    root = ws / "P"
+    root.mkdir()
+    (root / ".arqux").mkdir()
+    (root / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    vault.init_vault(root)
+
+    result = ui._secret_write_payload(
+        ws,
+        {"project": "P", "name": "TEST_A", "value": "one", "tags": ["deploy"]},
+        "set",
+    )
+    assert result == {"project": "P", "name": "TEST_A", "action": "set"}
+    assert "one" not in json.dumps(result)
+    assert vault.load_vault(root)["entries"]["TEST_A"]["value"] == "one"
+
+    ui._secret_write_payload(
+        ws, {"project": "P", "name": "TEST_A", "value": "", "note": "edited"}, "set"
+    )
+    entry = vault.load_vault(root)["entries"]["TEST_A"]
+    assert entry["value"] == "one"
+    assert entry["note"] == "edited"
+
+    with pytest.raises(ui._LockError):
+        ui._secret_write_payload(ws, {"project": "P", "name": "TEST_A"}, "remove")
+    ui._secret_write_payload(
+        ws, {"project": "P", "name": "TEST_A", "confirm": True}, "remove"
+    )
+    assert "TEST_A" not in vault.load_vault(root)["entries"]
+
+
+def test_secret_write_route_is_token_guarded(tmp_path, monkeypatch):
+    import arqux.serve_ui as ui
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        ui,
+        "_secret_write_payload",
+        lambda workspace, data, action: {"name": data.get("name"), "action": action},
+    )
+    _t, port, _ = _serve_in_thread(ws)
+    body = json.dumps({"project": "P", "name": "TEST_A", "value": "x"}).encode()
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/secret_set", data=body, method="POST"
+    )
+    req.add_header("Content-Type", "application/json")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 401
+
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/secret_set", data=body, method="POST"
+    )
+    req.add_header("Content-Type", "application/json")
+    req.add_header("X-Arqux-Token", "tok")
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        payload = json.loads(resp.read())
+    assert resp.status == 200 and payload["ok"] is True
+    assert payload["data"] == {"name": "TEST_A", "action": "set"}
+
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/secret_set", data=body, method="POST"
+    )
+    req.add_header("Content-Type", "application/json")
+    req.add_header("X-Arqux-Token", "tok")
+    req.add_header("Sec-Fetch-Site", "cross-site")
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        urllib.request.urlopen(req, timeout=5)
+    assert ei.value.code == 403
 
 
 def test_identity_contract_is_scoped_and_projects_the_contract(tmp_path, monkeypatch):
@@ -681,7 +758,7 @@ def test_cycle_read_is_allowlisted():
     assert READ_ALLOWLIST.get("cycle_manifest") == "__manifest__"
 
 
-def _request(port: int, route: str, *, method="GET", token="tok123", headers=None, data=None):
+def _request(port: int, route: str, *, method="GET", token="tok", headers=None, data=None):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{route}", data=data, method=method)
     if token is not None:
         req.add_header("X-Arqux-Token", token)
@@ -698,7 +775,7 @@ def test_api_rejects_token_in_query_string(tmp_path, monkeypatch):
     """G-12: ?token= on /api/* leaks through history/logs and is refused."""
     ws = _workspace(tmp_path, monkeypatch)
     _t, port, _ = _serve_in_thread(ws)
-    code, body = _request(port, "/api/workspace_status?token=tok123", token=None)
+    code, body = _request(port, "/api/workspace_status?token=tok", token=None)
     assert code == 401
     assert body["error"] == "unauthorized"
 

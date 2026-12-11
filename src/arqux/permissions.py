@@ -194,6 +194,8 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "blueprint.execute", "blueprint.synthesize",
     # task mutations
     "task.create", "task.claim", "task.update", "task.complete", "task.fail",
+    # issue 2026-12-06: reopening a terminal task is a state reversal.
+    "task.reopen",
     # T-020: task.run records PULSE + reconciles the cycle by default.
     "task.run",
     # cycle mutations
@@ -276,6 +278,18 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     # apply=False (default) returns a dry-run elevation diff; apply=True
     # writes the elevation into brain.cortex.
     "cortex.learn.elevate": ("apply",),
+    # apply=False (default) previews the atomic consolidation plan; apply=True
+    # writes the KNW and removes the source LNG entries in one operation.
+    "cortex.learn.consolidate": ("apply",),
+    # apply=False (default) returns the stage-session draft; apply=True folds
+    # the closed SES range and removes the sources.
+    "session.compact": ("apply",),
+    # dry_run defaults True (pure preview); mutates iff dry_run=False and the
+    # reviewed confirm_hash is supplied.
+    "cortex.archive": (),
+    # baseline=False (default) is a read-only comparison; baseline=True
+    # (re)builds the integrity registry.
+    "governance.integrity.check": ("baseline",),
     # apply=False (default) previews the AXM/LIM proposal; apply=True
     # mutates the agent identity contract (requires confirm_hash).
     "identity.elevate": ("apply",),
