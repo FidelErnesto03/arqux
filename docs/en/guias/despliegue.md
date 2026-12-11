@@ -128,6 +128,17 @@ Minimum production checklist:
 - [ ] Journal backup: it is a flat file — include `.arqux/journal.cortex` in the repo backup
 - [ ] Dependency pinning in production (`codec-cortex>=1.0,<1.1` already bounded)
 
+## Optional filesystem protection (C4)
+
+ArqUX does not require it and it does not replace C2. It is a deployment option that separates the agent identity from the MCP process identity: `.arqux/` is writable only by the user running the handlers.
+
+1. Create a service user for the MCP process (`arqux-mcp`), different from the agent user.
+2. `chown -R arqux-mcp:arqux-gov .arqux/` and `chmod -R u+rwX,g+rX,o-rwx .arqux/`.
+3. Start `arqux serve`/`serve-ui` as `arqux-mcp`; the agent runs as another user and can only read.
+4. Verify the agent gets `Permission denied` on writes and the handlers still write.
+
+Costs: handlers must run as the writing user (init, backup, restore and migrations included); a single-user install needs a service account or this is not applicable; it does not stop native reads by anyone with filesystem access (C3), it only protects integrity. C2 remains the detection control.
+
 ## Measured performance
 
 Measured on this development machine (Linux, Python 3.11, modest CPU — treat as a range, not a contract):

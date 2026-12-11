@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 125 handlers — generated from REGISTRY + permissions.py -->
+<!-- 137 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
@@ -84,6 +84,8 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `blueprint.update` | EXECUTOR | no | mutates — auditor denied |
 | `context.detect` | AUDITOR | no | read |
 | `context.full` | AUDITOR | no | read |
+| `cortex.archive` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
+| `cortex.brain.stats` | AUDITOR | no | read |
 | `cortex.checkpoint` | EXECUTOR | no | mutates — auditor denied |
 | `cortex.corpus.list` | AUDITOR | no | read |
 | `cortex.corpus.query` | AUDITOR | no | read |
@@ -97,7 +99,10 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `cortex.format` | AUDITOR | no | read |
 | `cortex.gc` | EXECUTOR* | no | auditor denied if `force` |
 | `cortex.learn` | AUDITOR | no | read |
+| `cortex.learn.consolidate` | EXECUTOR* | no | auditor denied if `apply` |
+| `cortex.learn.coverage` | AUDITOR | no | read |
 | `cortex.learn.elevate` | EXECUTOR* | no | auditor denied if `apply` |
+| `cortex.learn.inventory` | AUDITOR | no | read |
 | `cortex.migrate` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
 | `cortex.patch` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
 | `cortex.read` | AUDITOR | no | read |
@@ -119,6 +124,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `evidence.list` | AUDITOR | no | read |
 | `evidence.read` | AUDITOR | no | read |
 | `evidence.record` | EXECUTOR | yes | mutates — auditor denied |
+| `governance.integrity.check` | EXECUTOR* | no | auditor denied if `baseline` |
 | `handler.how_to` | AUDITOR | no | read |
 | `handler.list` | AUDITOR | no | read |
 | `identity.elevate` | EXECUTOR* | no | auditor denied if `apply` |
@@ -154,8 +160,13 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `protocol.pause` | EXECUTOR | no | mutates — auditor denied |
 | `protocol.release` | EXECUTOR | no | mutates — auditor denied |
 | `protocol.resume` | EXECUTOR | no | mutates — auditor denied |
+| `secret.exec_env` | AUDITOR | no | read |
+| `secret.list` | AUDITOR | no | read |
+| `secret.policy` | AUDITOR | no | read |
+| `secret.verify` | AUDITOR | no | read |
 | `session.bootstrap` | EXECUTOR | no | mutates — auditor denied |
 | `session.close` | EXECUTOR | no | mutates — auditor denied |
+| `session.compact` | EXECUTOR* | no | auditor denied if `apply` |
 | `session.context.get` | AUDITOR | no | read |
 | `session.context.set` | EXECUTOR | no | mutates — auditor denied |
 | `session.handoff` | EXECUTOR | no | mutates — auditor denied |
@@ -180,6 +191,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `task.fail` | EXECUTOR | no | mutates — auditor denied |
 | `task.list` | AUDITOR | no | read |
 | `task.read` | AUDITOR | no | read |
+| `task.reopen` | EXECUTOR | no | mutates — auditor denied |
 | `task.run` | EXECUTOR | no | mutates — auditor denied |
 | `task.update` | EXECUTOR | no | mutates — auditor denied |
 | `timelog.project` | EXECUTOR* | no | auditor denied if `action!=preview` |

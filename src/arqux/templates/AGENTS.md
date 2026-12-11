@@ -118,3 +118,10 @@ AXM:issue_reporting{
   Without an authenticated gh CLI the call returns file_url — a prefilled github.com/issues/new link. Present it to the user; the report must never die silently.
   To retarget your own project's github channel permanently, register IDN:github_issues{repo:"owner/name"} in the project brain ($1).
 }
+
+
+$8: GOVERNANCE ACCESS LIMIT (C3)
+
+AXM:native_read_limit{
+ArqUX cannot prevent or detect native reads of governance files (grep/cat/ls) in a channel-agnostic way. No channel hook is a governance control (AXM:platform_agnostic). C1 removes the motive: blueprint.read(lint=true) and cycle.read(lint=true) return sections, marker pairs, placeholders, quality gates, task states and PUML D1-D5 validation in one call. C2 detects native WRITES by hash via governance.integrity.check(baseline=true), not reads. Agent discipline remains necessary: a native read is a breach to report (LIM:breach_halt_report), never rationalized as innocuous.
+}

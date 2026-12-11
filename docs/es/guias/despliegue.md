@@ -126,6 +126,17 @@ Checklist mínimo de producción:
 - [ ] Backup del journal: es archivo plano — incluir `.arqux/journal.cortex` en el backup del repo
 - [ ] Pin de dependencias en producción (`codec-cortex>=1.0,<1.1` ya viene acotado)
 
+## Protección opcional del sistema de archivos (C4)
+
+ArqUX no la exige y no sustituye a C2. Es una opción de despliegue para separar la identidad del agente de la del proceso MCP: `.arqux/` queda escribible solo por el usuario que corre los handlers.
+
+1. Crea un usuario de servicio para el proceso MCP (`arqux-mcp`) distinto del usuario del agente.
+2. `chown -R arqux-mcp:arqux-gov .arqux/` y `chmod -R u+rwX,g+rX,o-rwx .arqux/`.
+3. Arranca `arqux serve`/`serve-ui` como `arqux-mcp`; el agente corre con otro usuario y solo puede leer.
+4. Verifica que el agente recibe `Permission denied` al intentar escribir y que los handlers siguen escribiendo.
+
+Costos: los handlers deben correr como el usuario que escribe (init, backup, restore y migraciones incluidos); en instalaciones de un solo usuario hace falta una cuenta de servicio o no es aplicable; no impide lecturas nativas de quien tenga acceso al filesystem (C3), solo protege la integridad. C2 sigue siendo el control de detección.
+
 ## Rendimiento medido
 
 Medido en esta máquina de desarrollo (Linux, Python 3.11, CPU modesta — tratar como rango, no contrato):

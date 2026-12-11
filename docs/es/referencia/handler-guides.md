@@ -60,6 +60,8 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `blueprint.update` | FULL | ciclo_blueprint, reanudar_blueprint |
 | `context.detect` | FULL | sesion_boot |
 | `context.full` | FULL | sesion_boot |
+| `cortex.archive` | FULL | respaldos |
+| `cortex.brain.stats` | FULL | respaldos |
 | `cortex.checkpoint` | FULL | checkpoint_wrk |
 | `cortex.corpus.list` | FULL | buscar_corpus |
 | `cortex.corpus.query` | FULL | buscar_corpus |
@@ -73,7 +75,10 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `cortex.format` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.gc` | FULL | respaldos |
 | `cortex.learn` | FULL | lecciones |
+| `cortex.learn.consolidate` | FULL | lecciones |
+| `cortex.learn.coverage` | FULL | lecciones |
 | `cortex.learn.elevate` | FULL | lecciones |
+| `cortex.learn.inventory` | FULL | lecciones |
 | `cortex.migrate` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.patch` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.read` | NANO | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
@@ -95,6 +100,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `evidence.list` | LITE | evidencia_pulse, leer_evidencia, pares_handlers |
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |
+| `governance.integrity.check` | FULL | leer_evidencia |
 | `handler.how_to` | FULL | sesion_boot |
 | `handler.list` | NANO | sesion_boot |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |
@@ -130,8 +136,13 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `protocol.pause` | FULL | pausa_reanudacion |
 | `protocol.release` | FULL | pausa_reanudacion |
 | `protocol.resume` | FULL | pausa_reanudacion |
+| `secret.exec_env` | FULL | credenciales_vault |
+| `secret.list` | FULL | credenciales_vault |
+| `secret.policy` | FULL | credenciales_vault |
+| `secret.verify` | FULL | credenciales_vault |
 | `session.bootstrap` | NANO | sesion_boot, lecciones |
 | `session.close` | FULL | cerrar_sesion |
+| `session.compact` | FULL | cerrar_sesion |
 | `session.context.get` | FULL | leer_evidencia, pares_handlers |
 | `session.context.set` | LITE | sesion_boot |
 | `session.handoff` | FULL | pausa_reanudacion |
@@ -156,6 +167,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `task.fail` | FULL | leer_evidencia, pares_handlers |
 | `task.list` | FULL | pares_handlers |
 | `task.read` | FULL | leer_evidencia, pares_handlers |
+| `task.reopen` | FULL | leer_evidencia, pares_handlers |
 | `task.run` | FULL | leer_evidencia, pares_handlers |
 | `task.update` | FULL | leer_evidencia, pares_handlers |
 | `timelog.project` | FULL | registro_tiempo |

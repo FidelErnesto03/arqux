@@ -39,6 +39,8 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `blueprint.update` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `context.detect` | context | FULL | todos (lectura) |
 | `context.full` | context | FULL | todos (lectura) |
+| `cortex.archive` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.brain.stats` | cortex | FULL | todos (lectura) |
 | `cortex.checkpoint` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cortex.corpus.list` | cortex | FULL | todos (lectura) |
 | `cortex.corpus.query` | cortex | FULL | todos (lectura) |
@@ -52,7 +54,10 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `cortex.format` | cortex | FULL | todos (lectura) |
 | `cortex.gc` | cortex | FULL | todos (mutación condicional por flag) |
 | `cortex.learn` | cortex | FULL | todos (lectura) |
+| `cortex.learn.consolidate` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.learn.coverage` | cortex | FULL | todos (lectura) |
 | `cortex.learn.elevate` | cortex | FULL | todos (mutación condicional por flag) |
+| `cortex.learn.inventory` | cortex | FULL | todos (lectura) |
 | `cortex.migrate` | cortex | FULL | todos (mutación condicional por flag) |
 | `cortex.patch` | cortex | FULL | todos (mutación condicional por flag) |
 | `cortex.read` | cortex | NANO | todos (lectura) |
@@ -74,6 +79,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `evidence.list` | evidence | LITE | todos (lectura) |
 | `evidence.read` | evidence | FULL | todos (lectura) |
 | `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `governance.integrity.check` | governance | FULL | todos (mutación condicional por flag) |
 | `handler.how_to` | handler | FULL | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |
@@ -109,8 +115,13 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `protocol.pause` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `protocol.release` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `protocol.resume` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `secret.exec_env` | secret | FULL | todos (lectura) |
+| `secret.list` | secret | FULL | todos (lectura) |
+| `secret.policy` | secret | FULL | todos (lectura) |
+| `secret.verify` | secret | FULL | todos (lectura) |
 | `session.bootstrap` | session | NANO | governor+executor (auditor: solo lectura/dry-run) |
 | `session.close` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.compact` | session | FULL | todos (mutación condicional por flag) |
 | `session.context.get` | session | FULL | todos (lectura) |
 | `session.context.set` | session | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `session.handoff` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
@@ -135,6 +146,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `task.fail` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `task.list` | task | FULL | todos (lectura) |
 | `task.read` | task | FULL | todos (lectura) |
+| `task.reopen` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `task.run` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `task.update` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `timelog.project` | timelog | FULL | todos (mutación condicional por flag) |

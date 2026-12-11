@@ -18,10 +18,10 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
-[![Tests](https://img.shields.io/badge/tests-3435-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-3742-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20solo%20lectura-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-125-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-137-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
 
 [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 
@@ -53,7 +53,7 @@ arqux ui            # portal local de solo lectura
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **123** handlers | **7** contratos | **37** lecturas | **3372** tests |
+| **132** handlers | **7** contratos | **37** lecturas | **3742** tests |
 
 ## Elige tu entrada
 

@@ -63,7 +63,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 125 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 137 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | muta — auditor denegado |
@@ -84,6 +84,8 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `blueprint.update` | EXECUTOR | no | muta — auditor denegado |
 | `context.detect` | AUDITOR | no | lectura |
 | `context.full` | AUDITOR | no | lectura |
+| `cortex.archive` | EXECUTOR* | no | sin flag — muta siempre; dry_run/preview permiten lectura |
+| `cortex.brain.stats` | AUDITOR | no | lectura |
 | `cortex.checkpoint` | EXECUTOR | no | muta — auditor denegado |
 | `cortex.corpus.list` | AUDITOR | no | lectura |
 | `cortex.corpus.query` | AUDITOR | no | lectura |
@@ -97,7 +99,10 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `cortex.format` | AUDITOR | no | lectura |
 | `cortex.gc` | EXECUTOR* | no | auditor denegado si `force` |
 | `cortex.learn` | AUDITOR | no | lectura |
+| `cortex.learn.consolidate` | EXECUTOR* | no | auditor denegado si `apply` |
+| `cortex.learn.coverage` | AUDITOR | no | lectura |
 | `cortex.learn.elevate` | EXECUTOR* | no | auditor denegado si `apply` |
+| `cortex.learn.inventory` | AUDITOR | no | lectura |
 | `cortex.migrate` | EXECUTOR* | no | sin flag — muta siempre; dry_run/preview permiten lectura |
 | `cortex.patch` | EXECUTOR* | no | sin flag — muta siempre; dry_run/preview permiten lectura |
 | `cortex.read` | AUDITOR | no | lectura |
@@ -119,6 +124,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `evidence.list` | AUDITOR | no | lectura |
 | `evidence.read` | AUDITOR | no | lectura |
 | `evidence.record` | EXECUTOR | sí | muta — auditor denegado |
+| `governance.integrity.check` | EXECUTOR* | no | auditor denegado si `baseline` |
 | `handler.how_to` | AUDITOR | no | lectura |
 | `handler.list` | AUDITOR | no | lectura |
 | `identity.elevate` | EXECUTOR* | no | auditor denegado si `apply` |
@@ -154,8 +160,13 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `protocol.pause` | EXECUTOR | no | muta — auditor denegado |
 | `protocol.release` | EXECUTOR | no | muta — auditor denegado |
 | `protocol.resume` | EXECUTOR | no | muta — auditor denegado |
+| `secret.exec_env` | AUDITOR | no | lectura |
+| `secret.list` | AUDITOR | no | lectura |
+| `secret.policy` | AUDITOR | no | lectura |
+| `secret.verify` | AUDITOR | no | lectura |
 | `session.bootstrap` | EXECUTOR | no | muta — auditor denegado |
 | `session.close` | EXECUTOR | no | muta — auditor denegado |
+| `session.compact` | EXECUTOR* | no | auditor denegado si `apply` |
 | `session.context.get` | AUDITOR | no | lectura |
 | `session.context.set` | EXECUTOR | no | muta — auditor denegado |
 | `session.handoff` | EXECUTOR | no | muta — auditor denegado |
@@ -180,6 +191,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `task.fail` | EXECUTOR | no | muta — auditor denegado |
 | `task.list` | AUDITOR | no | lectura |
 | `task.read` | AUDITOR | no | lectura |
+| `task.reopen` | EXECUTOR | no | muta — auditor denegado |
 | `task.run` | EXECUTOR | no | muta — auditor denegado |
 | `task.update` | EXECUTOR | no | muta — auditor denegado |
 | `timelog.project` | EXECUTOR* | no | auditor denegado si `action!=preview` |

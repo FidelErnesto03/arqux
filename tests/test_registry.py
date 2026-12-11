@@ -15,8 +15,8 @@ from arqux.handlers import REGISTRY, handler_count, list_handlers
 from arqux.handlers.handler import NANO_HANDLERS
 
 
-def test_handler_count_is_125() -> None:
-    """Total handler count is 125 (T-024 added cycle.update + cycle.read;BLP-023 added loop.*, 9 handlers;
+def test_handler_count_is_135() -> None:
+    """Total handler count is 135 (T-024 added cycle.update + cycle.read;BLP-023 added loop.*, 9 handlers;
     BLP-006 added cortex.corpus.*, 2 handlers; T1 added pulse.gc;
     identity.elevate added for brain→identity lesson elevation;
     backup protocol added cortex.restore_backup;
@@ -25,8 +25,15 @@ def test_handler_count_is_125() -> None:
     CYCLE-18/T-008 added indicators.cycle;
     CYCLE-18/T-009 added indicators.blueprint;
     CYCLE-18/T-010 added indicators.task;
-    hygiene added project.hygiene and workspace.hygiene)."""
-    assert handler_count() == 125
+    hygiene added project.hygiene and workspace.hygiene;
+    EXPERTA issues 2026-12-09 added cortex.archive, cortex.brain.stats,
+    cortex.learn.inventory, cortex.learn.coverage, cortex.learn.consolidate
+    and session.compact; the governance-access issue added
+    governance.integrity.check). Issue 2026-12-06 added task.reopen.
+    BLP-009 added secret.list and secret.verify (read-only vault metadata).
+    The vault execution-channel issue added secret.exec_env; the policy-diagnostic
+    issue added secret.policy."""
+    assert handler_count() == 137
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -66,6 +73,8 @@ def test_handler_names_follow_module_convention() -> None:
         "workspace", "project", "cycle", "task", "evidence", "issue", "protocol",
         "session", "cortex", "identity", "skill", "blueprint", "setup",
         "context", "handler", "sync", "timelog", "loop", "indicators",
+        "governance",
+        "secret",
     }
     for name in names:
         module = name.split(".", 1)[0]
@@ -179,7 +188,7 @@ def test_module_handler_counts() -> None:
     expected = {
         "blueprint": 16,  # +1: blueprint.frontmatter.update (BLP-003)
         "context": 2,
-        "cortex": 24,  # +2: cortex.corpus.* (BLP-006 gap 2.6); +1 restore_backup (backup protocol)
+        "cortex": 29,  # +5: archive, brain.stats, learn.inventory/coverage/consolidate
         "cycle": 8,  # +2: cycle.update + cycle.read (T-024)
         "evidence": 3,
         "identity": 4,  # +2: identity.get, identity.switch (BLP-011); +1: identity.elevate
@@ -189,11 +198,13 @@ def test_module_handler_counts() -> None:
         "loop": 9,  # BLP-023: autonomous loop commands
         "project": 6,  # +1: project.hygiene
         "protocol": 5,
-        "session": 9,  # +3: bootstrap, handoff, pulse.compact; +1: pulse.gc (T1)
+        "session": 10,  # +4: bootstrap, handoff, pulse.compact, compact; +1: pulse.gc (T1)
         "setup": 1,
         "skill": 8,  # +2: skill.install, skill.get (BLP-012)
-        "task": 8,  # +1: task.run
+        "task": 9,  # +1: task.run; +1: task.reopen (issue 2026-12-06)
         "workspace": 4,  # +1: workspace.hygiene
+        "governance": 1,  # integrity.check (issue 2026-12-09)
+        "secret": 4,  # BLP-009: secret.list, secret.verify; +exec_env; +policy
     }
     counts: dict[str, int] = {}
     for name in list_handlers():

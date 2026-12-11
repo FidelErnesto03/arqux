@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-12-03
+verified: 2026-12-10
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-03
 
 # Referencia de handlers MCP
 
-Total: **125** handlers en 19 dominios.
+Total: **137** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -26,8 +26,9 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Blueprints](#blueprints) — 16 handlers
 - [Ciclos](#ciclos) — 8 handlers
 - [Contexto](#contexto) — 2 handlers
-- [Cortex / memoria](#cortex--memoria) — 24 handlers
+- [Cortex / memoria](#cortex--memoria) — 29 handlers
 - [Evidencia](#evidencia) — 3 handlers
+- [Governance](#governance) — 1 handlers
 - [Identidades](#identidades) — 4 handlers
 - [Indicators](#indicators) — 5 handlers
 - [Issue](#issue) — 4 handlers
@@ -35,11 +36,12 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
-- [Sesiones](#sesiones) — 9 handlers
+- [Secret](#secret) — 4 handlers
+- [Sesiones](#sesiones) — 10 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
 - [Skills](#skills) — 8 handlers
-- [Tareas](#tareas) — 8 handlers
+- [Tareas](#tareas) — 9 handlers
 - [Timelog](#timelog) — 5 handlers
 - [Workspace](#workspace) — 4 handlers
 
@@ -203,7 +205,7 @@ Blueprint hit an obstacle. State → blocked.
 
 ### `blueprint.frontmatter.update`
 
-Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, objective). Derives title from the body marker/heading when omitted. objective=CYC-OBJ-N links the blueprint to its cycle objective (T-025: every blueprint is directed by exactly one).
+Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, objective, quality_gates). Derives title from the body marker/heading when omitted. objective=CYC-OBJ-N links the blueprint to its cycle objective (T-025: every blueprint is directed by exactly one). quality_gates sets frontmatter and §18 atomically (bool for all, or dict gate->bool).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -213,6 +215,7 @@ Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, ob
 | `objective` | `string` | no | — | Cycle objective the blueprint serves (CYC-OBJ-N). |
 | `path` | `string` | no | — |  |
 | `priority` | `string` | no | — | New priority (e.g. low/medium/high/critical). |
+| `quality_gates` | `?` | no | — | Set quality gates atomically (true/false for all, or object mapping gate name to bool). Updates frontmatter quality_gates@ and §18 table. |
 | `target_cycle` | `string` | no | — | Cycle to LOOK the blueprint up in — not the value written. |
 | `title` | `string` | no | — | New title (optional; derived from body if omitted). |
 
@@ -264,13 +267,14 @@ Re-delegate after verification failure. Re-opens a done/blocked blueprint.
 
 ### `blueprint.read`
 
-Read a full Blueprint (HCORTEX or CORTEX format).
+Read a full Blueprint (HCORTEX or CORTEX format). lint=true adds a one-call structural lint: sections present/once, marker pairs and balance, placeholders, quality gates marked/pending, tasks by state and PUML validation (D1/D2/D3/D5 automated; D4 flow is human).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
 | `cycle` | `string` | no | — |  |
 | `format` | `string` | no | hcortex |  |
+| `lint` | `boolean` | no | False | Add the one-call structural lint (read-only). |
 | `path` | `string` | no | — |  |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -436,11 +440,12 @@ List cycles in the active project.
 
 ### `cycle.read`
 
-Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only.
+Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only. lint=true adds sections/markers/placeholders/gates/blueprint counts in one call.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `cycle_id` | `string` | **sí** | — |  |
+| `lint` | `boolean` | no | False | Add the one-call structural lint (read-only). |
 | `path` | `string` | no | — |  |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -538,6 +543,48 @@ Return the full project context: project name, available cycles, current cycle, 
 ---
 
 ## Cortex / memoria
+
+### `cortex.archive`
+
+Move a selection of entries to an integral historical .cortex file and remove them from the brain, in one governed operation. At least one filter is required. dry_run=True (default) returns the plan, per-entry sha256 and preview_hash; apply needs dry_run=False plus confirm_hash. The archive copy is verified (per-entry sha256) BEFORE the brain is touched; any failure leaves the brain identical. Writes one AUD:archive event.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `archive_to` | `string` | no | — | Historical .cortex path (default .arqux/archive/brain-<date>.cortex). |
+| `confirm_hash` | `string` | no | — | preview_hash from a reviewed dry-run; required to apply. |
+| `date_from` | `string` | no | — | Inclusive lower bound YYYY-MM-DD over date/updated/closed. |
+| `date_to` | `string` | no | — | Inclusive upper bound YYYY-MM-DD. |
+| `dry_run` | `boolean` | no | True | Preview only (default true). |
+| `names` | `string` | no | — | Comma-separated exact entry names (SIGIL:name or name). |
+| `path` | `string` | **sí** | — | Project root, .arqux dir or brain.cortex path. |
+| `section` | `string` | no | — | Filter by section id (e.g. '$7'). |
+| `sigil` | `string` | no | — | Filter by sigil (e.g. 'AUD'). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante (gate interno); auditor solo lectura
+
+---
+
+### `cortex.brain.stats`
+
+Report brain size and entry distribution: bytes and entries per section, counts per sigil, oldest entry per family, and archive candidates by age (age_days) and family size (max_entries).
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `age_days` | `integer` | no | 30 | Age threshold for archive candidates. |
+| `max_entries` | `integer` | no | 200 | Family size threshold for archive candidates. |
+| `path` | `string` | **sí** | — | Project root, .arqux dir or brain.cortex path. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
 
 ### `cortex.checkpoint`
 
@@ -652,6 +699,8 @@ List entries in a .cortex file, optionally filtered. Filters: section/sigil para
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `date_from` | `string` | no | — | Inclusive lower bound YYYY-MM-DD over date/updated/closed/created. |
+| `date_to` | `string` | no | — | Inclusive upper bound YYYY-MM-DD. |
 | `format` | `string` | no | hcortex | Output format: cortex (raw entry strings, canal I), hcortex (parsed dicts, canal E) or compact (one raw entry per line). |
 | `limit` | `integer` | no | 50 | Max entries per page. |
 | `offset` | `integer` | no | 0 | Entries to skip before the page. |
@@ -786,6 +835,49 @@ Returns scored entries and elevation candidates.
 
 ---
 
+### `cortex.learn.consolidate`
+
+Atomically consolidate LNG lessons into one self-contained KNW. The agent supplies name, content and source_lng (the semantic grouping is the agent's judgement). dry_run=True (default) returns plan + coverage + preview_hash; apply needs the hash. Writes KNW and removes sources in ONE atomic operation with post-write verification and rollback; optional archive_to copies the sources to a historical file first.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `apply` | `boolean` | no | False | Apply the consolidation (default dry-run). |
+| `archive_to` | `string` | no | — | Optional historical .cortex path for the sources. |
+| `confirm_hash` | `string` | no | — | preview_hash from a reviewed dry-run. |
+| `content` | `string` | **sí** | — | Self-contained KNW content authored by the agent. |
+| `name` | `string` | **sí** | — | Target KNW entry name. |
+| `path` | `string` | **sí** | — | Project root. |
+| `section` | `string` | no | — | Target section (default the KNOWLEDGE section). |
+| `source_lng` | `string` | **sí** | — | Comma-separated LNG names to consolidate. |
+| `topic` | `string` | no | — | Optional KNW topic (defaults to name). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante solo con `--apply`; lectura permite auditor
+
+---
+
+### `cortex.learn.coverage`
+
+Omission report for a consolidation: given the target KNW content (or knw_name) and source LNG names, list ticket ids, dates, numbers, handler names, paths and distinctive terms present in each source but absent from the target. No semantic verdict.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `content` | `string` | no | — | Target KNW text to check. |
+| `knw_name` | `string` | no | — | Existing KNW name (used when content is absent). |
+| `path` | `string` | **sí** | — | Project root. |
+| `source_lng` | `string` | **sí** | — | Comma-separated source lesson names. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `cortex.learn.elevate`
 
 Elevate a learning candidate (SES->LNG or LNG->KNW).
@@ -804,6 +896,28 @@ Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante solo con `--apply`; lectura permite auditor
+
+---
+
+### `cortex.learn.inventory`
+
+Compact, paginated inventory of a sigil family (default LNG) with normalized fields and deterministic hints (ticket references, superseded flags via status, Jaccard overlap pairs). Respects a character budget (max_chars, default 30000) and reports next_page.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `max_chars` | `integer` | no | 30000 |  |
+| `offset` | `integer` | no | — | Canonical continuation cursor (takes precedence over page). |
+| `overlap_threshold` | `number` | no | 0.35 |  |
+| `page` | `integer` | no | 1 |  |
+| `page_size` | `integer` | no | 30 |  |
+| `path` | `string` | **sí** | — | Project root. |
+| `sigil` | `string` | no | LNG |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -855,6 +969,7 @@ Read and parse a .cortex file. mode='cortex' (default) returns raw CORTEX entrie
 | `mode` | `string` | no | cortex | Output format: cortex (raw dict, canal I) or hcortex (markdown, canal E). |
 | `offset` | `integer` | no | — | Char offset for pagination window (default 0). |
 | `path` | `string` | **sí** | — | REQUIRED. Path to the .cortex file to read (e.g. /ws/PROY/.arqux/brain.cortex). |
+| `profile` | `string` | no | — | HCORTEX reading profile for mode='hcortex'. WORK (default) omits every P3-P5 entry; FULL projects the complete content. |
 | `section` | `string` | no | — | Optional section filter (e.g. '$5' or '5'). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -885,11 +1000,12 @@ Return the definition of a CORTEX sigil (name, type, risk, layer, description). 
 
 ### `cortex.render`
 
-Render a .cortex file to HCORTEX READ markdown.
+Render a .cortex file to HCORTEX READ markdown. profile=FULL projects the complete content.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `path` | `string` | **sí** | — |  |
+| `profile` | `string` | no | — | HCORTEX reading profile. WORK (default) omits every P3-P5 entry; FULL projects the complete content. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -1041,6 +1157,25 @@ Append an evidence entry to the brain's PULSE section.
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+## Governance
+
+### `governance.integrity.check`
+
+Compare governance files (.arqux cycles, blueprints, manifests, identities, skills, issues, brain) with the integrity registry and report files changed, missing or created outside the handlers. baseline=true (re)builds the registry; after that every governed write refreshes its entry automatically. Channel-agnostic: it detects native edits by any agent or tool.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `baseline` | `boolean` | no | False | Build/refresh the registry from current files (mutating). |
+| `path` | `string` | no | — | Project root or .arqux directory. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante solo con `--baseline`; lectura permite auditor
 
 ---
 
@@ -1660,6 +1795,72 @@ Discover available handlers classified by module, filtered by tier (NANO|LITE|FU
 
 ---
 
+## Secret
+
+### `secret.exec_env`
+
+Return the authenticated agent/execution binding for the agent's shell, so a terminal can run `arqux vault exec` without self-declaring identity. Never returns credential values or executes a command; policy still gates the exec.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.list`
+
+List project credential metadata from the plaintext index: names, timestamps, tags, expiry/disabled state and counts. Never returns values or value hashes and never loads the master key. Read-only portal surface.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `limit` | `integer` | no | — | Max entries per page. |
+| `offset` | `integer` | no | 0 | Entries to skip. |
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.policy`
+
+Read active vault policy rules and explain one agent/key/action/binary decision. Returns policy metadata and denial reasons, never credential values. Read-only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `action` | `string` | no | exec | exec, request or reveal. |
+| `agent` | `string` | no | — | Actor to evaluate; defaults to ctx. |
+| `binary` | `string` | no | — | Binary for an exec decision. |
+| `key` | `string` | no | — | Credential name to evaluate. |
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.verify`
+
+Verify the project vault from the plaintext index: policy presence, usage integrity and index readability. Never decrypts or returns values; deep cryptographic verification runs in the CLI. Read-only portal surface.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ## Sesiones
 
 ### `session.bootstrap`
@@ -1697,6 +1898,28 @@ Close the session bound to this execution (or the explicit session_ref) and writ
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `session.compact`
+
+Fold a range of CLOSED SES entries into one stage SES entry that preserves BLPs, tasks, decisions, gaps and native timelog references. Rejects open sessions. dry_run=True (default) returns a draft summary and preview_hash; apply needs the hash and writes the stage entry + removes the sources atomically.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `apply` | `boolean` | no | False |  |
+| `confirm_hash` | `string` | no | — | preview_hash from a reviewed dry-run. |
+| `from_session` | `string` | **sí** | — | First session (e.g. SES016). |
+| `name` | `string` | no | — | Stage entry name (default SES<from>_<to>). |
+| `path` | `string` | **sí** | — | Project root. |
+| `summary` | `string` | no | — | Agent-authored stage summary (draft is returned in dry-run). |
+| `to_session` | `string` | **sí** | — | Last session (e.g. SES039). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante solo con `--apply`; lectura permite auditor
 
 ---
 
@@ -2151,6 +2374,24 @@ Read a task (CORTEX or HCORTEX format).
 
 ---
 
+### `task.reopen`
+
+Reverse a done/cancelled task back to open. Requires a reason; the owning cycle must be open (a closed cycle is immutable). Records NOTE + PULSE task_reopen.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Path to project root. Defaults to cwd. |
+| `reason` | `string` | **sí** | — |  |
+| `task_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
 ### `task.run`
 
 Run a governed task: verify preconditions, execute procedure steps, mark complete or fail (BLP-010 meta-handler). Supports dry_run mode.
@@ -2374,6 +2615,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-03 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-10 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 
