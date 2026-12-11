@@ -26,12 +26,39 @@ from pathlib import Path
 
 from ...concurrency import reentrant_file_lock
 from ...constants import PERMISSION_DENIED
+from ...cortex.reader import cortex_structure_problems
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext, PermissionDenied
 from ...state import cortex_read
 
 _TRUE_STRINGS = {"true", "1", "yes", "on"}
 _FALSE_STRINGS = {"false", "0", "no", "off", ""}
+
+
+def _parse_backup(path: Path) -> tuple[dict, str]:
+    """Validate a backup copy and return ``(parsed, validation)``.
+
+    The strict codec rejects content outside sections (S005), which is fatal
+    for legal ArqUX artifacts such as a sectionless vault policy. Recovery
+    must not be blocked by a format the rest of the system reads and writes:
+    when the codec refuses, fall back to ArqUX's own section-agnostic
+    structural scanner (parser authority, see ``cortex.reader``).
+    """
+    try:
+        return cortex_read(path), "codec"
+    except FileNotFoundError:
+        raise
+    except Exception as codec_exc:  # noqa: BLE001
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ValueError(f"cannot read backup as UTF-8 text: {exc}") from exc
+        problems = cortex_structure_problems(text)
+        if problems:
+            raise ValueError(
+                f"{codec_exc}; native structure check failed: {problems[0]}"
+            ) from codec_exc
+        return {"sections": []}, "structural"
 
 
 def _mtime(path: Path) -> str:
@@ -170,7 +197,7 @@ def restore_backup_handler(
     # Preview validation — no lock needed, nothing mutates. The apply
     # path re-validates the staged bytes inside the lock.
     try:
-        parsed = cortex_read(bak)
+        parsed, validation = _parse_backup(bak)
     except FileNotFoundError:
         return CortexOUT.error(f"backup not found: {bak}", code="NOT_FOUND")
     except Exception as exc:  # noqa: BLE001
@@ -193,6 +220,7 @@ def restore_backup_handler(
         "source_sha256": source_sha256,
         "source_sections": len(parsed.get("sections", [])),
         "source_entries": entry_count,
+        "source_validation": validation,
         "target_exists": target.exists(),
         "target_bytes": target.stat().st_size if target.exists() else None,
     }
@@ -270,7 +298,7 @@ def restore_backup_handler(
                 #    exact content that will land on the target.
                 shutil.copy2(bak, tmp_restore)
                 try:
-                    staged = cortex_read(tmp_restore)
+                    staged, staged_validation = _parse_backup(Path(tmp_restore))
                 except Exception as exc:  # noqa: BLE001
                     return CortexOUT.error(
                         f"backup is not parseable as CORTEX, restore aborted: {exc}",
@@ -336,6 +364,7 @@ def restore_backup_handler(
                 "rotated_to": rotated_to,
                 "source_sha256": locked_sha256,
                 "source_entries": staged_entries,
+                "source_validation": staged_validation,
             }
             if rotation_warning:
                 fields["warning"] = rotation_warning

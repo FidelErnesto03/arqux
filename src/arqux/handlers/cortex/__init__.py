@@ -36,6 +36,14 @@ from .learning import (
     record_lesson_handler,
     record_lesson_handler_legacy,
 )
+from .maintenance import (
+    archive_handler,
+    brain_stats_handler,
+    compact_sessions_handler,
+    consolidate_handler,
+    coverage_handler,
+    inventory_handler,
+)
 from .migrate import migrate_handler
 from .patch import patch_handler
 from .read_write import (
@@ -68,6 +76,12 @@ __all__ = [
     "setup_plantuml_handler",
     "learn_scan_handler",
     "learn_elevate_handler",
+    "inventory_handler",
+    "coverage_handler",
+    "consolidate_handler",
+    "archive_handler",
+    "brain_stats_handler",
+    "compact_sessions_handler",
     "ref_handler",
     "format_handler",
     "gc_handler",
@@ -513,6 +527,8 @@ handler_schemas = [
                 },
                 "limit": {"type": "integer", "default": 50, "description": "Max entries per page."},
                 "offset": {"type": "integer", "default": 0, "description": "Entries to skip before the page."},
+                "date_from": {"type": "string", "description": "Inclusive lower bound YYYY-MM-DD over date/updated/closed/created."},
+                "date_to": {"type": "string", "description": "Inclusive upper bound YYYY-MM-DD."},
             },
             "required": ["path"],
         },
@@ -621,6 +637,147 @@ handler_schemas = [
                 "path": {"type": "string", "description": "Path to project root."},
             },
             "required": ["content"],
+        },
+    },
+    {
+        "name": "cortex.archive",
+        "fn": archive_handler,
+        "description": (
+            "Move a selection of entries to an integral historical .cortex "
+            "file and remove them from the brain, in one governed operation. "
+            "At least one filter is required. dry_run=True (default) returns "
+            "the plan, per-entry sha256 and preview_hash; apply needs "
+            "dry_run=False plus confirm_hash. The archive copy is verified "
+            "(per-entry sha256) BEFORE the brain is touched; any failure "
+            "leaves the brain identical. Writes one AUD:archive event."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root, .arqux dir or brain.cortex path."},
+                "section": {"type": "string", "description": "Filter by section id (e.g. '$7')."},
+                "sigil": {"type": "string", "description": "Filter by sigil (e.g. 'AUD')."},
+                "names": {"type": "string", "description": "Comma-separated exact entry names (SIGIL:name or name)."},
+                "date_from": {"type": "string", "description": "Inclusive lower bound YYYY-MM-DD over date/updated/closed."},
+                "date_to": {"type": "string", "description": "Inclusive upper bound YYYY-MM-DD."},
+                "archive_to": {"type": "string", "description": "Historical .cortex path (default .arqux/archive/brain-<date>.cortex)."},
+                "dry_run": {"type": "boolean", "default": True, "description": "Preview only (default true)."},
+                "confirm_hash": {"type": "string", "description": "preview_hash from a reviewed dry-run; required to apply."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "cortex.brain.stats",
+        "fn": brain_stats_handler,
+        "description": (
+            "Report brain size and entry distribution: bytes and entries per "
+            "section, counts per sigil, oldest entry per family, and archive "
+            "candidates by age (age_days) and family size (max_entries)."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root, .arqux dir or brain.cortex path."},
+                "age_days": {"type": "integer", "default": 30, "description": "Age threshold for archive candidates."},
+                "max_entries": {"type": "integer", "default": 200, "description": "Family size threshold for archive candidates."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "cortex.learn.inventory",
+        "fn": inventory_handler,
+        "description": (
+            "Compact, paginated inventory of a sigil family (default LNG) with "
+            "normalized fields and deterministic hints (ticket references, "
+            "superseded flags via status, Jaccard overlap pairs). Respects a "
+            "character budget (max_chars, default 30000) and reports next_page."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root."},
+                "sigil": {"type": "string", "default": "LNG"},
+                "page": {"type": "integer", "default": 1},
+                "page_size": {"type": "integer", "default": 30},
+                "offset": {"type": "integer", "description": "Canonical continuation cursor (takes precedence over page)."},
+                "overlap_threshold": {"type": "number", "default": 0.35},
+                "max_chars": {"type": "integer", "default": 30000},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "cortex.learn.coverage",
+        "fn": coverage_handler,
+        "description": (
+            "Omission report for a consolidation: given the target KNW content "
+            "(or knw_name) and source LNG names, list ticket ids, dates, "
+            "numbers, handler names, paths and distinctive terms present in "
+            "each source but absent from the target. No semantic verdict."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root."},
+                "content": {"type": "string", "description": "Target KNW text to check."},
+                "knw_name": {"type": "string", "description": "Existing KNW name (used when content is absent)."},
+                "source_lng": {"type": "string", "description": "Comma-separated source lesson names."},
+            },
+            "required": ["path", "source_lng"],
+        },
+    },
+    {
+        "name": "cortex.learn.consolidate",
+        "fn": consolidate_handler,
+        "description": (
+            "Atomically consolidate LNG lessons into one self-contained KNW. "
+            "The agent supplies name, content and source_lng (the semantic "
+            "grouping is the agent's judgement). dry_run=True (default) returns "
+            "plan + coverage + preview_hash; apply needs the hash. Writes KNW "
+            "and removes sources in ONE atomic operation with post-write "
+            "verification and rollback; optional archive_to copies the sources "
+            "to a historical file first."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root."},
+                "name": {"type": "string", "description": "Target KNW entry name."},
+                "content": {"type": "string", "description": "Self-contained KNW content authored by the agent."},
+                "topic": {"type": "string", "description": "Optional KNW topic (defaults to name)."},
+                "section": {"type": "string", "description": "Target section (default the KNOWLEDGE section)."},
+                "source_lng": {"type": "string", "description": "Comma-separated LNG names to consolidate."},
+                "archive_to": {"type": "string", "description": "Optional historical .cortex path for the sources."},
+                "apply": {"type": "boolean", "default": False, "description": "Apply the consolidation (default dry-run)."},
+                "confirm_hash": {"type": "string", "description": "preview_hash from a reviewed dry-run."},
+            },
+            "required": ["path", "name", "content", "source_lng"],
+        },
+    },
+    {
+        "name": "session.compact",
+        "fn": compact_sessions_handler,
+        "description": (
+            "Fold a range of CLOSED SES entries into one stage SES entry that "
+            "preserves BLPs, tasks, decisions, gaps and native timelog "
+            "references. Rejects open sessions. dry_run=True (default) returns "
+            "a draft summary and preview_hash; apply needs the hash and writes "
+            "the stage entry + removes the sources atomically."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root."},
+                "from_session": {"type": "string", "description": "First session (e.g. SES016)."},
+                "to_session": {"type": "string", "description": "Last session (e.g. SES039)."},
+                "name": {"type": "string", "description": "Stage entry name (default SES<from>_<to>)."},
+                "summary": {"type": "string", "description": "Agent-authored stage summary (draft is returned in dry-run)."},
+                "apply": {"type": "boolean", "default": False},
+                "confirm_hash": {"type": "string", "description": "preview_hash from a reviewed dry-run."},
+            },
+            "required": ["path", "from_session", "to_session"],
         },
     },
 ]

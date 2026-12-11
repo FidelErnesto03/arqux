@@ -341,6 +341,29 @@ def cortex_write(
     # Parse content to dict using ArqUX reader.
     doc = cortex_to_dict(content)
 
+    # Fail-closed loss gate (issue
+    # 2026-12-10-cortex-write-trunca-silenciosamente-cortex-sin-s): entries or
+    # comments outside any section have no representation in the model, so
+    # regenerating the document would silently delete them — the exact vector
+    # that reduced a 356-byte vault-policy to 42 bytes while reporting ok.
+    # Applies to every .cortex artifact, not only brains.
+    unplaced = doc.get("unplaced") or {}
+    lost_entries = int(unplaced.get("entries") or 0)
+    lost_comments = int(unplaced.get("comments") or 0)
+    if (lost_entries or lost_comments) and not force:
+        return {
+            "path": path,
+            "error": (
+                f"Content is lossy: {lost_entries} entry(ies) and "
+                f"{lost_comments} comment(s) sit outside any section and would "
+                f"be dropped. Use force=True to override."
+            ),
+            "diagnostics": [
+                f"[E_LOSS] unplaced_entries={lost_entries} "
+                f"unplaced_comments={lost_comments}"
+            ],
+        }
+
     # Optional validation via CODEC-CORTEX (if available).
     # T-027: brain-level validation applies to BRAINS only (see
     # _read_and_mutate below for rationale).

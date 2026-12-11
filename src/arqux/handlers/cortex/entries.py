@@ -83,6 +83,30 @@ def entry_get_handler(
         return CortexOUT.error(str(exc), code="READ_ERROR")
 
     entries = result.get("entries", [])
+    if not entries:
+        # An archived entry must not disappear silently: return NOT_FOUND with
+        # a pointer to the historical file that holds it.
+        try:
+            from ...constants import ARQUX_DIR
+            from .maintenance import find_archived_pointer
+
+            target = Path(path).resolve()
+            project_root = (
+                target.parent.parent
+                if target.parent.name == ARQUX_DIR
+                else target.parent
+            )
+            pointer = find_archived_pointer(project_root, selector)
+        except Exception:  # noqa: BLE001 — pointer lookup is best-effort
+            pointer = None
+        if pointer:
+            return CortexOUT.error(
+                f"entry not found in {path}: archived at {pointer['path']} "
+                f"({pointer['sigil']}:{pointer['name']})",
+                code="NOT_FOUND",
+                archived=pointer,
+            )
+
     if format == "cortex":
         # Render each entry as a raw CORTEX entry string.
         entries_out = [_entry_to_cortex(e) for e in entries]
@@ -697,6 +721,18 @@ def _parse_list_selector(selector: str) -> tuple[str | None, str | None, str | N
     )
 
 
+def _entry_day(entry: dict[str, Any]) -> str:
+    """Best-effort YYYY-MM-DD for date filtering (date/updated/closed/created)."""
+    value = entry.get("value")
+    if not isinstance(value, dict):
+        return ""
+    for key in ("date", "updated", "closed", "created", "last_turn"):
+        raw = str(value.get(key) or "").strip()
+        if raw:
+            return raw[:10]
+    return ""
+
+
 def entry_list_handler(
     path: str,
     *,
@@ -707,6 +743,8 @@ def entry_list_handler(
     format: str = "hcortex",
     limit: int | None = None,
     offset: int = 0,
+    date_from: str | None = None,
+    date_to: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """List entries in a .cortex file, optionally filtered by section or sigil.
@@ -782,6 +820,18 @@ def entry_list_handler(
             if q in name or q in sig or q in val_str:
                 filtered.append(e)
         entries = filtered
+    if date_from or date_to:
+        filtered = []
+        for e in entries:
+            day = _entry_day(e)
+            if not day:
+                continue
+            if date_from and day < date_from:
+                continue
+            if date_to and day > date_to:
+                continue
+            filtered.append(e)
+        entries = filtered
     total = len(entries)
     page = entries[offset_i : offset_i + limit_i]
     next_offset = offset_i + limit_i if offset_i + limit_i < total else None
@@ -796,6 +846,7 @@ def entry_list_handler(
     # which constraints were actually applied.
     filter_fields: dict[str, Any] = {
         "section": section, "sigil": sigil, "selector": selector, "query": query,
+        "date_from": date_from, "date_to": date_to,
     }
 
     if format == "compact":

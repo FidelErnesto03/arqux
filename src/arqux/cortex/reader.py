@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["cortex_to_dict"]
+__all__ = ["cortex_structure_problems", "cortex_to_dict"]
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +92,13 @@ def _balanced_quotes(text: str) -> bool:
 
 @dataclass
 class _FallbackState:
-    """Accumulators threaded through the regex fallback scanner."""
+    """Accumulators threaded through the regex fallback scanner.
+
+    ``unplaced_entries``/``unplaced_comments`` count content the model cannot
+    represent (entries/comments outside any section). They are the loss signal
+    that lets writers refuse a truncating round-trip: issue
+    2026-12-10-cortex-write-trunca-silenciosamente-cortex-sin-s.
+    """
 
     glossary_comments: list[str] = field(default_factory=list)
     glossary_symbols: list[dict[str, Any]] = field(default_factory=list)
@@ -102,6 +108,8 @@ class _FallbackState:
     sections: list[dict[str, Any]] = field(default_factory=list)
     current_section: dict[str, Any] | None = None
     current_comments: list[str] = field(default_factory=list)
+    unplaced_entries: int = 0
+    unplaced_comments: int = 0
 
 
 def _open_section(st: _FallbackState, m: re.Match[str]) -> None:
@@ -138,6 +146,11 @@ def _open_section(st: _FallbackState, m: re.Match[str]) -> None:
             st.current_section["comments"].extend(st.current_comments)
             if st.current_section not in st.sections:
                 st.sections.append(st.current_section)
+    else:
+        # Comments before the first numbered section have no home in the
+        # model and would be dropped by the writer — count them as loss.
+        st.unplaced_comments += len(st.current_comments)
+        st.current_comments = []
 
     st.current_section = {
         "id": sid,
@@ -250,6 +263,9 @@ def _finalise_fallback(st: _FallbackState) -> None:
             st.glossary_comments.extend(st.current_comments)
         elif st.sections:
             st.sections[-1]["comments"].extend(st.current_comments)
+        else:
+            # No section at all: these comments would be dropped on rewrite.
+            st.unplaced_comments += len(st.current_comments)
 
     # T-024: glossary entries at end-of-input round-trip as symbols
     if st.current_section is not None and st.current_section.get("id") == "$0":
@@ -308,9 +324,14 @@ def _parse_fallback(text: str) -> dict:
             i += 1
             continue
 
-        # Multi-line entry start:  SIGIL:name{
+        # Multi-line entry start:  SIGIL:name{  — an entry outside any section
+        # has no home in the model; count it instead of dropping it silently.
         m = _ENTRY_START_RE.match(stripped)
-        if m and st.current_section is not None:
+        if m:
+            if st.current_section is None:
+                st.unplaced_entries += 1
+                i += 1
+                continue
             body, i = _scan_multiline_entry(lines, i, stripped, m)
             _append_multiline_entry(st, m.group("sigil"), m.group("name"), body)
             continue
@@ -329,6 +350,13 @@ def _parse_fallback(text: str) -> dict:
             "declarations": st.glossary_declarations,
         },
         "sections": st.sections,
+        # Content the model cannot represent. Callers that regenerate the
+        # document MUST refuse the write unless this is zero (or explicit
+        # force): otherwise entries outside sections vanish silently.
+        "unplaced": {
+            "entries": st.unplaced_entries,
+            "comments": st.unplaced_comments,
+        },
     }
 
 
@@ -475,8 +503,51 @@ def cortex_to_dict(text: str) -> dict:
         return {
             "glossary": {"header": "$0", "comments": [], "symbols": []},
             "sections": [],
+            "unplaced": {"entries": 0, "comments": 0},
         }
 
     # ARQUX's own parser is the single authority (CODEC-CORTEX is a
     # convention, not an implementation — see reader module docstring).
     return _parse_fallback(text)
+
+
+def cortex_structure_problems(text: str) -> list[str]:
+    """Return the lines of *text* that no CORTEX construct can explain.
+
+    Section-agnostic structural check used by recovery paths
+    (``cortex.restore_backup``) for artifacts the strict codec rejects but
+    ArqUX considers well-formed — e.g. sectionless policy files such as
+    ``EXPERTA/.arqux/vault-policy.cortex`` (issue
+    2026-12-10-cortex-write-trunca-silenciosamente-cortex-sin-s).
+
+    Every non-blank line must be a comment, a section header, a ``$0:format``
+    declaration or an entry (single- or multi-line, consumed with the same
+    brace/quote-aware scanner the parser uses). An empty list means the text
+    is structurally CORTEX.
+    """
+    if not isinstance(text, str):
+        raise ValueError(f"Expected str, got {type(text).__name__}")
+
+    problems: list[str] = []
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if not stripped:
+            i += 1
+            continue
+        if (
+            _COMMENT_RE.match(stripped)
+            or _FORMAT_DECL_RE.match(stripped)
+            or _SECTION_RE.match(stripped)
+            or _GSIG_RE.match(stripped)
+        ):
+            i += 1
+            continue
+        m = _ENTRY_START_RE.match(stripped)
+        if m:
+            _body, i = _scan_multiline_entry(lines, i, stripped, m)
+            continue
+        problems.append(f"line {i + 1}: unrecognized content {stripped[:60]!r}")
+        i += 1
+    return problems

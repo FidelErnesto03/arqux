@@ -193,6 +193,18 @@ def checkpoint_handler(
             code="INVALID_ARGS",
         )
 
+    # A checkpoint written from prose carries no working memory. Accepting it
+    # kept the PREVIOUS fcs/obj, signed the entry with the new session and
+    # reported verified=true — silent corruption (issue 2026-12-09, SES034).
+    recognized = [k for k in ("fcs", "obj", "tasks", "state", "last_turn") if k in parts]
+    if not recognized:
+        return CortexOUT.error(
+            "content has none of the recognized keys (fcs, obj, tasks, state, "
+            "last_turn) — refusing to write prose over WRK:current",
+            code="INVALID_ARGS",
+            received=sorted(parts)[:10],
+        )
+
     # GRADIENT-12: WRK:current lives in ACTIVE_CONTEXT — resolve by title,
     # not a hard-coded slot ($9 legacy / $7 canon).
     ac_section = crud_section_id_for_title(brain_path, "ACTIVE_CONTEXT", fallback="$7")
