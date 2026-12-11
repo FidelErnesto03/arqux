@@ -16,6 +16,31 @@ const b64url = s => {
   return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
 };
 const isPlantumlLang = lang => /^(plantuml|puml|uml)$/i.test(String(lang||'').trim());
+/* HTML comments are not content: hide them outside code fences, including
+ * multi-line comments and the BLP section markers. Inside fences the text is
+ * preserved verbatim (and escaped later), so a diagram can contain comments. */
+const stripComments = src => {
+  const out = []; let fence = false, comment = false;
+  for (const line of String(src||'').split('\n')) {
+    if (/^\s*```/.test(line)) { fence = !fence; out.push(line); continue; }
+    if (fence) { out.push(line); continue; }
+    let text = line;
+    if (comment) {
+      const end = text.indexOf('-->');
+      if (end < 0) { out.push(''); continue; }
+      text = text.slice(end + 3); comment = false;
+    }
+    while (true) {
+      const start = text.indexOf('<!--');
+      if (start < 0) break;
+      const end = text.indexOf('-->', start + 4);
+      if (end < 0) { text = text.slice(0, start); comment = true; break; }
+      text = text.slice(0, start) + text.slice(end + 3);
+    }
+    out.push(text);
+  }
+  return out.join('\n');
+};
 const slug = (s, used) => {
   let base = String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64) || 'sec';
@@ -25,7 +50,7 @@ const slug = (s, used) => {
   return id;
 };
 export function md(src){
-  const lines = String(src||'').split('\n');
+  const lines = stripComments(src).split('\n');
   let html='', i=0, inCode=false, fenceLang='', fenceBuf=[], list=null, table=null, pumlN=0;
   const used = new Set();
   const closeBlocks=()=>{ if(list){html+=`</${list}>`;list=null} if(table){html+='</table>';table=null} };

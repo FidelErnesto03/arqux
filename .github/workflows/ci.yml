@@ -142,3 +142,24 @@ jobs:
       - name: Ruff check
         run: |
           uv run ruff check src/ tests/
+
+  ui-prototype:
+    # El prototipo del workbench se sirve desde dist/: construir antes de
+    # testear y tratar un dist ausente/desincronizado como fallo, no como
+    # skip (issue 2026-12-09-pendientes-de-verificacion-de-consistencia-ui-da).
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/internal/arqux-workspace-ui/C1-A-visual-v031
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docs/internal/arqux-workspace-ui/C1-A-visual-v031/package-lock.json
+      - name: Install UI dependencies
+        run: npm ci
+      - name: Build and test the workbench UI
+        run: npm test

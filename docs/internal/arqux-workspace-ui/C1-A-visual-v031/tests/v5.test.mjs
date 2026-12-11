@@ -11,6 +11,20 @@ test('null/invalid counts are unknown, zero remains zero',()=>{const s=copy();s.
 test('reject explicitly foreign project scope and malformed payload',()=>{const s=copy();s.tasks[0].project='OTHER';assert.throws(()=>normalizeSnapshot(s),/scope/);assert.throws(()=>normalizeSnapshot({}),/envelope/)});
 test('live data replaces snapshot, authorized same-origin GET, never mutation',async()=>{const live=copy();live.live=true;live.generated_at='2026-11-28T18:00:00Z';live.cycles=[{id:'CYCLE-19',status:'open'}];live.tasks=[];live.blps=[];live.blpDetail={};const n=await readSnapshot('test-token',async(url,opts)=>{assert.equal(url,'/api/snapshot');assert.equal(opts.method,'GET');assert.equal(opts.headers['X-Arqux-Token'],'test-token');assert.equal(opts.redirect,'error');assert.equal(opts.cache,'no-store');return{ok:true,json:async()=>({ok:true,data:live})}});assert.equal(n.cycles[0].id,'CYCLE-19');assert.equal(n.blps.length,0);assert.equal(n.live,true)});
 test('authentication and invalid live envelope fail closed',async()=>{await assert.rejects(readSnapshot('bad',async()=>({ok:false,status:401})),/401/);await assert.rejects(readSnapshot('x',async()=>({ok:true,json:async()=>({ok:true,data:copy()})})),/invalid live/);await assert.rejects(readSnapshot('',()=>{throw Error('must not call')}),/401/)});
+test('cycle navigation exposes an explicit selector and live drill for ARQUX',()=>{
+  const app=fs.readFileSync(new URL('../src/v5/app.mjs',import.meta.url),'utf8');
+  const css=fs.readFileSync(new URL('../styles/workbench-v5.css',import.meta.url),'utf8');
+  // The track can clip/wrap; a selector guarantees access to every cycle.
+  assert.match(app,/data-cycle-select="1"/);
+  assert.match(app,/cycleList\.map\(c=>`<option value=/);
+  assert.match(app,/\$\{cycleList\.length\} ciclos/);
+  // ARQUX must load its live cycles/BLPs too (snapshot is stale by design).
+  assert.doesNotMatch(app,/\$\{!SCOPED\[p\.id\]&&p\.id!=='ARQUX'/);
+  assert.match(app,/if\(token&&!SCOPED\[p\.id\]&&!DRILLING\.has\(p\.id\)/);
+  // The track must wrap to all cycles instead of a fixed 9-column clip.
+  assert.match(css,/\.cycletrack\{position:relative;padding-right:34px;display:grid;grid-template-columns:repeat\(auto-fit/);
+});
+
 test('strict scripts, no storage and no external runtime transport',()=>{const h=fs.readFileSync(new URL('../workbench.html',import.meta.url),'utf8');const s=fs.readFileSync(new URL('../src/v5/app.mjs',import.meta.url),'utf8');assert.match(h,/script-src 'self';/);assert.match(h,/connect-src 'none'/);assert.doesNotMatch(h,/<script(?![^>]*\bsrc=)/);assert.doesNotMatch(s,/localStorage|sessionStorage|indexedDB|document\.cookie|eval\(/)});
 
 /* BLP-008: scoped drill, artifact reads, markdown sanitizer, no mutation. */
