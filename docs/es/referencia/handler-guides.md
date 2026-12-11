@@ -139,6 +139,8 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `secret.exec_env` | FULL | credenciales_vault |
 | `secret.list` | FULL | credenciales_vault |
 | `secret.policy` | FULL | credenciales_vault |
+| `secret.policy.get` | FULL | credenciales_vault |
+| `secret.policy.list` | FULL | credenciales_vault |
 | `secret.verify` | FULL | credenciales_vault |
 | `session.bootstrap` | NANO | sesion_boot, lecciones |
 | `session.close` | FULL | cerrar_sesion |

@@ -264,7 +264,7 @@ def test_handlers_metadata_only_and_no_key(env, monkeypatch) -> None:
     vault.set_secret(root, "TEST_A", "one")
     out = vault_handlers.secret_list(path=str(root), ctx=env.gov_ctx)
     assert out.profile == "OUT-WORK", out.to_text()
-    assert out.fields["schema_version"] == 1
+    assert out.fields["schema_version"] == 2
     assert out.fields["entries"][0]["name"] == "TEST_A"
     assert "value" not in json.dumps(out.fields)
     assert "one" not in json.dumps(out.fields)
@@ -516,7 +516,7 @@ def test_metadata_read_allowed_by_explicit_rule(env) -> None:
     ctx = PermissionContext(agent_id="test-executor", role=ROLE_EXECUTOR)
     out = vault_handlers.secret_list(path=str(root), ctx=ctx)
     assert out.profile != "OUT-ERROR"
-    assert out.fields["schema_version"] == 1
+    assert out.fields["schema_version"] == 2
 
 
 def test_exec_env_returns_binding(env) -> None:
@@ -789,7 +789,7 @@ def test_portal_bridge_dispatches_secret_list(env) -> None:
     vault.init_vault(root)
     vault.set_secret(root, "TEST_A", "one")
     fields = _dispatch("secret_list", {"path": root.name}, str(env.ws_root), env.gov_ctx)
-    assert fields["schema_version"] == 1
+    assert fields["schema_version"] == 2
     assert fields["project"] == root.name
     assert fields["entries"][0]["name"] == "TEST_A"
     assert "value" not in json.dumps(fields)

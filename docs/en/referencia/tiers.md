@@ -118,6 +118,8 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `secret.exec_env` | secret | FULL | todos (lectura) |
 | `secret.list` | secret | FULL | todos (lectura) |
 | `secret.policy` | secret | FULL | todos (lectura) |
+| `secret.policy.get` | secret | FULL | todos (lectura) |
+| `secret.policy.list` | secret | FULL | todos (lectura) |
 | `secret.verify` | secret | FULL | todos (lectura) |
 | `session.bootstrap` | session | NANO | governor+executor (auditor: solo lectura/dry-run) |
 | `session.close` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |

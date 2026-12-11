@@ -180,6 +180,27 @@ SIGIL_CACHE: dict[str, dict[str, Any]] = {
         "layer": "Working",
         "description": "Learning thresholds",
     },
+    "GTE": {
+        "name": "gate",
+        "type": "attrs",
+        "risk": "H",
+        "layer": "Prefrontal",
+        "description": "Mutation gate",
+    },
+    "RUL": {
+        "name": "rule",
+        "type": "attrs",
+        "risk": "H",
+        "layer": "Prefrontal",
+        "description": "Executable enforce rule",
+    },
+    "GRT": {
+        "name": "grant",
+        "type": "attrs",
+        "risk": "H",
+        "layer": "Prefrontal",
+        "description": "Explicit Architect grant",
+    },
     # --- Glossary declaration sigil ---
     "GSIG": {
         "name": "glossary_sigil",

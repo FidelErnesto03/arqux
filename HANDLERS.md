@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-10
 
 # Referencia de handlers MCP
 
-Total: **137** handlers en 21 dominios.
+Total: **139** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -36,7 +36,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
-- [Secret](#secret) — 4 handlers
+- [Secret](#secret) — 6 handlers
 - [Sesiones](#sesiones) — 10 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
@@ -1847,6 +1847,34 @@ Read active vault policy rules and explain one agent/key/action/binary decision.
 
 ---
 
+### `secret.policy.get`
+
+Read vault-policy.cortex as structured rules plus revision and presence. Read-only, metadata only, never credential values.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.policy.list`
+
+List active vault policy rules with count and revision. Read-only, metadata only, never credential values.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `secret.verify`
 
 Verify the project vault from the plaintext index: policy presence, usage integrity and index readability. Never decrypts or returns values; deep cryptographic verification runs in the CLI. Read-only portal surface.
@@ -2615,6 +2643,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-10 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-11 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

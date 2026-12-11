@@ -1705,30 +1705,72 @@ def vault_init(path: str | None, reinit_empty: bool):
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
+@vault.command("migrate")
+@click.option("--path", default=None, help="Project root.")
+def vault_migrate(path: str | None):
+    """Migrate legacy single-value entries to the typed v2 shape (idempotent)."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_migrate, root)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
 @vault.command("set")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--stdin", "from_stdin", is_flag=True, help="Read the value from stdin.")
-@click.option("--from-env", "env_var", default=None, help="Read the value from this env var.")
+@click.option("--kind", default="token", help="Credential kind (token, user_password, client_secret, private_key, connection_string).")
+@click.option("--stdin", "from_stdin", is_flag=True, help="Read the token value from stdin.")
+@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read typed fields as a JSON object from stdin.")
+@click.option("--from-env", "env_var", default=None, help="Read the token value from this env var.")
+@click.option("--env-map", "env_maps", multiple=True, help="FIELD=ENV_VAR mapping (repeatable).")
 @click.option("--note", default="", help="Non-secret note.")
 @click.option("--tag", "tags", multiple=True, help="Non-secret tag (repeatable).")
 @click.option("--rotation-days", default=None, type=int, help="Rotation hint in days.")
 @click.option("--expires-at", default="", help="Expiry date YYYY-MM-DD.")
-def vault_set(key: str, path, from_stdin, env_var, note, tags, rotation_days, expires_at):
-    """Add or update a credential (TTY; value never in argv)."""
+def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_maps,
+              note, tags, rotation_days, expires_at):
+    """Add or update a credential (TTY; values never in argv)."""
     import getpass
+    import json as _json
     import os
 
+    from .vault import CREDENTIAL_KINDS
+
     root = _vault_root(path)
-    if env_var:
+    fields = None
+    value = None
+    if from_stdin_json:
+        try:
+            fields = _json.loads(sys.stdin.read() or "{}")
+        except ValueError as exc:
+            raise click.ClickException(f"invalid JSON fields: {exc}") from exc
+        if not isinstance(fields, dict):
+            raise click.ClickException("--stdin-json expects a JSON object")
+    elif kind != "token":
+        spec = CREDENTIAL_KINDS.get(kind)
+        if spec is None:
+            raise click.ClickException(f"unknown kind {kind!r}")
+        fields = {}
+        for field in spec["required"] + spec["optional"]:
+            entered = getpass.getpass(f"{field} for {key}: ")
+            if entered or field in spec["required"]:
+                fields[field] = entered
+    elif env_var:
         value = os.environ.get(env_var, "")
     elif from_stdin:
         value = sys.stdin.read().rstrip("\n")
     else:
         value = getpass.getpass(f"Value for {key}: ")
-    _vault_call(_vault_set, root, key, value, note=note, tags=list(tags),
+    env_map = {}
+    for item in env_maps:
+        field, sep, env_name = item.partition("=")
+        if sep and field and env_name:
+            env_map[field.strip()] = env_name.strip()
+    _vault_call(_vault_set, root, key, value, kind=kind, fields=fields,
+                env_map=env_map or None, note=note, tags=list(tags),
                 rotation_days=rotation_days, expires_at=expires_at)
-    click.echo(f"secret.set ok name={key}")
+    click.echo(f"secret.set ok name={key} kind={kind}")
 
 
 @vault.command("list")
@@ -1873,9 +1915,99 @@ def vault_verify(path: str | None):
         raise SystemExit(1)
 
 
+@vault.group("grant")
+def vault_grant():
+    """Explicit Architect grants (TTY; precedence over allowlists)."""
+
+
+@vault_grant.command("add")
+@click.argument("credential")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--agent", required=True, help="Agent allowed to use the credential.")
+@click.option("--purpose", required=True, help="Why the grant exists.")
+@click.option("--ttl-minutes", default=60, type=int, help="Grant lifetime in minutes.")
+@click.option("--execution", default="", help="Bind to this execution key (optional).")
+@click.option("--binary", default="", help="Absolute binary this grant may use (optional).")
+def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, binary):
+    """Create a grant for one project credential."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_add_grant, root, credential, agent, purpose=purpose,
+                         ttl_minutes=ttl_minutes, execution=execution, binary=binary)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@vault_grant.command("revoke")
+@click.argument("grant_id")
+@click.option("--path", default=None, help="Project root.")
+def vault_grant_revoke(grant_id, path):
+    """Revoke one grant by id."""
+    import json as _json
+
+    root = _vault_root(path)
+    result = _vault_call(_vault_revoke_grant, root, grant_id)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@vault_grant.command("list")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--all", "include_revoked", is_flag=True, help="Include revoked/expired grants.")
+def vault_grant_list(path, include_revoked):
+    """List active grants (metadata only; no values)."""
+    import json as _json
+
+    root = _vault_root(path)
+    grants = _vault_call(_vault_list_grants, root, include_revoked=include_revoked)
+    click.echo(_json.dumps(grants, ensure_ascii=False, indent=2))
+
+
 @vault.group("policy")
 def vault_policy():
-    """Policy inspection (read-only)."""
+    """Policy inspection and governed editing."""
+
+
+@vault_policy.command("get")
+@click.option("--path", default=None, help="Project root.")
+def vault_policy_get(path: str | None):
+    """Print the policy rules and revision (read-only)."""
+    import json as _json
+
+    root = _vault_root(path)
+    document = _vault_call(_vault_read_policy_document, root)
+    click.echo(_json.dumps(document, ensure_ascii=False, indent=2))
+
+
+@vault_policy.command("diff")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--file", "file_path", required=True, help="Candidate policy file to compare.")
+def vault_policy_diff(path: str | None, file_path: str):
+    """Show a unified diff between the live policy and a candidate file."""
+    import difflib
+
+    root = _vault_root(path)
+    from .vault import policy_path
+
+    current = policy_path(root).read_text(encoding="utf-8") if policy_path(root).exists() else ""
+    candidate = Path(file_path).read_text(encoding="utf-8")
+    diff = difflib.unified_diff(current.splitlines(), candidate.splitlines(),
+                                fromfile="live", tofile=file_path, lineterm="")
+    click.echo("\n".join(diff))
+
+
+@vault_policy.command("edit")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--file", "file_path", default=None, help="New policy content (else stdin).")
+@click.option("--expected-revision", default="", help="Reject if the live policy changed.")
+def vault_policy_edit(path: str | None, file_path: str | None, expected_revision: str):
+    """Validate and write a new policy (TTY; optimistic concurrency)."""
+    import json as _json
+
+    root = _vault_root(path)
+    content = Path(file_path).read_text(encoding="utf-8") if file_path else sys.stdin.read()
+    result = _vault_call(_vault_update_policy, root, content,
+                         expected_revision=expected_revision)
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
 @vault_policy.command("check")
@@ -1977,6 +2109,42 @@ def _vault_init(*args, **kwargs):
     from .vault import init_vault
 
     return init_vault(*args, **kwargs)
+
+
+def _vault_migrate(*args, **kwargs):
+    from .vault import migrate_vault
+
+    return migrate_vault(*args, **kwargs)
+
+
+def _vault_add_grant(*args, **kwargs):
+    from .vault import add_grant
+
+    return add_grant(*args, **kwargs)
+
+
+def _vault_revoke_grant(*args, **kwargs):
+    from .vault import revoke_grant
+
+    return revoke_grant(*args, **kwargs)
+
+
+def _vault_list_grants(*args, **kwargs):
+    from .vault import list_grants
+
+    return list_grants(*args, **kwargs)
+
+
+def _vault_update_policy(*args, **kwargs):
+    from .vault import update_policy
+
+    return update_policy(*args, **kwargs)
+
+
+def _vault_read_policy_document(*args, **kwargs):
+    from .vault import read_policy_document
+
+    return read_policy_document(*args, **kwargs)
 
 
 def _vault_add_policy_rule(*args, **kwargs):

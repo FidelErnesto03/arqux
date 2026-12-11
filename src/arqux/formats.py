@@ -400,6 +400,12 @@ _SIGIL_DEFS: list[dict[str, str]] = [
     {"sigil": "KNW", "name": "knowledge",    "type": "attrs",     "risk": "B", "layer": "Semantic",     "desc": "Stable or promoted knowledge"},
     {"sigil": "DOM", "name": "domain",       "type": "attrs",     "risk": "B", "layer": "Semantic",     "desc": "Project/scope descriptor"},
     {"sigil": "ERR", "name": "error",        "type": "attrs",     "risk": "M", "layer": "Prefrontal",   "desc": "Concurrency / state info"},
+    {"sigil": "THR", "name": "threshold",    "type": "attrs",     "risk": "M", "layer": "Working",      "desc": "Learning thresholds"},
+    {"sigil": "POL", "name": "policy",       "type": "attrs",     "risk": "M", "layer": "Working",      "desc": "Learning policy"},
+    {"sigil": "PRT", "name": "protected",    "type": "attrs",     "risk": "H", "layer": "Prefrontal",   "desc": "Protected targets"},
+    {"sigil": "GTE", "name": "gate",         "type": "attrs",     "risk": "H", "layer": "Prefrontal",   "desc": "Mutation gate"},
+    {"sigil": "RUL", "name": "rule",         "type": "attrs",     "risk": "H", "layer": "Prefrontal",   "desc": "Executable enforce rule"},
+    {"sigil": "GRT", "name": "grant",        "type": "attrs",     "risk": "H", "layer": "Prefrontal",   "desc": "Explicit Architect grant"},
     {"sigil": "DESC","name": "description",  "type": "cuerpo",    "risk": "B", "layer": "Semantic",     "desc": "Structured textual description"},
 ]
 

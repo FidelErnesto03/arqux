@@ -20,6 +20,7 @@ from ..vault import (
     policy_path,
     read_index,
     read_metadata_allowed,
+    read_policy_document,
     usage_cortex_path,
 )
 
@@ -93,7 +94,8 @@ def secret_list(
         row["actions"] = ["request", "reveal_cli"]
     return CortexOUT.work(
         f"secret.list ok entries={len(page)}",
-        schema_version=1,
+        schema_version=2,
+        compatible_schema_versions=[1, 2],
         project=root.name,
         total=total,
         returned=len(page),
@@ -260,6 +262,62 @@ def secret_policy(
     )
 
 
+def secret_policy_get(
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Read the vault policy as structured metadata plus its revision."""
+    root = _root(path)
+    if root is None:
+        return CortexOUT.error("no governed project found", code="VAULT_PROJECT_MISMATCH")
+    if not _metadata_allowed(root, ctx):
+        return CortexOUT.error(
+            "read_metadata is required for this identity",
+            code="VAULT_METADATA_DENIED",
+        )
+    try:
+        document = read_policy_document(root)
+    except VaultError as exc:
+        return CortexOUT.error(exc.message, code=exc.code)
+    return CortexOUT.work(
+        "secret.policy.get ok",
+        schema_version=1,
+        project=root.name,
+        source="vault-policy.cortex",
+        **document,
+    )
+
+
+def secret_policy_list(
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """List the active policy rules (metadata only, no values)."""
+    root = _root(path)
+    if root is None:
+        return CortexOUT.error("no governed project found", code="VAULT_PROJECT_MISMATCH")
+    if not _metadata_allowed(root, ctx):
+        return CortexOUT.error(
+            "read_metadata is required for this identity",
+            code="VAULT_METADATA_DENIED",
+        )
+    try:
+        document = read_policy_document(root)
+    except VaultError as exc:
+        return CortexOUT.error(exc.message, code=exc.code)
+    rules = document.get("rules", [])
+    return CortexOUT.work(
+        f"secret.policy.list ok rules={len(rules)}",
+        schema_version=1,
+        project=root.name,
+        source="vault-policy.cortex",
+        revision=document.get("revision"),
+        present=document.get("present"),
+        rules=rules,
+        count=len(rules),
+    )
+
+
 handler_schemas = [
     {
         "name": "secret.list",
@@ -323,6 +381,34 @@ handler_schemas = [
                 "action": {"type": "string", "default": "exec", "description": "exec, request or reveal."},
                 "key": {"type": "string", "description": "Credential name to evaluate."},
                 "binary": {"type": "string", "description": "Binary for an exec decision."},
+            },
+        },
+    },
+    {
+        "name": "secret.policy.get",
+        "fn": secret_policy_get,
+        "description": (
+            "Read vault-policy.cortex as structured rules plus revision and presence. "
+            "Read-only, metadata only, never credential values."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+            },
+        },
+    },
+    {
+        "name": "secret.policy.list",
+        "fn": secret_policy_list,
+        "description": (
+            "List active vault policy rules with count and revision. "
+            "Read-only, metadata only, never credential values."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root. Defaults to cwd."},
             },
         },
     },

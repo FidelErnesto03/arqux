@@ -24,7 +24,7 @@ IDN:comms{
 name:"ArqUX Comms — comunicación Telegram (extensión MCP)", purpose:"Dar a ArqUX y a sus agentes comunicación externa por Telegram (envío y recepción) sin tocar el core. Local-first, egress opt-in, allowlist estricta.", trigger:"El Arquitecto pide notificar/avisar por Telegram, leer mensajes entrantes, o montar comunicación externa para agentes."
 }
 
-DESC:prose_1{body:"`arqux-comms` es un servidor MCP stdio (proceso aparte, patrón `arqux-voice`)\ncon 5 tools sobre la Bot API de Telegram. NO modifica el core ni su\npresupuesto de 137 handlers. Recepción por long-polling (`getUpdates`), sin\nendpoint público."}
+DESC:prose_1{body:"`arqux-comms` es un servidor MCP stdio (proceso aparte, patrón `arqux-voice`)\ncon 5 tools sobre la Bot API de Telegram. NO modifica el core ni su\npresupuesto de 139 handlers. Recepción por long-polling (`getUpdates`), sin\nendpoint público."}
 
 $2: §2: MOUNT
 DESC:prose_2{body:"```json\n{\"mcpServers\": {\"arqux-comms\":\n  {\"command\": \"arqux\", \"args\": [\"comms-serve\"],\n   \"environment\": {\"ARQUX_COMMS_EGRESS\": \"off\"}}}}\n```\n\nRequiere `pip install \"arqux[comms]\"`. Verifica con `arqux comms-doctor`."}
@@ -47,4 +47,4 @@ $6: §6: TROUBLESHOOTING
 DESC:prose_5{body:"| síntoma                 | acción                                                 |\n|-------------------------|--------------------------------------------------------|\n| egress_disabled         | export ARQUX_COMMS_EGRESS=on (autorizado)              |\n| destination_not_allowed | añadir el chat_id a ARQUX_COMMS_ALLOWLIST              |\n| no llegan mensajes      | allowlist vacía o chat no permitido; revisar offset   |\n| 429 rate-limit          | backoff automático; reducir frecuencia                 |\n| no_token                | definir ARQUX_COMMS_TELEGRAM_TOKEN                     |"}
 
 $7: §7: GOBERNANZA
-DESC:prose_6{body:"Construida en BLP-017 (CYCLE-12). No toca el core (137 handlers). Criterios de\nHeimdall incorporados (token, egress, allowlist, entrada como dato). El bridge\na gobernanza (evidence/identity) es local y **OFF por defecto**."}
+DESC:prose_6{body:"Construida en BLP-017 (CYCLE-12). No toca el core (139 handlers). Criterios de\nHeimdall incorporados (token, egress, allowlist, entrada como dato). El bridge\na gobernanza (evidence/identity) es local y **OFF por defecto**."}

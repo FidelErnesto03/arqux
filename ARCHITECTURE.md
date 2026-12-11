@@ -52,7 +52,7 @@ ArqUX es una capa de gobernanza para equipos de agentes IA. Se sitúa entre el u
 │  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8 · indicators 5   │
-│  governance 1 · secret 4                                 │
+│  governance 1 · secret 6                                 │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼

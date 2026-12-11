@@ -21,7 +21,7 @@
 [![Tests](https://img.shields.io/badge/tests-3742-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20solo%20lectura-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-137-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-139-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
 
 [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 

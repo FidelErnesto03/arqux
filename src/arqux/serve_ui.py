@@ -139,6 +139,9 @@ READ_ALLOWLIST: dict[str, str] = {
     # BLP-009: project credential metadata, read-only for the portal.
     "secret_list": "secret.list",
     "secret_verify": "secret.verify",
+    # BLP-010: policy metadata/read; editing uses a same-site POST, not here.
+    "secret_policy_get": "secret.policy.get",
+    "secret_policy_list": "secret.policy.list",
     "identity_contract": "__identity_contract__",  # curated contract: agent_id only
     "identity_relations": "__identity_relations__",  # participation + contract edges
     "loop_list": "loop.list",
@@ -1402,6 +1405,9 @@ def _secret_write_payload(
                 root,
                 name,
                 value,
+                kind=data.get("kind"),
+                fields=data.get("fields") if isinstance(data.get("fields"), dict) else None,
+                env_map=data.get("env_map") if isinstance(data.get("env_map"), dict) else None,
                 note=str(data.get("note") or ""),
                 tags=tags,
                 rotation_days=data.get("rotation_days"),
@@ -1412,6 +1418,86 @@ def _secret_write_payload(
     except VaultError as exc:
         raise _LockError(f"{exc.code}: {exc.message}") from exc
     return {"project": root.name, "name": name, "action": action}
+
+
+def _project_root_for_portal(workspace: Path, data: dict[str, Any]) -> Path:
+    project = str(data.get("project") or "").strip()
+    if not project:
+        raise _LockError("project is required")
+    raw_root = _workspace_path(project, workspace)
+    if raw_root is None:
+        raise _LockError("project is required")
+    root = Path(raw_root)
+    if root == workspace.resolve() or not root.is_dir():
+        raise _LockError(f"project {project!r} is not a project directory")
+    if not (root / ARQUX_DIR / "vault" / "vault.enc").is_file():
+        raise _LockError(f"vault is not initialized in {root.name}")
+    return root
+
+
+def _secret_policy_update_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Human same-site policy write; validates schema and revision."""
+    import difflib
+
+    from .vault import VaultError, policy_path, update_policy
+
+    root = _project_root_for_portal(workspace, data)
+    content = data.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise _LockError("content must be the full policy text")
+    current_path = policy_path(root)
+    current = current_path.read_text(encoding="utf-8") if current_path.exists() else ""
+    diff = list(
+        difflib.unified_diff(
+            current.splitlines(), content.splitlines(),
+            fromfile="vault-policy.cortex", tofile="candidate", lineterm="",
+        )
+    )[:200]
+    try:
+        result = update_policy(
+            root,
+            content,
+            expected_revision=str(data.get("expected_revision") or ""),
+            actor="portal",
+            require_tty=False,
+        )
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "project": root.name,
+        "revision": result["revision"],
+        "previous_revision": result["previous_revision"],
+        "rules": len(result["rules"]),
+        "diff": diff,
+    }
+
+
+def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Human same-site grant creation; audited, never touches values."""
+    from .vault import VaultError, add_grant
+
+    root = _project_root_for_portal(workspace, data)
+    try:
+        grant = add_grant(
+            root,
+            str(data.get("credential") or ""),
+            str(data.get("agent") or ""),
+            purpose=str(data.get("purpose") or ""),
+            ttl_minutes=data.get("ttl_minutes") or 60,
+            execution=str(data.get("execution") or ""),
+            binary=str(data.get("binary") or ""),
+            actor="portal",
+            require_tty=False,
+        )
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "project": root.name,
+        "id": grant["id"],
+        "credential": grant["credential"],
+        "agent": grant["agent"],
+        "expires_at": grant["expires_at"],
+    }
 
 
 def _portal_context(workspace: Path) -> PermissionContext:
@@ -1773,6 +1859,36 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _secret_remove(self) -> None:
             return self._secret_write("remove")
 
+        def _secret_governed_write(self, payload_fn) -> None:
+            """Same auth/same-site/body gate for policy and grant writes."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 262144:
+                return self._json(413, {"error": "body too large or empty"})
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            try:
+                result = payload_fn(state.workspace, data)
+            except _LockError as exc:
+                return self._json(400, {"error": "vault-write-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — bounded local error, never a value
+                return self._json(500, {"error": "vault-write-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
+        def _secret_policy_update(self) -> None:
+            return self._secret_governed_write(_secret_policy_update_payload)
+
+        def _secret_grant(self) -> None:
+            return self._secret_governed_write(_secret_grant_payload)
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
             if route == "/api/portal-state":
@@ -1781,6 +1897,10 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._secret_set()
             if route == "/api/secret_remove":
                 return self._secret_remove()
+            if route == "/api/secret_policy_update":
+                return self._secret_policy_update()
+            if route == "/api/secret_grant":
+                return self._secret_grant()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
             if route == "/api/cortex_entry_update":

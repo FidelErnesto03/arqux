@@ -142,6 +142,57 @@ usuario puede leer la clave; la política es cooperativa. No hay aislamiento
 por usuario/contenedor en este alcance. La rotación es local: no revoca el
 secreto en el sistema externo.
 
+## Credenciales tipadas (v2)
+
+Cada credencial declara su forma y guarda todos sus campos cifrados en la misma entrada:
+
+| `kind` | Campos |
+|---|---|
+| `token` | `token` |
+| `user_password` | `username`, `password` |
+| `client_secret` | `client_id`, `client_secret` |
+| `private_key` | `private_key`, `passphrase?` |
+| `connection_string` | `dsn` |
+
+El índice (`vault.index`, `schema_version=2`) expone `kind` y **nombres** de campos; nunca valores. `secret.list` mantiene compatibilidad de lectura con v1 (`compatible_schema_versions=[1,2]`).
+
+```bash
+# Campos por stdin JSON (los valores no viajan por argv)
+arqux vault set JIRA --kind user_password --stdin-json <<'JSON'
+{"username": "alfred", "password": "..."}
+JSON
+
+# Mapeo explícito de campos a variables de entorno para exec
+arqux vault set JIRA --kind user_password --stdin-json \
+  --env-map username=JIRA_USER --env-map password=JIRA_PASS <<'JSON'
+{"username": "alfred", "password": "..."}
+JSON
+
+arqux vault exec --only JIRA_ -- some-command
+```
+
+## Grants explícitos
+
+Un grant del Arquitecto autoriza el uso de una credencial del proyecto y prevalece sobre la allowlist de agente/clave/cuota. Está ligado a proyecto+credencial+agente+ejecución+propósito+TTL y, opcionalmente, a un binario absoluto; queda auditado sin valores.
+
+```bash
+arqux vault grant add JIRA --agent alfred --purpose "cargar horas" --ttl-minutes 60
+arqux vault grant list
+arqux vault grant revoke GRT-...
+```
+
+Precedencia: **invariantes > grant > guardarraíles de política > deny**. El grant nunca autoriza shells (`sh`, `bash`, `env`, `xargs`, `find -exec`), no salta la allowlist de binarios, ni reactiva `disabled`, ni extiende `expires_at`, ni evita auditoría/tamper/0600. Desde la app se crea por `POST /api/secret_grant` (humano same-site).
+
+## Política observable y editable
+
+- `secret.policy.get` / `secret.policy.list`: lectura estructurada con `revision`, sin valores; requieren governor/auditor o `read_metadata`.
+- CLI: `arqux vault policy get`, `diff --file`, `edit --file` (TTY, `--expected-revision`).
+- Portal: `POST /api/secret_policy_update` con `content`, `expected_revision` y `diff`; valida esquema, escribe atómico y audita `vault_policy_change`. Política inválida, tampereada o con revisión obsoleta falla cerrado.
+
+## Migración
+
+`arqux vault migrate` convierte entradas legacy (`value`) a `kind=token`/`fields.token` de forma idempotente, rota `.bak` y deja el índice en `schema_version=2`. La versión del sobre cifrado y su AAD no cambian (compatibilidad BLP-009).
+
 <!-- DOC-FOOT -->
 <hr>
 <p align="center"><sub>ArqUX 1.0.0 · verified 2026-12-10 · <a href="../../../docs/es/README.md">documentation index</a></sub></p>
