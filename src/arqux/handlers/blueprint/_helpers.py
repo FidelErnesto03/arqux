@@ -198,9 +198,18 @@ def _atomic_persist(path: Path, content: str, *, lock: bool = True) -> str:
 
     path = Path(path)
     data = content.encode("utf-8")
+    before_sha = (
+        hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    )
 
     if not lock:
         path.write_bytes(data)
+        try:
+            from ...integrity import record_governance_write
+
+            record_governance_write(path, previous_sha256=before_sha)
+        except Exception:  # noqa: BLE001 — integrity never blocks the write
+            pass
         return hashlib.sha256(data).hexdigest()
 
     lock_path = path.with_name(path.name + ".lock")
@@ -218,6 +227,13 @@ def _atomic_persist(path: Path, content: str, *, lock: bool = True) -> str:
             with suppress(OSError):
                 os.unlink(tmp_name)
             raise
+
+    try:
+        from ...integrity import record_governance_write
+
+        record_governance_write(path, previous_sha256=before_sha)
+    except Exception:  # noqa: BLE001 — integrity never blocks the write
+        pass
 
     return hashlib.sha256(data).hexdigest()
 
@@ -545,6 +561,38 @@ def _read_quality_gates(fm: dict[str, Any]) -> dict[str, bool] | None:
     if len(gates) == len(QUALITY_GATES) - 1 and LEARNING_GATE not in gates:
         gates[LEARNING_GATE] = False
     return gates if len(gates) == len(QUALITY_GATES) else None
+
+
+def _read_quality_gates_section(body: str) -> dict[str, bool] | None:
+    """Read quality gates from §18 markdown table (✅/☐)."""
+    sec = _section(body, 18)
+    if not sec:
+        return None
+    gates: dict[str, bool] = {}
+    for name in QUALITY_GATES:
+        m = re.search(rf"\|\s*{re.escape(name)}\s*\|\s*(✅|☐|true|false)\s*\|", sec, re.IGNORECASE)
+        if not m:
+            continue
+        gates[name] = m.group(1) in ("✅", "true", "True")
+    return gates if len(gates) == len(QUALITY_GATES) else None
+
+
+def _render_quality_gates_section(gates: dict[str, bool]) -> str:
+    rows = ["| Compuerta | Estado |", "|---|---|"]
+    for name in QUALITY_GATES:
+        rows.append(f"| {name} | {'✅' if gates.get(name) else '☐'} |")
+    return "\n".join(rows)
+
+
+def _sync_quality_gates_section(body: str, gates: dict[str, bool]) -> str:
+    """Replace §18 table with gates state. No-op if section/table missing."""
+    sec = _section(body, 18)
+    if not sec or "| Compuerta | Estado |" not in sec:
+        return body
+    new_table = _render_quality_gates_section(gates)
+    pattern = r"\| Compuerta \| Estado \|[\s\S]*?(?=\n<!-- /BLP:18 -->|\n>\s*Todas|\n\n<!-- /BLP:18 -->|\Z)"
+    new_sec = re.sub(pattern, new_table + "\n", sec, count=1)
+    return body.replace(sec, new_sec) if new_sec != sec else body
 
 
 def _section(body: str, number: int) -> str:

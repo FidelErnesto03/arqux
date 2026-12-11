@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import stat
 from pathlib import Path
+from typing import Any
 
 from ...constants import (
     BLUEPRINTS_DIR,
@@ -64,9 +65,10 @@ def read_blueprint(
     format: str = "hcortex",
     path: str | None = None,
     cycle: str | None = None,
+    lint: bool = False,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
-    """Read a full Blueprint."""
+    """Read a full Blueprint; ``lint=True`` adds the one-call structural lint."""
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
@@ -109,11 +111,17 @@ def read_blueprint(
     if not str(fm.get("cycle", "")).strip() and bp_path.parent.name == BLUEPRINTS_DIR:
         fm["cycle"] = bp_path.parent.parent.name
 
+    extra: dict[str, Any] = {}
+    if lint:
+        from ._lint import blueprint_lint
+
+        extra["lint"] = blueprint_lint(bp_path, fm, body, root)
+
     if format == "cortex":
         cortex_body = f"BLP:{bp_id}{{status:{fm.get('status','')}, cycle:{fm.get('cycle','')}, governor:{fm.get('governor','')}"
-        return CortexOUT.work(cortex_body, **fm)
+        return CortexOUT.work(cortex_body, **fm, **extra)
     else:
-        return CortexOUT.work(body, **fm)
+        return CortexOUT.work(body, **fm, **extra)
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +150,7 @@ def list_blueprints(
     if not cycles_base.exists():
         return CortexOUT.work("no blueprints yet", blueprints=[])
 
-    all_bps = []
+    all_bps: list[tuple[dict[str, Any], str]] = []
     for cdir in sorted(cycles_base.iterdir()):
         if not cdir.is_dir():
             continue
@@ -170,10 +178,31 @@ def list_blueprints(
                 "executor": fm.get("executor", ""),
                 "verification_loop": fm.get("verification_loop", 0),
             }
+            # A file living under one cycle but declaring another is the source
+            # of duplicated (cycle,id) rows (issue 2026-12-09). Surface it on
+            # the row without touching the file — closed BLPs are legacy.
+            if entry["cycle"] != cdir.name:
+                entry["cycle_mismatch"] = True
+                entry["directory_cycle"] = cdir.name
             raw_status = str(fm.get("status", "")).strip().lower()
             if raw_status != bp_status:
                 entry["raw_status"] = raw_status
-            all_bps.append(entry)
+            all_bps.append((entry, str(bp_file.relative_to(root))))
+
+    # One row per (cycle,id): the frontmatter cycle is authoritative, so two
+    # files can collide. Report the collision explicitly instead of inflating
+    # the inventory (indicators and the drill already deduplicate).
+    unique: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    duplicates: list[dict[str, str]] = []
+    for entry, rel in all_bps:
+        key = (str(entry.get("cycle") or ""), str(entry.get("id") or ""))
+        if key in seen:
+            duplicates.append({"cycle": key[0], "id": key[1], "file": rel})
+            continue
+        seen.add(key)
+        unique.append(entry)
+    all_bps = unique
 
     try:
         offset_i = int(offset)
@@ -201,4 +230,6 @@ def list_blueprints(
         returned=len(page),
         offset=offset_i,
         next_offset=next_offset,
+        duplicates_count=len(duplicates),
+        duplicates=duplicates,
     )

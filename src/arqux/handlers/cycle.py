@@ -1099,6 +1099,9 @@ def _seal_cycle(cdir: Path) -> str | None:
         lines.append(f'HSH:{name}{{file:"{rel}", sha256:"{digest}"}}')
 
     (cdir / "seal.cortex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(cdir / "seal.cortex")
     return root_hash
 
 
@@ -1605,6 +1608,7 @@ def read_cycle(
     cycle_id: str,
     *,
     path: str | None = None,
+    lint: bool = False,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Read a cycle's MANIFEST.md (frontmatter + body + sections) — read-only."""
@@ -1656,22 +1660,30 @@ def read_cycle(
     for objective in objectives:
         objective["blps"] = by_objective.get(objective["id"], [])
 
-    return CortexOUT.work(
-        f"cycle.read ok id={cycle_id}",
-        cycle_id=cycle_id,
-        status=str(frontmatter.get("status", "")),
-        frontmatter=frontmatter,
-        body=body,
-        sections=sections,
-        markers_ok=markers_ok,
-        objectives=objectives,
-        blueprints=[
+    lint_data = None
+    if lint:
+        from .blueprint._lint import cycle_lint
+
+        lint_data = cycle_lint(cdir, mf)
+
+    fields: dict[str, Any] = {
+        "cycle_id": cycle_id,
+        "status": str(frontmatter.get("status", "")),
+        "frontmatter": frontmatter,
+        "body": body,
+        "sections": sections,
+        "markers_ok": markers_ok,
+        "objectives": objectives,
+        "blueprints": [
             {"id": r["id"], "status": r["status"], "objective": r.get("objective", "")}
             for r in bp_rows
         ],
-        undirected_blps=[r["id"] for r in bp_rows if not r.get("objective")],
-        path=str(mf),
-    )
+        "undirected_blps": [r["id"] for r in bp_rows if not r.get("objective")],
+        "path": str(mf),
+    }
+    if lint_data is not None:
+        fields["lint"] = lint_data
+    return CortexOUT.work(f"cycle.read ok id={cycle_id}", **fields)
 
 
 def _read_quality_gates_from_manifest(manifest_text: str) -> dict[str, bool]:
@@ -1749,6 +1761,6 @@ handler_schemas = [
     {"name": "cycle.reopen", "fn": reopen_cycle, "description": "Reopen a closed cycle so its manifest can be amended.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["cycle_id"]}},
     {"name": "cycle.synthesize", "fn": synthesize_cycle, "description": "GUIDE MODE: returns next_section (section_id, template, pending_markers, format_contract — the exact markdown shape the lifecycle requires) plus sections_pending; $6/$7 are auto-populated by reconcile and §9 carries the quality gates. Write ONE section per call via cycle.update(section=N). Bulk $1..$9 content still writes for compatibility but is DEPRECATED (CONTENT_DEPRECATED).", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "content": {"type": "string", "description": "Deprecated bulk $N:{...} sections. Prefer cycle.update(section=N) per section."}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
     {"name": "cycle.update", "fn": update_cycle_section, "description": "Write ONE MANIFEST.md section deterministically (BLP parity): replaces the body inside its <!-- CYCLE:N --> markers (or under its ## §N: header), refuses marker literals/section headers in the content, re-checks marker parity/balance, and persists atomically under the manifest lock. Content is the section BODY only.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "section": {"type": "integer", "description": "Section number 1..9 (accepts '§N'/'$N')."}, "content": {"type": "string", "description": "Section body (no ## §N: header, no CYCLE markers)."}, "path": {"type": "string"}}, "required": ["cycle_id", "section", "content"]}},
-    {"name": "cycle.read", "fn": read_cycle, "description": "Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
+    {"name": "cycle.read", "fn": read_cycle, "description": "Read a cycle's MANIFEST.md: frontmatter, body, per-section content and marker balance — read-only. lint=true adds sections/markers/placeholders/gates/blueprint counts in one call.", "input_schema": {"type": "object", "properties": {"cycle_id": {"type": "string"}, "lint": {"type": "boolean", "default": False, "description": "Add the one-call structural lint (read-only)."}, "path": {"type": "string"}}, "required": ["cycle_id"]}},
 ]
 

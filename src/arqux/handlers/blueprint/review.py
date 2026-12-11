@@ -398,6 +398,18 @@ def certify_criterion(
 
 _NOTE_LINE_RE = re.compile(r"^\s*>")
 
+# Any marker-like opener (`<!-- BLP:`, `<!--- /BLP:`, …). Evidence and reason
+# are written verbatim into the body, so a literal citation of a marker would
+# unbalance the BLP structure and block every later blueprint.update.
+_MARKER_LIKE_RE = re.compile(r"<!(?=-+\s*/?\s*BLP\s*:)", re.IGNORECASE)
+
+
+def _neutralize_markers(text: str | None) -> str | None:
+    """Escape marker-like sequences so a citation cannot alter BLP structure."""
+    if not text:
+        return text
+    return _MARKER_LIKE_RE.sub("&lt;!", text)
+
 
 def _supersede_fail_notes(body: str, ac_line: str, ts: str) -> str:
     """Stamp the FAIL notes under an AC line as superseded (E-2074).
@@ -434,6 +446,8 @@ def ac_blueprint(
     cycle: str | None = None,
 ) -> CortexOUT:
     """Verify one AC in §12. Fail triggers auto re-delegate (max 3)."""
+    evidence = _neutralize_markers(evidence)
+    reason = _neutralize_markers(reason)
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")

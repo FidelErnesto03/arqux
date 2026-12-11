@@ -468,8 +468,12 @@ def context_set(
     becomes real (CYCLE-14 / BLP-001). It locates the workspace from *path*
     (or CWD), resolves the target project from meta-brain.cortex, validates it
     has a brain.cortex, opens or re-attaches the session identity bound to this
-    execution, and stores a lightweight context entry in the workspace's
-    ``.arqux/context.cortex``.
+    execution, writes the per-execution context document, and refreshes
+    ``WRK:current`` in the workspace meta-brain.
+
+    The legacy ``.arqux/context.cortex`` slot is retired (GRADIENT-12) and is
+    not written here: it was shared by every client and never proved which
+    execution was working.
 
     Args:
         intent: ``new`` (default) opens or recovers this execution's session;

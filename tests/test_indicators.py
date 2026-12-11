@@ -111,15 +111,24 @@ def test_drift_signals_carry_human_contract(arqux_env, monkeypatch):
     assert by_id["L-02"]["severity"] == "decision"
     assert "CYCLE-CLOSED" in by_id["L-02"]["summary"]
     assert "CYCLE-01" in by_id["L-02"]["summary"]
-    assert by_id["L-03"]["severity"] == "false-positive"
-    assert "índice de proyectos" in by_id["L-03"]["summary"]
+    assert by_id["L-03"]["severity"] == "warning"
+    assert "REGISTRY" in by_id["L-03"]["summary"]
     assert "projects.cortex" in by_id["L-03"]["technical_detail"]
-    assert by_id["L-03"]["action"].startswith("Nada")
-    assert by_id["L-03"]["owner"] == "product"
+    assert by_id["L-03"]["action"].startswith("Registrar")
+    assert by_id["L-03"]["owner"] == "governor"
 
 
 def test_indicators_workspace_on_read_allowlist():
     assert READ_ALLOWLIST.get("indicators_workspace") == "indicators.workspace"
+
+
+def test_workspace_status_reports_live_registry(arqux_env):
+    """issue 2026-12-09: health must read REGISTRY, not retired projects_index."""
+    from arqux.handlers.workspace import status
+
+    fields = _out_fields(status(path=str(arqux_env.ws_root)))
+    assert fields["projects_index"] is True
+    assert fields["registry_projects"] >= 1
 
 
 def test_collect_workspace_requires_brain_cortex_for_nested_projects(

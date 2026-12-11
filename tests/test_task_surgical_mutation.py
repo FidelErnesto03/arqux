@@ -10,6 +10,7 @@ parse→serialize→render round-trip in between.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,14 @@ def test_appended_section_reparses() -> None:
     assert any("blocked by upstream" in n for n in body["note"])
 
 
+def test_wrk_attr_reads_status_without_rewriting() -> None:
+    from arqux.core.task_mutate import wrk_attr
+
+    assert wrk_attr(TASK_TEXT, "T-001", "status") == "open"
+    assert wrk_attr(TASK_TEXT, "T-999", "status") == "open"  # legacy single entry
+    assert wrk_attr("no wrk here", "T-001", "status", "missing") == "missing"
+
+
 # ---------------------------------------------------------------------------
 # End-to-end: handlers write surgically
 # ---------------------------------------------------------------------------
@@ -179,5 +188,123 @@ def test_claim_complete_fail_round_trip(
         text = _task_file(project_dir).read_text(encoding="utf-8")
         assert 'status:"done"' in text
         assert 'AUD:evidence{text:"hecho y verificado"}' in text
+    finally:
+        os.chdir(cwd)
+
+
+# ---------------------------------------------------------------------------
+# task.reopen (issue 2026-12-06)
+# ---------------------------------------------------------------------------
+
+
+def test_reopen_reverses_done_task(
+    workspace_root: Path, governor_ctx, executor_ctx
+) -> None:
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        task.claim_task(task_id="T-001", ctx=executor_ctx)
+        task.complete_task(task_id="T-001", evidence="done", ctx=executor_ctx)
+
+        result = task.reopen_task(
+            task_id="T-001", reason="closed over the wrong state", ctx=governor_ctx
+        )
+        assert result.profile == "OUT-WORK", result.to_text()
+        assert result.fields["status"] == "open"
+        assert result.fields["previous_status"] == "done"
+
+        text = _task_file(project_dir).read_text(encoding="utf-8")
+        assert 'status:"open"' in text
+        assert "reopen: closed over the wrong state" in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_reopen_requires_reason(
+    workspace_root: Path, governor_ctx, executor_ctx
+) -> None:
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        task.claim_task(task_id="T-001", ctx=executor_ctx)
+        task.complete_task(task_id="T-001", evidence="done", ctx=executor_ctx)
+
+        result = task.reopen_task(task_id="T-001", reason="  ", ctx=governor_ctx)
+        assert result.profile == "OUT-ERROR", result.to_text()
+        assert result.fields["code"] == "INVALID_ARGS"
+        assert 'status:"done"' in _task_file(project_dir).read_text(encoding="utf-8")
+    finally:
+        os.chdir(cwd)
+
+
+def test_reopen_rejects_non_terminal_task(workspace_root: Path, governor_ctx) -> None:
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        result = task.reopen_task(
+            task_id="T-001", reason="cannot reopen a draft", ctx=governor_ctx
+        )
+        assert result.profile == "OUT-ERROR", result.to_text()
+        assert result.fields["code"] == "INVALID_STATE"
+    finally:
+        os.chdir(cwd)
+
+
+def test_reopen_rejects_closed_cycle(
+    workspace_root: Path, governor_ctx, executor_ctx
+) -> None:
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        task.claim_task(task_id="T-001", ctx=executor_ctx)
+        task.complete_task(task_id="T-001", evidence="done", ctx=executor_ctx)
+
+        manifest = project_dir / ARQUX_DIR / "cycles" / "CYCLE-01" / "MANIFEST.md"
+        manifest.write_text(
+            re.sub(
+                r'(?m)^status:.*$', 'status: "closed"',
+                manifest.read_text(encoding="utf-8"), count=1,
+            ),
+            encoding="utf-8",
+        )
+        result = task.reopen_task(
+            task_id="T-001", reason="cycle is closed", ctx=governor_ctx
+        )
+        assert result.profile == "OUT-ERROR", result.to_text()
+        assert result.fields["code"] == "CYCLE_CLOSED"
+    finally:
+        os.chdir(cwd)
+
+
+def test_write_task_mutation_cas_rejects_stale_status(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """W-1: the status is re-read under the lock; a stale expectation aborts."""
+    from arqux.core.task_mutate import TaskStateConflict
+
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", ctx=governor_ctx)
+        tfile = _task_file(project_dir)
+        before = tfile.read_text(encoding="utf-8")
+
+        with pytest.raises(TaskStateConflict):
+            task._write_task_mutation(
+                tfile,
+                "T-001",
+                attr_updates={"status": "open"},
+                expected_status="done",
+            )
+        assert tfile.read_text(encoding="utf-8") == before
     finally:
         os.chdir(cwd)

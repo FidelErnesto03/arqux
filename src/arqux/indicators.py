@@ -344,25 +344,27 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
             detail=f"Contexto de sesión en {focus_cycle} (no abierto); abiertos: {open_list}",
         ))
     if ws.get("projects_index") is False:
-        projects_count = int(ws.get("meta_brain_projects") or len(projects) or 0)
+        projects_count = int(
+            ws.get("registry_projects") or ws.get("meta_brain_projects") or len(projects) or 0
+        )
         drift.append(_confidence_signal(
             signal_id="L-03",
             kind="registro",
-            severity="false-positive",
-            title="El chequeo del índice de proyectos está desactualizado",
+            severity="warning",
+            title="El workspace no tiene proyectos registrados",
             summary=(
-                "El chequeo busca un índice de proyectos que ya no se usa. "
-                f"El registro actual de proyectos del workspace contiene {projects_count} "
-                "proyectos. No hay proyectos perdidos."
+                "El registro vivo del meta-brain (REGISTRY) no contiene entradas de "
+                f"proyecto (REGISTRY={projects_count} entradas DOM). No hay proyectos "
+                "gobernados registrados en este workspace."
             ),
-            impact="Ninguno sobre los datos; es un falso positivo del chequeo.",
-            action="Nada de tu parte. Se corrige en el health check.",
-            owner="product",
+            impact="Ninguno sobre datos existentes; los proyectos no aparecen en el inventario.",
+            action="Registrar un proyecto con project.init o revisar el meta-brain.",
+            owner="governor",
             technical_detail=(
-                "L-03 · registro · projects.cortex/projects_index retirado por GRADIENT-12 · "
-                f"meta-brain REGISTRY={projects_count} entradas DOM"
+                "L-03 · registro vacío · projects.cortex/projects_index retirado por "
+                f"GRADIENT-12 · meta-brain REGISTRY={projects_count} entradas DOM"
             ),
-            detail="projects_index ausente en meta-brain — reconciliación incompleta",
+            detail="REGISTRY del meta-brain sin entradas de proyecto",
         ))
 
     # Counts per BLP + task status (for the arqUX breakdown the UI renders).

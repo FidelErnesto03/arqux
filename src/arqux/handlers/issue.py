@@ -478,6 +478,9 @@ def create_issue(
         now=_dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     (issues_dir / filename).write_text(content, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(issues_dir / filename)
 
     fields = {
         "issue_id": issue_id,
@@ -625,6 +628,9 @@ def update_issue(
     event_id = _pulse(root, issue_id, payload, agent)
 
     issue_file.write_text(text, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(issue_file)
 
     fields = {
         "issue_id": issue_id,

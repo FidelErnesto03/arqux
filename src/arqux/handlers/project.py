@@ -23,6 +23,7 @@ from ..constants import (
     CYCLES_DIR,
     META_BRAIN_CORTEX,
     OUT_WORK,
+    PORTAL_INFRA_LOCKS,
 )
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
@@ -510,7 +511,7 @@ def _is_hidden_infra_lock(lock_path: Path) -> bool:
     if name.startswith(".") and name.endswith(".lock"):
         return True
     # Runtime/infra lock files with no governed target artifact.
-    return name in {"serve.lock"}
+    return name in PORTAL_INFRA_LOCKS
 
 
 def _cycle_is_closed(project_root: Path, cycle_id: str) -> bool:

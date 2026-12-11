@@ -6,6 +6,7 @@ Handlers:
     task.update    — update task progress, optionally change status
     task.complete  — mark task done, record evidence
     task.fail      — mark task blocked, record cause
+    task.reopen    — reverse a done/cancelled task back to open (audited)
     task.read      — read a task (CORTEX or HCORTEX format)
     task.list      — list tasks with filters
 """
@@ -23,13 +24,14 @@ from ..constants import (
     TASK_DRAFT,
     TASK_IN_PROGRESS,
     TASK_OPEN,
+    TASK_TERMINAL_STATES,
     TASK_TRANSITIONS,
     TASKS_DIR,
 )
 from ..core.task_body import parse_task_body as _parse_task_body
 from ..core.timeutil import now_iso as _now_iso
 from ..cortex_out import CortexOUT
-from ..permissions import PermissionContext
+from ..permissions import PermissionContext, enforce_ctx
 from ..state import (
     cycle_dir,
     find_write_project_root,
@@ -478,6 +480,100 @@ def fail_task(
     )
 
 
+def reopen_task(
+    task_id: str,
+    reason: str,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Reverse a done/cancelled task back to open (issue 2026-12-06).
+
+    A terminal task was immutable, so a close over a wrong state could only be
+    corrected out-of-band. This is the sanctioned reversal, mirroring
+    ``cycle.reopen``:
+
+    * only ``done``/``cancelled`` can be reopened;
+    * the owning cycle must be open — a closed cycle is immutable;
+    * ``reason`` is mandatory and is recorded as NOTE plus a PULSE event.
+    """
+    ctx = enforce_ctx(ctx, "task.reopen")
+    if not reason or not reason.strip():
+        return CortexOUT.error(
+            "reason is required: a reversal must declare why the close was wrong",
+            code="INVALID_ARGS",
+        )
+
+    root = find_write_project_root(start=path)
+    if root is None:
+        return CortexOUT.error(
+            "no project could be resolved for writing: pass path= explicitly or bind a "
+            "session with session.context_set. The workspace pointer is not a valid "
+            "source for writes.",
+            code="NOT_FOUND",
+        )
+
+    path, fm, body = _load_task(root, task_id, cycle=_cycle_from_path(path), path=path)
+    if path is None:
+        return _task_lookup_error(task_id, fm)
+
+    current = str(fm.get("status", ""))
+    if current not in TASK_TERMINAL_STATES:
+        return CortexOUT.error(
+            f"task is {current!r} — only {', '.join(TASK_TERMINAL_STATES)} can be reopened",
+            code="INVALID_STATE",
+        )
+
+    cycle_id = str(fm.get("cycle", "") or "")
+    from ..timelog_capture import require_open_cycle
+
+    rejection = require_open_cycle(root, cycle_id, action="task.reopen")
+    if rejection:
+        return CortexOUT.error(
+            rejection["message"],
+            code=rejection["code"],
+            remediation=rejection["remediation"],
+        )
+
+    fm["status"] = TASK_OPEN
+    fm["updated"] = _now_iso()
+    from ..core.task_mutate import TaskStateConflict
+
+    try:
+        _write_task_mutation(
+            path,
+            task_id,
+            attr_updates={"status": TASK_OPEN, "updated": fm["updated"]},
+            append=("NOTE", "note", f"reopen: {reason}"),
+            expected_status=current,
+        )
+    except TaskStateConflict as exc:
+        return CortexOUT.error(str(exc), code="INVALID_STATE")
+
+    from ..pulse import record_pulse
+
+    event_id = record_pulse(
+        root,
+        task_id=task_id,
+        kind="task_reopen",
+        agent=ctx.agent_id,
+        payload=reason,
+        cycle=cycle_id,
+    )
+
+    if cycle_id:
+        reconcile_cycle(root, cycle_id)
+
+    return CortexOUT.work(
+        f"task.reopen ok id={task_id} status={TASK_OPEN} "
+        f"(reason recorded in brain PULSE as {event_id})",
+        task_id=task_id,
+        status=TASK_OPEN,
+        previous_status=current,
+        pulse_event_id=event_id,
+        warnings=_task_metadata_warnings(fm),
+    )
+
+
 def read_task(
     task_id: str,
     format: str = "cortex",
@@ -717,6 +813,7 @@ def _write_task_mutation(
     *,
     attr_updates: dict[str, Any],
     append: tuple[str, str, str] | None = None,
+    expected_status: str | None = None,
 ) -> None:
     """Surgically mutate a task artifact in place (issue 2026-11-22-task).
 
@@ -727,14 +824,30 @@ def _write_task_mutation(
     verbatim: no parse→serialize→render round-trip. The result must
     re-parse under CODEC-CORTEX (AXM:silent_corruption); on failure the
     previous bytes are restored and the write aborts.
+
+    ``expected_status`` turns the write into a compare-and-set: the status is
+    re-read under the lock and a mismatch raises :class:`TaskStateConflict`
+    before any byte is written.
     """
     from ..concurrency import reentrant_file_lock
     from ..core.state import _HAS_CODEC_CORTEX, _cc_parser
-    from ..core.task_mutate import append_cortex_section, update_wrk_attrs
+    from ..core.task_mutate import (
+        TaskStateConflict,
+        append_cortex_section,
+        update_wrk_attrs,
+        wrk_attr,
+    )
     from ..cortex.atomic import atomic_write_text
 
     with reentrant_file_lock(path.with_name(path.name + ".lock")):
         raw = path.read_text(encoding="utf-8")
+        if expected_status is not None:
+            actual = wrk_attr(raw, task_id, "status", "")
+            if actual != expected_status:
+                raise TaskStateConflict(
+                    f"task {task_id} status changed under lock: "
+                    f"expected {expected_status!r}, found {actual!r}"
+                )
         previous = raw
         raw = update_wrk_attrs(raw, task_id, attr_updates)
         if append is not None:
@@ -1178,6 +1291,7 @@ handler_schemas = [
     {"name": "task.update", "fn": update_task, "description": "Update task progress, optionally change status.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "note": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id", "note"]}},
     {"name": "task.complete", "fn": complete_task, "description": "Mark a task done and record evidence.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id"]}},
     {"name": "task.fail", "fn": fail_task, "description": "Mark a task blocked and record the cause.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id", "reason"]}},
+    {"name": "task.reopen", "fn": reopen_task, "description": "Reverse a done/cancelled task back to open. Requires a reason; the owning cycle must be open (a closed cycle is immutable). Records NOTE + PULSE task_reopen.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id", "reason"]}},
     {"name": "task.read", "fn": read_task, "description": "Read a task (CORTEX or HCORTEX format).", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "format": {"type": "string", "enum": ["cortex", "hcortex"], "default": "cortex"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id"]}},
     {"name": "task.list", "fn": list_tasks, "description": "List tasks with filters. Paginated: limit + offset; fields total, returned, offset, next_offset report the pagination state.", "input_schema": {"type": "object", "properties": {"status": {"type": "string"}, "assignee": {"type": "string"}, "cycle": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}, "limit": {"type": "integer", "description": "Max tasks per page (default: all)."}, "offset": {"type": "integer", "default": 0, "description": "Tasks to skip before the page."}}}},
     {"name": "task.run", "fn": run_task, "description": "Run a governed task: verify preconditions, execute procedure steps, mark complete or fail (BLP-010 meta-handler). Supports dry_run mode.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "content": {"type": "string", "description": "CORTEX content with keys task_id, evidence, fail_reason."}, "dry_run": {"type": "boolean", "default": False, "description": "If true, report what would happen without modifying state."}, "path": {"type": "string"}}, "required": ["task_id"]}},

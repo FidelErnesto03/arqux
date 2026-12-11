@@ -31,8 +31,10 @@ from .primitives import parse_attrs
 
 __all__ = [
     "TaskMutateError",
+    "TaskStateConflict",
     "update_wrk_attrs",
     "append_cortex_section",
+    "wrk_attr",
 ]
 
 #: A WRK entry line: ``WRK:<name>{...}`` on a single line (attrs never span
@@ -48,6 +50,30 @@ class TaskMutateError(Exception):
     """Raised when the task artifact cannot be surgically mutated."""
 
 
+class TaskStateConflict(TaskMutateError):
+    """The status changed between the caller's check and the locked write."""
+
+
+def _target_wrk(text: str, task_id: str):
+    """Return the WRK match for *task_id* (or the only entry, legacy shape)."""
+    matches = list(_WRK_ENTRY_RE.finditer(text))
+    if not matches:
+        raise TaskMutateError(f"no WRK entry found in task artifact for {task_id!r}")
+    return next(
+        (m for m in matches if str(parse_attrs(m.group(2)).get("id", "")) == task_id),
+        matches[0],
+    )
+
+
+def wrk_attr(text: str, task_id: str, attr: str, default: str = "") -> str:
+    """Read one attr from the task's WRK entry without rewriting the text."""
+    try:
+        target = _target_wrk(text, task_id)
+    except TaskMutateError:
+        return default
+    return str(parse_attrs(target.group(2)).get(attr, default))
+
+
 def update_wrk_attrs(text: str, task_id: str, updates: dict[str, Any]) -> str:
     """Rewrite *updates* on the task's ``WRK`` entry line, byte-preserving.
 
@@ -56,13 +82,7 @@ def update_wrk_attrs(text: str, task_id: str, updates: dict[str, Any]) -> str:
     and untouched values are preserved; updated/new attrs are appended in
     dict order with canonical escaping.
     """
-    matches = list(_WRK_ENTRY_RE.finditer(text))
-    if not matches:
-        raise TaskMutateError(f"no WRK entry found in task artifact for {task_id!r}")
-    target = next(
-        (m for m in matches if str(parse_attrs(m.group(2)).get("id", "")) == task_id),
-        matches[0],
-    )
+    target = _target_wrk(text, task_id)
     attrs = parse_attrs(target.group(2))
     attrs.update(updates)
     rendered = ", ".join(

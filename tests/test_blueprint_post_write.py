@@ -17,18 +17,8 @@ from arqux.handlers.blueprint.manage import task_blueprint
 
 
 def _satisfy_gates_for_ready(proj_root, bp_id, cycle_id=None):
-    from pathlib import Path as _P
-    root = _P(proj_root)
-    candidates = list(root.glob(f".arqux/cycles/*/blueprints/{bp_id}.md"))
-    if not candidates and cycle_id:
-        candidates = [root / ".arqux" / "cycles" / cycle_id / "blueprints" / f"{bp_id}.md"]
-    if not candidates:
-        return
-    bp_file = candidates[0]
-    text = bp_file.read_text(encoding="utf-8")
-    for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
-        text = text.replace(f"{gate}: false", f"{gate}: true")
-    bp_file.write_text(text, encoding="utf-8")
+    from ._blueprint_gates import satisfy_quality_gates
+    return satisfy_quality_gates(proj_root, bp_id, cycle_id)
 
 def _bp_file(env) -> Path:
     return (

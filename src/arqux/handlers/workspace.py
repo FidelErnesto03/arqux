@@ -16,7 +16,6 @@ from ..constants import (
     META_BRAIN_CORTEX,
     OUT_AUDIT,
     OUT_MIN,
-    PROJECTS_CORTEX,
     ROLE_GOVERNOR,
 )
 from ..cortex_out import CortexOUT
@@ -24,6 +23,7 @@ from ..permissions import PermissionContext, promote_first_governor
 from ..state import (
     cortex_write,
     find_workspace_root,
+    list_registered_projects,
     write_meta_brain,
 )
 
@@ -164,17 +164,21 @@ def status(verbose: bool = False, dashboard: bool = False, path: str | None = No
         return CortexOUT.error("workspace not initialized", code="NOT_FOUND")
 
     manifest_path = root / META_BRAIN_CORTEX  # workspace root is .arqux/
-    projects_path = root / PROJECTS_CORTEX
     meta_brain_path = root / META_BRAIN_CORTEX
+    # projects.cortex/projects_index was retired by GRADIENT-12. The live
+    # registry is the meta-brain REGISTRY section; report that instead of the
+    # retired artifact so health does not warn forever on a missing file.
+    registered = list_registered_projects(root)
 
     profile = OUT_AUDIT if verbose else OUT_MIN
     return CortexOUT.profile(
         profile,
         f"workspace={root.parent.name} manifest={manifest_path.exists()} "
-        f"projects_index={projects_path.exists()} meta_brain={meta_brain_path.exists()}",
+        f"registry={len(registered)} meta_brain={meta_brain_path.exists()}",
         workspace=str(root),
         manifest=manifest_path.exists(),
-        projects_index=projects_path.exists(),
+        projects_index=bool(registered),
+        registry_projects=len(registered),
         meta_brain=meta_brain_path.exists(),
     )
 

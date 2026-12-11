@@ -395,6 +395,9 @@ class IdentityManager:
                 count=1,
             )
         context_path.write_text(new_text, encoding="utf-8")
+        from .integrity import record_governance_write
+
+        record_governance_write(context_path)
 
     def _inject_into_section(
         self,

@@ -194,6 +194,9 @@ def _append_ada_to_skill(skill_path: Path, name: str, line: str) -> None:
         content = content.rstrip("\n") + f"\n\n$4: ADAPTATIONS\n\n{ada_entry}\n"
 
     skill_path.write_text(content, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(skill_path)
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +268,9 @@ def import_skill(
         )
 
     dest.write_text(raw_body, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(dest)
     fields: dict[str, Any] = {
         "name": name,
         "source": source,
@@ -481,6 +487,9 @@ def evolve_skill(
         1,
     )
     skill_path.write_text(updated, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(skill_path)
 
     return CortexOUT.work(
         f"skill.evolve applied name={name} adaptation={adaptation_id}",
@@ -635,6 +644,9 @@ def edit_skill(
                 hint="Sections use CORTEX format: $0, $1, $2.1, etc.",
             )
         skill_path.write_text(updated, encoding="utf-8")
+        from ..integrity import record_governance_write
+
+        record_governance_write(skill_path)
         sync_brain(arqux.parent, "skill.edit", detail=f"section ${section} of {name} written")
         fields: dict[str, Any] = {
             "name": name,
@@ -651,6 +663,9 @@ def edit_skill(
 
     skill_path.parent.mkdir(parents=True, exist_ok=True)
     skill_path.write_text(raw_body, encoding="utf-8")
+    from ..integrity import record_governance_write
+
+    record_governance_write(skill_path)
     sync_brain(arqux.parent, "skill.edit", detail=f"full write of {name} ({len(raw_body)} bytes)")
     fields = {
         "name": name,
@@ -834,6 +849,9 @@ def install_skill(
                 code="ALREADY_EXISTS",
             )
         dest.write_text(raw_body, encoding="utf-8")
+        from ..integrity import record_governance_write
+
+        record_governance_write(dest)
         steps_report.append({"step": "import", "status": "done", "path": str(dest)})
 
     # Step 2: validate — check for $0 header.

@@ -30,6 +30,7 @@ def _satisfy_gates_for_ready(proj_root, bp_id, cycle_id=None):
     text = bp_file.read_text(encoding="utf-8")
     for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
         text = text.replace(f"{gate}: false", f"{gate}: true")
+        text = text.replace(f"| {gate} | ☐ |", f"| {gate} | ✅ |")
     bp_file.write_text(text, encoding="utf-8")
 
 def define_blueprint(bp_id, **kwargs):
@@ -253,6 +254,29 @@ def test_ac_fail(arqux_env) -> None:
     assert "blueprint.ac ok" in result.to_text(), result.to_text()
     fm = _read_fm(proj, bp)
     assert fm.get("status") == "in_progress"
+
+
+def test_ac_evidence_cannot_corrupt_markers(arqux_env) -> None:
+    """issue 2026-12-03: evidence citing a marker literal must not unbalance §12."""
+    proj = arqux_env.proj_root
+    bp = arqux_env.bp_id
+    define_blueprint(bp, acceptance_criteria=["first criterion"], path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
+    ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
+    claim_blueprint(bp, path=str(proj), ctx=arqux_env.exec_ctx)
+    literal = "se cita <!-- BLP:TITLE --> en la evidencia"
+    result = ac_blueprint(bp, "AC-01", "verified", evidence=literal, path=str(proj), ctx=arqux_env.gov_ctx)
+    assert "blueprint.ac ok" in result.to_text(), result.to_text()
+
+    body = _bp_path(proj, bp).read_text(encoding="utf-8")
+    assert "&lt;!-- BLP:TITLE -->" in body
+    opens = len(re.findall(r"<!--\s*BLP:[\w.]+\s*-->", body))
+    closes = len(re.findall(r"<!--\s*/BLP:[\w.]+\s*-->", body))
+    assert opens == closes, (opens, closes)
+
+    # The chicken-and-egg is gone: a later update must still be accepted.
+    later = update_blueprint(bp, note="post-AC update", path=str(proj), ctx=arqux_env.gov_ctx)
+    assert "blueprint.update ok" in later.to_text(), later.to_text()
 
 
 def test_re_delegate(arqux_env) -> None:

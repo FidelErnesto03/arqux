@@ -30,6 +30,7 @@ def _prepare_without_sections(arqux_env, bp_id: str) -> None:
     )
     satisfy_quality_gates(
         arqux_env.proj_root, bp_id, arqux_env.cycle_id, ensure_sections=False,
+        ensure_gate_rows=True,
     )
 
 

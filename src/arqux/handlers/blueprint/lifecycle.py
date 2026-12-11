@@ -334,6 +334,35 @@ def ready_blueprint(
             required_gates=list(QUALITY_GATES),
         )
 
+    # §18 markdown table must be consistent with frontmatter gates (no drift/bypass).
+    from ._helpers import _read_quality_gates_section
+    section_gates = _read_quality_gates_section(body)
+    if section_gates is None:
+        return CortexOUT.error(
+            f"blueprint {bp_id} §18 quality gate table is missing or invalid; use blueprint.frontmatter.update(quality_gates=...) to set gates atomically",
+            code="VALIDATION",
+            required_gates=list(QUALITY_GATES),
+            missing=["§18 quality gate table is missing or invalid"],
+        )
+    pending_section = [k for k, v in section_gates.items() if not v]
+    if pending_section:
+        return CortexOUT.error(
+            f"blueprint {bp_id} §18 has pending quality gates: {', '.join(pending_section)}",
+            code="VALIDATION",
+            pending_gates=pending_section,
+            required_gates=list(QUALITY_GATES),
+            missing=["§18 quality gate table has pending gates"],
+        )
+    mismatched = [k for k in QUALITY_GATES if bool(gates.get(k)) != bool(section_gates.get(k))]
+    if mismatched:
+        return CortexOUT.error(
+            f"blueprint {bp_id} quality gates desynced between frontmatter and §18: {', '.join(mismatched)}",
+            code="VALIDATION",
+            mismatched_gates=mismatched,
+            required_gates=list(QUALITY_GATES),
+            missing=["§18 quality gate table is out of sync"],
+        )
+
     conformance = section_conformance(body)
     if conformance:
         return CortexOUT.error(

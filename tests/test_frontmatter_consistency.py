@@ -165,6 +165,43 @@ def test_list_falls_back_to_body_title(arqux_env) -> None:
     assert entry["title"] == "Titulo Del Cuerpo"
 
 
+def test_list_deduplicates_same_cycle_and_id(arqux_env) -> None:
+    """issue 2026-12-09: one row per (cycle,id), duplicates reported explicitly."""
+    proj = arqux_env.proj_root
+    _write_blp(
+        proj,
+        "CYCLE-ELSEWHERE",
+        arqux_env.bp_id,
+        title="misplaced copy",
+        cycle_field=arqux_env.cycle_id,
+    )
+    result = list_blueprints(path=str(proj))
+    keys = [(e["cycle"], e["id"]) for e in result.fields.get("blueprints", [])]
+    assert len(keys) == len(set(keys)), keys
+    assert result.fields["duplicates_count"] == 1
+    dup = result.fields["duplicates"][0]
+    assert dup["cycle"] == arqux_env.cycle_id
+    assert dup["id"] == arqux_env.bp_id
+    assert "CYCLE-ELSEWHERE" in dup["file"]
+
+
+def test_list_flags_cycle_mismatch(arqux_env) -> None:
+    """issue 2026-12-09: a file declaring another cycle is surfaced, not hidden."""
+    proj = arqux_env.proj_root
+    _write_blp(
+        proj,
+        arqux_env.cycle_id,
+        "BLP-013",
+        title="mismatched",
+        cycle_field="CYCLE-OTHER",
+    )
+    result = list_blueprints(path=str(proj))
+    entry = next(e for e in result.fields["blueprints"] if e["id"] == "BLP-013")
+    assert entry["cycle"] == "CYCLE-OTHER"
+    assert entry["cycle_mismatch"] is True
+    assert entry["directory_cycle"] == arqux_env.cycle_id
+
+
 # ---------------------------------------------------------------------------
 # CA-06 / CA-07 — reconcile_cycle synchronizes the MANIFEST frontmatter
 # ---------------------------------------------------------------------------

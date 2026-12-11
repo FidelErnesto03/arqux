@@ -33,14 +33,13 @@ def _read_fcs(env) -> dict:
 def _prepare(env) -> None:
     from arqux.handlers.blueprint.lifecycle import _pending_placeholders
 
+    from ._blueprint_gates import satisfy_quality_gates
+
     bp_file = _bp_file(env)
     for marker in _pending_placeholders(bp_file, env.proj_root):
         text = bp_file.read_text(encoding="utf-8")
         bp_file.write_text(text.replace(marker, "filled"), encoding="utf-8")
-    text = bp_file.read_text(encoding="utf-8")
-    for gate in ["has_clear_objective","has_verifiable_preconditions","has_scope_and_exclusions","has_acceptance_criteria","has_work_procedure","has_required_validations","has_learning_recorded"]:
-        text = text.replace(f"{gate}: false", f"{gate}: true")
-    bp_file.write_text(text, encoding="utf-8")
+    satisfy_quality_gates(env.proj_root, env.bp_id, env.cycle_id)
 
 
 class TestFocusCycleCoherence:

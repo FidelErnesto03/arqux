@@ -50,7 +50,14 @@ def satisfy_quality_gates(
     cycle_id: str | None = None,
     *,
     ensure_sections: bool = True,
+    ensure_gate_rows: bool | None = None,
 ) -> Path | None:
+    """Satisfy the quality contract for lifecycle tests.
+
+    ``ensure_sections=False, ensure_gate_rows=True`` is for tests that must
+    reject a missing §12/§14 while keeping the §18 gate table coherent.
+    ``ensure_gate_rows=False`` keeps an intentionally broken §18 table.
+    """
     from arqux.handlers.blueprint._helpers import QUALITY_GATES
 
     root = Path(proj_root)
@@ -73,6 +80,9 @@ def satisfy_quality_gates(
         else:
             fm = fm.rstrip() + f"\n{gate}: true"
 
+    if ensure_gate_rows is None:
+        ensure_gate_rows = ensure_sections
+
     if ensure_sections:
         body = _ensure_section(
             body, 12, "- CA-01: criterio verificable",
@@ -82,6 +92,8 @@ def satisfy_quality_gates(
             body, 14, "- [ ] **T-1.1:** tarea verificable",
             r"\bT-\d+(?:\.\d+)?\b",
         )
+
+    if ensure_gate_rows:
         # Ensure §18 exists and every gate row is marked present.
         if "<!-- BLP:18 -->" not in body:
             rows = "\n".join(f"| {gate} | ✅ |" for gate in QUALITY_GATES)

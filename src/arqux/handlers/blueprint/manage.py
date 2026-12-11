@@ -453,6 +453,7 @@ def update_frontmatter(
     priority: str | None = None,
     complexity: str | None = None,
     objective: str | None = None,
+    quality_gates: dict[str, bool] | bool | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
     target_cycle: str | None = None,
@@ -463,6 +464,9 @@ def update_frontmatter(
     handlers do not set on an existing Blueprint. When ``title`` is omitted
     and the frontmatter title is empty, it is derived from the body
     (``BLP:TITLE`` marker or ``# BLP-NNN:`` heading).
+
+    ``quality_gates`` sets frontmatter quality_gates@ AND §18 table atomically.
+    Pass ``true``/``all_true`` to mark all gates verified, or a dict of gate->bool.
 
     BLP-005 H-03: ``cycle`` is the VALUE to write, not the place to look.
     Those two used to be the same parameter, so a lookup for a homonymous
@@ -514,6 +518,40 @@ def update_frontmatter(
         # T-025: one blueprint is directed by exactly one cycle objective.
         fm["objective"] = objective.strip()
         changed.append("objective")
+    if quality_gates is not None:
+        from ._helpers import QUALITY_GATES, _sync_quality_gates_section
+        if isinstance(quality_gates, bool):
+            gates = dict.fromkeys(QUALITY_GATES, quality_gates)
+        elif isinstance(quality_gates, dict):
+            gates = {}
+            for k in QUALITY_GATES:
+                v = quality_gates.get(k)
+                if isinstance(v, bool):
+                    gates[k] = v
+                elif isinstance(v, str):
+                    gates[k] = v.strip().lower() == "true"
+                else:
+                    gates[k] = bool(v) if v is not None else False
+            # reject unknown keys
+            unknown = [k for k in quality_gates if k not in QUALITY_GATES]
+            if unknown:
+                return CortexOUT.error(
+                    f"unknown quality gate(s): {', '.join(sorted(unknown))}",
+                    code="INVALID_ARGS",
+                    allowed=QUALITY_GATES,
+                )
+        else:
+            return CortexOUT.error(
+                "quality_gates must be bool or dict of gate->bool",
+                code="INVALID_ARGS",
+            )
+        fm["quality_gates@"] = gates
+        # also keep flat keys for legacy readers
+        for k, v in gates.items():
+            fm[k] = v
+        if body:
+            body = _sync_quality_gates_section(body, gates)
+        changed.append("quality_gates")
 
     if not str(fm.get("title", "")).strip():
         derived = _body_title(body or "")
@@ -523,7 +561,7 @@ def update_frontmatter(
 
     if not changed:
         return CortexOUT.error(
-            "provide 'title', 'cycle', 'priority', and/or 'complexity' (or a body title to derive)",
+            "provide 'title', 'cycle', 'priority', 'complexity', 'objective', and/or 'quality_gates' (or a body title to derive)",
             code="INVALID_ARGS",
         )
 
