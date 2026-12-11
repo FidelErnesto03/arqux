@@ -59,6 +59,9 @@ def _ensure_lessons_section(path: Path) -> str:
         text += "\n"
     text += f"\n{new_id}: BEHAVIORAL LESSONS\n\n"
     path.write_text(text, encoding="utf-8")
+    from ...integrity import record_governance_write
+
+    record_governance_write(path)
     return new_id
 
 

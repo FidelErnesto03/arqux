@@ -9,6 +9,7 @@ reads brain ``$8`` via ``core.learning._identity_elevate``.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -129,6 +130,9 @@ class LessonStore:
         }
         cortex_text = write_cortex_from_json(doc)
         self.path.write_text(cortex_text, encoding="utf-8")
+        from ...integrity import record_governance_write
+
+        record_governance_write(self.path)
 
     # --- Capture (BLP-038 §9 Captura) ---
 
@@ -166,6 +170,14 @@ class LessonStore:
         )
 
         # File-lock for concurrent safety (R-03).
+        from ...integrity import record_governance_write
+
+        previous_sha: str | None = None
+        if self.path.exists():
+            try:
+                previous_sha = hashlib.sha256(self.path.read_bytes()).hexdigest()
+            except OSError:
+                previous_sha = None
         with self.path.open("a+", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
             try:
@@ -184,6 +196,7 @@ class LessonStore:
             finally:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
+        record_governance_write(self.path, previous_sha256=previous_sha)
         self._fire("on_capture", lesson)
         return lesson
 
@@ -316,6 +329,9 @@ class LessonStore:
 
         new_text = _LNG_RE.sub(_replace, text)
         self.path.write_text(new_text, encoding="utf-8")
+        from ...integrity import record_governance_write
+
+        record_governance_write(self.path)
 
     # --- TTL / Debt check (Rule 5 — Caducidad) ---
 

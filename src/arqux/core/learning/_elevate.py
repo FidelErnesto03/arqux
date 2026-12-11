@@ -1,6 +1,7 @@
 """Contextual elevation logic — native, governed implementation (BLP-004)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,31 @@ def _validate_elevation_payload(
         v = str(val).strip()
         if v.lower() in boilerplate:
             problems.append(f"boilerplate value in {key}: {v!r} — elevation refused")
+    # A4 (EXPERTA 2026-12-09): governance defaults are not lessons. Refuse
+    # drafts whose only content is the engine's own placeholder vocabulary or
+    # a count of lifecycle states.
+    low_value = {
+        "related_occurrences", "consult_this_decision", "elevated_lesson",
+        "elevated_outcome", "elevated_knowledge", "elevated_constraint",
+        "next_action", "elevated_from_recurrent_nxt",
+    }
+    lifecycle = {
+        "closed", "open", "active", "in_progress", "done", "pending",
+        "completed", "ok", "success", "failed",
+    }
+    for key, val in new_value.items():
+        v = str(val).strip()
+        low = v.casefold()
+        if low in low_value:
+            problems.append(f"placeholder value in {key}: {v!r} — elevation refused")
+            continue
+        match = re.match(r"recurring pattern across \d+ sessions:\s*(.*)$", low)
+        if match:
+            parts = [p.strip() for p in match.group(1).split(";") if p.strip()]
+            if parts and all(p in lifecycle for p in parts):
+                problems.append(
+                    f"generic session-count lesson in {key}: {v!r} — elevation refused"
+                )
     return problems
 
 

@@ -87,7 +87,10 @@ def detect_signals(entries: list[Any]) -> SignalSet:
                 decisions += 1
             elif k == "hint":
                 hints += 1
-            elif k == "user_validated" and bool(value_item):
+            elif k == "user_validated" and (
+                value_item is True
+                or str(value_item).strip().casefold() in {"true", "1", "yes", "si", "sí"}
+            ):
                 evidence += 1
     return SignalSet(decisions=decisions, blocked=blocked, hints=hints, evidence=evidence, age_in_sessions=len(entries))
 

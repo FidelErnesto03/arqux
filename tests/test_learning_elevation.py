@@ -80,8 +80,8 @@ def test_elevation_writes_to_vigente_section(tmp_path: Path):
     # Brain where LESSONS live at $7 (vigente) instead of BrainSection $6.
     src = (
         "$0\n\n$1: IDENTITY\nFCS:current{status:\"current\"}\n\n"
-        "$4: SESSIONS\nSES:first{input:\"a\", output:\"b\", outcome:\"ok\", decision:\"x\"}\n"
-        "SES:second{input:\"c\", output:\"d\", outcome:\"rework\", decision:\"y\"}\n\n"
+        "$4: SESSIONS\nSES:first{input:\"a\", output:\"b\", outcome:\"ok\", decision:\"x\", cause:\"real cause\", prevention:\"real prevention\"}\n"
+        "SES:second{input:\"c\", output:\"d\", outcome:\"rework\", decision:\"y\", cause:\"real cause\", prevention:\"real prevention\"}\n\n"
         "$7: LESSONS\nLNG:seed{type:\"process\", cause:\"c\", lesson:\"l\", prevention:\"p\"}\n"
     )
     arqux = tmp_path / ".arqux"

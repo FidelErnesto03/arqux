@@ -28,6 +28,28 @@ from .scoring import score_candidate
 MAX_CANDIDATES = 10
 MIN_SESSIONS_FOR_LNG = 2
 
+#: Lifecycle statuses that say nothing about what was learned. Counting them
+#: as decisions produced generic SES->LNG proposals ("Recurring pattern across
+#: N sessions: closed; open") in EXPERTA (issue 2026-12-09).
+GENERIC_OUTCOMES = {
+    "closed", "open", "active", "in_progress", "done", "pending",
+    "completed", "ok", "success", "failed",
+}
+
+
+def _is_generic_outcome(key: str, value: object) -> bool:
+    return (
+        key == "outcome"
+        and str(value).strip().casefold() in GENERIC_OUTCOMES
+    )
+
+
+def _truthy(value: object) -> bool:
+    """Boolean/text truth without the "false" string being truthy."""
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().casefold() in {"true", "1", "yes", "si", "sí"}
+
 
 @dataclass
 class Candidate:
@@ -85,25 +107,6 @@ def _entry_selector(entry: LearningEntry) -> str:
     return f"{entry.sigil}:{entry.name}"
 
 
-def _count_signals(entries: list[LearningEntry]) -> dict[str, int]:
-    decisions = 0
-    blocked = 0
-    hints = 0
-    user_validated = 0
-    evidence = 0
-    for e in entries:
-        for key, value in (e.value or {}).items() if isinstance(e.value, dict) else []:
-            k = str(key).lower()
-            v = str(value).lower() if not isinstance(value, bool) else value
-            if k == "blocked_outcome" and v in {"true", "1", "yes"}:
-                blocked += 1
-            elif k in {"decision", "blocker", "fail"}:
-                decisions += 1
-            elif k == "user_validated" and v is True or v == "true":
-                user_validated += 1
-    return {"decisions": decisions, "blocked": blocked, "hints": hints, "user_validated": user_validated, "evidence": evidence}
-
-
 def detect_candidates(
     document,
     index=None,
@@ -131,11 +134,13 @@ def detect_candidates(
             value = e.value if isinstance(e.value, dict) else {}
             for key, value_item in value.items():
                 k = str(key).lower()
+                if _is_generic_outcome(k, value_item):
+                    continue
                 if k == "blocked_outcome" and str(value_item).lower() in {"true", "1", "yes"}:
                     blocked_count += 1
                 elif k in {"outcome", "decision", "fail"} or "decision" in k or "block" in k:
                     decision_count += 1
-                elif k == "user_validated" and bool(value_item):
+                elif k == "user_validated" and _truthy(value_item):
                     evidence_count += 1
         # A single LNG with lesson content is a learning signal only when it
         # carries strong evidence (e.g. user_validated). A lone, unvalidated
@@ -151,7 +156,11 @@ def detect_candidates(
         # learnable pattern. Without this gate, sheer entry count inflates
         # promotion_score via age_in_sessions (e.g. N boilerplate SES rows
         # producing a P0 "lesson").
-        if decision_count + blocked_count + evidence_count < _MIN_DECISIONS_FOR_TARGET.get(target, 1):
+        minimum = _MIN_DECISIONS_FOR_TARGET.get(target, 1)
+        # A lesson the Architect validated is a candidate on its own: the
+        # recurrence threshold exists to avoid inferring patterns from noise,
+        # not to ignore an explicit correction (POL:auto_ses_to_lng).
+        if evidence_count == 0 and decision_count + blocked_count < minimum:
             continue
 
         score = score_candidate(

@@ -5,6 +5,11 @@ from typing import Any
 
 from ..protocol import LearningDocument
 
+_LIFECYCLE_VALUES = {
+    "closed", "open", "active", "in_progress", "done", "pending",
+    "completed", "ok", "success", "failed",
+}
+
 # Governance-owned defaults by destination sigil.
 TARGET_FIELD_DEFAULTS: dict[str, dict[str, Any]] = {
     "LNG": {"type": "operational", "cause": "related_occurrences", "lesson": "elevated_lesson", "prevention": "consult_this_decision"},
@@ -45,11 +50,16 @@ def aggregate_value(document: LearningDocument, source_entries: list[str], targe
 
     # A lesson elevated from a session cluster must say something real about
     # the cluster: distinct outcomes/inputs across sources, with the count —
-    # never a single placeholder outcome.
+    # never a single placeholder outcome. A cluster whose only "outcomes" are
+    # lifecycle states (closed/open/active...) carries no lesson: leaving the
+    # draft empty lets validation refuse it instead of writing noise.
     if target == "LNG" and source_entries:
         distinct = collected.get("outcome") or collected.get("output") or collected.get("input") or []
-        if distinct:
-            merged["lesson"] = f"Recurring pattern across {len(source_entries)} sessions: " + "; ".join(distinct[:5])
+        meaningful = [v for v in distinct if v.strip().casefold() not in _LIFECYCLE_VALUES]
+        if meaningful:
+            merged["lesson"] = f"Recurring pattern across {len(source_entries)} sessions: " + "; ".join(meaningful[:5])
+        elif distinct:
+            merged["lesson"] = ""
         merged["evidence_ref"] = ", ".join(source_entries[:10]) + ("..." if len(source_entries) > 10 else "")
 
     defaults = dict(TARGET_FIELD_DEFAULTS.get(target, {}))
