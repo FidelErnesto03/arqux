@@ -12,7 +12,7 @@ _TOPICS = {
     "loops_autonomos", "leer_evidencia", "lecciones", "ciclo_skill",
     "pausa_reanudacion", "recuperar_blueprint", "buscar_corpus",
     "registrar_issue", "sincronizar", "pares_handlers", "indicadores",
-    "credenciales_vault",
+    "credenciales_vault", "blueprint_lifecycle",
 }
 
 

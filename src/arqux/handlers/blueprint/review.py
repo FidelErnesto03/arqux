@@ -86,26 +86,48 @@ def complete_blueprint(
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+            missing_step=rejection.get("missing_step"),
+            next_command=rejection.get("next_command"),
+            manual_ref=rejection.get("manual_ref"),
         )
 
+    manual_ref = "handler.how_to(topic='blueprint')"
     err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_DONE)
     if err:
-        return CortexOUT.error(err, code="INVALID_STATE")
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "INVALID_STATE",
+            err,
+            missing_step="claim",
+            next_command=f"blueprint.claim(bp_id='{bp_id}')",
+            manual_ref=manual_ref,
+        )
 
     execution_errors = _validate_execution_complete(body, evidence)
     if execution_errors:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "EXECUTION_INCOMPLETE",
             "Cannot complete: Blueprint execution evidence is incomplete.",
-            code="EXECUTION_INCOMPLETE",
+            missing_step="tasks_and_acs",
+            next_command=f"blueprint.task(bp_id='{bp_id}', task_id='T-N.N', status='completed')",
+            manual_ref=manual_ref,
             **execution_errors,
         )
 
     conformance = section_conformance(body)
     if conformance:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"Cannot complete: Blueprint {bp_id} does not satisfy section conformance: "
             + "; ".join(conformance),
-            code="VALIDATION",
+            missing_step="section_conformance",
+            next_command=f"blueprint.update(bp_id='{bp_id}', section=N)",
+            manual_ref=manual_ref,
             missing=conformance,
         )
 
@@ -126,7 +148,7 @@ def complete_blueprint(
     fm.pop("quality_gates", None)
     fm.pop("quality_gates@", None)
 
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.complete")
 
     # Record completion in brain
     _record_to_brain(root, bp_id, "done", evidence or "")
@@ -187,7 +209,7 @@ def fail_blueprint(
     fm["status"] = BP_BLOCKED
     fm["blocked_reason"] = reason
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.fail")
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:
@@ -231,7 +253,7 @@ def cancel_blueprint(
     fm["cancelled_reason"] = reason or "cancelled"
     fm["closed_at"] = _now_iso()
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.cancel")
     _record_to_brain(root, bp_id, "cancelled", reason or "")
 
     # Auto-sync brain context
@@ -281,7 +303,7 @@ def re_delegate_blueprint(
 
     fm["status"] = BP_IN_PROGRESS
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.re_delegate")
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:
@@ -323,7 +345,7 @@ def block_for_architect(
     fm["status"] = BP_BLOCKED
     fm["blocked_reason"] = "Architect manual review required"
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.block_for_architect")
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:
@@ -518,7 +540,7 @@ def ac_blueprint(
         body = _supersede_fail_notes(body, new_line, ts)
 
     fm["updated_at"] = ts
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.ac")
 
     # Record evidence in brain PULSE
     _record_bp_evidence(root, bp_id, "blueprint.ac",

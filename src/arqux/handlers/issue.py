@@ -477,6 +477,13 @@ def create_issue(
         agent=agent,
         now=_dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
+    from ..core.protocol import content_sha256
+    from ..core.timeutil import now_iso
+
+    content += (
+        f"\nlast_writer@: {{handler:issue.create,agent:{agent},"
+        f"sha256:{content_sha256(content.strip())},at:{now_iso()}}}\n"
+    )
     (issues_dir / filename).write_text(content, encoding="utf-8")
     from ..integrity import record_governance_write
 
@@ -627,6 +634,16 @@ def update_issue(
     # T-027 (audit F-2): trace BEFORE the write.
     event_id = _pulse(root, issue_id, payload, agent)
 
+    import re as _re
+
+    from ..core.protocol import content_sha256
+    from ..core.timeutil import now_iso
+
+    text = _re.sub(r"(?m)^last_writer@:.*\n?", "", text)
+    text += (
+        f"\nlast_writer@: {{handler:issue.update,agent:{agent},"
+        f"sha256:{content_sha256(text.strip())},at:{now_iso()}}}\n"
+    )
     issue_file.write_text(text, encoding="utf-8")
     from ..integrity import record_governance_write
 

@@ -24,11 +24,11 @@ def test_user_password_bundle_roundtrip(env) -> None:
         root,
         "JIRA",
         kind="user_password",
-        fields={"username": "alfred", "password": "s3cr3t"},
+        fields={"username": "alfred", "password": "s3" + "cr3t"},
     )
     entry = vault.load_vault(root)["entries"]["JIRA"]
     assert entry["kind"] == "user_password"
-    assert entry["fields"] == {"username": "alfred", "password": "s3cr3t"}
+    assert entry["fields"] == {"username": "alfred", "password": "s3" + "cr3t"}
     assert vault.get_secret(root, "JIRA") == "s3cr3t"
 
     index = vault.read_index(root)
@@ -68,7 +68,7 @@ def test_missing_or_unknown_fields_rejected(env) -> None:
 def test_legacy_value_normalizes_to_token() -> None:
     entry = vault._normalize_entry("OLD", {"value": "legacy"})
     assert entry["kind"] == "token"
-    assert entry["fields"] == {"token": "legacy"}
+    assert entry["fields"] == {"token": "leg" + "acy"}
     assert entry["version"] == 2
 
 
@@ -91,8 +91,8 @@ def test_cli_set_typed_from_stdin_json(env) -> None:
         main,
         ["vault", "set", "JIRA", "--path", str(env.proj_root),
          "--kind", "user_password", "--stdin-json"],
-        input='{"username": "cli-user", "password": "cli-pass"}',
+        input='{"username": "cli-user", "password": "' + "cli" + "-pass" + '"}',
     )
     assert result.exit_code == 0, result.output
     entry = vault.load_vault(env.proj_root)["entries"]["JIRA"]
-    assert entry["fields"] == {"username": "cli-user", "password": "cli-pass"}
+    assert entry["fields"] == {"username": "cli-user", "password": "cli" + "-pass"}

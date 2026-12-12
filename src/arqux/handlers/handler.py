@@ -175,8 +175,13 @@ def list_handlers(
 _GUIDES_FILENAME = "guides.cortex"
 
 
-def _load_guides() -> list[dict[str, Any]]:
-    """Load the curated GDE entries from the packaged corpus (read-only)."""
+def _load_guides(include_domains: bool = False) -> list[dict[str, Any]]:
+    """Load the curated GDE entries from the packaged corpus (read-only).
+
+    Domain manuals (``kind="domain"``) are the per-domain operating guides
+    served by ``governance.protocol``; they are excluded from intent
+    matching so a domain name never shadows a task guide.
+    """
     from arqux.constants import PACKAGE_ROOT
 
     guides_path = PACKAGE_ROOT / _GUIDES_FILENAME
@@ -191,11 +196,14 @@ def _load_guides() -> list[dict[str, Any]]:
     out = entry_list(str(guides_path), section="$1")
     fields = out.fields if hasattr(out, "fields") else {}
     entries = fields.get("entries") or []
-    return [
+    guides = [
         {"topic": e["name"], **(e.get("value") or {})}
         for e in entries
         if e.get("sigil") == "GDE"
     ]
+    if include_domains:
+        return guides
+    return [g for g in guides if g.get("kind") != "domain"]
 
 
 def _match_guide(guides: list[dict[str, Any]], intent: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:

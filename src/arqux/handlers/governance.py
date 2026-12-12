@@ -1,4 +1,4 @@
-"""Governance integrity handlers (issue 2026-12-09 C2)."""
+"""Governance integrity and protocol handlers."""
 
 from __future__ import annotations
 
@@ -9,6 +9,38 @@ from ..cortex_out import CortexOUT
 from ..integrity import check_integrity
 from ..permissions import PermissionContext
 from ..state import find_project_root
+
+# Canonical domain catalog (BLP-012 §6). ``blp`` owns the domain view; a
+# domain whose BLP has not executed yet reports itself as pending.
+DOMAIN_CATALOG: dict[str, dict[str, object]] = {
+    "blueprint": {"blp": "BLP-011", "stateful": True},
+    "cycle": {"blp": "BLP-013", "stateful": True},
+    "task": {"blp": "BLP-013", "stateful": True},
+    "session": {"blp": "BLP-013", "stateful": True},
+    "loop": {"blp": "BLP-013", "stateful": True},
+    "cortex": {"blp": "BLP-014", "stateful": False},
+    "skill": {"blp": "BLP-014", "stateful": False},
+    "issue": {"blp": "BLP-014", "stateful": False},
+    "evidence": {"blp": "BLP-014", "stateful": False},
+    "timelog": {"blp": "BLP-014", "stateful": False},
+    "workspace": {"blp": "BLP-015", "stateful": False},
+    "project": {"blp": "BLP-015", "stateful": False},
+    "identity": {"blp": "BLP-015", "stateful": False},
+    "vault": {"blp": "BLP-015", "stateful": False},
+    "handlers": {"blp": "BLP-015", "stateful": False},
+    "directives": {"blp": "BLP-015", "stateful": False},
+}
+
+PROTOCOL_PRINCIPLES: tuple[str, ...] = (
+    "OPP-1_introspection",
+    "OPP-2_manual",
+    "OPP-3_instructive_error",
+    "OPP-4_provenance",
+    "OPP-5_diagnostic",
+    "OPP-6_deterministic_read",
+    "OPP-7_uniform_contract",
+    "OPP-8_ergonomic_boot",
+)
 
 
 def _resolve_governance_root(path: str | None) -> Path | None:
@@ -56,6 +88,154 @@ def integrity_check_handler(
     )
 
 
+def _domain_entry(manual, domain: str) -> dict[str, object]:
+    from ..protocol_views import VIEWS
+
+    meta = DOMAIN_CATALOG[domain]
+    guide = manual.get(domain)
+    return {
+        "domain": domain,
+        "blp_ref": meta["blp"],
+        "stateful": meta["stateful"],
+        "adopted": domain in VIEWS,
+        "manual_ref": guide["manual_ref"] if guide else manual.manual_ref(domain),
+        "manual_available": guide is not None,
+    }
+
+
+def protocol_handler(
+    domain: str | None = None,
+    id: str | None = None,
+    action: str = "view",
+    path: str | None = None,
+    cycle: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """One portal for the operation protocol: index, domain view, conformance.
+
+    Read-only. A domain whose BLP has not executed reports ``adopted=false``
+    and names its ``blp_ref`` instead of pretending to be available.
+    """
+    from ..core.protocol import ManualIndex, instructive_error, protocol_envelope
+
+    manual = ManualIndex()
+    action = (action or "view").strip().lower()
+
+    if action == "index":
+        items = [_domain_entry(manual, d) for d in sorted(DOMAIN_CATALOG)]
+        return CortexOUT.work(
+            f"governance.protocol ok action=index domains={len(items)}",
+            domains=len(items),
+            items=items,
+            manual_ref=manual.manual_ref(manual.ROOT_TOPIC),
+        )
+
+    if action == "conformance":
+        matrix: dict[str, dict[str, object]] = {}
+        for name in sorted(DOMAIN_CATALOG):
+            entry = _domain_entry(manual, name)
+            row: dict[str, object] = {"_blp_ref": entry["blp_ref"]}
+            for principle in PROTOCOL_PRINCIPLES:
+                if principle == "OPP-2_manual":
+                    status = "pass" if entry["manual_available"] else "gap"
+                    reason = (
+                        "manual entry present"
+                        if status == "pass"
+                        else "manual entry missing"
+                    )
+                elif principle == "OPP-1_introspection" and entry["adopted"]:
+                    status = "pass"
+                    reason = "domain view adopted"
+                else:
+                    status = "pending"
+                    reason = f"domain view owned by {entry['blp_ref']}"
+                row[principle] = {"status": status, "reason": reason}
+            matrix[name] = row
+        flat = [
+            cell["status"]
+            for row in matrix.values()
+            for key, cell in row.items()
+            if not key.startswith("_")
+        ]
+        counts = {state: flat.count(state) for state in ("pass", "gap", "pending")}
+        return CortexOUT.work(
+            f"governance.protocol ok action=conformance domains={len(matrix)}",
+            domains=len(matrix),
+            principles=list(PROTOCOL_PRINCIPLES),
+            matrix=matrix,
+            counts=counts,
+            manual_ref=manual.manual_ref(manual.ROOT_TOPIC),
+        )
+
+    if action != "view":
+        return instructive_error(
+            "INVALID_ARGS",
+            f"unknown action: {action}",
+            next_command="governance.protocol(action='index')",
+            manual_ref=manual.manual_ref(manual.ROOT_TOPIC),
+            allowed_actions=["index", "view", "conformance"],
+        )
+
+    if not domain:
+        return instructive_error(
+            "INVALID_ARGS",
+            "domain is required for action=view",
+            next_command="governance.protocol(action='index')",
+            manual_ref=manual.manual_ref(manual.ROOT_TOPIC),
+            allowed_domains=sorted(DOMAIN_CATALOG),
+        )
+
+    if domain not in DOMAIN_CATALOG:
+        return instructive_error(
+            "NOT_FOUND",
+            f"unknown domain: {domain}",
+            next_command="governance.protocol(action='index')",
+            manual_ref=manual.manual_ref(manual.ROOT_TOPIC),
+            allowed_domains=sorted(DOMAIN_CATALOG),
+        )
+
+    entry = _domain_entry(manual, domain)
+
+    if entry["adopted"]:
+        import os
+
+        from ..protocol_views import VIEWS
+
+        root = Path(path or os.getcwd()).expanduser().resolve()
+        envelope = VIEWS[domain](root, id or "", cycle)
+        envelope.update(
+            {
+                "adopted": True,
+                "blp_ref": entry["blp_ref"],
+                "stateful": entry["stateful"],
+                "manual_available": entry["manual_available"],
+            }
+        )
+        return CortexOUT.work(
+            f"governance.protocol ok domain={domain} adopted=true", **envelope
+        )
+
+    envelope = protocol_envelope(
+        domain,
+        state=None,
+        next_legal=[],
+        blocking=[f"domain_view_not_adopted:{entry['blp_ref']}"],
+        commands={},
+        evidence_pending=[],
+        provenance=None,
+        manual_ref=entry["manual_ref"],
+    )
+    envelope.update(
+        {
+            "adopted": entry["adopted"],
+            "blp_ref": entry["blp_ref"],
+            "stateful": entry["stateful"],
+            "manual_available": entry["manual_available"],
+        }
+    )
+    return CortexOUT.work(f"governance.protocol ok domain={domain}", **envelope)
+
+
 handler_schemas = [
     {
         "name": "governance.integrity.check",
@@ -77,6 +257,36 @@ handler_schemas = [
                     "default": False,
                     "description": "Build/refresh the registry from current files (mutating).",
                 },
+            },
+        },
+    },
+    {
+        "name": "governance.protocol",
+        "fn": protocol_handler,
+        "description": (
+            "Portal of the ArqUX operation protocol (BLP-012). action=index "
+            "lists the sixteen domains with their manual reference and owning "
+            "BLP; action=view returns the common envelope for one domain "
+            "(state, next_legal, blocking, commands, manual_ref) and reports "
+            "adopted=false with blp_ref while its BLP has not executed; "
+            "action=conformance returns the principle x domain matrix with "
+            "pass/gap/pending. Read-only."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "domain": {
+                    "type": "string",
+                    "description": "Domain to view (blueprint, cycle, task, session, loop, cortex, skill, issue, evidence, timelog, workspace, project, identity, vault, handlers, directives).",
+                },
+                "id": {"type": "string", "description": "Artifact identifier for the domain view."},
+                "action": {
+                    "type": "string",
+                    "enum": ["index", "view", "conformance"],
+                    "default": "view",
+                },
+                "path": {"type": "string", "description": "Project root."},
+                "cycle": {"type": "string", "description": "Cycle to disambiguate the artifact."},
             },
         },
     },

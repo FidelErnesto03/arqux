@@ -409,7 +409,7 @@ def _write_verdict(
     fm["updated_at"] = _now_iso()
     if target_state == BP_DONE:
         fm["closed_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, new_body)
+    _write_blueprint(bp_path, fm, new_body, handler="blueprint.execute")
 
 
 def _execute_result(

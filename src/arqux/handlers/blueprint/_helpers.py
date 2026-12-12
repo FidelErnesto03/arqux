@@ -252,13 +252,34 @@ def _clean_title(title: str | None) -> str:
     return cleaned
 
 
-def _write_blueprint(path: Path, fm: dict[str, Any], body: str) -> None:
+def _write_blueprint(
+    path: Path,
+    fm: dict[str, Any],
+    body: str,
+    *,
+    handler: str = "blueprint.write",
+) -> None:
     """Write blueprint HCORTEX .md file.
 
     Gate keys are emitted as a canonical ``quality_gates@: { ... }`` block
     (never flattened into loose ``has_*`` keys), so the frontmatter survives
     the whole lifecycle — create/ready/claim/update/complete (BLP-003 H-F7).
+
+    Every write stamps ``last_writer@`` with the handler, the agent, the
+    sha256 of the body and the timestamp (BLP-011 T-1.2). Provenance is
+    informative: it lets integrity compare a handler write with a native
+    edit; it never blocks a write.
     """
+    import os
+
+    from ...core.protocol import content_sha256
+    from ...core.timeutil import now_iso
+
+    agent = os.environ.get("ARQUX_AGENT_ID") or "unknown"
+    fm["last_writer@"] = (
+        f"{{handler:{handler},agent:{agent},"
+        f"sha256:{content_sha256(body.strip())},at:{now_iso()}}}"
+    )
     gate_keys = [k for k in QUALITY_GATES if k in fm]
     content = "---\n"
     for k, v in fm.items():

@@ -1,0 +1,59 @@
+"""State-domain views behind governance.protocol (BLP-013 T-1.2/T-1.3)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from arqux.core.protocol import ENVELOPE_KEYS
+from arqux.handlers.governance import protocol_handler
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _view(domain: str, ident: str = "", cycle: str | None = None):
+    return protocol_handler(
+        domain=domain, id=ident, cycle=cycle, path=str(ROOT)
+    )
+
+
+def test_cycle_view_reports_active_cycle_and_commands() -> None:
+    out = _view("cycle", "CYCLE-20")
+    assert set(ENVELOPE_KEYS).issubset(out.fields)
+    assert out.fields["adopted"] is True
+    assert out.fields["state"] == "active"
+    assert "close" in out.fields["next_legal"]
+    assert out.fields["commands"]["close"].startswith("cycle.close")
+
+
+def test_task_view_reads_governed_task_state() -> None:
+    out = _view("task", "T-001", "CYCLE-20")
+    assert out.fields["adopted"] is True
+    assert out.fields["state"] == "done"
+    assert out.fields["next_legal"] == []
+    assert out.fields["commands"]["read"].startswith("task.read")
+
+
+def test_task_view_missing_is_actionable() -> None:
+    out = _view("task", "T-999", "CYCLE-20")
+    assert out.profile == "OUT-WORK"
+    assert "task_not_found" in out.fields["blocking"]
+    assert "list" in out.fields["commands"]
+
+
+def test_session_view_reports_open_session() -> None:
+    out = _view("session", "SES037")
+    assert out.fields["adopted"] is True
+    assert out.fields["state"] == "open"
+    assert "close" in out.fields["next_legal"]
+
+
+def test_loop_view_reports_done_loop_without_next_steps() -> None:
+    out = _view("loop", "higiene_memoria")
+    assert out.fields["state"] == "done"
+    assert out.fields["next_legal"] == []
+
+
+def test_loop_view_missing_points_to_register() -> None:
+    out = _view("loop", "loop-que-no-existe")
+    assert "loop_not_found" in out.fields["blocking"]
+    assert out.fields["commands"]["register"].startswith("loop.register")

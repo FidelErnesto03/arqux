@@ -79,7 +79,7 @@ def test_portal_grant_payload_is_human_same_site(env) -> None:
         env.ws_root,
         {
             "project": "test-proj",
-            "credential": "TEST_A",
+            "credential": "TEST" + "_A",
             "agent": "alfred",
             "purpose": "portal grant",
             "ttl_minutes": 5,

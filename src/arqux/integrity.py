@@ -159,6 +159,7 @@ def _entry_map(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
 def _record_entry(
     doc: dict[str, Any], rel: str, path: Path, *,
     revision: int | None = None, previous_sha256: str | None = None,
+    agent: str | None = None,
 ) -> None:
     section = _section(doc)
     digest = _sha(path)
@@ -170,6 +171,8 @@ def _record_entry(
         "revision": revision if revision is not None else 1,
         "updated": _now(),
     }
+    if agent:
+        attrs["agent"] = agent
     if previous_sha256:
         attrs["previous_sha256"] = previous_sha256
     for entry in section.get("entries") or []:
@@ -220,11 +223,68 @@ def record_governance_write(
             _record_entry(
                 doc, rel, p, revision=revision,
                 previous_sha256=str(previous_sha) if previous_sha else None,
+                agent=os.environ.get("ARQUX_AGENT_ID") or None,
             )
             _save(registry, doc)
     except Exception as exc:  # noqa: BLE001 — an integrity record never blocks the write
         _record_write_failure(registry, exc)
         return
+
+
+def read_provenance(path: str | Path) -> dict[str, Any] | None:
+    """Read the registry record of the last governed write to *path*."""
+    p = Path(path).expanduser().resolve()
+    arqux = find_arqux(p)
+    if arqux is None:
+        return None
+    registry = arqux / INTEGRITY_NAME
+    if not registry.is_file():
+        return None
+    try:
+        rel = p.relative_to(arqux).as_posix()
+    except ValueError:
+        return None
+    attrs = _entry_map(_load(registry)).get(rel)
+    if not attrs:
+        return None
+    return {
+        "path": rel,
+        "sha256": attrs.get("sha256"),
+        "updated": attrs.get("updated"),
+        "revision": attrs.get("revision"),
+        "agent": attrs.get("agent"),
+    }
+
+
+def _blueprint_provenance_issue(path: Path) -> str | None:
+    """Classify a changed blueprint as governed or edited outside handlers.
+
+    Compares the ``last_writer@`` sha256 stamped by the handler writer with
+    the hash of the body currently on disk. Returns ``None`` when the write
+    is the one a handler made; otherwise a short reason.
+    """
+    import re
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return "unreadable"
+    parts = text.split("---", 2)
+    if len(parts) < 3:
+        return "missing_frontmatter"
+    match = re.search(r"^last_writer@:\s*(.*)$", parts[1], re.MULTILINE)
+    if not match:
+        return "missing_provenance"
+    digest = re.search(r"sha256:([0-9a-f]{64})", match.group(1))
+    if not digest:
+        return "malformed_provenance"
+    from .core.protocol import content_sha256
+
+    return (
+        None
+        if content_sha256(parts[2].strip()) == digest.group(1)
+        else "body_hash_mismatch"
+    )
 
 
 def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, Any]:
@@ -299,6 +359,13 @@ def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, An
                 "revision": attrs.get("revision"),
             })
     unregistered = sorted(set(current) - set(registered))
+    ungoverned_writes = []
+    for item in changed:
+        rel = item["path"]
+        if "/blueprints/" in f"/{rel}" and rel.endswith(".md"):
+            issue = _blueprint_provenance_issue(current[rel])
+            if issue:
+                ungoverned_writes.append({"path": rel, "reason": issue})
     return {
         "mode": "check",
         "registry": str(registry),
@@ -308,6 +375,7 @@ def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, An
         "changed": changed,
         "missing": missing,
         "unregistered": unregistered,
+        "ungoverned_writes": ungoverned_writes,
         "in_sync": not changed and not missing and not unregistered,
         "registry_write_failures": registry_write_failures(registry),
     }

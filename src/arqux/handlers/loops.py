@@ -122,7 +122,11 @@ def _transition(path, name, want: str | tuple, fields: dict, event: str,
     if loop.get("state") not in states:
         return CortexOUT.error(
             f"loop {name!r} is {loop.get('state')}, expected {'|'.join(states)}",
-            code="INVALID_STATE")
+            code="INVALID_STATE",
+            missing_step="|".join(states),
+            next_command=f"loop.list(path='{path}')",
+            manual_ref="handler.how_to(topic='loop')",
+        )
     err = _claim_check(loop, claimant)
     if err:
         return err
@@ -156,7 +160,11 @@ def loop_advance(path: str, name: str, checkpoint: str = "",
     if loop.get("state") != "active":
         return CortexOUT.error(
             f"loop {name!r} is {loop.get('state')}, expected active",
-            code="INVALID_STATE")
+            code="INVALID_STATE",
+            missing_step="active",
+            next_command=f"loop.activate(name='{name}')",
+            manual_ref="handler.how_to(topic='loop')",
+        )
     err = _claim_check(loop, claimant)
     if err:
         return err

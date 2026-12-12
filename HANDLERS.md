@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-11
 
 # Referencia de handlers MCP
 
-Total: **139** handlers en 21 dominios.
+Total: **140** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -28,7 +28,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Contexto](#contexto) — 2 handlers
 - [Cortex / memoria](#cortex--memoria) — 29 handlers
 - [Evidencia](#evidencia) — 3 handlers
-- [Governance](#governance) — 1 handlers
+- [Governance](#governance) — 2 handlers
 - [Identidades](#identidades) — 4 handlers
 - [Indicators](#indicators) — 5 handlers
 - [Issue](#issue) — 4 handlers
@@ -212,6 +212,7 @@ Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, ob
 | `bp_id` | `string` | **sí** | — |  |
 | `complexity` | `string` | no | — | New complexity (e.g. low/medium/high). |
 | `cycle` | `string` | no | — | New cycle VALUE to write (optional). |
+| `gate_evidence` | `object` | no | — | Per-gate evidence (gate name -> reference). Required for every gate set to true; persisted as quality_gates_evidence@. |
 | `objective` | `string` | no | — | Cycle objective the blueprint serves (CYC-OBJ-N). |
 | `path` | `string` | no | — |  |
 | `priority` | `string` | no | — | New priority (e.g. low/medium/high/critical). |
@@ -1176,6 +1177,26 @@ Compare governance files (.arqux cycles, blueprints, manifests, identities, skil
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante solo con `--baseline`; lectura permite auditor
+
+---
+
+### `governance.protocol`
+
+Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen domains with their manual reference and owning BLP; action=view returns the common envelope for one domain (state, next_legal, blocking, commands, manual_ref) and reports adopted=false with blp_ref while its BLP has not executed; action=conformance returns the principle x domain matrix with pass/gap/pending. Read-only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `action` | `string` | no | view |  |
+| `cycle` | `string` | no | — | Cycle to disambiguate the artifact. |
+| `domain` | `string` | no | — | Domain to view (blueprint, cycle, task, session, loop, cortex, skill, issue, evidence, timelog, workspace, project, identity, vault, handlers, directives). |
+| `id` | `string` | no | — | Artifact identifier for the domain view. |
+| `path` | `string` | no | — | Project root. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -2643,6 +2664,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-11 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-12 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

@@ -72,7 +72,7 @@ def test_silent_write_failure_is_refused_not_reported_as_ok(
     """A writer that writes nothing must produce WRITE_NOT_VERIFIED."""
     _prepare(arqux_env)
 
-    def _silent_noop(path, fm, body):  # noqa: ANN001 - test double
+    def _silent_noop(path, fm, body, **kwargs):  # noqa: ANN001 - test double
         return None
 
     monkeypatch.setattr(manage, "_write_blueprint", _silent_noop)
@@ -91,7 +91,7 @@ def test_write_to_another_file_is_refused(arqux_env, monkeypatch) -> None:
     _prepare(arqux_env)
     decoy = _bp_file(arqux_env).with_name("BLP-DECOY.md")
 
-    def _write_elsewhere(path, fm, body):  # noqa: ANN001 - test double
+    def _write_elsewhere(path, fm, body, **kwargs):  # noqa: ANN001 - test double
         decoy.write_text("---\nblueprint_id: BLP-DECOY\n---\n", encoding="utf-8")
 
     monkeypatch.setattr(manage, "_write_blueprint", _write_elsewhere)
@@ -110,12 +110,12 @@ def test_completion_verification_checks_the_done_note(arqux_env, monkeypatch) ->
     _prepare(arqux_env)
     original = manage._write_blueprint
 
-    def _write_without_note(path, fm, body):  # noqa: ANN001 - test double
+    def _write_without_note(path, fm, body, **kwargs):  # noqa: ANN001 - test double
         # Strip the done annotation the handler added, keeping only the marker.
         stripped = "\n".join(
             line for line in body.splitlines() if "done @" not in line
         )
-        original(path, fm, stripped)
+        original(path, fm, stripped, **kwargs)
 
     monkeypatch.setattr(manage, "_write_blueprint", _write_without_note)
 

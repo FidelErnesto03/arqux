@@ -151,6 +151,9 @@ def create_task(
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+            missing_step=rejection.get("missing_step"),
+            next_command=rejection.get("next_command"),
+            manual_ref=rejection.get("manual_ref"),
         )
 
     task_id = next_task_id(root, cycle_id)
@@ -231,12 +234,18 @@ def claim_task(task_id: str, path: str | None = None, ctx: PermissionContext | N
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+            missing_step=rejection.get("missing_step"),
+            next_command=rejection.get("next_command"),
+            manual_ref=rejection.get("manual_ref"),
         )
 
     if fm.get("status") not in (TASK_OPEN, TASK_DRAFT):
         return CortexOUT.error(
             f"task is {fm.get('status')} — cannot claim",
             code="INVALID_STATE",
+            missing_step="open",
+            next_command=f"task.reopen(task_id='{task_id}', reason='...')",
+            manual_ref="handler.how_to(topic='tarea')",
         )
 
     caller = (ctx or PermissionContext.from_env()).agent_id
@@ -300,6 +309,9 @@ def update_task(
             return CortexOUT.error(
                 f"cannot transition {fm.get('status')} -> {status}",
                 code="INVALID_STATE",
+                missing_step=str(fm.get("status", "")),
+                next_command=f"task.read(task_id='{task_id}')",
+                manual_ref="handler.how_to(topic='tarea')",
             )
         fm["status"] = status
 
@@ -360,6 +372,9 @@ def complete_task(
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+            missing_step=rejection.get("missing_step"),
+            next_command=rejection.get("next_command"),
+            manual_ref=rejection.get("manual_ref"),
         )
 
     if fm.get("status") == TASK_DONE:
@@ -521,6 +536,9 @@ def reopen_task(
         return CortexOUT.error(
             f"task is {current!r} — only {', '.join(TASK_TERMINAL_STATES)} can be reopened",
             code="INVALID_STATE",
+            missing_step="terminal",
+            next_command=f"task.complete(task_id='{task_id}')",
+            manual_ref="handler.how_to(topic='tarea')",
         )
 
     cycle_id = str(fm.get("cycle", "") or "")

@@ -112,6 +112,14 @@ def read_blueprint(
         fm["cycle"] = bp_path.parent.parent.name
 
     extra: dict[str, Any] = {}
+    if bp_path.parent.name == BLUEPRINTS_DIR:
+        directory_cycle = bp_path.parent.parent.name
+        extra["directory_cycle"] = directory_cycle
+        fm_cycle = str(fm.get("cycle", "")).strip()
+        if fm_cycle and fm_cycle != directory_cycle:
+            # The artifact lives in one cycle but declares another: report it,
+            # never merge or silently trust the frontmatter.
+            extra["cycle_mismatch"] = True
     if lint:
         from ._lint import blueprint_lint
 

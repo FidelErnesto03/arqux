@@ -230,7 +230,7 @@ def update_blueprint(
             markers_after=sorted(markers_after),
         )
 
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.update")
 
     fields = {
         "blueprint_id": bp_id,
@@ -367,7 +367,7 @@ def task_blueprint(
 
     body = body.replace(old_line, new_line, 1)
     fm["updated_at"] = ts
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.task")
 
     # H-04: prove the effect instead of trusting the write. This re-reads the
     # file from disk — a success flag from the writer is a claim, not evidence.
@@ -454,6 +454,7 @@ def update_frontmatter(
     complexity: str | None = None,
     objective: str | None = None,
     quality_gates: dict[str, bool] | bool | None = None,
+    gate_evidence: dict[str, str] | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
     target_cycle: str | None = None,
@@ -549,6 +550,31 @@ def update_frontmatter(
         # also keep flat keys for legacy readers
         for k, v in gates.items():
             fm[k] = v
+        evidence = {
+            str(k): str(v).strip()
+            for k, v in (gate_evidence or {}).items()
+            if str(v).strip()
+        }
+        missing_evidence = sorted(k for k, v in gates.items() if v and k not in evidence)
+        if missing_evidence:
+            from ...core.protocol import instructive_error
+
+            return instructive_error(
+                "VALIDATION",
+                "quality gates cannot be marked true without evidence: "
+                + ", ".join(missing_evidence),
+                missing_step="gate_evidence",
+                next_command=(
+                    f"blueprint.frontmatter.update(bp_id='{bp_id}', "
+                    f"quality_gates={{...}}, gate_evidence={{'{missing_evidence[0]}': '...'}})"
+                ),
+                manual_ref="handler.how_to(topic='blueprint')",
+                missing_gate_evidence=missing_evidence,
+            )
+        if evidence:
+            fm["quality_gates_evidence@"] = "; ".join(
+                f"{gate}={evidence[gate]}" for gate in QUALITY_GATES if gate in evidence
+            )
         if body:
             body = _sync_quality_gates_section(body, gates)
         changed.append("quality_gates")
@@ -566,7 +592,7 @@ def update_frontmatter(
         )
 
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.frontmatter.update")
 
     return CortexOUT.work(
         f"blueprint.frontmatter.update ok id={bp_id} cycle={fm.get('cycle', '')}",

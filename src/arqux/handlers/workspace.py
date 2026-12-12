@@ -171,6 +171,8 @@ def status(verbose: bool = False, dashboard: bool = False, path: str | None = No
     registered = list_registered_projects(root)
 
     profile = OUT_AUDIT if verbose else OUT_MIN
+    from ..core.protocol import boot_guidance
+
     return CortexOUT.profile(
         profile,
         f"workspace={root.parent.name} manifest={manifest_path.exists()} "
@@ -180,6 +182,7 @@ def status(verbose: bool = False, dashboard: bool = False, path: str | None = No
         projects_index=bool(registered),
         registry_projects=len(registered),
         meta_brain=meta_brain_path.exists(),
+        **boot_guidance(),
     )
 
 

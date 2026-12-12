@@ -319,17 +319,28 @@ def ready_blueprint(
         )
 
     gates = _read_quality_gates(fm)
+    manual_ref = "handler.how_to(topic='blueprint')"
     if gates is None:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"blueprint {bp_id} has missing or invalid quality_gates; all gates must be true before ready",
-            code="VALIDATION",
+            missing_step="quality_gates",
+            next_command=f"blueprint.frontmatter.update(bp_id='{bp_id}', quality_gates={{...}}, gate_evidence={{...}})",
+            manual_ref=manual_ref,
             required_gates=list(QUALITY_GATES),
         )
     pending_gates = [k for k, v in gates.items() if not v]
     if pending_gates:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"blueprint {bp_id} has quality gates not satisfied: {', '.join(pending_gates)}",
-            code="VALIDATION",
+            missing_step="quality_gates",
+            next_command=f"blueprint.frontmatter.update(bp_id='{bp_id}', quality_gates={{...}}, gate_evidence={{...}})",
+            manual_ref=manual_ref,
             pending_gates=pending_gates,
             required_gates=list(QUALITY_GATES),
         )
@@ -378,7 +389,7 @@ def ready_blueprint(
 
     fm["status"] = BP_READY
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.ready")
 
     # Auto-sync brain context. The cycle travels with it: writing a focus that
     # names this blueprint while leaving FCS.cycle stale is what produced the
@@ -488,36 +499,64 @@ def claim_blueprint(
         return CortexOUT.error(
             rejection["message"], code=rejection["code"],
             remediation=rejection["remediation"],
+            missing_step=rejection.get("missing_step"),
+            next_command=rejection.get("next_command"),
+            manual_ref=rejection.get("manual_ref"),
+        )
+
+    manual_ref = "handler.how_to(topic='blueprint')"
+    err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_IN_PROGRESS)
+    if err:
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "PROTOCOL_STEP_MISSING",
+            err,
+            missing_step="ready",
+            next_command=f"blueprint.ready(bp_id='{bp_id}')",
+            manual_ref=manual_ref,
         )
 
     gates = _read_quality_gates(fm)
     if gates is None:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"blueprint {bp_id} has missing or invalid quality_gates; all gates must be true before claim",
-            code="VALIDATION",
+            missing_step="quality_gates",
+            next_command=f"blueprint.frontmatter.update(bp_id='{bp_id}', quality_gates={{...}})",
+            manual_ref=manual_ref,
             required_gates=list(QUALITY_GATES),
         )
     pending_gates = [k for k, v in gates.items() if not v]
     if pending_gates:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"blueprint {bp_id} has quality gates not satisfied: {', '.join(pending_gates)}",
-            code="VALIDATION",
+            missing_step="quality_gates",
+            next_command=f"blueprint.frontmatter.update(bp_id='{bp_id}', quality_gates={{...}})",
+            manual_ref=manual_ref,
             pending_gates=pending_gates,
             required_gates=list(QUALITY_GATES),
         )
 
     conformance = section_conformance(body)
     if conformance:
-        return CortexOUT.error(
+        from ...core.protocol import instructive_error
+
+        return instructive_error(
+            "VALIDATION",
             f"blueprint {bp_id} does not satisfy section conformance: "
             + "; ".join(conformance),
-            code="VALIDATION",
+            missing_step="section_conformance",
+            next_command=f"blueprint.update(bp_id='{bp_id}', section=N)",
+            manual_ref=manual_ref,
             missing=conformance,
         )
 
-    err = _transition(bp_id, fm.get("status", BP_DRAFT), BP_IN_PROGRESS)
-    if err:
-        return CortexOUT.error(err, code="INVALID_STATE")
 
     env_ctx = ctx or PermissionContext.from_env(project_root=root)
     caller = env_ctx.agent_id
@@ -544,7 +583,7 @@ def claim_blueprint(
     fm["executor"] = caller
     fm["scope"] = normalized
     fm["updated_at"] = _now_iso()
-    _write_blueprint(bp_path, fm, body)
+    _write_blueprint(bp_path, fm, body, handler="blueprint.claim")
 
     cycle_id = fm.get("cycle", "")
     if cycle_id:

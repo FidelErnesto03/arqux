@@ -228,6 +228,8 @@ def _bootstrap_workspace(
     # PULSE.
     _record_bootstrap_pulse(ws_root, ctx, agent_id=agent_id, project="")
 
+    from ..core.protocol import boot_guidance
+
     return CortexOUT.work(
         f"session.bootstrap ok kind=workspace projects={len(projects)} "
         f"skills={len(skills)}",
@@ -237,6 +239,7 @@ def _bootstrap_workspace(
         agent_id=agent_id,
         cortex_context=cortex_context,
         hcortex_dashboard=hcortex_dashboard,
+        **boot_guidance(),
         warnings=[
             "TIMELOG_UNBOUND: bootstrap at workspace level binds no session — "
             "no timelog is recording. When the Architect names a project, call "
@@ -437,6 +440,8 @@ def _bootstrap_project(
         w for w in (unbound_warning(lifecycle, action="session.bootstrap"),) if w
     ]
 
+    from ..core.protocol import boot_guidance
+
     return CortexOUT.work(
         f"session.bootstrap ok kind=project project={project_name} "
         f"cycles={len(cycles)} agents={len(agents)} skills={len(skills)}",
@@ -447,6 +452,7 @@ def _bootstrap_project(
         cortex_context=cortex_context,
         hcortex_dashboard=hcortex_dashboard,
         lifecycle=lifecycle,
+        **boot_guidance(),
         warnings=warnings,
     )
 

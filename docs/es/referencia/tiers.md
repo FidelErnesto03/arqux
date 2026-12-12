@@ -80,6 +80,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `evidence.read` | evidence | FULL | todos (lectura) |
 | `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `governance.integrity.check` | governance | FULL | todos (mutación condicional por flag) |
+| `governance.protocol` | governance | FULL | todos (lectura) |
 | `handler.how_to` | handler | FULL | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |

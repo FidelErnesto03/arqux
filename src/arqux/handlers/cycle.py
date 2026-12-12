@@ -618,6 +618,9 @@ def _reject_with_placeholders(
             f"cycle.update(section=N, content=...). Found: {placeholders}",
             code="INVALID_STATE",
             remediation="cycle.update(cycle_id=..., section=N, content=...) per pending section",
+            missing_step="manifest_placeholders",
+            next_command="cycle.update(cycle_id=..., section=N, content=...)",
+            manual_ref="handler.how_to(topic='ciclo')",
         )
     return None
 
@@ -643,6 +646,9 @@ def _reject_with_failing_gates(
             "leaves every gate false and close is refused.",
             code="INVALID_STATE",
             remediation="cycle.update(cycle_id=..., section=9, content=<gate table>)",
+            missing_step="quality_gate_table",
+            next_command="cycle.update(cycle_id=..., section=9, content=<gate table>)",
+            manual_ref="handler.how_to(topic='ciclo')",
         )
     failing = sorted(k for k, v in gates.items() if not v)
     if failing:
@@ -652,6 +658,9 @@ def _reject_with_failing_gates(
             code="INVALID_STATE",
             failing_gates=failing,
             remediation="cycle.update(cycle_id=..., section=9, content=<table with ✅>)",
+            missing_step="cycle_quality_gates",
+            next_command="cycle.update(cycle_id=..., section=9, content=<table with ✅>)",
+            manual_ref="handler.how_to(topic='ciclo')",
         )
     return None
 

@@ -251,6 +251,9 @@ def _open_or_attach_session(
             "a new one, or close the previous one; no third session is stacked.",
             code="SESSION_REENTRY_AMBIGUOUS",
             alternatives=alternatives,
+            missing_step="session_ref",
+            next_command="session.status(session_ref='SESNNN')",
+            manual_ref="handler.how_to(topic='sesion')",
         )
     except ValueError as exc:
         code = str(exc)
@@ -261,7 +264,13 @@ def _open_or_attach_session(
             ),
             "SESSION_NOT_FOUND": f"session {session_ref!r} not found in this project",
         }.get(code, code)
-        return None, CortexOUT.error(message, code=code)
+        return None, CortexOUT.error(
+            message,
+            code=code,
+            missing_step="session_ref",
+            next_command="session.status(session_ref='SESNNN')",
+            manual_ref="handler.how_to(topic='sesion')",
+        )
     return session, None
 
 

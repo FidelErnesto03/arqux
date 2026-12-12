@@ -312,6 +312,9 @@ def require_bound_session(
         "code": SESSION_UNBOUND,
         "message": message,
         "remediation": remediation,
+        "missing_step": "session_binding",
+        "next_command": remediation,
+        "manual_ref": "handler.how_to(topic='sesion')",
     }
 
 

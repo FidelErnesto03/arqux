@@ -332,7 +332,10 @@ def _read_session(
         session = get_session(root, session_ref)
         if session is None:
             return None, {"code": "SESSION_NOT_FOUND",
-                          "message": f"session {session_ref!r} not found in this project"}
+                          "message": f"session {session_ref!r} not found in this project",
+                          "missing_step": "session_ref",
+                          "next_command": "session.status(session_ref='SESNNN')",
+                          "manual_ref": "handler.how_to(topic='sesion')"}
         return session, None
 
     if execution:
@@ -358,7 +361,14 @@ def _read_session(
         "execution — pass session_ref explicitly; the latest session is "
         "never selected implicitly"
     )
-    return None, {"code": code, "message": message, "alternatives": _alternatives(sessions)}
+    return None, {
+        "code": code,
+        "message": message,
+        "alternatives": _alternatives(sessions),
+        "missing_step": "session_ref",
+        "next_command": "session.status(session_ref='SESNNN')",
+        "manual_ref": "handler.how_to(topic='sesion')",
+    }
 
 
 def _alternatives(sessions: list[dict[str, Any]]) -> list[str]:

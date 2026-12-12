@@ -42,22 +42,22 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 
 | Handler | Tier | Guías (topics) |
 |---|---|---|
-| `blueprint.ac` | LITE | ciclo_blueprint, reanudar_blueprint |
-| `blueprint.block_for_architect` | FULL | reanudar_blueprint, recuperar_blueprint |
-| `blueprint.cancel` | FULL | reanudar_blueprint, recuperar_blueprint |
-| `blueprint.claim` | LITE | ciclo_blueprint, reanudar_blueprint |
-| `blueprint.complete` | LITE | ciclo_blueprint, reanudar_blueprint |
-| `blueprint.create` | LITE | pares_handlers, reanudar_blueprint |
-| `blueprint.execute` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox |
-| `blueprint.fail` | FULL | reanudar_blueprint, recuperar_blueprint |
-| `blueprint.frontmatter.update` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox |
-| `blueprint.list` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint |
-| `blueprint.re_delegate` | FULL | reanudar_blueprint, recuperar_blueprint |
-| `blueprint.read` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint |
-| `blueprint.ready` | LITE | ciclo_blueprint, reanudar_blueprint |
-| `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint |
-| `blueprint.task` | LITE | ciclo_blueprint, reanudar_blueprint, tarea_blueprint_checkbox |
-| `blueprint.update` | FULL | ciclo_blueprint, reanudar_blueprint |
+| `blueprint.ac` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.block_for_architect` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
+| `blueprint.cancel` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
+| `blueprint.claim` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.complete` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.create` | LITE | pares_handlers, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.execute` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox, blueprint_lifecycle |
+| `blueprint.fail` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
+| `blueprint.frontmatter.update` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, recuperar_blueprint, tarea_blueprint_checkbox, blueprint_lifecycle |
+| `blueprint.list` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
+| `blueprint.re_delegate` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
+| `blueprint.read` | NANO | pares_handlers, reanudar_blueprint, recuperar_blueprint, blueprint, blueprint_lifecycle |
+| `blueprint.ready` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, blueprint_lifecycle |
+| `blueprint.task` | LITE | ciclo_blueprint, reanudar_blueprint, tarea_blueprint_checkbox, blueprint_lifecycle |
+| `blueprint.update` | FULL | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
 | `context.detect` | FULL | sesion_boot |
 | `context.full` | FULL | sesion_boot |
 | `cortex.archive` | FULL | respaldos |
@@ -81,7 +81,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `cortex.learn.inventory` | FULL | lecciones |
 | `cortex.migrate` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.patch` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
-| `cortex.read` | NANO | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
+| `cortex.read` | NANO | buscar_corpus, checkpoint_wrk, lecciones, respaldos, cortex |
 | `cortex.ref` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.render` | FULL | buscar_corpus, checkpoint_wrk, lecciones, respaldos |
 | `cortex.render.diagram` | FULL | buscar_corpus |
@@ -96,15 +96,16 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `cycle.reopen` | FULL | ciclo_blueprint |
 | `cycle.synthesize` | FULL | ciclo_blueprint |
 | `cycle.update` | FULL | ciclo_blueprint |
-| `cycle.read` | FULL | ciclo_blueprint |
-| `evidence.list` | LITE | evidencia_pulse, leer_evidencia, pares_handlers |
+| `cycle.read` | FULL | ciclo_blueprint, ciclo |
+| `evidence.list` | LITE | evidencia_pulse, leer_evidencia, pares_handlers, evidencia |
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |
 | `governance.integrity.check` | FULL | leer_evidencia |
-| `handler.how_to` | FULL | sesion_boot |
-| `handler.list` | NANO | sesion_boot |
+| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
+| `handler.how_to` | FULL | sesion_boot, arqux_operation_manual, blueprint_lifecycle |
+| `handler.list` | NANO | sesion_boot, arqux_operation_manual |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |
-| `identity.get` | FULL | cambiar_identidad |
+| `identity.get` | FULL | cambiar_identidad, identidad |
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |
 | `indicators.workspace` | NANO | indicadores |
@@ -114,13 +115,13 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `indicators.task` | NANO | indicadores |
 | `issue.create` | FULL | registrar_issue |
 | `issue.list` | FULL | registrar_issue |
-| `issue.read` | FULL | leer_evidencia, registrar_issue |
+| `issue.read` | FULL | leer_evidencia, registrar_issue, issue |
 | `issue.update` | FULL | registrar_issue |
 | `loop.activate` | LITE | loops_autonomos |
 | `loop.advance` | LITE | loops_autonomos |
 | `loop.complete` | LITE | loops_autonomos |
 | `loop.deactivate` | LITE | loops_autonomos |
-| `loop.list` | NANO | loops_autonomos |
+| `loop.list` | NANO | loops_autonomos, loop |
 | `loop.register` | LITE | loops_autonomos |
 | `loop.remove` | LITE | loops_autonomos |
 | `loop.suggest` | LITE | loops_autonomos |
@@ -129,7 +130,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `project.hygiene` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
 | `project.init` | FULL | lecciones, leer_evidencia, pares_handlers, pausa_reanudacion |
 | `project.lessons` | FULL | lecciones |
-| `project.status` | NANO | leer_evidencia, pares_handlers |
+| `project.status` | NANO | leer_evidencia, pares_handlers, proyecto |
 | `project.unbind` | FULL | pausa_reanudacion |
 | `protocol.adopt` | FULL | pausa_reanudacion, pares_handlers |
 | `protocol.onboard` | FULL | pares_handlers |
@@ -137,7 +138,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `protocol.release` | FULL | pausa_reanudacion |
 | `protocol.resume` | FULL | pausa_reanudacion |
 | `secret.exec_env` | FULL | credenciales_vault |
-| `secret.list` | FULL | credenciales_vault |
+| `secret.list` | FULL | credenciales_vault, vault |
 | `secret.policy` | FULL | credenciales_vault |
 | `secret.policy.get` | FULL | credenciales_vault |
 | `secret.policy.list` | FULL | credenciales_vault |
@@ -151,12 +152,12 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
 | `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
 | `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion |
-| `session.status` | LITE | cerrar_sesion, pares_handlers |
+| `session.status` | LITE | cerrar_sesion, pares_handlers, sesion |
 | `setup.plantuml` | FULL | buscar_corpus |
 | `skill.convert` | FULL | ciclo_skill |
 | `skill.edit` | FULL | editar_skill_local, ciclo_skill |
 | `skill.evolve` | FULL | ciclo_skill |
-| `skill.get` | FULL | editar_skill_local |
+| `skill.get` | FULL | editar_skill_local, skill |
 | `skill.import` | FULL | ciclo_skill |
 | `skill.install` | FULL | ciclo_skill |
 | `skill.list` | FULL | editar_skill_local, ciclo_skill |
@@ -168,19 +169,19 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `task.create` | LITE | leer_evidencia, pares_handlers |
 | `task.fail` | FULL | leer_evidencia, pares_handlers |
 | `task.list` | FULL | pares_handlers |
-| `task.read` | FULL | leer_evidencia, pares_handlers |
+| `task.read` | FULL | leer_evidencia, pares_handlers, tarea |
 | `task.reopen` | FULL | leer_evidencia, pares_handlers |
 | `task.run` | FULL | leer_evidencia, pares_handlers |
 | `task.update` | FULL | leer_evidencia, pares_handlers |
 | `timelog.project` | FULL | registro_tiempo |
 | `timelog.purge` | FULL | registro_tiempo |
-| `timelog.query` | LITE | registro_tiempo |
+| `timelog.query` | LITE | registro_tiempo, timelog |
 | `timelog.review` | FULL | registro_tiempo |
 | `timelog.summary` | FULL | registro_tiempo |
 | `workspace.hygiene` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.init` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.lessons` | FULL | lecciones |
-| `workspace.status` | NANO | leer_evidencia, pares_handlers |
+| `workspace.status` | NANO | leer_evidencia, pares_handlers, workspace |
 
 <!-- DOC-FOOT -->
 <hr>
