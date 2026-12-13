@@ -242,14 +242,14 @@ All notable changes to ArqUX are documented here.
 
 - README y espejo EN alineados con `https://arqux.ai/`: «Gobierno de proyectos con agentes de IA» / «Project governance with AI agents», edición personal y límites explícitos.
 - Documentación pública separada de la interna: `docs/` contiene `es/`, `en/`, `assets/` y el índice; el material operativo se archiva en `ARQUX-internal/repo-internal-2026-12-12/`.
-- Superficie declarada: **140 handlers**, **48 superficies de lectura**, **3.285 tests** (3.244 pasan + 41 omitidos en suite; 2 módulos de voz se omiten al importar — 43 en el resumen; columnas descargadas en CI).
+- Superficie declarada: **140 handlers**, **48 superficies de lectura**, **3.324 outcomes** (dogfooding: 3.322 pasan + 2 omitidos; CI limpio: 3.234 pasan + 57 omitidos; 2 módulos de voz se omiten al importar; columnas descargadas en CI).
 - Instalación y arranque alineados con la web: `git clone` → venv → `pip install ./arqux`; `ARQUX_AGENT_ID` y `ARQUX_AGENT_ROLE` antes de `arqux init`; `NO_IDENTITY` y `PERMISSION_DENIED` con salida distinta de cero.
-- **UI v0.6 incluida** en el paquete (`arqux/ui/static`): `arqux ui` sirve el Workbench sin `ARQUX_UI_STATIC`; la variable queda como override para builds propios.
+- **UI v0.7 incluida** en el paquete (`arqux/ui/static`): `arqux ui` sirve el Workbench sin `ARQUX_UI_STATIC`; la variable queda como override para builds propios.
 
 ### Fixed
 
 - Reconciliación 1.0 (auditoría externa): `evidence export` vuelve a registrarse; `sync-harnesses` bloquea deriva y respalda antes de `--force`; `task.complete` distingue evidencia de evento; el primer uso se alinea con identidad/rol; MCP documenta ruta absoluta, cwd y env; la suite deja de depender de `.arqux` local.
-- Suite: **3.285 tests recolectados; 3.244 passed + 41 skipped en suite; 2 módulos de voz se omiten al importar — 43 skipped en el resumen de CI limpio** (los 41 requieren workspace de dogfooding o informes internos).
+- Suite: **3.324 outcomes; dogfooding 3.322 passed + 2 skipped; CI limpio 3.234 passed + 57 skipped**; 2 módulos de voz se omiten al importar. Los skips adicionales del CI limpio requieren workspace de dogfooding o informes internos.
 
 ## [0.9.0] — estable (integridad transaccional y superficies)
 

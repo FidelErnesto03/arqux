@@ -146,7 +146,7 @@ Medido en esta máquina de desarrollo (Linux, Python 3.11, CPU modesta — trata
 | `arqux --version` | ~0.16 s |
 | `arqux wake` | ~0.2 s (serializa+renderiza brain) |
 | `arqux init` | <1 s |
-| Suite completa `pytest` | 3285 tests recolectados (CI limpio: 3244 pasan + 41 omitidos en suite; 2 voz al importar — 43 en el resumen), ~1–2 min según máquina |
+| Suite completa `pytest` | 3324 outcomes (dogfooding: 3322 pasan + 2 omitidos; CI limpio: 3234 pasan + 57 omitidos; 2 voz al importar), ~1–2 min según máquina |
 
 El producto es I/O sobre archivos `.cortex` planos: el coste dominante es parsear el brain, que crece con su tamaño — `cortex.gc` y el compactado periódico lo mantienen acotado.
 

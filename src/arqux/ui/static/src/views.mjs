@@ -147,7 +147,7 @@ export function collection(id) {
     return intro('Mi intervención', 'Separar bloqueos observados de decisiones humanas autorizadas.', 'Espacio personal')
       + metrics(
         metric(String(currentData.intervention.blocked_blps), 'Blueprint bloqueado', blockedBP(), 'blueprint.list'),
-        metric(String(currentData.intervention.human_gates), 'Gates HUMAN', 'policies', 'No suministrado'),
+        metric('—', 'Solicitudes de decisión', 'policies', 'No suministrado'),
         metric(String(a().issues_open), 'Issues en ARQUX', 'issues', 'issue.list', 'No es una bandeja de decisiones'))
       + section('Bloqueos confirmados', item(blockedBP()))
       + section('Calidad y consistencia', item('arqdrift') + item('reconcile') + item('health') + item('drift:D-08'))

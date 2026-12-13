@@ -148,7 +148,7 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 ```
 
 Replace both paths with the absolute paths of your installation and
-`mi-espacio`. UI v0.6 ships in the package and is served by default; add
+`mi-espacio`. UI v0.7 ships in the package and is served by default; add
 `"ARQUX_UI_STATIC": "/absolute/path/to/another/build"` only to replace it.
 
 **Any stdio client** must launch `arqux serve` with `cwd` set to `mi-espacio`
@@ -194,5 +194,5 @@ The agent queries the handlers (`project.status`, `cycle.current`, `blueprint.li
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · UI v0.6 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

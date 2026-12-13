@@ -427,7 +427,18 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
     }
     intervention_block = {
         "blocked_blps": len(blocked),
-        "human_gates": len(in_prog),
+        # A plan in progress is not a human decision. Keep the count as its
+        # own signal and make the absence of an explicit-request source
+        # visible instead of deriving authorization from a state counter.
+        "human_gates": None,
+        "in_progress_blps": len(in_prog),
+        "decision_requests": {
+            "available": False,
+            "count": None,
+            "scope": proj_dir.name if proj_dir is not None else None,
+            "source": "No explicit-request handler in this read path",
+            "reason": "In-progress plans are not human requests; a request must be located in its source.",
+        },
         "issues_open_by_project": issues_by_proj,
     }
     governance_block = {
@@ -443,6 +454,11 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         "source": "live read-only handlers via arqux serve-ui (no fixture)",
         "live": True,
         "workspace": workspace_block,
+        "project": {
+            "id": proj_dir.name if proj_dir is not None else None,
+            "path": str(proj_dir) if proj_dir is not None else None,
+            "source": "project.status",
+        },
         "arqUX": arqux_block,
         "projects": projects,
         "identities": identities,
@@ -503,7 +519,9 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         "blueprints": {**arqux_block["blps"], "source": "blueprint.list"},
         "tasks": {**arqux_block["tasks"], "source": "task.list"},
         "attention": {
-            "human_gates": intervention_block["human_gates"],
+            "human_gates": None,
+            "in_progress_blps": intervention_block["in_progress_blps"],
+            "decision_requests": intervention_block["decision_requests"],
             "blocked_blps": intervention_block["blocked_blps"],
             "drift_signals": len(drift),
             "issues_open_by_project": intervention_block["issues_open_by_project"],

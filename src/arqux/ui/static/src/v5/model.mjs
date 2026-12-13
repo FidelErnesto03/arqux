@@ -47,9 +47,22 @@ export function normalizeSnapshot(data) {
   const skills=data.knowledge.skills.map(s=>typeof s==='string'?s:obj(s)?s.name??s.id:null);
   if(skills.some(s=>!ID(s))||new Set(skills).size!==skills.length)fail('skills: missing or duplicate name');
   const loops=rows(data.knowledge.loops,'loops',l=>ID(l.name)&&l.name);
-  const intervention=numeric(data.intervention,['blocked_blps','human_gates']);
+  const intervention=numeric(data.intervention,['blocked_blps','human_gates','in_progress_blps']);
   intervention.issues_open_by_project=obj(intervention.issues_open_by_project)?Object.fromEntries(Object.entries(intervention.issues_open_by_project).map(([k,v])=>[k,count(v)])):{};
-  return {...data,live:data.live===true,workspace:w,arqUX:a,projects,cycles,blps,tasks,events,identities,sessions,drift,knowledge:{...data.knowledge,skills,loops},governance:{...data.governance,health},intervention,blpDetail:obj(data.blpDetail)?data.blpDetail:null};
+  const requests=obj(data.intervention.decision_requests)?data.intervention.decision_requests:null;
+  intervention.decision_requests=requests?{
+    available:requests.available===true,
+    count:count(requests.count),
+    scope:ID(requests.scope)?requests.scope:null,
+    source:label(requests.source,'No suministrado'),
+    reason:label(requests.reason,'No suministrado'),
+  }:{available:false,count:null,scope:null,source:'No suministrado',reason:'No explicit-request source supplied'};
+  const project=obj(data.project)?{
+    id:ID(data.project.id)?data.project.id:null,
+    path:ID(data.project.path)?data.project.path:null,
+    source:label(data.project.source,'project.status'),
+  }:null;
+  return {...data,live:data.live===true,project,workspace:w,arqUX:a,projects,cycles,blps,tasks,events,identities,sessions,drift,knowledge:{...data.knowledge,skills,loops},governance:{...data.governance,health},intervention,blpDetail:obj(data.blpDetail)?data.blpDetail:null};
 }
 export async function readSnapshot(token, fetcher=globalThis.fetch) {
   if(!token) fail('401');

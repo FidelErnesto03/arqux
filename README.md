@@ -18,12 +18,12 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
 [![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](CHANGELOG.md)
-[![UI](https://img.shields.io/badge/UI-v0.6-2E9C8B?style=flat-square&labelColor=050807)](src/arqux/ui/static/UI-VERSION.json)
+[![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
-[![Tests](https://img.shields.io/badge/tests-3285-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-3324-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20consulta-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
 [![Handlers](https://img.shields.io/badge/MCP%20Handlers-140-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
@@ -57,7 +57,7 @@ Delega con límites, conserva las decisiones y revisa las pruebas. Todo en archi
 export ARQUX_AGENT_ID=alfred
 export ARQUX_AGENT_ROLE=governor
 arqux init          # workspace gobernado
-arqux ui            # portal local incluido (UI v0.6)
+arqux ui            # portal local incluido (UI v0.7)
 ```
 
 Las operaciones gobernadas requieren un actor con nombre. `arqux init` exige
@@ -67,7 +67,7 @@ project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **140** handlers | **7** contratos | **48** lecturas | **3285** tests |
+| **140** handlers | **7** contratos | **48** lecturas | **3324** outcomes |
 
 ## Elige tu entrada
 
@@ -155,7 +155,7 @@ Cada proyecto tiene su cerebro, su ciclo activo, sus objetivos, riesgos, decisio
 | **Aprendizaje** | SES → LNG → KNW; lección local y conocimiento compartido, con excepciones que quedan en el proyecto |
 | **Autonomía** | Loops, watchdog de stalls, skills con procedencia e issues |
 | **Multi-harness** | Instrucciones para Codex, Claude Code, Gemini CLI y OpenCode; `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/` con detección de drift |
-| **Portal local** | Workbench UI v0.6 incluida: proyectos, ciclos, blueprints, tareas, evidencia, búsqueda y gráficos ampliables |
+| **Portal local** | Workbench UI v0.7 incluida: proyectos, ciclos, blueprints, tareas, evidencia, búsqueda y gráficos ampliables |
 
 ## Portal local
 
@@ -164,10 +164,10 @@ en loopback y con token de workspace. La interfaz prioriza la consulta y la
 revisión; el servidor conserva rutas de escritura gobernadas para credenciales,
 políticas, identidades y CORTEX, no todas expuestas en cada build. Los gráficos de negocio
 son SVG con **D3 modular** vendorizado (ISC); el grafo relacional y el ciclotrack
-siguen custom. La **UI v0.6** se incluye en el paquete; `ARQUX_UI_STATIC` queda solo como override para un build propio.
+siguen custom. La **UI v0.7** se incluye en el paquete; `ARQUX_UI_STATIC` queda solo como override para un build propio.
 
 <p align="center">
-  <img alt="Workbench UI v0.6 — Inicio" src="docs/assets/portal/workbench-1440.png" width="900">
+  <img alt="Workbench UI v0.7 — Inicio" src="docs/assets/portal/workbench-1440.png" width="900">
 </p>
 
 | Entrada | Cómo |
@@ -213,7 +213,7 @@ sequenceDiagram
 | `ARQUX_UI_AUTOSTART` | `1` | `0` desactiva el autostart desde stdio |
 | `ARQUX_UI_PORT` | `43100` | Puerto preferido; si está ocupado, efímero |
 | `ARQUX_UI_CLIENT_GRACE` | `15` | Segundos sin clientes antes de apagar |
-| `ARQUX_UI_STATIC` | — | Override opcional del frontend; por defecto se sirve la UI v0.6 incluida |
+| `ARQUX_UI_STATIC` | — | Override opcional del frontend; por defecto se sirve la UI v0.7 incluida |
 | `ARQUX_UI_LAUNCHER` | — | Ejecutable usado por `arqux://portal` |
 
 </details>
@@ -314,7 +314,7 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
 
 El cliente debe arrancar `arqux serve` con `cwd` en el workspace y las variables
 de identidad y rol en `env`; el binario debe ser una ruta absoluta. El portal se
-sirve desde la UI v0.6 incluida; `ARQUX_UI_STATIC` solo hace falta si usas otro
+sirve desde la UI v0.7 incluida; `ARQUX_UI_STATIC` solo hace falta si usas otro
 build. Ábrelo con `arqux ui` o con `arqux://portal`.
 
 ## MCP
@@ -408,7 +408,7 @@ arqux elevate --source .arqux/brain.cortex --target .arqux/learn-policies.cortex
 
 | Calidad | Seguridad |
 |---|---|
-| **3285 tests Python + 63 JS** (CI limpio: **3244 pasan + 41 omitidos en suite**; 2 módulos de voz se omiten al importar — 43 en el resumen) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| **3324 outcomes Python + 63 JS** (dogfooding: **3322 pasan + 2 omitidos**; CI limpio: **3234 pasan + 57 omitidos**; 2 módulos de voz se omiten al importar) | Loopback, token 0600 y cookie `SameSite=Strict` |
 | CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
 | E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |
@@ -436,5 +436,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.6 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.7 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -26,6 +26,20 @@ def test_indicators_workspace_registered_and_nano():
     assert "indicators.workspace" in NANO_HANDLERS
 
 
+def test_intervention_separates_decisions_from_in_progress(arqux_env, monkeypatch):
+    """A plan in progress is not a human request; scope and availability stay explicit."""
+    monkeypatch.chdir(arqux_env.proj_root)
+    result = collect_workspace(arqux_env.ws_root, arqux_env.gov_ctx)
+    intervention = result["snapshot"]["intervention"]
+
+    assert intervention["human_gates"] is None
+    assert isinstance(intervention["in_progress_blps"], int)
+    assert intervention["decision_requests"]["available"] is False
+    assert intervention["decision_requests"]["count"] is None
+    assert intervention["decision_requests"]["scope"]
+    assert result["snapshot"]["project"]["id"] == arqux_env.proj_root.name
+
+
 def test_indicators_workspace_handler_returns_block(arqux_env, monkeypatch):
     # collect_workspace resolves the "active" project via cwd/context —
     # anchor cwd to the fixture project so the resolution is deterministic

@@ -16,7 +16,7 @@ Your agents change. Your projects evolve. Your judgment remains.
 ArqUX is an open-source framework for governing your projects with AI agents. Set limits, preserve decisions and review the evidence.
 
 [![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
-[![UI](https://img.shields.io/badge/UI-v0.6-2E9C8B?style=flat-square&labelColor=050807)](../../../src/arqux/ui/static/UI-VERSION.json)
+[![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](../../../src/arqux/ui/static/UI-VERSION.json)
 [![Status](https://img.shields.io/badge/status-1.0.0%20source-2EC98D?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2EC98D?style=flat-square\&labelColor=050807)](../../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
@@ -110,12 +110,12 @@ opencode --instructions "$(cat ../AGENTS.md)"
 | Multi-harness | `sync-harnesses` projects to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/`; `drift-check` detects manual edits (REQ-07) |
 | Exportable evidence | `evidence export` packages spans into `bundle.cortex`; `policy sign/verify` signs pure Ed25519 (REQ-11, REQ-12) |
 | Authoritative journal | `push-delta`/`pull-policy` with deterministic ordering and `ERR_CONFLICT_VERSION` on conflict (REQ-13) |
-| Measured quality | 3,285 tests collected; 3,244 pass + 41 skip in suite; 2 voice modules skip at import — 43 in clean CI summary |
+| Measured quality | 3,289 tests collected; 3,248 pass + 41 skip in suite; 2 voice modules skip at import — 43 in clean CI summary |
 
 ## Local portal
 
 `arqux ui` opens a local read/review surface over the same handler registry the MCP
-exposes. UI v0.6 ships in the package and is served by default; `ARQUX_UI_STATIC`
+exposes. UI v0.7 ships in the package and is served by default; `ARQUX_UI_STATIC`
 is only an override for a different build.
 
 ## Supported agents
@@ -156,5 +156,5 @@ Your data stays on your ground.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0 (source) · UI v0.6 · PyPI 0.9.0 · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0 (source) · UI v0.7 · PyPI 0.9.0 · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

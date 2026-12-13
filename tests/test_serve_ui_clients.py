@@ -21,15 +21,15 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None) ->
     return tmp_path
 
 
-def test_packaged_ui_v06_is_resolved(tmp_path, monkeypatch):
-    """The Workbench UI v0.6 ships with the wheel and is the default static root."""
+def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
+    """The Workbench UI v0.7 ships with the wheel and is the default static root."""
     monkeypatch.delenv("ARQUX_UI_STATIC", raising=False)
 
     root = serve_ui._resolve_static(tmp_path, None)
 
     assert (root / "index.html").is_file()
     metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
-    assert metadata["ui_version"] == "0.6"
+    assert metadata["ui_version"] == "0.7"
     assert metadata["framework_version"] == "1.0.0"
 
 
@@ -125,7 +125,12 @@ def test_supervised_portal_exits_after_grace_without_clients(tmp_path, monkeypat
 
     def run() -> None:
         outcome["code"] = serve_ui.run_ui_server(
-            path=str(ws), static=str(static), port=0, token="tok", watch_clients=True, client_grace=0.2
+            path=str(ws),
+            static=str(static),
+            port=0,
+            token="tok",
+            watch_clients=True,
+            client_grace=0.2,
         )
 
     worker = threading.Thread(target=run, daemon=True)

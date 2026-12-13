@@ -146,7 +146,7 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 ```
 
 Sustituye las rutas por las absolutas de tu instalación y de `mi-espacio`.
-La UI v0.6 se incluye en el paquete y el portal se sirve por defecto; añade
+La UI v0.7 se incluye en el paquete y el portal se sirve por defecto; añade
 `"ARQUX_UI_STATIC": "/ruta/absoluta/a/otro/build"` solo si quieres sustituirla.
 
 **Cualquier cliente stdio** debe arrancar `arqux serve` con `cwd` en
@@ -192,5 +192,5 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · UI v0.6 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
