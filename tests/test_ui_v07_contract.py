@@ -24,16 +24,20 @@ def test_bundled_ui_is_v07() -> None:
     assert "ArqUX · Workspace" in shell
     css = (UI / "static" / "styles" / "workbench-v5.css").read_text(encoding="utf-8")
     for token in (
-        "--ink:#0b1d31",
-        "--blue:#386484",
-        "--amber:#a44d00",
-        "--soft:#eff4f9",
-        "--focus:#2384ca",
+        "--ink:#0A1420",
+        "--paper:#FAF9F5",
+        "--amber:#D77A00",
+        "--teal:#2E9C8B",
+        "--max:none",
+        "--radius:18px",
+        "--header-height:72px",
+        "--gutter:12px",
+        "--section-y:32px",
     ):
         assert token in css
-    assert "@font-face{font-family:Inter" in css
+    assert "@font-face{font-family:\"IBM Plex Sans\"" in css
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
-    assert "function heroMap" in app
+    assert "function renderSoft()" in app
 
 
 def test_ui_separates_decisions_from_in_progress() -> None:
