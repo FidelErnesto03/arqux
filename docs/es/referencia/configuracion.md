@@ -27,7 +27,7 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 |---|---|---|---|---|
 | `ARQUX_AGENT_ID` | texto | `anonymous` | Identidad del agente para firma HMAC y resolución de rol | `security.py`, `permissions.py` |
 | `ARQUX_AGENT_SECRET` | secreto | vacío | Clave HMAC compartida — sin ella la autenticación falla cerrada (`IdentityVerificationError`) | `security.py` |
-| `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `governor` | Rol aplicado en modo legacy (sin sesión); en estricto el rol viene de la sesión | `permissions.py` |
+| `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `executor` | Rol aplicado en modo legacy (sin sesión); en estricto el rol viene de la sesión. El bootstrap de `workspace.init` promueve al primer actor a gobernador; `project.init` exige el rol gobernador explícito. | `permissions.py` |
 | `ARQUX_AGENT_SIGNATURE` | hex HMAC | — | Firma de la invocación en modo legacy | `permissions.py` |
 | `ARQUX_AGENT_TIMESTAMP` | epoch | — | Timestamp firmado — fuera de ±300 s es rechazado | `permissions.py`, `security.py` |
 | `ARQUX_PROJECT` | texto | — | Proyecto ligado a la credencial legacy | `permissions.py` |

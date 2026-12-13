@@ -413,9 +413,11 @@ def _resolve_static(workspace: Path, static: str | None) -> Path:
     if static:
         return Path(static).resolve()
     env = os.environ.get("ARQUX_UI_STATIC")
+    packaged = Path(__file__).resolve().parent / "ui" / "static"
     candidates = [Path(env)] if env else []
     candidates += [
         workspace / "dist",
+        packaged,
     ]
     for candidate in candidates:
         if (candidate / "index.html").is_file():

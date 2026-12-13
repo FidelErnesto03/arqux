@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.constants import ROLE_GOVERNOR
 from arqux.handlers.loops import loop_activate
 from arqux.handlers.session import handler_schemas as session_schemas
@@ -12,6 +15,11 @@ from arqux.permissions import PermissionContext
 
 ROOT = Path(__file__).resolve().parent.parent
 _GOV = PermissionContext(agent_id="test-governor", role=ROLE_GOVERNOR)
+
+pytestmark = pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 
 
 def _has_exit(fields: dict) -> bool:

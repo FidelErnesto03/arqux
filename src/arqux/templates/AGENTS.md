@@ -84,7 +84,7 @@ WRK:phase_0_detect{
 }
 
 WRK:phase_1_discover{
-  1_explain:"Arqux es un framework de gobierno para equipos de agentes IA. Ciclos + Blueprints + maduracion ciclica.",
+  1_explain:"ArqUX es un framework de gobierno para proyectos operados por agentes de IA. Ciclos + Blueprints + maduracion ciclica.",
   2_path:"Explicar ruta actual como workspace. Preguntar: 'Inicializo Arqux aqui?'",
   3_wait:"Esperar respuesta explicita. NO continuar sin confirmacion.",
 }

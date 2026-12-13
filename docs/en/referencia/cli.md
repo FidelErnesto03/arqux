@@ -379,17 +379,25 @@ RUL:no_raw_private{check:"secret_pattern", action:"deny", …}
 
 ### `arqux sync-harnesses`
 
-Renders `.arqux/` governance to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/instructions.md` with a shared `source_hash`.
+Renders the effective source (workspace `AGENTS.md`, project `.arqux/AGENTS.md` or the packaged template) to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.opencode/instructions.md` with a shared `source_hash`.
 
 | Flag | Type | Effect |
 |---|---|---|
 | `--path` | text | Project root (default: cwd) |
+| `--force` | flag | Overwrites drifted projections after backing them up under `.arqux/backups/harnesses/` |
+| `--dry-run` | flag | Reports what would change without writing |
 
 ```bash
 $ arqux sync-harnesses
+source /path/to/mi-espacio/AGENTS.md
 source_hash:0badd4d4…
-  wrote AGENTS.md  wrote CLAUDE.md  wrote GEMINI.md  wrote .opencode/instructions.md
+  wrote          AGENTS.md
+  wrote          CLAUDE.md
+  wrote          GEMINI.md
+  wrote          .opencode/instructions.md
 ```
+
+Without `--force`, a drifted projection is reported as `blocked` and the command exits 1.
 
 ### `arqux drift-check`
 

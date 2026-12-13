@@ -101,6 +101,12 @@ where = ["src"]
     "identities/*.md",
     "skills/*.skill.md",
 ]
+"arqux.ui" = [
+    "static/*",
+    "static/*/*",
+    "static/*/*/*",
+    "static/*/*/*/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

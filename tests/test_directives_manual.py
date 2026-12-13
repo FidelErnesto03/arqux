@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ManualIndex
 from arqux.handlers.governance import protocol_handler
 from arqux.handlers.handler import _load_guides
@@ -37,6 +40,10 @@ def test_task_guides_reference_real_handlers() -> None:
                 assert name in REGISTRY, f"{guide['topic']} references {name}"
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires the dogfood workspace skills tree",
+)
 def test_blueprint_skill_references_the_protocol_manual() -> None:
     get = next(h for h in skill_schemas if h["name"] == "skill.get")["fn"]
     out = get("blueprint-synthesize", path=str(ROOT))

@@ -21,6 +21,18 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None) ->
     return tmp_path
 
 
+def test_packaged_ui_v06_is_resolved(tmp_path, monkeypatch):
+    """The Workbench UI v0.6 ships with the wheel and is the default static root."""
+    monkeypatch.delenv("ARQUX_UI_STATIC", raising=False)
+
+    root = serve_ui._resolve_static(tmp_path, None)
+
+    assert (root / "index.html").is_file()
+    metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
+    assert metadata["ui_version"] == "0.6"
+    assert metadata["framework_version"] == "1.0.0"
+
+
 def test_client_lease_registers_heartbeat_and_unregisters(tmp_path):
     ws = _workspace(tmp_path)
     lease = serve_ui.ClientLease(ws, heartbeat=0.05).start()

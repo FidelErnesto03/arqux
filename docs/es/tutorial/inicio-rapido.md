@@ -52,11 +52,24 @@ Verás:
 OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
 ```
 
-Sin `ARQUX_AGENT_ID` y `ARQUX_AGENT_ROLE`, `arqux init` se detiene con
-`NO_IDENTITY`; `arqux project init` exige rol gobernador y responde
-`PERMISSION_DENIED` si falta.
+`arqux init` exige `ARQUX_AGENT_ID`; sin identidad se detiene con `NO_IDENTITY`.
+Si falta el rol, el primer actor se promueve a gobernador. `arqux project init`
+exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto (`executor`) responde
+`PERMISSION_DENIED`.
 
-Acabas de crear dos cosas: `AGENTS.md` en la raíz — el contrato de gobernanza que todo agente lee primero — y `.arqux/` con `meta-brain.cortex` (memoria del workspace), `projects.cortex` (registro), `identities/` (7 contratos de rol) y `skills/`. Sin servidor, sin API key: un directorio.
+Acabas de crear `AGENTS.md` y `.arqux/`:
+
+```text
+mi-espacio/
+├── AGENTS.md
+└── .arqux/
+    ├── meta-brain.cortex   # memoria del workspace + registro de proyectos
+    ├── identities/         # 7 contratos de rol
+    └── skills/
+```
+
+El registro de proyectos vive en `meta-brain.cortex` (`$10 REGISTRY`); no se
+crea `projects.cortex`.
 
 > La identidad del *agente* la define su lectura de `AGENTS.md`; `ARQUX_AGENT_ID` identifica al operador que ejecuta las operaciones gobernadas.
 
@@ -67,7 +80,9 @@ mkdir mi-proyecto && cd mi-proyecto
 arqux project init name=mi-proyecto
 ```
 
-El comando imprime las instrucciones de seeding del brain y termina creando `.arqux/brain.cortex` — la memoria gobernada del proyecto.
+El proyecto queda registrado como `DOM:mi-proyecto` en
+`../.arqux/meta-brain.cortex` y crea `.arqux/brain.cortex` — la memoria
+gobernada del proyecto.
 
 ## Paso 4 — Crea el primer ciclo y su manifiesto
 
@@ -81,7 +96,7 @@ Verás:
 OUT-WORK cycle_id=CYCLE-01 status=draft ... cycle.create ok id=CYCLE-01 status=draft
 ```
 
-El ciclo nace en `draft`: el manifiesto plantilla exige contenido real antes de alojar blueprints. Rellénalo con una llamada:
+El ciclo nace en `draft`: el manifiesto plantilla exige contenido real antes de alojar blueprints. Usa el `cycle_id` que devolvió el comando anterior, no el nombre. Rellénalo con una llamada:
 
 ```bash
 arqux call cycle.synthesize cycle_id=CYCLE-01 content='$1:{Proposito: validar el flujo gobernado de punta a punta.} $2:{Dentro: primer ciclo y blueprint de prueba. Fuera: trabajo real.} $3:{Objetivo: un blueprint creado bajo gobierno.} $4:{Regla: escrituras solo via handlers.} $5:{Puntos de control: crear ciclo, crear blueprint. Fechas: hoy.} $6:{Indice de blueprints del ciclo.} $7:{Estado: prueba. Metricas: blueprints creados.} $8:{Regla: mutaciones solo por handlers. Regla: cierre con evidencia.} $9:{Calidad: salidas reales verificadas.}'
@@ -118,20 +133,29 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 {
   "mcpServers": {
     "arqux": {
-      "command": "arqux",
-      "args": ["serve"]
+      "command": "/ruta/absoluta/arqux/.venv/bin/arqux",
+      "args": ["serve"],
+      "cwd": "/ruta/absoluta/mi-espacio",
+      "env": {
+        "ARQUX_AGENT_ID": "alfred",
+        "ARQUX_AGENT_ROLE": "governor"
+      }
     }
   }
 }
 ```
 
-**Cualquier cliente stdio** — equivale a lanzar:
+Sustituye las rutas por las absolutas de tu instalación y de `mi-espacio`.
+La UI v0.6 se incluye en el paquete y el portal se sirve por defecto; añade
+`"ARQUX_UI_STATIC": "/ruta/absoluta/a/otro/build"` solo si quieres sustituirla.
+
+**Cualquier cliente stdio** debe arrancar `arqux serve` con `cwd` en
+`mi-espacio` y las variables de identidad y rol en `env`. Si lo lanzas a mano
+desde `mi-espacio/mi-proyecto`, vuelve primero:
 
 ```bash
-cd mi-espacio && arqux serve
+cd .. && arqux serve
 ```
-
-El servidor resuelve `.arqux/` subiendo directorios desde su directorio de trabajo — lánzalo con el workspace como cwd.
 
 ## Paso 7 — Verificación gobernada
 
@@ -144,6 +168,7 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 ## Funcionó si…
 
 - [ ] `arqux init` creó `AGENTS.md` y `.arqux/` (exit 0)
+- [ ] `.arqux/meta-brain.cortex` registra `DOM:mi-proyecto`
 - [ ] `arqux project init` creó `.arqux/brain.cortex` en el proyecto
 - [ ] `cycle.synthesize` devolvió `sections_written=1..9`
 - [ ] `blueprint.create` devolvió `blueprint_id=BLP-001`
@@ -167,5 +192,5 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.6 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

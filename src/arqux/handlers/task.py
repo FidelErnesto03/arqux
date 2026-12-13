@@ -417,10 +417,24 @@ def complete_task(
     lifecycle = observe(root, ctx, event="close",
                         operation_ref=f"task:{task_id}", activity=f"task:{task_id}")
 
+    if evidence:
+        message = (
+            f"task.complete ok id={task_id} "
+            f"(evidence recorded in brain PULSE as {event_id})"
+        )
+        evidence_status = "recorded"
+    else:
+        message = (
+            f"task.complete ok id={task_id} "
+            f"(event recorded in brain PULSE as {event_id}; evidence pending)"
+        )
+        evidence_status = "pending"
+
     return CortexOUT.work(
-        f"task.complete ok id={task_id} (evidence in brain PULSE as {event_id})",
+        message,
         task_id=task_id,
         status=TASK_DONE,
+        evidence_status=evidence_status,
         pulse_event_id=event_id,
         lifecycle=lifecycle,
         warnings=_task_metadata_warnings(fm)

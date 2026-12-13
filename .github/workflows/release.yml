@@ -35,6 +35,40 @@ jobs:
         run: |
           twine check dist/*
 
+      - name: Verify built wheel in a clean venv (release gate)
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
+        run: |
+          set -euo pipefail
+          python -m venv /tmp/release-venv
+          /tmp/release-venv/bin/python -m pip install --upgrade pip
+          /tmp/release-venv/bin/python -m pip install dist/*.whl
+          /tmp/release-venv/bin/arqux --version
+          /tmp/release-venv/bin/python - <<'PY'
+          from pathlib import Path
+          from arqux.serve_ui import _resolve_static
+          from arqux.ui import UI_VERSION
+          root = _resolve_static(Path('/tmp'), None)
+          assert UI_VERSION == '0.6', UI_VERSION
+          assert (root / 'index.html').is_file(), root
+          print(f'ui={UI_VERSION} static={root}')
+          PY
+          /tmp/release-venv/bin/arqux init --path /tmp/release-ws
+          mkdir /tmp/release-ws/demo
+          cd /tmp/release-ws/demo
+          /tmp/release-venv/bin/arqux project init name=demo
+          CYCLE_OUT=$(/tmp/release-venv/bin/arqux cycle create name=CICLO-01)
+          CYCLE_ID=$(printf '%s\n' "$CYCLE_OUT" | sed -n 's/.*cycle_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$CYCLE_ID"
+          /tmp/release-venv/bin/arqux call cycle.synthesize cycle_id="$CYCLE_ID" \
+            content='$1:{Proposito: gate de release.} $2:{Dentro: wheel. Fuera: resto.} $3:{Objetivo: verificar.} $4:{Regla: handlers.} $5:{Control: ciclo.} $6:{Indice: blueprints.} $7:{Estado: prueba.} $8:{Regla: evidencia.} $9:{Calidad: salida verificada.}'
+          /tmp/release-venv/bin/arqux call blueprint.create obj="Release gate"
+          /tmp/release-venv/bin/arqux call task.create obj="Registrar release"
+          /tmp/release-venv/bin/arqux call evidence.record task_id=T-001 kind=artifact payload=release
+          /tmp/release-venv/bin/arqux evidence list | tee /tmp/release-evidence.txt
+          grep -q "events=1" /tmp/release-evidence.txt
+
       - name: Publish to PyPI (OIDC Trusted Publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
 

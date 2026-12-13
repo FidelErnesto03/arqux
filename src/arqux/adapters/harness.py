@@ -1,29 +1,60 @@
 """REQ-07: native harness projections (``arqux sync-harnesses``).
 
-Renders the canonical governance kernel from ``.arqux/`` into the files each
-agent harness reads natively — ``AGENTS.md``, ``CLAUDE.md``, ``GEMINI.md`` and
+Renders the governance kernel into the files each agent harness reads
+natively — ``AGENTS.md``, ``CLAUDE.md``, ``GEMINI.md`` and
 ``.opencode/instructions.md`` — with a ``source_hash`` header so a single
 ``arqux drift-check`` detects manual edits and reports the exact diff.
 
-The kernel is deterministic: the packaged ``templates/AGENTS.md`` (the
-immutable ArqUX kernel) plus the project identity line. All four projections
-therefore embed the same ``source_hash``; drift means the on-disk file no
-longer matches what the source would render.
+Source precedence (documented in ``docs/*/guias/proyectar-agentes.md``):
+
+1. the workspace ``AGENTS.md`` (the operator's editable governance contract);
+2. ``<project>/.arqux/AGENTS.md`` (a project-specific override);
+3. the packaged ``templates/AGENTS.md`` (fallback for standalone projects).
+
+The source is deterministic: the same kernel plus the project identity line.
+All projections embed the same ``source_hash``; drift means the on-disk file
+no longer matches what the source would render. A drifted projection is never
+silently overwritten: ``sync-harnesses`` reports it and requires ``--force``,
+which first stores a recoverable copy under ``.arqux/backups/harnesses/``.
 """
 from __future__ import annotations
 
 import difflib
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 MANAGED_MARKER = "arqux:managed"
 _TARGETS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".opencode/instructions.md")
+_BACKUP_ROOT = Path(".arqux") / "backups" / "harnesses"
 
 
 def _template_kernel() -> str:
     kernel = Path(__file__).resolve().parent.parent / "templates" / "AGENTS.md"
     return kernel.read_text(encoding="utf-8")
+
+
+def kernel_source(project_root: Path) -> tuple[Path | None, str]:
+    """Return the effective kernel source path (or ``None``) and its text."""
+    project_root = Path(project_root).resolve()
+    try:
+        from ..state import find_workspace_root
+
+        workspace_arqux = find_workspace_root(start=str(project_root))
+    except Exception:  # noqa: BLE001
+        workspace_arqux = None
+
+    if workspace_arqux is not None:
+        workspace_agents = workspace_arqux.parent / "AGENTS.md"
+        if workspace_agents.exists():
+            return workspace_agents, workspace_agents.read_text(encoding="utf-8")
+
+    project_override = project_root / ".arqux" / "AGENTS.md"
+    if project_override.exists():
+        return project_override, project_override.read_text(encoding="utf-8")
+
+    return None, _template_kernel()
 
 
 def render_kernel(project_root: Path) -> str:
@@ -37,10 +68,11 @@ def render_kernel(project_root: Path) -> str:
             name = root.parent.name
     except Exception:  # noqa: BLE001
         pass
+    _, kernel = kernel_source(project_root)
     return (
         f"<!-- arqux:project {name} — governance lives in .arqux/ "
         f"(brain.cortex, learn-policies.cortex) -->\n\n"
-        + _template_kernel()
+        + kernel
     )
 
 
@@ -60,17 +92,30 @@ def render_projection(kernel: str, target: str) -> str:
 @dataclass
 class Drift:
     target: str
-    status: str  # ok | missing | drift
+    status: str  # ok | source | missing | drift
     diff: str = ""
+
+
+def _same_path(left: Path, right: Path | None) -> bool:
+    if right is None:
+        return False
+    try:
+        return left.resolve() == right.resolve()
+    except OSError:
+        return False
 
 
 def drift_report(project_root: Path) -> list[Drift]:
     """Compare each harness file against the projection the source renders."""
     project_root = Path(project_root)
+    source, _ = kernel_source(project_root)
     kernel = render_kernel(project_root)
     report: list[Drift] = []
     for rel in _TARGETS:
         path = project_root / rel
+        if _same_path(path, source):
+            report.append(Drift(rel, "source"))
+            continue
         expected = render_projection(kernel, rel)
         if not path.exists():
             report.append(Drift(rel, "missing"))
@@ -90,23 +135,80 @@ def drift_report(project_root: Path) -> list[Drift]:
     return report
 
 
-def sync_harnesses(project_root: Path) -> dict:
-    """Write every harness projection; returns targets + source_hash."""
+def _backup(project_root: Path, rel: str, content: str) -> Path:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    destination = project_root / _BACKUP_ROOT / stamp / rel
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    return destination
+
+
+def sync_harnesses(
+    project_root: Path,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Write every harness projection, protecting drifted/foreign files.
+
+    Existing files that do not match the source render are reported as
+    ``blocked`` and left untouched. ``force=True`` overwrites them only after
+    writing a recoverable copy under ``.arqux/backups/harnesses/``.
+    """
     project_root = Path(project_root)
+    source, _ = kernel_source(project_root)
     kernel = render_kernel(project_root)
     written: list[str] = []
+    blocked: list[str] = []
+    backups: list[str] = []
+    statuses: dict[str, str] = {}
+
     for rel in _TARGETS:
         path = project_root / rel
+        if _same_path(path, source):
+            statuses[rel] = "source"
+            continue
+        expected = render_projection(kernel, rel)
+        if not path.exists():
+            statuses[rel] = "would-write" if dry_run else "wrote"
+            if not dry_run:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(expected, encoding="utf-8")
+                written.append(rel)
+            continue
+        actual = path.read_text(encoding="utf-8")
+        if actual == expected:
+            statuses[rel] = "ok"
+            continue
+        if not force:
+            statuses[rel] = "blocked"
+            blocked.append(rel)
+            continue
+        if dry_run:
+            statuses[rel] = "would-overwrite"
+            continue
+        backup = _backup(project_root, rel, actual)
+        backups.append(str(backup))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(render_projection(kernel, rel), encoding="utf-8")
-        written.append(rel)
-    return {"targets": written, "source_hash": source_hash(kernel)}
+        path.write_text(expected, encoding="utf-8")
+        statuses[rel] = "overwrote"
+
+    return {
+        "targets": written,
+        "statuses": statuses,
+        "blocked": blocked,
+        "backups": backups,
+        "source": str(source) if source is not None else "packaged templates/AGENTS.md",
+        "source_hash": source_hash(kernel),
+        "dry_run": dry_run,
+    }
 
 
 __all__ = [
     "Drift",
     "MANAGED_MARKER",
     "drift_report",
+    "kernel_source",
     "render_kernel",
     "render_projection",
     "source_hash",

@@ -70,6 +70,25 @@ def test_task_complete_records_evidence_in_brain(workspace_root: Path, governor_
         os.chdir(cwd)
 
 
+def test_task_complete_without_evidence_reports_pending(
+    workspace_root: Path, governor_ctx, executor_ctx
+) -> None:
+    project_dir = _setup_with_cycle(workspace_root, governor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        task.create_task(obj="Do thing", assignee="test-executor", ctx=governor_ctx)
+        task.claim_task(task_id="T-001", ctx=executor_ctx)
+        result = task.complete_task(task_id="T-001", ctx=executor_ctx)
+        text = result.to_text()
+        assert "event recorded" in text
+        assert "evidence pending" in text
+        assert "evidence in brain PULSE" not in text
+        assert result.fields["evidence_status"] == "pending"
+    finally:
+        os.chdir(cwd)
+
+
 def test_task_fail_records_cause_in_brain(workspace_root: Path, governor_ctx, executor_ctx) -> None:
     project_dir = _setup_with_cycle(workspace_root, governor_ctx)
     cwd = os.getcwd()

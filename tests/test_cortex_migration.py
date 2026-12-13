@@ -1,7 +1,12 @@
-"""BLP-006: Migration verification for existing .cortex files.
+"""BLP-006: Migration verification for versioned .cortex files.
 
-Verifies that all existing .cortex files work with ArqUX's own
-reader, writer, CRUD, and atomic modules. No files are modified.
+Verifies that the .cortex artifacts shipped with the repository (templates,
+skills, package identities and fixtures) work with ArqUX's own reader, writer,
+CRUD, and atomic modules. No files are modified.
+
+The local `.arqux/` workspace is deliberately excluded: it is developer state,
+not a shipped corpus, and including it made the collected-test count depend on
+the machine. A plain test run must be reproducible from a clean checkout.
 """
 
 from pathlib import Path
@@ -20,10 +25,9 @@ ARQUX_ROOT = Path(__file__).resolve().parent.parent
 # Workspace files required by some tests; skip in CI if absent
 _BRAIN_CORTEX = governance_artifact("brain.cortex")
 _JARVIS_CORTEX = governance_artifact("identities", "jarvis.cortex")
-# The directory the identities actually live in, wherever that turned out to be.
-IDENTITIES = _JARVIS_CORTEX.parent if _JARVIS_CORTEX.exists() else (
-    ARQUX_ROOT / ".arqux" / "identities"
-)
+# The directory the identities actually live in. The packaged identities are
+# the versioned corpus; a developer's workspace identities are not.
+IDENTITIES = ARQUX_ROOT / "src" / "arqux" / "identities"
 _CYCLE11_CORTEX = governance_artifact("cycles", "CYCLE-11", "cycle.cortex")
 
 _HAS_WORKSPACE_FILES = (
@@ -36,17 +40,15 @@ _skip_no_workspace = pytest.mark.skipif(
 
 def _find_cortex_files():
     files = []
-    # ARQUX .cortex files
+    # Versioned .cortex artifacts only: exclude developer state and sandboxes.
     for p in ARQUX_ROOT.rglob("*.cortex"):
-        # .tmp/ holds pytest sandboxes (tens of thousands of generated
-        # .cortex artifacts); scanning it breaks suite hermeticity.
         parts = set(p.relative_to(ARQUX_ROOT).parts)
-        if parts & {".venv", ".tmp", "__pycache__", ".git"}:
+        if parts & {".venv", ".tmp", "__pycache__", ".git", ".arqux"}:
             continue
         files.append(p)
-    # Identity files
-    for p in IDENTITIES.glob("*.cortex"):
-        files.append(p)
+    # Package identities are part of the shipped corpus.
+    if IDENTITIES.is_dir():
+        files.extend(IDENTITIES.glob("*.cortex"))
     return files
 
 CORTEX_FILES = _find_cortex_files()

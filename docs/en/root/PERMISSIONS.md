@@ -226,7 +226,7 @@ Those governing authorization (defined in `constants.py` / `permissions.py`):
 | Variable | Effect |
 |---|---|
 | `ARQUX_AGENT_ID` | Transport identity (fallback; session context wins) |
-| `ARQUX_AGENT_ROLE` | Agent role: `GOVERNOR`/`EXECUTOR`/`AUDITOR` (default GOVERNOR) |
+| `ARQUX_AGENT_ROLE` | Agent role: `GOVERNOR`/`EXECUTOR`/`AUDITOR` (default `EXECUTOR`; `workspace.init` promotes the first actor to governor, `project.init` requires an explicit governor) |
 | `ARQUX_AGENT_SECRET` | Agent HMAC secret |
 | `ARQUX_AGENT_SIGNATURE` / `ARQUX_AGENT_TIMESTAMP` | Precomputed HMAC signature + timestamp |
 | `ARQUX_EXECUTION_KEY` | Strict-execution key |

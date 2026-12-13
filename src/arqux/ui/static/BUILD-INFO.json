@@ -1,0 +1,8 @@
+{
+  "generated_at": "2026-12-11T16:11:58.822Z",
+  "snapshot_generated_at": "2026-11-28T13:10:00Z",
+  "node": "v25.9.0",
+  "network_runtime": false,
+  "ui_entry": "v5",
+  "live_transport": "same-origin authenticated GET when served by C1B"
+}

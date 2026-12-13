@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ENVELOPE_KEYS, ManualIndex
 from arqux.handlers.blueprint._helpers import _write_blueprint
 from arqux.handlers.governance import protocol_handler
@@ -13,6 +16,10 @@ from arqux.handlers.workspace import status as workspace_status
 ROOT = Path(__file__).resolve().parent.parent
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_boot_reaches_a_legal_next_step(tmp_path) -> None:
     boot = workspace_status(path=str(ROOT))
     assert boot.fields["manual_index"]

@@ -65,6 +65,11 @@ COLUMNS = [
     pytest.param("B", COLUMN_B_PATH, id="candidate-1.0.0-rc.1"),
 ]
 
+pytestmark = pytest.mark.skipif(
+    not CORPUS.exists() or not Path(COLUMN_A_PATH).is_dir(),
+    reason="conformance columns not fetched; run scripts/fetch_conformance_columns.py",
+)
+
 _WORKER = r"""
 import json, sys
 from pathlib import Path

@@ -97,6 +97,104 @@ def test_sync_harnesses_writes_all_targets(tmp_path: Path, governor_ctx) -> None
         assert "arqux:managed" in text
 
 
+def test_sync_harnesses_uses_the_workspace_agents_as_source(
+    tmp_path: Path, governor_ctx
+) -> None:
+    proj = _project(tmp_path, governor_ctx)
+    workspace_agents = proj.parent / "AGENTS.md"
+    workspace_agents.write_text(
+        workspace_agents.read_text(encoding="utf-8") + "\n## workspace rule\n",
+        encoding="utf-8",
+    )
+
+    result = sync_harnesses(proj)
+
+    assert result["source"] == str(workspace_agents.resolve())
+    assert "## workspace rule" in (proj / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_sync_harnesses_blocks_drift_and_backs_up_before_force(
+    tmp_path: Path, governor_ctx
+) -> None:
+    proj = _project(tmp_path, governor_ctx)
+    sync_harnesses(proj)
+    claude = proj / "CLAUDE.md"
+    claude.write_text(claude.read_text(encoding="utf-8") + "\nhuman edit\n",
+                      encoding="utf-8")
+
+    blocked = sync_harnesses(proj)
+    assert "CLAUDE.md" in blocked["blocked"]
+    assert "human edit" in claude.read_text(encoding="utf-8")
+
+    forced = sync_harnesses(proj, force=True)
+    assert forced["statuses"]["CLAUDE.md"] == "overwrote"
+    assert forced["backups"]
+    assert "human edit" not in claude.read_text(encoding="utf-8")
+    backup = Path(forced["backups"][0])
+    assert backup.exists()
+    assert "human edit" in backup.read_text(encoding="utf-8")
+
+
+def test_sync_harnesses_protects_a_foreign_file(tmp_path: Path, governor_ctx) -> None:
+    proj = _project(tmp_path, governor_ctx)
+    foreign = proj / "CLAUDE.md"
+    foreign.write_text("foreign content\n", encoding="utf-8")
+
+    blocked = sync_harnesses(proj)
+    assert "CLAUDE.md" in blocked["blocked"]
+    assert foreign.read_text(encoding="utf-8") == "foreign content\n"
+
+    forced = sync_harnesses(proj, force=True)
+    assert forced["backups"]
+    assert "foreign content" in Path(forced["backups"][0]).read_text(encoding="utf-8")
+
+
+def test_sync_harnesses_repeat_is_idempotent(tmp_path: Path, governor_ctx) -> None:
+    proj = _project(tmp_path, governor_ctx)
+    assert len(sync_harnesses(proj)["targets"]) == 4
+
+    second = sync_harnesses(proj)
+
+    assert second["targets"] == []
+    assert second["blocked"] == []
+    assert set(second["statuses"].values()) <= {"ok"}
+
+
+def test_sync_harnesses_never_rewrites_the_workspace_source(
+    tmp_path: Path, governor_ctx
+) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    workspace.init_workspace(path=str(ws), ctx=governor_ctx)
+    before = (ws / "AGENTS.md").read_text(encoding="utf-8")
+
+    result = sync_harnesses(ws)
+
+    assert result["statuses"]["AGENTS.md"] == "source"
+    assert (ws / "AGENTS.md").read_text(encoding="utf-8") == before
+    assert (ws / "CLAUDE.md").exists()
+    assert (ws / "GEMINI.md").exists()
+
+
+def test_sync_harnesses_cli_blocks_drift_until_force(
+    tmp_path: Path, governor_ctx
+) -> None:
+    proj = _project(tmp_path, governor_ctx)
+    runner = CliRunner()
+    assert runner.invoke(main, ["sync-harnesses", "--path", str(proj)]).exit_code == 0
+    claude = proj / "CLAUDE.md"
+    claude.write_text(claude.read_text(encoding="utf-8") + "\nHUMAN_EDIT_MARKER\n", encoding="utf-8")
+
+    blocked = runner.invoke(main, ["sync-harnesses", "--path", str(proj)])
+    assert blocked.exit_code == 1
+    assert "DRIFT_DETECTED" in blocked.output
+
+    forced = runner.invoke(main, ["sync-harnesses", "--path", str(proj), "--force"])
+    assert forced.exit_code == 0
+    assert "backup" in forced.output
+    assert "HUMAN_EDIT_MARKER" not in claude.read_text(encoding="utf-8")
+
+
 def test_drift_check_detects_manual_edit(tmp_path: Path, governor_ctx) -> None:
     proj = _project(tmp_path, governor_ctx)
     sync_harnesses(proj)

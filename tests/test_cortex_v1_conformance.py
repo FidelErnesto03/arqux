@@ -28,6 +28,8 @@ BRAIN = ARQUX_ROOT / ".arqux" / "brain.cortex"
 @pytest.fixture(scope="module")
 def brain_doc():
     """The live project brain parsed through the v1 binding."""
+    if not BRAIN.exists():
+        pytest.skip("requires a populated .arqux workspace brain")
     pytest.importorskip("codec_cortex.dispatcher")
     from codec_cortex.dispatcher import parse_cortex
 

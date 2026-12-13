@@ -62,6 +62,11 @@ def _resolve(env_var: str, local_default: str) -> Path:
 CODEC_ROOT = _resolve("CODEC_ROOT", str(_workspace_root() / "CODEC-CORTEX"))
 CORPUS = CODEC_ROOT / "conformance" / "corpus"
 MANIFEST = CORPUS / "manifest.json"
+
+pytestmark = pytest.mark.skipif(
+    not MANIFEST.is_file(),
+    reason="conformance columns not fetched; run scripts/fetch_conformance_columns.py",
+)
 TOOLS_PATH = CODEC_ROOT / "tools"
 # codec-cortex 1.0 archived the legacy tools tree; the reference validator
 # now lives under archive/<date>/tools-legacy. Resolve either location.

@@ -54,11 +54,24 @@ You will see:
 OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
 ```
 
-Without `ARQUX_AGENT_ID` and `ARQUX_AGENT_ROLE`, `arqux init` stops with
-`NO_IDENTITY`; `arqux project init` requires the governor role and returns
-`PERMISSION_DENIED` if it is missing.
+`arqux init` requires `ARQUX_AGENT_ID`; without it, it stops with
+`NO_IDENTITY`. If the role is absent, the first actor is promoted to governor.
+`arqux project init` requires `ARQUX_AGENT_ROLE=governor`; with the default
+role (`executor`) it returns `PERMISSION_DENIED`.
 
-You just created two things: `AGENTS.md` at the root — the governance contract every agent reads first — and `.arqux/` with `meta-brain.cortex` (workspace memory), `projects.cortex` (registry), `identities/` (7 role contracts) and `skills/`. No server, no API key: a directory.
+You just created `AGENTS.md` and `.arqux/`:
+
+```text
+mi-espacio/
+├── AGENTS.md
+└── .arqux/
+    ├── meta-brain.cortex   # workspace memory + project registry
+    ├── identities/         # 7 role contracts
+    └── skills/
+```
+
+The project registry lives in `meta-brain.cortex` (`$10 REGISTRY`); no
+`projects.cortex` file is created.
 
 > The *agent's* identity comes from its reading of `AGENTS.md`; `ARQUX_AGENT_ID` identifies the operator running governed operations.
 
@@ -69,7 +82,9 @@ mkdir mi-proyecto && cd mi-proyecto
 arqux project init name=mi-proyecto
 ```
 
-The command prints the brain-seeding instructions and ends by creating `.arqux/brain.cortex` — the project's governed memory.
+The project is registered as `DOM:mi-proyecto` in
+`../.arqux/meta-brain.cortex` and creates `.arqux/brain.cortex` — the project's
+governed memory.
 
 ## Step 4 — Create the first cycle and its manifest
 
@@ -83,7 +98,7 @@ You will see:
 OUT-WORK cycle_id=CYCLE-01 status=draft ... cycle.create ok id=CYCLE-01 status=draft
 ```
 
-The cycle is born in `draft`: the template manifest demands real content before hosting blueprints. Fill it in with one call:
+The cycle is born in `draft`: the template manifest demands real content before hosting blueprints. Use the `cycle_id` returned by the previous command, not the name. Fill it in with one call:
 
 ```bash
 arqux call cycle.synthesize cycle_id=CYCLE-01 content='$1:{Purpose: validate the governed flow end to end.} $2:{Inside: first cycle and test blueprint. Outside: real work.} $3:{Goal: one blueprint created under governance.} $4:{Rule: writes only via handlers.} $5:{Checkpoints: create cycle, create blueprint. Dates: today.} $6:{Index of cycle blueprints.} $7:{Status: test. Metrics: blueprints created.} $8:{Rule: mutations only via handlers. Rule: close with evidence.} $9:{Quality: real verified outputs.}'
@@ -120,20 +135,29 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 {
   "mcpServers": {
     "arqux": {
-      "command": "arqux",
-      "args": ["serve"]
+      "command": "/absolute/path/to/arqux/.venv/bin/arqux",
+      "args": ["serve"],
+      "cwd": "/absolute/path/to/mi-espacio",
+      "env": {
+        "ARQUX_AGENT_ID": "alfred",
+        "ARQUX_AGENT_ROLE": "governor"
+      }
     }
   }
 }
 ```
 
-**Any stdio client** — equivalent to launching:
+Replace both paths with the absolute paths of your installation and
+`mi-espacio`. UI v0.6 ships in the package and is served by default; add
+`"ARQUX_UI_STATIC": "/absolute/path/to/another/build"` only to replace it.
+
+**Any stdio client** must launch `arqux serve` with `cwd` set to `mi-espacio`
+and the identity/role variables in `env`. If you run it by hand from
+`mi-espacio/mi-proyecto`, go back first:
 
 ```bash
-cd mi-espacio && arqux serve
+cd .. && arqux serve
 ```
-
-The server resolves `.arqux/` by walking up directories from its working directory — launch it with the workspace as cwd.
 
 ## Step 7 — Governed verification
 
@@ -146,6 +170,7 @@ The agent queries the handlers (`project.status`, `cycle.current`, `blueprint.li
 ## It worked if…
 
 - [ ] `arqux init` created `AGENTS.md` and `.arqux/` (exit 0)
+- [ ] `.arqux/meta-brain.cortex` registers `DOM:mi-proyecto`
 - [ ] `arqux project init` created `.arqux/brain.cortex` in the project
 - [ ] `cycle.synthesize` returned `sections_written=1..9`
 - [ ] `blueprint.create` returned `blueprint_id=BLP-001`
@@ -169,5 +194,5 @@ The agent queries the handlers (`project.status`, `cycle.current`, `blueprint.li
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.6 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

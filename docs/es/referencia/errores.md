@@ -54,7 +54,7 @@ Regla práctica: un `exit 1` con `ERR_*`/`OUT-ERROR` es rechazo del producto (le
 |---|---|---|---|---|---|
 | `ERR_CONFLICT_VERSION` | CLI/journal | `push-delta` con `base_version` obsoleta | Otro clone aplicó un delta primero | `arqux pull-policy` → reconstruir el delta sobre la versión vigente → reintentar con `--base` nuevo. Es triaje humano por diseño: nunca se sobrescribe | `tests/test_req_m3.py` |
 | `ERR_EMPTY_DELTA` | journal | El delta no contiene reglas aplicables | Archivo delta vacío o sin entradas `RUL:`/`POL:` | Revisar el `.cortex` del delta — debe declarar reglas en su sección | `tests/test_req_m3.py` |
-| `DRIFT_DETECTED` | CLI | Proyección editada a mano (AGENTS/CLAUDE/GEMINI/.opencode) | Edición directa de un archivo generado | `arqux sync-harnesses` regenera — la regla de oro es *regenerar, no editar* | `tests/test_req_m2.py` |
+| `DRIFT_DETECTED` | CLI | Proyección editada a mano (AGENTS/CLAUDE/GEMINI/.opencode) | Edición directa de un archivo generado | Revisar el diff; copiar el cambio a la fuente; si se descarta, `arqux sync-harnesses --force` (crea respaldo) | `tests/test_req_m2.py` |
 | `TimeoutError` | librería | `file_lock` no adquirido en 10 s | Proceso hermano retiene el lock, o lock huérfano | Reintentar; si persiste, revisar procesos con el `.lock` sidecar abierto | `src/arqux/concurrency.py` |
 
 ## Evidencia y firma

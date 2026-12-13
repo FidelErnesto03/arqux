@@ -64,6 +64,9 @@ def _copy_sample(tmp_path: Path) -> Path:
         "build", "dist", "*.egg-info", ".git",
         ".voice", ".venv*", "*.onnx", "node_modules",
     ))
+    # A clean checkout has no dogfooding governance directory. The rename
+    # contract still applies to it, so create the empty directory in the sample.
+    (dest / f".{_PH}").mkdir(exist_ok=True)
     return dest
 
 

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ENVELOPE_KEYS
 from arqux.handlers.governance import protocol_handler
 
@@ -14,6 +17,10 @@ def _view(domain: str, ident: str = ""):
     return protocol_handler(domain=domain, id=ident, path=str(ROOT))
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_workspace_view_reports_context() -> None:
     out = _view("workspace")
     assert set(ENVELOPE_KEYS).issubset(out.fields)
@@ -21,6 +28,10 @@ def test_workspace_view_reports_context() -> None:
     assert out.fields["workspace"]
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_project_view_reports_project_context() -> None:
     out = _view("project")
     assert out.fields["adopted"] is True

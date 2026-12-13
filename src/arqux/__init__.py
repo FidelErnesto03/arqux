@@ -1,15 +1,16 @@
 """
-Arqux — Minimum-viable governance framework for AI agent teams.
+ArqUX — open-source governance for projects run by AI agents.
 
 Public API surface:
     - `cli.main()` — entry point for the `arqux` console script.
     - `server.serve()` — start the MCP server.
     - `__version__` — package version string.
 
-The framework exposes 24 MCP handlers grouped in 6 modules:
-    workspace, project, cycle, task, evidence, protocol.
-
-See `AGENTS.md` for the single-entry-point documentation.
+The framework exposes 140 MCP handlers across 21 governance domains for an
+individual operator coordinating several agents: workspace, project, cycle,
+blueprint, task, evidence, identity, session, timelog and their supporting
+surfaces. See `HANDLERS.md` for the generated inventory and `AGENTS.md` for
+the single-entry-point contract.
 """
 
 from .constants import (

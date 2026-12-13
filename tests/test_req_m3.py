@@ -125,6 +125,28 @@ def test_export_allow_raw_keeps_private(tmp_path: Path) -> None:
     assert 'visibility:"private"' in (tmp_path / "b.cortex").read_text()
 
 
+def test_evidence_cli_exposes_and_runs_export(tmp_path: Path) -> None:
+    """A02: the group and its three subcommands are registered exactly once."""
+    proj = _timelogged_project(tmp_path)
+    runner = CliRunner()
+
+    help_result = runner.invoke(main, ["evidence", "--help"])
+    assert help_result.exit_code == 0
+    for subcommand in ("export", "show", "list"):
+        assert subcommand in help_result.output
+
+    out = tmp_path / "bundle.cortex"
+    result = runner.invoke(
+        main,
+        ["evidence", "--path", str(proj), "export", "--out", str(out),
+         "--redact-private"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "bundle" in result.output
+    assert out.exists()
+    assert "AUD:e_0001" in out.read_text(encoding="utf-8")
+
+
 # ---------------------------------------------------------------------------
 # REQ-13 — journal sync
 

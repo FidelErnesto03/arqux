@@ -226,7 +226,7 @@ Las que gobiernan autorización (definidas en `constants.py` / `permissions.py`)
 | Variable | Efecto |
 |---|---|
 | `ARQUX_AGENT_ID` | Identidad del transporte (fallback; el contexto de sesión manda) |
-| `ARQUX_AGENT_ROLE` | Rol del agente: `GOVERNOR`/`EXECUTOR`/`AUDITOR` (default GOVERNOR) |
+| `ARQUX_AGENT_ROLE` | Rol del agente: `GOVERNOR`/`EXECUTOR`/`AUDITOR` (default `EXECUTOR`; el bootstrap de `workspace.init` promueve al primer actor a gobernador, `project.init` exige gobernador explícito) |
 | `ARQUX_AGENT_SECRET` | Secreto HMAC del agente |
 | `ARQUX_AGENT_SIGNATURE` / `ARQUX_AGENT_TIMESTAMP` | Firma HMAC precomputed + timestamp |
 | `ARQUX_EXECUTION_KEY` | Clave para ejecución estricta |

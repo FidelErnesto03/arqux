@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ENVELOPE_KEYS
 from arqux.handlers.governance import protocol_handler
 
@@ -16,6 +19,10 @@ def _view(domain: str, ident: str = "", cycle: str | None = None):
     )
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_cycle_view_reports_active_cycle_and_commands() -> None:
     out = _view("cycle", "CYCLE-20")
     assert set(ENVELOPE_KEYS).issubset(out.fields)
@@ -25,6 +32,10 @@ def test_cycle_view_reports_active_cycle_and_commands() -> None:
     assert out.fields["commands"]["close"].startswith("cycle.close")
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_task_view_reads_governed_task_state() -> None:
     out = _view("task", "T-001", "CYCLE-20")
     assert out.fields["adopted"] is True
@@ -40,6 +51,10 @@ def test_task_view_missing_is_actionable() -> None:
     assert "list" in out.fields["commands"]
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_session_view_reports_open_session() -> None:
     out = _view("session", "SES037")
     assert out.fields["adopted"] is True
@@ -47,6 +62,10 @@ def test_session_view_reports_open_session() -> None:
     assert "close" in out.fields["next_legal"]
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_loop_view_reports_done_loop_without_next_steps() -> None:
     out = _view("loop", "higiene_memoria")
     assert out.fields["state"] == "done"

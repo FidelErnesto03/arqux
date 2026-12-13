@@ -94,6 +94,35 @@ def test_init_without_identity_is_an_error(tmp_path, monkeypatch) -> None:
     assert not (tmp_path / ".arqux").exists()
 
 
+def test_init_identity_without_role_promotes_the_first_actor(tmp_path, monkeypatch) -> None:
+    """The first actor is promoted; the role is not required for workspace init."""
+    from arqux.cli import main
+
+    monkeypatch.setenv("ARQUX_AGENT_ID", "alfred")
+    monkeypatch.delenv("ARQUX_AGENT_ROLE", raising=False)
+    runner = CliRunner()
+    result = runner.invoke(main, ["init", "--path", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert "governor=Alfred" in result.output
+
+
+def test_project_init_requires_the_governor_role(tmp_path, monkeypatch) -> None:
+    """A default executor cannot create a project."""
+    from arqux.cli import main
+
+    monkeypatch.setenv("ARQUX_AGENT_ID", "alfred")
+    monkeypatch.delenv("ARQUX_AGENT_ROLE", raising=False)
+    runner = CliRunner()
+    assert runner.invoke(main, ["init", "--path", str(tmp_path)]).exit_code == 0
+
+    project_dir = tmp_path / "demo"
+    project_dir.mkdir()
+    monkeypatch.chdir(project_dir)
+    result = runner.invoke(main, ["project", "init", "name=demo"])
+    assert result.exit_code != 0
+    assert "PERMISSION_DENIED" in result.output
+
+
 # ---------------------------------------------------------------------------
 # call
 # ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 doc_type: guide
 status: normative
 version: 1.0.0
-verified: 2026-11-15
+verified: 2026-12-12
 ---
 
 <!-- DOC-BRAND -->
@@ -19,29 +19,36 @@ verified: 2026-11-15
 
 *English translation — canonical source: `docs/es/guias/proyectar-agentes.md`*
 
-ArqUX keeps **one source of truth** (`.arqux/` + the `AGENTS.md` template) and projects it to the files each harness reads natively. Two commands, one golden rule.
+ArqUX keeps **one source of truth** and projects it to the files each harness reads natively. Two commands, one golden rule.
 
-> **Golden rule:** projections are **regenerated, never hand-edited**. If you edit one, `drift-check` flags it as `DRIFT_DETECTED` and `sync-harnesses` overwrites it — your edit is lost. Always edit the source.
+The effective source, in precedence order:
+
+1. the workspace `AGENTS.md` — the operator's editable contract;
+2. `<project>/.arqux/AGENTS.md` — a project-specific override;
+3. the packaged `templates/AGENTS.md` — fallback for projects without a workspace.
+
+> **Golden rule:** projections are **regenerated, never hand-edited**. If you edit one, `drift-check` flags it as `DRIFT_DETECTED` and `sync-harnesses` **refuses to overwrite it** until you review the diff and pass `--force`; the previous content is saved under `.arqux/backups/harnesses/`. Always edit the source.
 
 ## The canonical flow
 
 ```text
-1. Edit the source         →  .arqux/ , AGENTS.md , skills
+1. Edit the source         →  workspace AGENTS.md or .arqux/AGENTS.md
 2. Regenerate projections  →  arqux sync-harnesses
 3. Verify drift            →  arqux drift-check   (optional, anytime)
 ```
 
 ## 1. `arqux sync-harnesses`
 
-Generates the 4 projections from the packaged template, each with its management header:
+Generates the 4 projections from the effective source, each with its management header:
 
 ```bash
 $ arqux sync-harnesses
+source /path/to/mi-espacio/AGENTS.md
 source_hash:3691d4f4f770d6d6
-  wrote AGENTS.md
-  wrote CLAUDE.md
-  wrote GEMINI.md
-  wrote .opencode/instructions.md
+  wrote          AGENTS.md
+  wrote          CLAUDE.md
+  wrote          GEMINI.md
+  wrote          .opencode/instructions.md
 ```
 
 | Generated file | Read by | Content |
@@ -58,7 +65,9 @@ Each file opens with:
 <!-- source_hash:3691d4f4f770d6d6 target:CLAUDE.md -->
 ```
 
-`source_hash` is the hash of the rendered source: the 4 projections share the same hash because they derive from the same kernel — drift means the file on disk no longer matches the projection.
+`source_hash` is the hash of the rendered source: the 4 projections share the same hash because they derive from the same source — drift means the file on disk no longer matches the projection.
+
+If you run `sync-harnesses` at the workspace root, `AGENTS.md` is the source itself and is not rewritten; the other three targets are projected.
 
 > The 4 files hold the **same kernel** — only the header `target` changes. Four files, one government.
 
@@ -84,13 +93,20 @@ DRIFT_DETECTED CLAUDE.md (drift)
 - Exit code `1` on drift (usable in pre-commit or CI), `0` when all is synced.
 - Shows the unified diff of each drifted file — you see exactly what was hand-edited.
 
-**Recovery:** `arqux sync-harnesses` rewrites the projection back to `OK`. The manual edit is lost — which is precisely the point: the source is `.arqux/`, not the projected file.
+**Safe recovery:**
+
+1. Review the diff with `arqux drift-check`.
+2. Copy the change you want to keep into the source (workspace `AGENTS.md` or project `.arqux/AGENTS.md`).
+3. Run `arqux sync-harnesses`. If a target is still drifted, the tool blocks it and tells you.
+4. Only if you decide to discard the target's edit, run `arqux sync-harnesses --force`: before overwriting it saves a copy under `.arqux/backups/harnesses/<timestamp>/<target>`.
 
 ## If you hand-edited a projection
 
-1. Copy your change to the source (the workspace `AGENTS.md` or the template itself in `.arqux/`).
+1. Copy your change to the source (workspace `AGENTS.md` or project `.arqux/AGENTS.md`).
 2. `arqux sync-harnesses` — regenerates the 4.
 3. `arqux drift-check` — confirms `OK` on all 4, exit `0`.
+
+If the edit was disposable, `arqux sync-harnesses --force` replaces it and leaves a recoverable copy under `.arqux/backups/harnesses/`.
 
 ## When to regenerate
 
@@ -104,12 +120,13 @@ DRIFT_DETECTED CLAUDE.md (drift)
 |---|---|
 | Project governance to all CLIs | `arqux sync-harnesses` |
 | Check whether someone edited a projection | `arqux drift-check` |
-| Change the governance | Edit source → `sync-harnesses` |
+| Change the governance | Edit the source → `sync-harnesses` |
+| Discard a manual edit | `sync-harnesses --force` (creates a backup) |
 | Know what my CLI reads | `AGENTS.md` (standard), `CLAUDE.md` (Claude), `GEMINI.md` (Gemini), `.opencode/instructions.md` (OpenCode) |
 
 > Each CLI's file conventions may vary between versions — verify where your harness expects its instructions file. What ArqUX generates is what you see in the table; where each CLI places it is its own convention.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

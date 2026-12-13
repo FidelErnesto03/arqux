@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ENVELOPE_KEYS
 from arqux.handlers import REGISTRY
 from arqux.handlers.governance import DOMAIN_CATALOG, protocol_handler
@@ -20,6 +23,10 @@ def test_index_lists_every_catalog_domain() -> None:
     assert all(item["manual_available"] for item in out.fields["items"])
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_view_returns_the_common_envelope() -> None:
     from pathlib import Path
 

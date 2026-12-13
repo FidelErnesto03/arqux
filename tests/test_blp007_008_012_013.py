@@ -105,7 +105,10 @@ def test_parse_blp_template_missing_template(tmp_path: Path) -> None:
 
 def test_parse_blp_template_skill_file_exists() -> None:
     """The blueprint-synthesize.skill.md file was created (BLP-013 spec)."""
-    skill_path = Path(__file__).resolve().parent.parent / ".arqux" / "skills" / "blueprint-synthesize.skill.md"
+    skill_path = (
+        Path(__file__).resolve().parent.parent
+        / "src" / "arqux" / "skills" / "blueprint-synthesize.skill.md"
+    )
     assert skill_path.exists(), f"skill file missing: {skill_path}"
     content = skill_path.read_text(encoding="utf-8")
     assert "blueprint.synthesize" in content

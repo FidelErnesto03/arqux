@@ -29,7 +29,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 |---|---|---|---|---|
 | `ARQUX_AGENT_ID` | text | `anonymous` | Agent identity for HMAC signing and role resolution | `security.py`, `permissions.py` |
 | `ARQUX_AGENT_SECRET` | secret | empty | Shared HMAC key — without it authentication fails closed (`IdentityVerificationError`) | `security.py` |
-| `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `governor` | Role applied in legacy mode (no session); in strict mode the role comes from the session | `permissions.py` |
+| `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `executor` | Role applied in legacy mode (no session); in strict mode the role comes from the session. `workspace.init` promotes the first actor to governor; `project.init` requires the explicit governor role. | `permissions.py` |
 | `ARQUX_AGENT_SIGNATURE` | hex HMAC | — | Invocation signature in legacy mode | `permissions.py` |
 | `ARQUX_AGENT_TIMESTAMP` | epoch | — | Signed timestamp — outside ±300 s is rejected | `permissions.py`, `security.py` |
 | `ARQUX_PROJECT` | text | — | Project bound to the legacy credential | `permissions.py` |

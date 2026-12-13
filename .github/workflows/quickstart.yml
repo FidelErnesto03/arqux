@@ -6,6 +6,9 @@ name: Quickstart
 # installs from source; this job installs the artifact.
 
 on:
+  push:
+    branches: [master, main]
+    tags: ["v*.*.*"]
   pull_request:
     branches: [master, main]
   workflow_dispatch:
@@ -55,3 +58,60 @@ jobs:
             exit 1
           }
           echo "handlers: $COUNT"
+
+  source-quickstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel from this checkout
+        run: |
+          uv build
+          ls -1 dist/
+
+      - name: Fresh venv + install the built wheel
+        run: |
+          uv venv /tmp/src-venv
+          uv pip install --python /tmp/src-venv/bin/python dist/*.whl
+          /tmp/src-venv/bin/arqux --version
+          /tmp/src-venv/bin/python - <<'PY'
+          from pathlib import Path
+          from arqux.serve_ui import _resolve_static
+          from arqux.ui import UI_VERSION
+          root = _resolve_static(Path('/tmp'), None)
+          assert UI_VERSION == '0.6', UI_VERSION
+          assert (root / 'index.html').is_file(), root
+          print(f'ui={UI_VERSION} static={root}')
+          PY
+
+      - name: Source path reaches blueprint and evidence
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
+        run: |
+          set -euo pipefail
+          /tmp/src-venv/bin/arqux init --path /tmp/src-ws
+          mkdir /tmp/src-ws/demo
+          cd /tmp/src-ws/demo
+          /tmp/src-venv/bin/arqux project init name=demo
+          CYCLE_OUT=$(/tmp/src-venv/bin/arqux cycle create name=CICLO-01)
+          echo "$CYCLE_OUT"
+          CYCLE_ID=$(printf '%s\n' "$CYCLE_OUT" | sed -n 's/.*cycle_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$CYCLE_ID"
+          /tmp/src-venv/bin/arqux call cycle.synthesize cycle_id="$CYCLE_ID" \
+            content='$1:{Proposito: aceptacion de instalacion.} $2:{Dentro: recorrido completo. Fuera: trabajo real.} $3:{Objetivo: un blueprint gobernado.} $4:{Regla: handlers.} $5:{Control: ciclo.} $6:{Indice: blueprints.} $7:{Estado: prueba.} $8:{Regla: evidencia.} $9:{Calidad: salida verificada.}'
+          /tmp/src-venv/bin/arqux call blueprint.create obj="Primer blueprint"
+          /tmp/src-venv/bin/arqux call task.create obj="Registrar aceptacion"
+          /tmp/src-venv/bin/arqux call evidence.record task_id=T-001 kind=artifact payload=aceptacion
+          /tmp/src-venv/bin/arqux evidence list | tee /tmp/src-evidence.txt
+          grep -q "events=1" /tmp/src-evidence.txt

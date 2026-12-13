@@ -74,3 +74,14 @@ def governance_artifact(*parts: str) -> Path:
         if candidate.exists():
             return candidate
     return candidates[0]
+
+
+def has_workspace() -> bool:
+    """True when a populated dogfooding workspace is available.
+
+    Tests that read the real ArqUX workspace (cycles, sessions, loops, issues,
+    evidence) are integration tests. They are skipped in a clean checkout
+    instead of failing on developer state; the public suite exercises the same
+    contracts through synthetic fixtures.
+    """
+    return governance_artifact("brain.cortex").exists()

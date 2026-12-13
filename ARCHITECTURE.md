@@ -91,8 +91,8 @@ ArqUX es una capa de gobernanza para equipos de agentes IA. Se sitúa entre el u
              ▼
 ┌─────────────────────────────────────────────────────────┐
 │         Filesystem — .arqux/                             │
-│  meta-brain.cortex | brain.cortex | projects.cortex |    │
-│  identities/ | skills/ | templates/ | timelog/ | cycles/ │
+│  meta-brain.cortex | brain.cortex | identities/ |         │
+│  skills/ | templates/ | timelog/ | cycles/               │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -227,8 +227,7 @@ pull-policy — trae política consolidada en orden total
 <workspace>/
 ├── AGENTS.md                     # contrato de entrada — lo lee todo agente
 └── .arqux/
-    ├── meta-brain.cortex         # memoria del workspace (registry de proyectos)
-    ├── projects.cortex           # índice de proyectos
+    ├── meta-brain.cortex         # memoria del workspace (registry de proyectos en $10)
     ├── learn-policies.cortex     # políticas del motor de aprendizaje
     ├── identities/               # 7 contratos de identidad (.cortex) — solo workspace
     ├── secrets/                  # claves HMAC (modo 0600)

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from _governance_paths import has_workspace
+
 from arqux.core.protocol import ENVELOPE_KEYS
 from arqux.handlers.governance import protocol_handler
 
@@ -21,6 +24,10 @@ def test_cortex_view_lists_artifacts() -> None:
     assert out.fields["count"] > 0
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_skill_view_lists_and_resolves_one_skill() -> None:
     listing = _view("skill")
     assert listing.fields["count"] == 8
@@ -30,6 +37,10 @@ def test_skill_view_lists_and_resolves_one_skill() -> None:
     assert missing.fields["blocking"]
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_issue_view_lists_and_resolves_one_issue() -> None:
     listing = _view("issue")
     assert listing.fields["total"] >= 1
@@ -40,6 +51,10 @@ def test_issue_view_lists_and_resolves_one_issue() -> None:
     assert missing.fields["blocking"]
 
 
+@pytest.mark.skipif(
+    not has_workspace(),
+    reason="requires a populated .arqux workspace (dogfood integration)",
+)
 def test_evidence_view_lists_events() -> None:
     out = _view("evidence")
     assert out.fields["total"] >= 1

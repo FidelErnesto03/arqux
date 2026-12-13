@@ -174,7 +174,7 @@ class _IntentGroup(click.Group):
 @click.group(cls=_IntentGroup)
 @click.version_option(version=__version__, prog_name=PRODUCT_NAME, message="%(prog)s %(version)s")
 def main():
-    """Arqux — governance framework for AI agent teams."""
+    """ArqUX — governance framework for projects run by AI agents."""
     pass
 
 @main.command("init")
@@ -575,15 +575,34 @@ def cmd_cycle(sub: str, args: tuple[str, ...]):
 @main.command("sync-harnesses")
 @click.option("--path", type=click.Path(exists=True), default=None,
               help="Project root. Defaults to cwd.")
-def cmd_sync_harnesses(path: str | None):
-    """Render .arqux/ governance into AGENTS.md, CLAUDE.md, GEMINI.md and
-    .opencode/instructions.md with a shared source_hash header (REQ-07)."""
+@click.option("--force", is_flag=True,
+              help="Overwrite drifted/foreign projections after backing them up.")
+@click.option("--dry-run", is_flag=True,
+              help="Report what would change without writing.")
+def cmd_sync_harnesses(path: str | None, force: bool, dry_run: bool):
+    """Render the governance kernel into AGENTS.md, CLAUDE.md, GEMINI.md and
+    .opencode/instructions.md with a shared source_hash header (REQ-07).
+
+    Drifted projections are blocked by default. Use --force to overwrite them;
+    the previous content is preserved under .arqux/backups/harnesses/.
+    """
     from .adapters.harness import sync_harnesses
     root = Path(path) if path else Path.cwd()
-    result = sync_harnesses(root)
+    result = sync_harnesses(root, force=force, dry_run=dry_run)
+    click.echo(f"source {result['source']}")
     click.echo(f"source_hash:{result['source_hash']}")
-    for target in result["targets"]:
-        click.echo(f"  wrote {target}")
+    for target, status in result["statuses"].items():
+        click.echo(f"  {status:<14} {target}")
+    for backup in result["backups"]:
+        click.echo(f"  backup         {backup}")
+    if result["blocked"]:
+        click.echo(
+            "DRIFT_DETECTED: projections differ from the source; review the diff "
+            "with `arqux drift-check` and rerun with --force to overwrite "
+            "(a backup is created).",
+            err=True,
+        )
+        sys.exit(1)
 
 
 @main.command("drift-check")
@@ -602,6 +621,8 @@ def cmd_drift_check(path: str | None):
     for d in drift_report(root):
         if d.status == "ok":
             click.echo(f"OK {d.target}")
+        elif d.status == "source":
+            click.echo(f"SOURCE {d.target}")
         else:
             dirty = True
             click.echo(f"DRIFT_DETECTED {d.target} ({d.status})", err=True)
@@ -727,26 +748,32 @@ def cmd_policy_verify(doc: str, key_path: str | None):
 
 
 @main.group("evidence")
-def cmd_evidence():
-    """Evidence bundle export (REQ-11)."""
+@click.option("--path", "ev_path", type=click.Path(exists=True), default=".",
+              show_default=True, help="Project root (defaults to cwd).")
+@click.pass_context
+def cmd_evidence(ctx: click.Context, ev_path: str):
+    """Evidence operations: export, show and list."""
+    ctx.ensure_object(dict)
+    ctx.obj["path"] = ev_path
 
 
 @cmd_evidence.command("export")
 @click.option("--out", "out_path", required=True, type=click.Path(),
               help="Output bundle path (e.g. bundle.cortex).")
 @click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root. Defaults to cwd.")
+              help="Project root override; defaults to the group --path.")
 @click.option("--redact-private", is_flag=True,
               help="Strip visibility:private entries from the bundle.")
 @click.option("--allow-raw", is_flag=True,
               help="Include private-marked entries verbatim (audit use).")
-def cmd_evidence_export(out_path: str, path: str | None,
+@click.pass_context
+def cmd_evidence_export(ctx: click.Context, out_path: str, path: str | None,
                         redact_private: bool, allow_raw: bool):
     """Pack execution spans (identity, files, timestamps, sha256) into a
     bundle.cortex. Blocks when private-marked fields exist and neither
     --redact-private nor --allow-raw is given."""
     from .evidence_export import export_bundle
-    root = Path(path) if path else Path.cwd()
+    root = Path(path) if path else Path(ctx.obj.get("path") or ".")
     if allow_raw and redact_private:
         raise click.ClickException("--allow-raw and --redact-private are exclusive")
     try:
@@ -1427,16 +1454,6 @@ def cmd_loop_suggest(ctx: click.Context, name: str | None):
 
 
 # === REQ-006: read paths (evidence / task / issue / context) =================
-
-@main.group("evidence")
-@click.option("--path", "ev_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Project root (defaults to cwd).")
-@click.pass_context
-def cmd_evidence(ctx: click.Context, ev_path: str):
-    """Query the evidence trail (brain PULSE)."""
-    ctx.ensure_object(dict)
-    ctx.obj["path"] = ev_path
-
 
 @cmd_evidence.command("show")
 @click.argument("event_id")
