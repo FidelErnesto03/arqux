@@ -238,9 +238,16 @@ All notable changes to ArqUX are documented here.
   (`test_cortex_verify_shim.py` eliminado; `test_cortex_v1_conformance.py`
   reescrito contra el binding v1: 11 tests, 0 skips).
 
+### Release surface — 1.0.0
+
+- README y espejo EN alineados con `https://arqux.ai/`: «Gobierno de proyectos con agentes de IA» / «Project governance with AI agents», edición personal y límites explícitos.
+- Documentación pública separada de la interna: `docs/` contiene `es/`, `en/`, `assets/` y el índice; el material operativo se archiva en `ARQUX-internal/repo-internal-2026-12-12/`.
+- Superficie declarada: **140 handlers**, **48 superficies de lectura**, **3.907 tests** (2 omitidos por el extra `voice`).
+- Instalación y arranque alineados con la web: `git clone` → venv → `pip install ./arqux`; `ARQUX_AGENT_ID` y `ARQUX_AGENT_ROLE` antes de `arqux init`; `NO_IDENTITY` y `PERMISSION_DENIED` con salida distinta de cero.
+
 ### Fixed
 
-- Suite: **2953 passed, 2 skipped** (los únicos skips restantes son los
+- Suite: **3907 passed, 2 skipped** (los únicos skips restantes son los
   tests del extra `voice`, por diseño). Tests dedicados por REQ en
   `tests/test_req_m{1,2,3}.py` (27 tests).
 
@@ -1092,7 +1099,9 @@ their changes ship in this release.
 - README rebranded to Architectural User Experience with Hexagon Contract
 - License aligned to Apache-2.0 across all surfaces
 
-## [1.0.0] — 2026-07-06
+## [1.0.0-draft] — 2026-07-06
+
+> Borrador histórico previo a la 1.0.0 estable; se conserva como registro.
 
 ### Added
 - 54 MCP handlers across 11 modules (workspace, project, cycle, task, evidence, protocol, cortex, identity, skill, blueprint, setup)

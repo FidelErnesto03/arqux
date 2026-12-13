@@ -195,5 +195,5 @@ Precedencia: **invariantes > grant > guardarraíles de política > deny**. El gr
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-12-10 · <a href="../../../docs/es/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-10 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

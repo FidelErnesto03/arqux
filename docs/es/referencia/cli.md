@@ -2,7 +2,7 @@
 doc_type: reference
 status: normative
 version: 1.0.0
-verified: 2026-11-15
+verified: 2026-12-12
 ---
 
 <!-- DOC-BRAND -->
@@ -75,9 +75,11 @@ Inicializa `.arqux/` en el directorio. Sobre workspace ya gobernado aborta sin `
 | `--force` | flag | off | Re-inicializar workspace gobernado |
 
 ```bash
-$ arqux init --path /tmp/ws
-OUT-MIN workspace=/tmp/ws/.arqux governor=anonymous workspace.init ok
+$ ARQUX_AGENT_ID=alfred ARQUX_AGENT_ROLE=governor arqux init --path /tmp/ws
+OUT-MIN workspace=/tmp/ws/.arqux governor=Alfred workspace.init ok
 ```
+
+Requiere `ARQUX_AGENT_ID`; sin identidad devuelve `NO_IDENTITY` y salida distinta de cero.
 
 ### `arqux quickstart`
 

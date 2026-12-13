@@ -17,7 +17,7 @@ verified: 2026-11-15
 
 # Desplegar ArqUX en tu entorno
 
-Guía de despliegue y operación para la versión **1.0.0**. Sustituye a `PILOT_MODE.md` (retirado — describía la línea 0.4.x). Todo valor declarado aquí se verificó contra `pyproject.toml`, el código fuente y mediciones reales.
+Guía de despliegue y operación para la versión **1.0.0**. Todo valor declarado aquí se verificó contra `pyproject.toml`, el código fuente y mediciones reales.
 
 ## Elige tu modo de despliegue
 
@@ -146,7 +146,7 @@ Medido en esta máquina de desarrollo (Linux, Python 3.11, CPU modesta — trata
 | `arqux --version` | ~0.16 s |
 | `arqux wake` | ~0.2 s (serializa+renderiza brain) |
 | `arqux init` | <1 s |
-| Suite completa `pytest` | 2920 tests, ~1–2 min según máquina |
+| Suite completa `pytest` | 3907 tests, ~1–2 min según máquina |
 
 El producto es I/O sobre archivos `.cortex` planos: el coste dominante es parsear el brain, que crece con su tamaño — `cortex.gc` y el compactado periódico lo mantienen acotado.
 

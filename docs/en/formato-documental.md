@@ -96,7 +96,6 @@ No brand block (justification in `scripts/format_docs.py` `NO_BRAND`):
 
 - `AGENTS*.md` — governance kernels, not user documentation
 - `CHANGELOG.md` — its own keep-a-changelog format
-- `PILOT_MODE.md` — retired stub
 - `llms.txt` — machine index (llmstxt.org format)
 - `docs/es/especificacion/secciones-cerebro-canon.md` — canonical shard without front-matter
 - `HANDLERS.md` — receives the brand **from its generator** (`generate_handlers_md.py`), not from the script — regeneration does not erase it

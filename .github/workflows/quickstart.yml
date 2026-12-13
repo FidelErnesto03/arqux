@@ -33,6 +33,9 @@ jobs:
           /tmp/qs-venv/bin/arqux --version
 
       - name: arqux init produces the governed tree
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
         run: |
           /tmp/qs-venv/bin/arqux init --path /tmp/qs-ws
           test -f /tmp/qs-ws/AGENTS.md

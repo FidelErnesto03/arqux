@@ -11,19 +11,23 @@
 
 # ⬡ ArqUX
 
-**Coordina personas y agentes de IA alrededor de políticas y conocimiento compartidos.**
+**Gobierno de proyectos con agentes de IA.**
+
+Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
+
+ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
 [![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](CHANGELOG.md)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
-[![Tests](https://img.shields.io/badge/tests-3742-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-3907-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
-[![Portal](https://img.shields.io/badge/portal-local%20solo%20lectura-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
+[![Portal](https://img.shields.io/badge/portal-local%20consulta-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
 [![Handlers](https://img.shields.io/badge/MCP%20Handlers-140-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
 
-[Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
+[Web](https://arqux.ai/) · [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 
 </div>
 
@@ -39,27 +43,30 @@ La memoria agéntica habitual es estadística: recall probabilístico, sin
 integridad y sin rastro. ArqUX mueve la gobernanza a la capa de almacenamiento y
 proceso — no al prompt.
 
+Una decisión de hoy puede condicionar varias entregas; si su motivo no queda
+junto al trabajo, cada relevo vuelve a depender de ti.
+
 ## En 30 segundos
 
-ArqUX se coloca **debajo** de tu stack de agentes y convierte el trabajo en
-estado gobernado: ciclos, blueprints, tareas y criterios; memoria CORTEX;
-evidencia consultable; identidades con límites. Todo en archivos, todo
-verificable. El modelo razona; ArqUX gobierna.
+**ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA.** Se coloca **debajo** de tu stack y convierte el trabajo en estado gobernado: ciclos, blueprints, tareas y criterios; memoria CORTEX; evidencia consultable; identidades con límites.
+
+Delega con límites, conserva las decisiones y revisa las pruebas. Todo en archivos, todo verificable. El modelo razona; ArqUX gobierna.
 
 ```bash
 arqux init          # workspace gobernado
-arqux ui            # portal local de solo lectura
+arqux ui            # portal local (requiere ARQUX_UI_STATIC)
 ```
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **132** handlers | **7** contratos | **37** lecturas | **3742** tests |
+| **140** handlers | **7** contratos | **48** lecturas | **3907** tests |
 
 ## Elige tu entrada
 
 | Si quieres… | Ve a |
 |---|---|
 | **Usarlo ya** | [Quick start](#quick-start) · [`docs/es/tutorial/inicio-rapido.md`](docs/es/tutorial/inicio-rapido.md) |
+| **Ver el producto** | [arqux.ai](https://arqux.ai/) · [Caso práctico](https://arqux.ai/walkthrough/) · [Documentación web](https://arqux.ai/reference/) |
 | **Ver el estado real** | [Portal local](#portal-local) · `arqux ui` · `arqux://portal` |
 | **Entender el diseño** | [Arquitectura](#arquitectura) · [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | **Integrar un agente** | [MCP](#mcp) · [`HANDLERS.md`](HANDLERS.md) |
@@ -69,11 +76,15 @@ arqux ui            # portal local de solo lectura
 
 | ArqUX **es** | ArqUX **no es** |
 |---|---|
-| La capa de gobernanza que hace gobernable tu stack | Una plataforma más que reemplaza tu stack |
+| Un framework de código abierto para gobernar proyectos con agentes de IA | Una plataforma más que reemplaza tu stack |
 | Memoria determinista en `.cortex` validados por CODEC-CORTEX | Un caché de prompts ni un personality pack |
 | Ciclo completo: workspace → proyecto → ciclo → blueprint → tarea → AC | No reemplaza al modelo: conserva estado y evidencia |
 | Evidencia sellada, consultable y exportable | Un servicio en la nube ni telemetría por defecto |
-| Un portal local de solo lectura sobre el mismo registro de handlers que el MCP | Una skin de interfaz |
+| Un portal local de consulta y revisión sobre el mismo registro de handlers que el MCP | Una skin de interfaz |
+
+**Edición personal.** Un operador, varios agentes, un espacio local. Puedes seguir usando Git, tus pruebas y tu gestor de tareas. ArqUX gobierna el trabajo que pasa por su protocolo; no aísla el sistema operativo ni impide ediciones directas. La gestión centralizada y la colaboración multiusuario quedan fuera de esta edición. Para consultas breves o instrucciones que rara vez cambian, las funciones de tu asistente pueden bastar.
+
+**Evidencia y cierre.** Una tarea marcada como terminada puede dejar la prueba pendiente; el cierre del plan revisa las constancias. La evidencia registra quién hizo la prueba, cuándo, con qué resultado y dónde está el original; la procedencia ayuda a revisar, pero el juicio final es tuyo.
 
 ## Arquitectura
 
@@ -92,14 +103,14 @@ Tres ideas sostienen el diseño:
    hay estado oculto en una sesión de chat.
 2. **El trabajo se piensa antes de ejecutarse.** Ciclo → manifiesto → blueprint
    → tarea → criterio verificable.
-3. **La lectura no muta.** CLI y MCP operan sobre el mismo registro con
-   permisos; el portal agrega una frontera de solo lectura.
+3. **Lectura y escritura están separadas.** CLI y MCP operan sobre el mismo registro con
+   permisos; el portal prioriza la consulta y la revisión.
 
 | Pieza | Frontera |
 |---|---|
 | **ArqUX Framework** | Gobernanza, handlers, ciclo de vida e identidad |
 | **CODEC-CORTEX** | Formato y motor de memoria; no certifica la gobernanza |
-| **Portal local** | Lectura humana del estado; no muta |
+| **Portal local** | Consulta y revisión humana del estado; las escrituras pasan por el protocolo |
 
 <details>
 <summary><b>Workspace y proyecto: dos niveles, no uno</b></summary>
@@ -120,7 +131,7 @@ workspace/                     ← contenedor gobernado
 ```
 
 El workspace nunca es un proyecto: aloja gobernanza de workspace y proyectos.
-Cada proyecto tiene su cerebro, su ciclo activo y su evidencia.
+Cada proyecto tiene su cerebro, su ciclo activo, sus objetivos, riesgos, decisiones y su evidencia.
 
 </details>
 
@@ -129,22 +140,25 @@ Cada proyecto tiene su cerebro, su ciclo activo y su evidencia.
 | Área | Qué obtienes |
 |---|---|
 | **Trabajo gobernado** | Ciclos con manifiesto, blueprints de 18 secciones, tareas, AC y compuertas |
-| **Memoria** | `.cortex` con sigilos y secciones; HCORTEX para lectura humana; validación, GC y backups |
+| **Protocolo** | Estado, bloqueos y siguiente paso legal; un plan en borrador no se puede tomar y el rechazo dice qué falta |
+| **Memoria** | `.cortex` con sigilos y secciones; decisiones y sus motivos; HCORTEX para lectura humana; validación, GC y backups |
 | **Evidencia** | PULSE consultable, bundles exportables y firmas Ed25519 |
 | **Identidad** | 7 contratos con axiomas y límites; roles GOVERNOR · EXECUTOR · AUDITOR |
-| **Sesiones y tiempo** | Contexto, checkpoints, cierre con resumen y timelog nativo |
-| **Aprendizaje** | SES → LNG → KNW: experiencia, lección y conocimiento consolidado |
+| **Sesiones y tiempo** | Contexto, checkpoints, relevo, cierre con resumen y timelog; con varias sesiones abiertas hay que indicar cuál retomar |
+| **Aprendizaje** | SES → LNG → KNW; lección local y conocimiento compartido, con excepciones que quedan en el proyecto |
 | **Autonomía** | Loops, watchdog de stalls, skills con procedencia e issues |
-| **Multi-harness** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/` con detección de drift |
+| **Multi-harness** | Instrucciones para Codex, Claude Code, Gemini CLI y OpenCode; `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/` con detección de drift |
 | **Portal local** | Workbench V6: proyectos, ciclos, blueprints, tareas, evidencia, búsqueda y gráficos ampliables |
 
 ## Portal local
 
-La vista humana del mismo estado que leen los agentes: **37 handlers de lectura**,
-sin mutaciones, en loopback y con token de workspace. Los gráficos de negocio
+La vista humana del mismo estado que leen los agentes: **48 superficies de lectura**,
+en loopback y con token de workspace. La interfaz prioriza la consulta y la
+revisión; el servidor conserva rutas de escritura gobernadas para credenciales,
+políticas, identidades y CORTEX, no todas expuestas en cada build. Los gráficos de negocio
 son SVG con **D3 modular** vendorizado (ISC); el grafo relacional y el ciclotrack
-siguen custom. Fuera de este repositorio, el portal necesita `ARQUX_UI_STATIC`
-apuntando al frontend compilado.
+siguen custom. El frontend compilado no forma parte de este repositorio: el portal necesita `ARQUX_UI_STATIC`
+apuntando a él.
 
 <p align="center">
   <img alt="Workbench V6 — Inicio" src="docs/assets/portal/workbench-1440.png" width="900">
@@ -203,23 +217,33 @@ sequenceDiagram
 ### 1. Instala
 
 Requisitos: **Python 3.10+**; Linux verificado, macOS y Windows soportados por
-diseño (sin runner en CI).
+diseño (sin runner en CI). Empieza en una carpeta vacía.
 
 ```bash
-uv tool install --force --reinstall --refresh /ruta/a/ARQUX
-# o
-python -m venv .venv && source .venv/bin/activate
-pip install /ruta/a/ARQUX
+git clone https://github.com/FidelErnesto03/arqux.git
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ./arqux
 arqux --version   # 1.0.0
 ```
 
 Extensiones opcionales: `arqux[comms]` y `arqux[voice]` (voz requiere
 `faster_whisper`; sus tests se omiten si no está).
 
-### 2. Inicializa el workspace
+### 2. Define tu identidad
 
 ```bash
-mkdir mi-workspace && cd mi-workspace
+export ARQUX_AGENT_ID=alfred
+export ARQUX_AGENT_ROLE=governor
+```
+
+Las operaciones gobernadas requieren un actor con nombre. Sin estas variables,
+`arqux init` se detiene con `NO_IDENTITY` y `arqux project init` con `PERMISSION_DENIED`.
+
+### 3. Inicializa el espacio de trabajo
+
+```bash
+mkdir mi-espacio && cd mi-espacio
 arqux init
 ```
 
@@ -229,7 +253,7 @@ Crea `AGENTS.md` y `.arqux/` con meta-brain, identidades, skills y plantillas.
 cat AGENTS.md   # contrato que el agente debe leer primero
 ```
 
-### 3. Registra un proyecto
+### 4. Registra un proyecto
 
 ```bash
 mkdir mi-proyecto && cd mi-proyecto
@@ -238,7 +262,7 @@ arqux project init name=mi-proyecto
 
 Crea `.arqux/brain.cortex` y la estructura de ciclos del proyecto.
 
-### 4. Abre el primer ciclo y su blueprint
+### 5. Abre el primer ciclo y su blueprint
 
 ```bash
 arqux cycle create name=CICLO-01
@@ -259,7 +283,7 @@ arqux call cycle.synthesize cycle_id=CICLO-01 content='$1:{Propósito: validar e
 arqux call blueprint.create obj="Primer blueprint gobernado"
 ```
 
-### 5. Conecta el agente y abre el portal
+### 6. Conecta el agente y abre el portal
 
 ```json
 {
@@ -267,7 +291,7 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
     "arqux": {
       "command": "arqux",
       "args": ["serve"],
-      "cwd": "/ruta/a/mi-workspace",
+      "cwd": "/ruta/a/mi-espacio",
       "env": {
         "ARQUX_UI_STATIC": "/ruta/al/frontend/dist"
       }
@@ -289,7 +313,7 @@ arqux call blueprint.list path=.
 arqux call evidence.read event_id=<ID> path=.
 ```
 
-La superficie completa —123 handlers, firmas y permisos— está en
+La superficie completa —140 handlers, firmas y permisos— está en
 [`HANDLERS.md`](HANDLERS.md) y [`docs/es/referencia/handler-guides.md`](docs/es/referencia/handler-guides.md).
 
 ## CLI
@@ -354,6 +378,7 @@ arqux elevate <lesson_id>   # revisar/elevar una lección
 
 | Audiencia | Entrada |
 |---|---|
+| Ver el producto en la web | [arqux.ai](https://arqux.ai/) · [Mapa](https://arqux.ai/es/) · [Caso práctico](https://arqux.ai/walkthrough/) · [Referencia](https://arqux.ai/reference/) |
 | Evaluar el producto | [`docs/es/README.md`](docs/es/README.md) — índice canónico |
 | Aprender haciendo | [`docs/es/tutorial/inicio-rapido.md`](docs/es/tutorial/inicio-rapido.md) |
 | Leer en inglés | [`docs/en/README.md`](docs/en/README.md) — espejo EN |
@@ -367,9 +392,9 @@ arqux elevate <lesson_id>   # revisar/elevar una lección
 
 | Calidad | Seguridad |
 |---|---|
-| **3372 tests Python + 63 JS** (2 omitidos: voz sin `faster_whisper`) | Loopback, token 0600 y cookie `SameSite=Strict` |
-| CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** y `ruff` | Allowlist disjunta de handlers mutantes |
-| E2E del portal: navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
+| **3907 tests Python + 63 JS** (UI en CI interno; 2 omitidos: voz sin `faster_whisper`) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
+| E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |
 
 Reportes de vulnerabilidades: [`SECURITY.md`](SECURITY.md).
@@ -395,5 +420,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0 (fuente) · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -117,14 +117,6 @@ EXEMPTIONS = {
         "the subject under test is sanitize_payload() excluding secrets, so a "
         "hardcoded api_key is the fixture, not a leak"
     ),
-    "docs/internal/arqux-workspace-ui/C1-A-visual-v031/tests/browser-v5.py": (
-        "browser harness builds `const token='+json.dumps(token)` — a token "
-        "PLACEHOLDER injected at runtime from the caller, never a literal secret"
-    ),
-    "docs/arqux-workspace-ui/V6-audit/overlay/tests/browser-v5.py": (
-        "audit overlay copy of the same harness — identical token placeholder, "
-        "no literal credential material"
-    ),
 }
 
 # Binary or generated-by-build trees: never release evidence, and scanning

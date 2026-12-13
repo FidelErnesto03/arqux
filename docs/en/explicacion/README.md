@@ -30,6 +30,7 @@ Diátaxis **explanation** documents: they do not teach execution (that is `guias
 | [`casos-limite.md`](casos-limite.md) | What does the system do at the 5 edges: concurrency, empty brain, invalid syntax, missing handler/identity? |
 | [`sync.md`](sync.md) | How does the `arqux.sync` module that keeps the brain synchronized work internally? |
 | [`test-suite-framework.md`](test-suite-framework.md) | What is the doctrine of the test suite? |
+| [`alias-y-solapamientos.md`](alias-y-solapamientos.md) | Which handlers are aliases or overlap, and which one is canonical? |
 
 ## Classification rule
 

@@ -57,23 +57,41 @@ def test_handlers_contains_workspace_status() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_init_creates_arqux_dir(tmp_path) -> None:
+def test_init_creates_arqux_dir(tmp_path, monkeypatch) -> None:
     """arqux init creates .arqux/ directory at the specified path."""
     from arqux.cli import main
 
+    monkeypatch.setenv("ARQUX_AGENT_ID", "test-governor")
+    monkeypatch.setenv("ARQUX_AGENT_ROLE", "governor")
     runner = CliRunner()
     result = runner.invoke(main, ["init", "--path", str(tmp_path)])
     assert result.exit_code == 0
     assert (tmp_path / ".arqux").exists()
 
 
-def test_init_verbose(tmp_path) -> None:
+def test_init_verbose(tmp_path, monkeypatch) -> None:
     """arqux init --verbose produces output without errors."""
     from arqux.cli import main
 
+    monkeypatch.setenv("ARQUX_AGENT_ID", "test-governor")
+    monkeypatch.setenv("ARQUX_AGENT_ROLE", "governor")
     runner = CliRunner()
     result = runner.invoke(main, ["init", "--path", str(tmp_path), "--verbose"])
     assert result.exit_code == 0
+
+
+def test_init_without_identity_is_an_error(tmp_path, monkeypatch) -> None:
+    """A bootstrap without a named actor exits non-zero and leaves no residue."""
+    from arqux.cli import main
+
+    monkeypatch.delenv("ARQUX_AGENT_ID", raising=False)
+    monkeypatch.delenv("ARQUX_AGENT_ROLE", raising=False)
+    runner = CliRunner()
+    result = runner.invoke(main, ["init", "--path", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "NO_IDENTITY" in result.output
+    assert not (tmp_path / "AGENTS.md").exists()
+    assert not (tmp_path / ".arqux").exists()
 
 
 # ---------------------------------------------------------------------------

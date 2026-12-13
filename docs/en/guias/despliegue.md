@@ -19,7 +19,7 @@ verified: 2026-11-15
 
 *English translation — canonical source: `docs/es/guias/despliegue.md`*
 
-Deployment and operations guide for version **1.0.0**. Replaces `PILOT_MODE.md` (retired — it described the 0.4.x line). Every value stated here was verified against `pyproject.toml`, the source code and real measurements.
+Deployment and operations guide for version **1.0.0**. Every value stated here was verified against `pyproject.toml`, the source code and real measurements.
 
 ## Choose your deployment mode
 
@@ -148,7 +148,7 @@ Measured on this development machine (Linux, Python 3.11, modest CPU — treat a
 | `arqux --version` | ~0.16 s |
 | `arqux wake` | ~0.2 s (serializes+renders brain) |
 | `arqux init` | <1 s |
-| Full `pytest` suite | 2,920 tests, ~1–2 min depending on machine |
+| Full `pytest` suite | 3,907 tests, ~1–2 min depending on machine |
 
 The product is I/O over flat `.cortex` files: the dominant cost is parsing the brain, which grows with its size — `cortex.gc` and periodic compaction keep it bounded.
 

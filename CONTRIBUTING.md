@@ -23,7 +23,7 @@ Gracias por tu interés. Esta guía te lleva de `git clone` a un PR verde: setup
 
 ## Setup de desarrollo
 
-Requisitos: Python 3.11+ y pip (o [uv](https://docs.astral.sh/uv/) — ver abajo).
+Requisitos: Python 3.10+ y pip (o [uv](https://docs.astral.sh/uv/) — ver abajo).
 
 ```bash
 git clone https://github.com/FidelErnesto03/arqux.git
@@ -51,7 +51,7 @@ python scripts/check_surfaces.py  # homologación: conteo de handlers, versión
 
 ## Flujo de contribución
 
-1. **Fork** + rama desde `main`: `git checkout -b feat/mi-cambio` (o `fix/`, `docs/`).
+1. **Fork** + rama desde `master`: `git checkout -b feat/mi-cambio` (o `fix/`, `docs/`).
 2. Commits pequeños con mensajes claros en inglés — el repo usa estilo convencional (`feat:`, `fix:`, `docs:`).
 3. `pytest -q`, `ruff check` y `check_surfaces` verdes en local antes de abrir el PR.
 4. Abre el PR describiendo el **porqué** del cambio y cómo se verificó.

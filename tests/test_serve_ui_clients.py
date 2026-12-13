@@ -78,7 +78,7 @@ def test_ensure_registers_client_and_skips_spawn_when_portal_is_live(tmp_path, m
 
 def test_ensure_spawns_detached_supervised_portal(tmp_path, monkeypatch):
     ws = _workspace(tmp_path, monkeypatch)
-    static = ws / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist"
+    static = ws / "dist"
     static.mkdir(parents=True)
     (static / "index.html").write_text("<h1>UI</h1>", encoding="utf-8")
     captured: dict = {}
@@ -141,7 +141,7 @@ def test_mcp_autostart_opt_out_and_delegation(monkeypatch):
 
 def test_ensure_unsupervised_omits_watch_clients(tmp_path, monkeypatch):
     ws = _workspace(tmp_path, monkeypatch)
-    static = ws / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist"
+    static = ws / "dist"
     static.mkdir(parents=True)
     (static / "index.html").write_text("<h1>UI</h1>", encoding="utf-8")
     captured: dict = {}

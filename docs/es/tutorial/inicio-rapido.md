@@ -2,7 +2,7 @@
 doc_type: tutorial
 status: informative
 version: 1.0.0
-verified: 2026-11-15
+verified: 2026-12-12
 ---
 
 <!-- DOC-BRAND -->
@@ -23,37 +23,42 @@ Construirás un workspace ArqUX desde cero: instalarás el paquete, inicializar�
 
 - Python 3.10+ y ~10 minutos.
 - Un cliente MCP (Claude Desktop en el ejemplo; cualquier cliente stdio sirve).
-- Linux o macOS — los comandos se verificaron en Linux (arqux 0.9.0 desde PyPI; este repo ya corre 1.0.x).
+- Linux o macOS — los comandos se verificaron en Linux (ArqUX 1.0.0 desde el código fuente; PyPI puede servir aún 0.9.x).
 
 ## Paso 1 — Instala ArqUX
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install arqux
+git clone https://github.com/FidelErnesto03/arqux.git
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ./arqux
+arqux --version   # 1.0.0
 ```
 
-Verás:
+Verás una versión `1.0.0` en la última línea.
 
-```text
-Successfully installed arqux-0.9.0
-```
-
-## Paso 2 — Inicializa el workspace
+## Paso 2 — Define tu identidad e inicializa el workspace
 
 ```bash
-mkdir mi-workspace && cd mi-workspace
+export ARQUX_AGENT_ID=alfred
+export ARQUX_AGENT_ROLE=governor
+mkdir mi-espacio && cd mi-espacio
 arqux init
 ```
 
 Verás:
 
 ```text
-OUT-MIN workspace=./.arqux governor=anonymous workspace.init ok
+OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
 ```
+
+Sin `ARQUX_AGENT_ID` y `ARQUX_AGENT_ROLE`, `arqux init` se detiene con
+`NO_IDENTITY`; `arqux project init` exige rol gobernador y responde
+`PERMISSION_DENIED` si falta.
 
 Acabas de crear dos cosas: `AGENTS.md` en la raíz — el contrato de gobernanza que todo agente lee primero — y `.arqux/` con `meta-brain.cortex` (memoria del workspace), `projects.cortex` (registro), `identities/` (7 contratos de rol) y `skills/`. Sin servidor, sin API key: un directorio.
 
-> Opcional: `export ARQUX_AGENT_ID=alfred` fija la identidad del operador (`governor=Alfred` en la salida). La identidad del *agente* la define su lectura de `AGENTS.md`, no esta variable.
+> La identidad del *agente* la define su lectura de `AGENTS.md`; `ARQUX_AGENT_ID` identifica al operador que ejecuta las operaciones gobernadas.
 
 ## Paso 3 — Registra un proyecto
 
@@ -123,7 +128,7 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 **Cualquier cliente stdio** — equivale a lanzar:
 
 ```bash
-cd mi-workspace && arqux serve
+cd mi-espacio && arqux serve
 ```
 
 El servidor resuelve `.arqux/` subiendo directorios desde su directorio de trabajo — lánzalo con el workspace como cwd.

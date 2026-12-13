@@ -198,6 +198,8 @@ def cmd_init(path: str | None, verbose: bool, force: bool):
 
     result = init_workspace(path=path, verbose=verbose)
     click.echo(result.to_text())
+    if getattr(result, "profile", "") == "OUT-ERROR":
+        raise SystemExit(1)
 
 @main.command("status")
 @click.option("--path", default=None, help="Path to check.")

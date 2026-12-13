@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "arqux"
 version = "1.0.0"
-description = "Architectural User Experience for governed AI agents. Identity contracts, MCP governance, Blueprint lifecycle, CORTEX memory, and verifiable evidence."
+description = "Open-source project governance for AI agents: limits, decisions and evidence."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -83,7 +83,7 @@ dev = [
 arqux = "arqux.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/FidelErnesto03/arqux"
+Homepage = "https://arqux.ai/"
 Repository = "https://github.com/FidelErnesto03/arqux"
 Issues = "https://github.com/FidelErnesto03/arqux/issues"
 

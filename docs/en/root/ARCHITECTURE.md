@@ -49,7 +49,7 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
              │
              ▼
 ┌─────────────────────────────────────────────────────────┐
-│      Handler Registry — src/arqux/handlers/ (19 modules) │
+│      Handler Registry — src/arqux/handlers/ (21 domains) │
 │  blueprint 16 · cortex 29 · session 10 · loop 9 · task 9 │
 │  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
@@ -118,7 +118,7 @@ Exposes the registered handlers over stdio (Model Context Protocol). Each handle
 
 ### 2.3 Handler Registry (`src/arqux/handlers/`)
 
-A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 18 domain modules — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
+A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 21 domains — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
 
 ### 2.4 Permissions (`src/arqux/permissions.py`)
 

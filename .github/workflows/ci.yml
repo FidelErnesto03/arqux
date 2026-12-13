@@ -77,6 +77,9 @@ jobs:
 
       - name: Validate arqux init
         if: always()
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
         run: |
           uv run arqux init --path /tmp/test-ws
           test -f /tmp/test-ws/AGENTS.md
@@ -143,23 +146,6 @@ jobs:
         run: |
           uv run ruff check src/ tests/
 
-  ui-prototype:
-    # El prototipo del workbench se sirve desde dist/: construir antes de
-    # testear y tratar un dist ausente/desincronizado como fallo, no como
-    # skip (issue 2026-12-09-pendientes-de-verificacion-de-consistencia-ui-da).
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs/internal/arqux-workspace-ui/C1-A-visual-v031
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: docs/internal/arqux-workspace-ui/C1-A-visual-v031/package-lock.json
-      - name: Install UI dependencies
-        run: npm ci
-      - name: Build and test the workbench UI
-        run: npm test
+  # ui-prototype lives in ARQUX-internal: the workbench frontend is internal
+  # and is not shipped in the public repository. Public CI only covers the
+  # installable package and its documentation gates.

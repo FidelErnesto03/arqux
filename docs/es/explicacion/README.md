@@ -28,6 +28,7 @@ Documentos Diátaxis tipo **explanation**: no enseñan a ejecutar (eso es `guias
 | [`casos-limite.md`](casos-limite.md) | ¿Qué hace el sistema en los 5 bordes: concurrencia, brain vacío, sintaxis inválida, handler/identidad ausentes? |
 | [`sync.md`](sync.md) | ¿Cómo funciona internamente el módulo `arqux.sync` que mantiene el brain sincronizado? |
 | [`test-suite-framework.md`](test-suite-framework.md) | ¿Cuál es la doctrina de la suite de tests? |
+| [`alias-y-solapamientos.md`](alias-y-solapamientos.md) | ¿Qué handlers son alias o se solapan y cuál es el canónico? |
 
 ## Regla de clasificación
 

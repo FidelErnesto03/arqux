@@ -36,7 +36,6 @@ NO_FRONT_MATTER = {
     "AGENTS.lite.md",
     "AGENTS.full.md",
     "CHANGELOG.md",         # keep-a-changelog format — its own front-matter convention
-    "PILOT_MODE.md",        # legacy guide frozen pending status=historical
     "README.md",            # product door — badges serve as its header contract
     "HANDLERS.md",          # generated artifact — regenerating overwrites FM anyway
     "llms.txt",             # machine index (llmstxt.org format), not a Diátaxis doc
@@ -84,7 +83,6 @@ CODE_CITATION_EXCEPTIONS = {"ERR_DEMO"}  # formatos.md — placeholder in spec e
 # Files exempt from the "no 0.x series references" rule:
 VERSION_SERIES_EXCEPTIONS = {
     "CHANGELOG.md",     # version history is its content
-    "PILOT_MODE.md",    # frozen legacy pilot doc (0.4.3-era) pending historical status
     "README.md",        # honest note: PyPI still serves 0.9.0 — a fact, not a claim
     "SECURITY.md",      # "≤0.9.x ❌" declares it UNSUPPORTED — the point of the table
     "docs/es/tutorial/inicio-rapido.md",  # same honest PyPI note

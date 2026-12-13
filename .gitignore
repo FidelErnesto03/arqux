@@ -89,3 +89,11 @@ archive/
 
 # UI bake-off tooling
 node_modules/
+
+# Internal documentation lives outside the public repository (ARQUX-internal/).
+# These paths are archived in ARQUX-internal/repo-internal-2026-12-12/.
+/docs/internal/
+/docs/arqux-workspace-ui/
+/docs/ArqUX_Workspace_UI_*
+/docs/Informe_consolidado_*
+/docs/ArqUX_ADR_002_*

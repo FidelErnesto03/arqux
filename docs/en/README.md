@@ -19,6 +19,8 @@ verified: 2026-11-15
 
 This is the single door to the English library. If a document is not listed here, it does not exist for the reader.
 
+Public site: [arqux.ai](https://arqux.ai/) · [Map](https://arqux.ai/) · [Walkthrough](https://arqux.ai/walkthrough/) · [Reference](https://arqux.ai/reference/)
+
 **Spanish is the source language.** `docs/es/` holds the canonical corpus; `docs/en/` is its 1:1 mirror — same relative path, same filename, English body. The normative CORTEX specification under `docs/es/especificacion/` is the canonical source; the English twins under `docs/en/especificacion/` are translations. Rule: directory names mirror the ES canon (mirror paths, English content).
 
 ## Front-matter contract
@@ -69,9 +71,9 @@ verified: 2026-11-15   # ISO date of the last check against the code
 | `docs/en/README.md` | reference | This document — portal and contract |
 | `docs/en/tutorial/inicio-rapido.md` | tutorial | Zero to governed workspace + MCP agent in ~10 min — verified end-to-end |
 | `docs/en/guias/` (6 docs) | guide | Deployment, agent boot, agent projection, work audit, team sync, evidence & compliance |
-| `docs/en/referencia/` (4 docs) | reference | CLI surface, error catalog, configuration surface, artifact formats |
-| `docs/en/explicacion/` (6 docs) | explanation | Codec boundary, journal & ordering, edge cases, sync internals, test doctrine |
-| `docs/en/especificacion/` (17 docs) | canon | Normative CORTEX specification — English mirror |
+| `docs/en/referencia/` (7 docs) | reference | CLI surface, error catalog, configuration surface, artifact formats, handler guides, tiers, vault |
+| `docs/en/explicacion/` (7 docs) | explanation | Codec boundary, journal & ordering, edge cases, sync internals, test doctrine, aliases, README |
+| `docs/en/especificacion/` (16 docs) | canon | Normative CORTEX specification — English mirror (ES shard excluded) |
 | `docs/en/formato-documental.md` | canon | Official document format — generated brand header/footer, Brand Kit v1.0 tokens, exceptions |
 
 ### Project root (Spanish canonical, English twins in `docs/en/root/`)
@@ -87,7 +89,7 @@ verified: 2026-11-15   # ISO date of the last check against the code
 | `docs/en/root/CONTRIBUTING.md` | `CONTRIBUTING.md` | Dev setup, conventions, review flow |
 | `docs/en/root/CODE_OF_CONDUCT.md` | `CODE_OF_CONDUCT.md` | Contributor Covenant 2.1 — English rendering |
 
-Root documents without an EN twin by design: `HANDLERS.md` (generated, ES canonical), `CHANGELOG.md` (release history), `PILOT_MODE.md` (retired stub), `AGENTS*.md` (agent-facing, English-native).
+Root documents without an EN twin by design: `HANDLERS.md` (generated, ES canonical), `CHANGELOG.md` (release history), `AGENTS*.md` (agent-facing, English-native).
 
 ### Declared exclusions
 

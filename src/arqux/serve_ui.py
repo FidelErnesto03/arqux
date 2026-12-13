@@ -415,16 +415,15 @@ def _resolve_static(workspace: Path, static: str | None) -> Path:
     env = os.environ.get("ARQUX_UI_STATIC")
     candidates = [Path(env)] if env else []
     candidates += [
-        workspace / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist",
         workspace / "dist",
     ]
     for candidate in candidates:
         if (candidate / "index.html").is_file():
             return candidate.resolve()
-    # Workspace container: look one level down for a project shipping the UI.
+    # Workspace container: look one level down for a project shipping dist/.
     try:
         for child in sorted(workspace.iterdir()):
-            candidate = child / "docs" / "internal" / "arqux-workspace-ui" / "C1-A-visual-v031" / "dist"
+            candidate = child / "dist"
             if child.is_dir() and (candidate / "index.html").is_file():
                 return candidate.resolve()
     except OSError:

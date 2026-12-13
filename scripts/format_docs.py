@@ -71,7 +71,6 @@ INDEX_LINK = {
 NO_BRAND = {
     "AGENTS.md", "AGENTS.lite.md", "AGENTS.full.md",   # governance kernels
     "CHANGELOG.md",                                    # keep-a-changelog
-    "PILOT_MODE.md",                                   # retired stub
     "llms.txt",                                        # machine index
     "docs/es/especificacion/secciones-cerebro-canon.md",  # canon shard
 }

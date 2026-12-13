@@ -5,27 +5,6 @@ version: 1.0.0
 verified: 2026-11-23
 ---
 
----
-doc_type: reference
-status: normative
-version: 1.0.0
-verified: 2026-11-23
----
-
----
-doc_type: reference
-status: normative
-version: 1.0.0
-verified: 2026-11-23
----
-
----
-doc_type: reference
-status: normative
-version: 1.0.0
-verified: 2026-11-23
----
-
 <!-- DOC-BRAND -->
 <p align="center">
   <picture>

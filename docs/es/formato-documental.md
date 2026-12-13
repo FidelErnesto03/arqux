@@ -94,7 +94,6 @@ Sin bloque de marca (justificación en `scripts/format_docs.py` `NO_BRAND`):
 
 - `AGENTS*.md` — kernels de gobernanza, no documentación de usuario
 - `CHANGELOG.md` — formato keep-a-changelog propio
-- `PILOT_MODE.md` — stub retirado
 - `llms.txt` — índice de máquina (formato llmstxt.org)
 - `docs/es/especificacion/secciones-cerebro-canon.md` — shard canónico sin front-matter
 - `HANDLERS.md` — recibe la marca **desde su generador** (`generate_handlers_md.py`), no del script — la regeneración no la borra

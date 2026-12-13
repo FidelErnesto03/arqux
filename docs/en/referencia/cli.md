@@ -2,7 +2,7 @@
 doc_type: reference
 status: normative
 version: 1.0.0
-verified: 2026-11-15
+verified: 2026-12-12
 ---
 
 <!-- DOC-BRAND -->
@@ -77,9 +77,11 @@ Initializes `.arqux/` in the directory. On an already-governed workspace it abor
 | `--force` | flag | off | Re-initialize governed workspace |
 
 ```bash
-$ arqux init --path /tmp/ws
-OUT-MIN workspace=/tmp/ws/.arqux governor=anonymous workspace.init ok
+$ ARQUX_AGENT_ID=alfred ARQUX_AGENT_ROLE=governor arqux init --path /tmp/ws
+OUT-MIN workspace=/tmp/ws/.arqux governor=Alfred workspace.init ok
 ```
+
+Requires `ARQUX_AGENT_ID`; without an identity it returns `NO_IDENTITY` and a non-zero exit.
 
 ### `arqux quickstart`
 
