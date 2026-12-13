@@ -57,17 +57,33 @@ rebuild();
 /* T-006: opt-in personalization (Ajustes). Curated palettes keep verified
  * contrast; a custom accent tints the active states only. Prefs persist via
  * portal-state — the portal's single write surface. */
+/* Portal style.css token set — the ArqUX palette maps 1:1 to these values. */
+const PORTAL_TOKENS={
+  ink950:'#0A1420',ink900:'#101F2C',ink800:'#192B38',ink700:'#22394A',
+  paper100:'#FAF9F5',paper200:'#F3F1EA',mist300:'#DCE2E3',mist500:'#B6C0C5',
+  slate600:'#596772',slate700:'#48545F',slate800:'#39434E',
+  amber500:'#FFB547',amber700:'#D77A00',amber900:'#8A4B00',
+  teal400:'#61D9C6',teal500:'#2E9C8B',teal600:'#1F7A6B',
+  green600:'#167A55',red600:'#A83C42'
+};
+const ARQUX_PAL={
+  done:PORTAL_TOKENS.green600,closed:PORTAL_TOKENS.green600,pass:PORTAL_TOKENS.green600,
+  ready:PORTAL_TOKENS.teal400,in_progress:PORTAL_TOKENS.amber700,open:PORTAL_TOKENS.teal500,
+  draft:PORTAL_TOKENS.mist500,blocked:PORTAL_TOKENS.red600,cancelled:PORTAL_TOKENS.slate600,
+  warn:PORTAL_TOKENS.amber700,fail:PORTAL_TOKENS.red600,rest:PORTAL_TOKENS.mist300
+};
 const PALETTES={
+  arqux:{label:'ArqUX — identidad del producto',pal:ARQUX_PAL},
   sumi:{label:'Sumi — reposo japonés',pal:{done:'#3d7560',closed:'#3d7560',pass:'#3d7560',ready:'#569489',in_progress:'#a58453',open:'#6f8ba3',draft:'#9aa5a0',blocked:'#a5666a',cancelled:'#8a9390',warn:'#a58453',fail:'#a5666a',rest:'#b9c2bd'}},
   bosque:{label:'Bosque — verdes y tierra',pal:{done:'#2f6f4e',closed:'#2f6f4e',pass:'#2f6f4e',ready:'#4d9a6d',in_progress:'#a3702e',open:'#4a7fa5',draft:'#98a29a',blocked:'#a04a42',cancelled:'#8a8f8a',warn:'#a3702e',fail:'#a04a42',rest:'#b2bcb4'}},
   oceano:{label:'Océano — fríos profundos',pal:{done:'#3a7d8c',closed:'#3a7d8c',pass:'#3a7d8c',ready:'#5ba3ae',in_progress:'#a0713f',open:'#5b87c9',draft:'#9aa8ae',blocked:'#a55560',cancelled:'#8a9590',warn:'#a0713f',fail:'#a55560',rest:'#b6c0c4'}},
 };
-const PREFS_DEF={palette:'sumi',accent:'#a58453',scale:100,family:'system',ink:'',muted:'',theme:'light'};
+const PREFS_DEF={palette:'arqux',accent:'#D77A00',scale:100,family:'system',ink:'',muted:'',theme:'light'};
 /* Custom accent: tints the *active* statuses only — done/blocked/fail keep
  * their semantics so color never lies about state. */
-function customPal(a){return{...PALETTES.sumi.pal,in_progress:a,warn:a,ready:a,open:a}}
+function customPal(a){return{...PALETTES.arqux.pal,in_progress:a,warn:a,ready:a,open:a}}
 const FAMILIES={system:"system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",serif:"Georgia,'Times New Roman',serif",mono:"ui-monospace,SFMono-Regular,Consolas,monospace",rounded:"'Trebuchet MS','Segoe UI',Verdana,sans-serif"};
-function applyPrefs(){const p=UI.prefs;Object.assign(HPAL,p.palette==='custom'?customPal(p.accent):(PALETTES[p.palette]?.pal||PALETTES.sumi.pal));const body=document.body;body.classList.toggle('dark',p.theme==='dark');for(const [k,v] of[['--ink',p.ink],['--muted',p.muted]])v?body.style.setProperty(k,v):body.style.removeProperty(k);const inner=$('inner');if(inner)inner.style.zoom=p.scale===100?'':String(Number(p.scale)/100);const content=document.querySelector('.content');if(content)content.style.fontFamily=p.family==='system'?'':(FAMILIES[p.family]||'')}
+function applyPrefs(){const p=UI.prefs;Object.assign(HPAL,p.palette==='custom'?customPal(p.accent):(PALETTES[p.palette]?.pal||PALETTES.arqux.pal));const body=document.body;body.classList.toggle('dark',p.theme==='dark');for(const [k,v] of[['--ink',p.ink],['--muted',p.muted]])v?body.style.setProperty(k,v):body.style.removeProperty(k);const inner=$('inner');if(inner)inner.style.zoom=p.scale===100?'':String(Number(p.scale)/100);const content=document.querySelector('.content');if(content)content.style.fontFamily=p.family==='system'?'':(FAMILIES[p.family]||'')}
 function setPref(k,v,rerender=true){UI.prefs[k]=v;applyPrefs();if(rerender)render();else _persist()}
 function resetPrefs(){UI.prefs={...PREFS_DEF};applyPrefs();render();toast('Ajustes restablecidos a fábrica')}
 const UI={tabs:[{id:1,stack:[{id:'home',view:'overview',q:'',filter:'all',scroll:0}],pos:0}],active:1,next:2,favorites:[],recent:[],preview:null,compare:null,dialog:null,prefs:{...PREFS_DEF}};
@@ -81,7 +97,7 @@ async function _restoreState(){if(!token)return;const rev=navigationRevision;try
 function go(id,nt=false){if(!E.has(id))return;if(!$('zoomback')||!$('zoomback').hidden)closeZoom();save();const from=cur().id;if(nt){UI.tabs.push({id:UI.next,stack:[newState(id)],pos:0});UI.active=UI.next++}else if(cur().id!==id){let t=tab();t.stack=t.stack.slice(0,t.pos+1);t.stack.push(newState(id));t.pos++}UI.preview=null;remember(id);$('sidebar').classList.remove('open');if(from!==cur().id||nt){try{history.pushState({tab:UI.active,pos:tab().pos},'', '#'+encodeURIComponent(cur().id))}catch{}}render(true);focusHeading();announce((E.get(cur().id)?.name||'Vista')+' · vista actualizada');}function move(n){let t=tab();if(t.pos+n<0||t.pos+n>=t.stack.length)return;save();t.pos+=n;UI.preview=cur().preview||null;render(true);focusHeading();announce((E.get(cur().id)?.name||'Vista')+' · vista actualizada')}function chain(id){let out=[],seen=new Set();while(id&&E.has(id)&&!seen.has(id)){seen.add(id);out.unshift(E.get(id));id=E.get(id).parent}return out}const btn=(id,label,cls='button')=>`<button class="${cls}" data-go="${esc(id)}">${label} ${icon('arrow')}</button>`, preview=id=>`<button class="iconbtn" data-preview="${esc(id)}" aria-label="Vista rápida" title="Vista rápida">↗</button>`, heading=(ey,title,sub,actions='')=>`<div class="head"><div><div class="eyebrow">${esc(ey)}</div><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div><div class="row">${actions}</div></div>`, metric=(id,n,l,note,cl='')=>{let body=`<div class="num ${cl}">${fmt(n)}</div><div class="label">${esc(l)}</div><div class="note">${esc(note)}</div>`;return id&&id!==cur().id&&E.has(id)?`<button class="metric" data-go="${esc(id)}"><span class="arrow">↗</span>${body}</button>`:`<div class="metric static-metric">${body}</div>`}, panel=(t,html,action='')=>`<section class="panel section"><div class="sectionhead"><h2>${esc(t)}</h2>${action}</div>${html}</section>`, facts=o=>`<div class="facts">${Object.entries(o).map(([k,v])=>`<div class="fact"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('')}</div>`,notice=(t,neutral=false)=>`<div class="notice ${neutral?'neutral':''}">${esc(t)}</div>`, raw=o=>`<pre class="raw">${esc(JSON.stringify(o,null,2))}</pre>`;const cols={done:'#167a55',open:'#477c9d',closed:'#167a55',pass:'#167a55',ready:'#2e9c8b',in_progress:'#d49a37',draft:'#a3adb0',blocked:'#a83c42',cancelled:'#69747b',warn:'#d49a37',fail:'#a83c42'};
 /* Desaturated home palette — sumi-ink restraint (T-003): same status semantics,
  * lower chroma. Single accent reserved for alerts. */
-const HPAL={done:'#3d7560',closed:'#3d7560',pass:'#3d7560',ready:'#569489',in_progress:'#a58453',open:'#6f8ba3',draft:'#9aa5a0',blocked:'#a5666a',cancelled:'#8a9390',warn:'#a58453',fail:'#a5666a',rest:'#b9c2bd'};
+const HPAL={...PALETTES.arqux.pal};
 /* Aggregate status distribution across all project rows (blps|tasks), merged
  * with the reported arqUX totals when those aren't already carried as a row.
  * Missing values never coerce to zero — the merge is explicitly partial. */
@@ -382,7 +398,7 @@ const picker=(k,l)=>`<label class="picker"><input type="color" data-pref="${esc(
 const preview=`<div data-chart="Vista previa de paleta">`+donut([{v:8,c:HPAL.done,l:'Hechos'},{v:5,c:HPAL.in_progress,l:'En curso'},{v:3,c:HPAL.open,l:'Abiertos'},{v:2,c:HPAL.blocked,l:'Bloqueados'}],'8',{rest:{v:4,l:'Otros'}})+`</div>`;
 return heading('Personalización','Ajustes','Cambios locales al instante — solo afectan tu vista y se conservan entre sesiones en este equipo. No mutan governance.')+
 `<div class="grid columns"><div>
-${panel('Paleta de indicadores',`<p class="tiny muted">Las paletas curadas conservan el contraste verificado. El acento personalizado tiñe solo los estados activos; hecho/bloqueado/fallo conservan su semántica.</p><div class="palgrid">${Object.entries(PALETTES).map(([k,x])=>sw(k,x.label,x.pal)).join('')}<button class="palswatch ${p.palette==='custom'?'active':''}" data-pref-palette="custom"><span class="swdots"><i style="background:${esc(p.accent)}"></i><i style="background:${esc(p.accent)};opacity:.7"></i><i style="background:${esc(p.accent)};opacity:.45"></i><i style="background:${PALETTES.sumi.pal.done}"></i><i style="background:${PALETTES.sumi.pal.blocked}"></i></span><span>Personalizada</span><small>acento propio</small></button></div>${p.palette==='custom'?`<div class="prefrow" style="margin-top:10px">${picker('accent','Color de acento')}</div>`:''}`)}
+${panel('Paleta de indicadores',`<p class="tiny muted">Las paletas curadas conservan el contraste verificado. El acento personalizado tiñe solo los estados activos; hecho/bloqueado/fallo conservan su semántica.</p><div class="palgrid">${Object.entries(PALETTES).map(([k,x])=>sw(k,x.label,x.pal)).join('')}<button class="palswatch ${p.palette==='custom'?'active':''}" data-pref-palette="custom"><span class="swdots"><i style="background:${esc(p.accent)}"></i><i style="background:${esc(p.accent)};opacity:.7"></i><i style="background:${esc(p.accent)};opacity:.45"></i><i style="background:${PALETTES.arqux.pal.done}"></i><i style="background:${PALETTES.arqux.pal.blocked}"></i></span><span>Personalizada</span><small>acento propio</small></button></div>${p.palette==='custom'?`<div class="prefrow" style="margin-top:10px">${picker('accent','Color de acento')}</div>`:''}`)}
 ${panel('Texto',`<div class="prefrow"><span>Escala</span>${seg('scale',p.scale,[['90','90%'],['100','100%'],['110','110%'],['125','125%']])}</div><div class="prefrow"><span>Familia</span>${seg('family',p.family,[['system','Sistema'],['serif','Serifa'],['mono','Mono'],['rounded','Redonda']])}</div><p class="tiny muted" style="margin-top:8px">La escala agranda todo el contenido (texto y gráficos); la familia cambia la tipografía del portal.</p>`)}
 ${panel('Tinta y tema',`<div class="prefrow"><span>Tema</span>${seg('theme',p.theme,[['light','Claro'],['dark','Oscuro']])}</div><div class="prefrow"><span>Colores</span>${picker('ink','Tinta principal')}${picker('muted','Tinta secundaria')}</div><p class="tiny muted" style="margin-top:8px">Vacío = el color de fábrica del tema activo.</p>`)}
 </div><div>

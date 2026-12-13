@@ -38,6 +38,19 @@ def test_bundled_ui_is_v07() -> None:
     assert "@font-face{font-family:\"IBM Plex Sans\"" in css
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
     assert "function renderSoft()" in app
+    assert "arqux:{label:'ArqUX — identidad del producto'" in app
+    assert "const PREFS_DEF={palette:'arqux'" in app
+    for token in (
+        "green600:'#167A55'",
+        "teal400:'#61D9C6'",
+        "teal500:'#2E9C8B'",
+        "amber700:'#D77A00'",
+        "red600:'#A83C42'",
+        "slate600:'#596772'",
+        "mist300:'#DCE2E3'",
+    ):
+        assert token in app
+    assert "386484" not in app.split("const ARQUX_PAL=", 1)[1].split("const PALETTES=", 1)[0]
 
 
 def test_ui_separates_decisions_from_in_progress() -> None:
