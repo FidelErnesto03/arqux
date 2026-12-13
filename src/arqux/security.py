@@ -39,9 +39,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import time
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -254,6 +256,70 @@ def verify_request(
     return True
 
 
+def request_payload(kwargs: dict[str, Any]) -> str:
+    """Canonical HMAC payload for a transport request.
+
+    The signer and the verifier must use the same serialization: JSON with
+    sorted keys, compact separators and string fallback for non-JSON values.
+    No secret is included.
+    """
+    return json.dumps(
+        kwargs,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+        ensure_ascii=False,
+    )
+
+
+def verify_transport_hmac(
+    ctx: Any,
+    handler: str,
+    kwargs: dict[str, Any],
+) -> tuple[bool, str | None]:
+    """Verify HMAC for HMAC_REQUIRED handlers before dispatch.
+
+    Returns ``(ok, reason)``. A valid signature sets ``ctx.verified = True``.
+    Missing signature fails closed when ``ARQUX_STRICT_SECURITY=1``; legacy
+    mode warns and continues only when no signature was supplied at all.
+    """
+    from .permissions import HMAC_REQUIRED
+
+    if handler not in HMAC_REQUIRED or getattr(ctx, "verified", False):
+        return True, None
+
+    signature = getattr(ctx, "signature", None)
+    timestamp = getattr(ctx, "timestamp", None)
+    if signature and timestamp:
+        try:
+            verify_request(
+                ctx.agent_id,
+                handler,
+                request_payload(kwargs),
+                signature,
+                int(timestamp),
+            )
+        except IdentityVerificationError as exc:
+            return False, str(exc)
+        ctx.verified = True
+        return True, None
+
+    if os.environ.get("ARQUX_STRICT_SECURITY", "0") == "1":
+        return False, (
+            f"handler {handler} requires ARQUX_AGENT_SIGNATURE and "
+            "ARQUX_AGENT_TIMESTAMP"
+        )
+
+    warnings.warn(
+        f"handler {handler} called without HMAC verification "
+        f"(agent={getattr(ctx, 'agent_id', '?')}); "
+        "set ARQUX_STRICT_SECURITY=1 to enforce",
+        RuntimeWarning,
+        stacklevel=2,
+    )
+    return True, None
+
+
 def _load_agent_secret(agent_id: str | None = None, secret_store: Path | None = None) -> str:
     """Load agent secret from the secret store.
 
@@ -403,17 +469,17 @@ def verify_cortex(file_path: Path | str, strict: bool | None = None) -> bool:
         file_path: Path to .cortex file.
         strict: If True, raises TamperError on missing header.
                 If False, returns True (legacy file, no verification).
-                Defaults to STRICT_MODE.
+                Defaults to True (fail-closed, BLP-002).
 
     Returns:
         True if integrity is verified.
 
     Raises:
-        TamperError: If hash mismatch detected.
+        TamperError: If hash mismatch detected or the header is missing.
         FileNotFoundError: If file does not exist.
     """
     if strict is None:
-        strict = STRICT_MODE
+        strict = True
 
     path = Path(file_path)
     if not path.exists():
@@ -471,6 +537,108 @@ def _strip_integrity_headers(content: bytes) -> bytes:
             continue
         kept.append(line)
     return "\n".join(kept).encode("utf-8")
+
+
+# --- Cortex sealing (BLP-002) ---------------------------------------------
+
+
+def seal_cortex_text(content: bytes | str) -> str:
+    """Return *content* with a fresh ``$INTEGRITY`` header (idempotent)."""
+    return inject_hash_header(content)
+
+
+def strip_integrity_header(text: str) -> str:
+    """Return *text* without any leading ``$INTEGRITY`` header lines.
+
+    Readers that detect the document by its first ``$0`` header must look
+    past the seal (BLP-002); the seal is a comment line, not content.
+    """
+    lines = text.splitlines(keepends=True)
+    index = 0
+    while index < len(lines) and lines[index].strip().startswith(HASH_HEADER_PREFIX):
+        index += 1
+    return "".join(lines[index:])
+
+
+def is_sealable_cortex(path: str | Path) -> bool:
+    """True when *path* is a governed ``.cortex`` artifact to seal."""
+    p = Path(path)
+    return (
+        p.suffix.lower() == ".cortex"
+        and ".bak" not in p.name
+        and not p.name.endswith((".tmp", ".lock"))
+    )
+
+
+def _resolve_seal_root(path: str | Path) -> Path:
+    p = Path(path).expanduser().resolve()
+    if p.name == ".arqux":
+        return p
+    candidate = p / ".arqux"
+    return candidate if candidate.is_dir() else p
+
+
+def seal_cortex_file(path: str | Path, *, dry_run: bool = False) -> dict[str, Any]:
+    """Seal one ``.cortex`` file, rewriting only when the seal changes."""
+    p = Path(path).expanduser().resolve()
+    content = p.read_text(encoding="utf-8")
+    sealed = seal_cortex_text(content)
+    changed = sealed != content
+    if changed and not dry_run:
+        from .cortex.atomic import atomic_write_text
+
+        atomic_write_text(sealed, str(p), keep_backup=False)
+    return {"path": str(p), "changed": changed}
+
+
+def seal_cortex_tree(path: str | Path, *, dry_run: bool = True) -> dict[str, Any]:
+    """Seal every ``.cortex`` under *path* (project root, ``.arqux`` or tree).
+
+    Dry-run by default: callers that want to write must pass ``dry_run=False``
+    (the CLI does so only with ``--apply``).
+    """
+    root = _resolve_seal_root(path)
+    files = sorted(p for p in root.rglob("*.cortex") if p.is_file() and is_sealable_cortex(p))
+    changed: list[str] = []
+    failed: list[dict[str, str]] = []
+    for file in files:
+        try:
+            result = seal_cortex_file(file, dry_run=dry_run)
+        except (OSError, UnicodeDecodeError, SecurityError) as exc:
+            failed.append({"path": str(file), "error": str(exc)})
+            continue
+        if result["changed"]:
+            changed.append(str(file))
+    return {
+        "root": str(root),
+        "dry_run": dry_run,
+        "total": len(files),
+        "changed": len(changed),
+        "unchanged": len(files) - len(changed) - len(failed),
+        "failed": failed,
+        "paths": changed,
+    }
+
+
+def check_cortex_tree(path: str | Path) -> dict[str, Any]:
+    """Verify every ``.cortex`` under *path*; fail-closed per file."""
+    root = _resolve_seal_root(path)
+    files = sorted(p for p in root.rglob("*.cortex") if p.is_file() and is_sealable_cortex(p))
+    failures: list[dict[str, str]] = []
+    for file in files:
+        try:
+            verify_cortex(file, strict=True)
+        except (TamperError, FileNotFoundError) as exc:
+            failures.append({"path": str(file), "error": str(exc)})
+        except (OSError, UnicodeDecodeError) as exc:
+            failures.append({"path": str(file), "error": f"{type(exc).__name__}: {exc}"})
+    return {
+        "root": str(root),
+        "total": len(files),
+        "verified": len(files) - len(failures),
+        "failed": len(failures),
+        "failures": failures,
+    }
 
 
 # --- Ed25519 signatures (optional, for non-repudiation) --------------------

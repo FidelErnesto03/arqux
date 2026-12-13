@@ -94,6 +94,15 @@ def _call_handler(name: str, raw_args: list[str]) -> str:
     if "path" not in kwargs:
         kwargs["path"] = str(Path.cwd())
 
+    from .security import verify_transport_hmac
+
+    hmac_ok, hmac_reason = verify_transport_hmac(ctx, name, kwargs)
+    if not hmac_ok:
+        return CortexOUT.profile(
+            OUT_ERROR,
+            f"ERROR code={PERMISSION_DENIED} handler={name} reason={hmac_reason}",
+        ).to_text()
+
     # T-020 audit (C-2): enforce role checks on the CLI path — mirror
     # server._wrap_handler semantics (ctx.check with the effective call
     # kwargs so CONDITIONAL_MUTATING is judged on bound defaults;
@@ -126,7 +135,8 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call"),
     "Governed writes (escritura)": (
-        "blueprint", "migrate", "cortex-migrate", "migrate-dialect", "skill",
+        "blueprint", "migrate", "cortex-migrate", "cortex-seal", "migrate-dialect",
+        "skill",
     ),
     "Autonomy (autonomía)": ("loop", "loop-watch", "protocol"),
     "Sessions & runtime (sesiones)": (
@@ -259,9 +269,10 @@ def cmd_serve(verbose: bool):
 @click.option("--static", default=None, help="Override frontend dist/ directory.")
 @click.option("--port", default=0, type=int, help="Port (0 = ephemeral).")
 @click.option("--token", default=None, help="Bootstrap token (generated if omitted).")
+@click.option("--rotate-token", is_flag=True, help="Regenerate the workspace portal token before serving.")
 @click.option("--watch-clients/--no-watch-clients", default=False, help="Exit after a grace period with no live stdio clients.")
 @click.option("--client-grace", default=None, type=float, help="Seconds without clients before exit (default 15).")
-def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None, watch_clients: bool, client_grace: float | None):
+def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None, rotate_token: bool, watch_clients: bool, client_grace: float | None):
     """Start the embedded read-only UI portal (C1-B).
 
     Serves the workbench frontend and a read-only dispatcher equivalent to
@@ -271,7 +282,17 @@ def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | N
     """
     from .serve_ui import run_ui_server
 
-    sys.exit(run_ui_server(path=path, static=static, port=port, token=token, watch_clients=watch_clients, client_grace=client_grace))
+    sys.exit(
+        run_ui_server(
+            path=path,
+            static=static,
+            port=port,
+            token=token,
+            watch_clients=watch_clients,
+            client_grace=client_grace,
+            rotate_token=rotate_token,
+        )
+    )
 
 
 @main.command("ui")
@@ -849,6 +870,31 @@ def cmd_cortex_verify(path: str):
         sys.exit(1)
     except Exception as e:
         click.echo(f"ERROR: {type(e).__name__}: {e}", err=True)
+        sys.exit(1)
+
+
+@main.command("cortex-seal")
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--apply", is_flag=True, help="Write the seals; default is a dry-run report.")
+@click.option("--check", is_flag=True, help="Verify seals and exit 1 on any failure.")
+def cmd_cortex_seal(path: str, apply: bool, check: bool):
+    """Seal or verify SHA-256 integrity of every .cortex under PATH.
+
+    PATH may be a project root (its .arqux/ is sealed), a .arqux directory
+    or any tree. The default is a non-mutating report; --apply rewrites only
+    the files whose seal is missing or stale.
+    """
+    from .security import check_cortex_tree, seal_cortex_tree
+
+    if check:
+        result = check_cortex_tree(path)
+        click.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        if result["failed"]:
+            sys.exit(1)
+        return
+    result = seal_cortex_tree(path, dry_run=not apply)
+    click.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    if result["failed"]:
         sys.exit(1)
 
 

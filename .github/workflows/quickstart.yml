@@ -85,13 +85,17 @@ jobs:
           uv pip install --python /tmp/src-venv/bin/python dist/*.whl
           /tmp/src-venv/bin/arqux --version
           /tmp/src-venv/bin/python - <<'PY'
+          import json
           from pathlib import Path
+          import arqux
           from arqux.serve_ui import _resolve_static
           from arqux.ui import UI_VERSION
           root = _resolve_static(Path('/tmp'), None)
-          assert UI_VERSION == '0.6', UI_VERSION
+          meta = json.loads((root / 'UI-VERSION.json').read_text(encoding='utf-8'))
+          assert UI_VERSION == meta['ui_version'], (UI_VERSION, meta.get('ui_version'))
+          assert arqux.__version__ == meta['framework_version'], (arqux.__version__, meta.get('framework_version'))
           assert (root / 'index.html').is_file(), root
-          print(f'ui={UI_VERSION} static={root}')
+          print(f"ui={UI_VERSION} framework={arqux.__version__} static={root}")
           PY
 
       - name: Source path reaches blueprint and evidence

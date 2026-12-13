@@ -58,9 +58,10 @@ def _ensure_lessons_section(path: Path) -> str:
     if not text.endswith("\n"):
         text += "\n"
     text += f"\n{new_id}: BEHAVIORAL LESSONS\n\n"
-    path.write_text(text, encoding="utf-8")
+    from ...cortex.atomic import atomic_write_text
     from ...integrity import record_governance_write
 
+    atomic_write_text(text, str(path), keep_backup=False)
     record_governance_write(path)
     return new_id
 

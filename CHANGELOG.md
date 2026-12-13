@@ -4,6 +4,47 @@ All notable changes to ArqUX are documented here.
 
 ## [Unreleased]
 
+### CYCLE-21 — endurecimiento de release V1.0.0 (2026-12-13)
+
+**Security**
+- **Autenticación de agente HMAC** (BLP-003): firma cableada en
+  `server._wrap_handler` y `cli._call_handler`; firma inválida denegada,
+  firma válida marca `ctx.verified`. Rol inválido cae a AUDITOR;
+  `Role.from_env` por defecto EXECUTOR. Tests `test_c21_auth.py`.
+- **Clasificación de permisos y elevación** (BLP-004):
+  `blueprint.frontmatter.update` y `cycle.reopen` en `MUTATING_HANDLERS`;
+  `identity.switch` bloquea salto a GOVERNOR desde rol inferior;
+  `role_for_identity` añadido. Tests `test_c21_permissions.py`.
+- **Frontera del portal y estáticos** (BLP-005): `_resolve_static` sirve
+  solo UI empaquetada u override explícito; `cortex.read/render` rechazan
+  archivos sin extensión; cookie del portal `HttpOnly` + `SameSite=Strict`;
+  `rotate_workspace_token` + `serve-ui --rotate-token`.
+- **Integridad de .cortex** (BLP-002): cabecera `$INTEGRITY` SHA-256 en
+  todos los artefactos gobernados al escribir; `verify_cortex` fail-closed;
+  `arqux cortex-seal [--check|--apply]` — migración 214/214 sellados y
+  verificados. Tests `test_c21_integrity.py`.
+- **Política de escritura en todas las rutas** (BLP-006): `evaluate_hooks`
+  corre en todas las rutas de escritura gobernada evaluando solo el delta
+  (cortex.write, entry add/update/delete/move, patch, cycle.update/
+  synthesize, blueprint.update/task, migrate, skill.edit); `secret_pattern`
+  con lookbehind de palabra. Tests `test_c21_write_policy.py` (28).
+- **Gobierno y evidencia** (BLP-007): baseline de `integrity.cortex`
+  operativo (ARQUX 591 + workspace 32 ficheros); `governance.preflight`
+  (handler 141) con veredicto session/cycle/BLP advisory;
+  `ungoverned_writes` ampliado a todo `changed`/`unregistered` trackeado
+  (timelog ahora trackeado; registro cableado en timelog/pulse/migrator);
+  paridad `workspace.status`↔`project` y `indicators.project`↔`loop.list`
+  corregidas; issues high/medium cerrados con disposición. Tests
+  `test_c21_governance_parity.py` (6).
+- **Documentación, licencia y límite público** (BLP-008): `NOTICE`
+  declara Apache-2.0 + 4 archivos MPL-2.0; `archive/` (184 ficheros)
+  retirado del árbol a `ARQUX-internal/archive-backup-2026-12-13/` de
+  forma reversible con MANIFEST; cifras de docs al registro vivo (141
+  handlers, 57 lecturas, 3393 outcomes); `RELEASE-1.0.0-READINESS.md`.
+- **Release gate y verdad de versión** (BLP-001): `release.yml` y
+  `quickstart.yml` derivan UI_VERSION/framework de `UI-VERSION.json`;
+  `tests/test_release_surfaces.py` protege la fuente única.
+
 ### Security
 
 - **`loop.*` mutantes fuera del alcance AUDITOR** (REQ-001, issue
@@ -149,7 +190,7 @@ All notable changes to ArqUX are documented here.
   `protocol.skill.md`, `blueprint-synthesize.skill.md` y `handler.how_to`,
   y arrastraba drift (w00 inexistente, w12/w14 ausentes, índice
   desincronizado). Ya no se empaqueta ni se copia en `workspace.init`.
-  Copia histórica: `archive/hygiene-20261120/workflows-skill/`.
+  Copia histórica: `archive/hygiene-20261120/workflows-skill/` (movida fuera del repo a `ARQUX-internal/archive-backup-2026-12-13/` en BLP-008).
 
 ## [1.0.0] — estable (spec nicho.md completa: 13/13 REQs)
 

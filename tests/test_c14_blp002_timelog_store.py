@@ -374,6 +374,7 @@ def test_execution_slug_never_collides_for_distinct_keys(arqux_env):
 
 def test_timelog_is_valid_cortex_with_glossary_first(session):
     """The official reader must accept it: $0 first, not only as a comment."""
+    from arqux.security import strip_integrity_header
     from arqux.state import cortex_read
 
     path = canonical_path(session.proj_root, session.session_id, session.opened_at)
@@ -381,7 +382,7 @@ def test_timelog_is_valid_cortex_with_glossary_first(session):
     # codec-cortex 1.0 keeps the $0 glossary out of ``sections`` — it lands
     # in ``doc["glossary"]`` — so assert the file still leads with a real
     # $0 section (not only a comment) and that its declarations parse.
-    assert doc["content"].lstrip().startswith("$0"), doc["content"][:160]
+    assert strip_integrity_header(doc["content"]).lstrip().startswith("$0"), doc["content"][:160]
     assert doc["glossary"].get("sigil_count", 0) >= 1, doc["glossary"]
     ids = [s["id"] for s in doc["sections"]]
     assert ids == ["$1", "$2", "$3", "$4"], ids

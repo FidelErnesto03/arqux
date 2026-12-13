@@ -449,9 +449,21 @@ def _line_entry_ids(line: str) -> set[str]:
 
 def _atomic_write_text(path: Path, text: str) -> None:
     """Replace *path* through a temporary file (caller holds the brain lock)."""
+    if path.suffix == ".cortex":
+        from .security import seal_cortex_text
+
+        text = seal_cortex_text(text)
     temporary = path.with_name(f".{path.name}.tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+    # C2 (issue 2026-12-09): governed writes refresh the integrity registry.
+    # Best-effort — a failed record never fails the write it observes.
+    try:
+        from .integrity import record_governance_write
+
+        record_governance_write(path)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _prune_pulse_entries(
@@ -795,10 +807,13 @@ def _declare_lesson_sigil(brain_path: Path) -> None:
     from .state import cortex_write
 
     text = brain_path.read_text(encoding="utf-8")
-    if "$0" not in text[:200]:
+    from .security import strip_integrity_header
+
+    lead = strip_integrity_header(text)
+    if "$0" not in lead[:200]:
         text = ("$0\n# -- $0: MINIMAL LOCAL GLOSSARY --\n"
                 f"{_LESSON_DECLARATION}\n\n{text}")
-    elif "LNG " not in text[:500]:
+    elif "LNG " not in lead[:500]:
         newline = text.find("\n", text.find("$0"))
         if newline <= 0:
             return

@@ -80,6 +80,8 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |
 | `governance.integrity.check` | FULL | leer_evidencia |
+| `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
+| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
 | `handler.how_to` | FULL | sesion_boot |
 | `handler.list` | NANO | sesion_boot |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |

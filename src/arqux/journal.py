@@ -95,7 +95,9 @@ def _write(path: Path, version: int, deltas: list[str], policy: list[str]) -> No
         "",
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines), encoding="utf-8")
+    from .security import seal_cortex_text
+
+    path.write_text(seal_cortex_text("\n".join(lines)), encoding="utf-8")
 
 
 def journal_version(workspace_root: Path) -> int:

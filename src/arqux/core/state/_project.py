@@ -38,8 +38,11 @@ class CortexParseError(RuntimeError):
 
 
 def _is_sigil_text(text: str) -> bool:
-    """True when *text* starts a sigil document, tolerating BOM/whitespace."""
-    lead = text.lstrip(_LEADING_GARBAGE)
+    """True when *text* starts a sigil document, tolerating BOM/whitespace
+    and the optional leading ``$INTEGRITY`` seal (BLP-002)."""
+    from ...security import strip_integrity_header
+
+    lead = strip_integrity_header(text.lstrip(_LEADING_GARBAGE))
     return lead.startswith("$") and "$0" in lead[:40]
 
 

@@ -143,6 +143,10 @@ def _write_file(params: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
         raise ExecutionError("bad_params", "write_file requiere path y content str")
     target = _resolve_within(path, params.get("root"))
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.suffix == ".cortex":
+        from ..security import seal_cortex_text
+
+        content = seal_cortex_text(content)
     target.write_text(content, encoding="utf-8")
     return str(target), {"bytes": len(content.encode("utf-8"))}
 
@@ -154,6 +158,13 @@ def _append_file(params: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
         raise ExecutionError("bad_params", "append_file requiere path y content str")
     target = _resolve_within(path, params.get("root"))
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.suffix == ".cortex":
+        from ..cortex.atomic import atomic_write_text
+        from ..security import seal_cortex_text
+
+        current = target.read_text(encoding="utf-8") if target.exists() else ""
+        atomic_write_text(seal_cortex_text(current + content), str(target), keep_backup=False)
+        return str(target), {"bytes": len(content.encode("utf-8"))}
     with target.open("a", encoding="utf-8") as fh:
         fh.write(content)
     return str(target), {"bytes": len(content.encode("utf-8"))}

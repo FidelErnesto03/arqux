@@ -644,7 +644,9 @@ def _write_context(ws_root: Path, execution: str | None, document: str) -> Path 
         return None
     target = ws_root / CONTEXTS_DIR / f"{slug}.cortex"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(document, encoding="utf-8")
+    from ..cortex.atomic import atomic_write_text
+
+    atomic_write_text(document, str(target), keep_backup=False)
     return target
 
 

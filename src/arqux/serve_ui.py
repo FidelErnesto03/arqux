@@ -410,27 +410,23 @@ def portal_is_live(workspace: Path, stale: float = 10.0) -> dict[str, Any] | Non
 
 
 def _resolve_static(workspace: Path, static: str | None) -> Path:
+    """Resolve the UI root: explicit override, else the packaged Workbench.
+
+    The workspace is a data boundary, not a frontend trust boundary. Serving
+    ``workspace/dist`` or a child project's ``dist`` would give foreign HTML
+    the portal cookie/token; only ``--static``/``ARQUX_UI_STATIC`` may override
+    the packaged UI.
+    """
     if static:
         return Path(static).resolve()
     env = os.environ.get("ARQUX_UI_STATIC")
     packaged = Path(__file__).resolve().parent / "ui" / "static"
     candidates = [Path(env)] if env else []
-    candidates += [
-        workspace / "dist",
-        packaged,
-    ]
+    candidates.append(packaged)
     for candidate in candidates:
         if (candidate / "index.html").is_file():
             return candidate.resolve()
-    # Workspace container: look one level down for a project shipping dist/.
-    try:
-        for child in sorted(workspace.iterdir()):
-            candidate = child / "dist"
-            if child.is_dir() and (candidate / "index.html").is_file():
-                return candidate.resolve()
-    except OSError:
-        pass
-    return candidates[0].resolve()
+    return packaged.resolve()
 
 
 def serve_url_path(workspace: Path) -> Path:
@@ -1584,7 +1580,7 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         allowed = {".cortex"} if name == "cortex.render" else {".cortex", ".md"}
         target = Path(str(kwargs.get("path") or ""))
         suffix = target.suffix.lower()
-        if suffix and suffix not in allowed:
+        if suffix not in allowed:
             raise _LockError(
                 f"{name} only reads {', '.join(sorted(allowed))} files"
             )
@@ -1647,12 +1643,12 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             if set_cookie:
-                # Ambient session ticket (ambient auth, BLP-010 follow-up):
-                # SameSite=Strict so it never rides a cross-site request; NOT
-                # HttpOnly so the same-origin SPA can redeem it via /api/session.
+                # Ambient session ticket. SameSite=Strict blocks cross-site
+                # rides; HttpOnly keeps the token out of JavaScript. The SPA
+                # redeems it server-side via /api/session, never by reading it.
                 self.send_header(
                     "Set-Cookie",
-                    f"arqux_ui={state.token}; Path=/; SameSite=Strict",
+                    f"arqux_ui={state.token}; Path=/; SameSite=Strict; HttpOnly",
                 )
             self.end_headers()
             self.wfile.write(body)
@@ -2052,6 +2048,14 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
     return PortalHandler
 
 
+def rotate_workspace_token(workspace: Path) -> str:
+    """Invalidate and regenerate the portal token for *workspace*."""
+    token_file = workspace / ARQUX_DIR / "serve.token"
+    with contextlib.suppress(FileNotFoundError):
+        token_file.unlink()
+    return _workspace_token(workspace)
+
+
 def _workspace_token(workspace: Path) -> str:
     """Stable per-workspace bootstrap credential (survives restarts).
 
@@ -2087,6 +2091,7 @@ def run_ui_server(
     token: str | None = None,
     watch_clients: bool = False,
     client_grace: float | None = None,
+    rotate_token: bool = False,
 ) -> int:
     """Start the embedded read-only UI portal. Returns exit code."""
     workspace = _find_workspace(path)
@@ -2099,7 +2104,7 @@ def run_ui_server(
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: frontend dist not found at {static_root}\n")
         return 1
 
-    token = token or _workspace_token(workspace)
+    token = token or (rotate_workspace_token(workspace) if rotate_token else _workspace_token(workspace))
     ctx = _portal_context(workspace)
     state = _PortalState(workspace, static_root, token)
     handler = _make_handler(state, ctx)

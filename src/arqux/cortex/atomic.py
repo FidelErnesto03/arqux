@@ -138,6 +138,10 @@ def atomic_write_text(
         On any filesystem failure during the write.
     """
     path = str(Path(path).resolve())
+    if path.endswith(".cortex") and ".bak" not in path:
+        from ..security import seal_cortex_text
+
+        text = seal_cortex_text(text)
     bytes_to_write = len(text.encode("utf-8"))
     before_sha = _sha256_file(path)
 

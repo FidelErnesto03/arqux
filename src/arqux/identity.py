@@ -394,9 +394,10 @@ class IdentityManager:
                 text,
                 count=1,
             )
-        context_path.write_text(new_text, encoding="utf-8")
+        from .cortex.atomic import atomic_write_text
         from .integrity import record_governance_write
 
+        atomic_write_text(new_text, str(context_path), keep_backup=False)
         record_governance_write(context_path)
 
     def _inject_into_section(

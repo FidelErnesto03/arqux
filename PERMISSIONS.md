@@ -63,7 +63,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 140 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 141 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | muta — auditor denegado |
@@ -74,7 +74,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `blueprint.create` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.execute` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.fail` | EXECUTOR | no | muta — auditor denegado |
-| `blueprint.frontmatter.update` | AUDITOR | no | lectura |
+| `blueprint.frontmatter.update` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.list` | AUDITOR | no | lectura |
 | `blueprint.re_delegate` | EXECUTOR | sí | muta — auditor denegado |
 | `blueprint.read` | AUDITOR | no | lectura |
@@ -118,13 +118,14 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `cycle.current` | AUDITOR | no | lectura |
 | `cycle.list` | AUDITOR | no | lectura |
 | `cycle.read` | AUDITOR | no | lectura |
-| `cycle.reopen` | AUDITOR | no | lectura |
+| `cycle.reopen` | EXECUTOR | no | muta — auditor denegado |
 | `cycle.synthesize` | EXECUTOR | no | muta — auditor denegado |
 | `cycle.update` | EXECUTOR | no | muta — auditor denegado |
 | `evidence.list` | AUDITOR | no | lectura |
 | `evidence.read` | AUDITOR | no | lectura |
 | `evidence.record` | EXECUTOR | sí | muta — auditor denegado |
 | `governance.integrity.check` | EXECUTOR* | no | auditor denegado si `baseline` |
+| `governance.preflight` | AUDITOR | no | lectura |
 | `governance.protocol` | AUDITOR | no | lectura |
 | `handler.how_to` | AUDITOR | no | lectura |
 | `handler.list` | AUDITOR | no | lectura |

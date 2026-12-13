@@ -1,8 +1,8 @@
 <!-- DOC-BRAND -->
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/brand/arqux-logo-primary-dark.svg">
-    <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/FidelErnesto03/arqux/master/docs/assets/brand/arqux-logo-primary-dark.svg">
+    <img alt="ArqUX" src="https://raw.githubusercontent.com/FidelErnesto03/arqux/master/docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
 <!-- /DOC-BRAND -->
@@ -17,16 +17,16 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](CHANGELOG.md)
-[![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](src/arqux/ui/static/UI-VERSION.json)
-[![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
+[![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
-[![Tests](https://img.shields.io/badge/tests-3324-8FE3C0?style=flat-square&labelColor=050807)](.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-3391-8FE3C0?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20consulta-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-140-167A55?style=flat-square&labelColor=050807)](HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-141-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md)
 
 [Web](https://arqux.ai/) · [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 
@@ -67,18 +67,18 @@ project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **140** handlers | **7** contratos | **48** lecturas | **3324** outcomes |
+| **141** handlers | **7** contratos | **57** lecturas | **3391** outcomes |
 
 ## Elige tu entrada
 
 | Si quieres… | Ve a |
 |---|---|
-| **Usarlo ya** | [Quick start](#quick-start) · [`docs/es/tutorial/inicio-rapido.md`](docs/es/tutorial/inicio-rapido.md) |
+| **Usarlo ya** | [Quick start](#quick-start) · [`docs/es/tutorial/inicio-rapido.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/tutorial/inicio-rapido.md) |
 | **Ver el producto** | [arqux.ai](https://arqux.ai/) · [Caso práctico](https://arqux.ai/walkthrough/) · [Documentación web](https://arqux.ai/reference/) |
 | **Ver el estado real** | [Portal local](#portal-local) · `arqux ui` · `arqux://portal` |
-| **Entender el diseño** | [Arquitectura](#arquitectura) · [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **Integrar un agente** | [MCP](#mcp) · [`HANDLERS.md`](HANDLERS.md) |
-| **Auditar** | [Calidad y seguridad](#calidad-y-seguridad) · [`EVIDENCE.md`](EVIDENCE.md) · [`THREAT_MODEL.md`](THREAT_MODEL.md) |
+| **Entender el diseño** | [Arquitectura](#arquitectura) · [`ARCHITECTURE.md`](https://github.com/FidelErnesto03/arqux/blob/master/ARCHITECTURE.md) |
+| **Integrar un agente** | [MCP](#mcp) · [`HANDLERS.md`](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md) |
+| **Auditar** | [Calidad y seguridad](#calidad-y-seguridad) · [`EVIDENCE.md`](https://github.com/FidelErnesto03/arqux/blob/master/EVIDENCE.md) · [`THREAT_MODEL.md`](https://github.com/FidelErnesto03/arqux/blob/master/THREAT_MODEL.md) |
 
 ## Qué es y qué no es
 
@@ -159,7 +159,7 @@ Cada proyecto tiene su cerebro, su ciclo activo, sus objetivos, riesgos, decisio
 
 ## Portal local
 
-La vista humana del mismo estado que leen los agentes: **48 superficies de lectura**,
+La vista humana del mismo estado que leen los agentes: **57 superficies de lectura**,
 en loopback y con token de workspace. La interfaz prioriza la consulta y la
 revisión; el servidor conserva rutas de escritura gobernadas para credenciales,
 políticas, identidades y CORTEX, no todas expuestas en cada build. Los gráficos de negocio
@@ -167,7 +167,7 @@ son SVG con **D3 modular** vendorizado (ISC); el grafo relacional y el ciclotrac
 siguen custom. La **UI v0.7** se incluye en el paquete; `ARQUX_UI_STATIC` queda solo como override para un build propio.
 
 <p align="center">
-  <img alt="Workbench UI v0.7 — Inicio" src="docs/assets/portal/workbench-1440.png" width="900">
+  <img alt="Workbench UI v0.7 — Inicio" src="https://raw.githubusercontent.com/FidelErnesto03/arqux/master/docs/assets/portal/workbench-1440.png" width="900">
 </p>
 
 | Entrada | Cómo |
@@ -327,8 +327,8 @@ arqux call blueprint.list path=.
 arqux call evidence.read event_id=<ID> path=.
 ```
 
-La superficie completa —140 handlers, firmas y permisos— está en
-[`HANDLERS.md`](HANDLERS.md) y [`docs/es/referencia/handler-guides.md`](docs/es/referencia/handler-guides.md).
+La superficie completa —141 handlers, firmas y permisos— está en
+[`HANDLERS.md`](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md) y [`docs/es/referencia/handler-guides.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/referencia/handler-guides.md).
 
 ## CLI
 
@@ -342,7 +342,7 @@ La superficie completa —140 handlers, firmas y permisos— está en
 | Diagnóstico | `doctor` · `validate` · `cortex-verify` · `drift-check` · `render-diagram` |
 | Entrega y política | `backup` · `restore` · `policy` · `push-delta` · `pull-policy` · `review` |
 
-Referencia exacta: [`docs/es/referencia/cli.md`](docs/es/referencia/cli.md).
+Referencia exacta: [`docs/es/referencia/cli.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/referencia/cli.md).
 
 ## Memoria CORTEX
 
@@ -357,7 +357,7 @@ arqux cortex-verify .arqux/brain.cortex
 arqux backup && arqux restore <backup.tar.gz>
 ```
 
-Especificación normativa: [`docs/es/especificacion/`](docs/es/especificacion/).
+Especificación normativa: [`docs/es/especificacion/`](https://github.com/FidelErnesto03/arqux/tree/master/docs/es/especificacion/).
 
 ## Identidades y permisos
 
@@ -370,7 +370,7 @@ Especificación normativa: [`docs/es/especificacion/`](docs/es/especificacion/).
 Siete contratos empaquetados: `alfred`, `auditor`, `executor`, `governor`,
 `heimdall`, `jarvis`, `seshat`. El motor de permisos clasifica mutaciones, exige
 HMAC cuando corresponde y aplica los modos estrictos. Ver
-[`PERMISSIONS.md`](PERMISSIONS.md) y [`THREAT_MODEL.md`](THREAT_MODEL.md).
+[`PERMISSIONS.md`](https://github.com/FidelErnesto03/arqux/blob/master/PERMISSIONS.md) y [`THREAT_MODEL.md`](https://github.com/FidelErnesto03/arqux/blob/master/THREAT_MODEL.md).
 
 ## Aprendizaje
 
@@ -390,35 +390,44 @@ arqux elevate --source .arqux/brain.cortex --target .arqux/learn-policies.cortex
 # obtén <candidate-id> de `cortex.learn`; añade --apply para aplicar
 ```
 
+## Extensión VS Code
+
+[`extensions/cortex-viewer/`](https://github.com/FidelErnesto03/arqux/tree/master/extensions/cortex-viewer/) incluye
+**ArqUX CORTEX Viewer** — preview HCORTEX en vivo, validación en tiempo real,
+edición bidireccional segura y un servidor LSP propio (`cortex-ls`). Empaqueta
+con `npx vsce package` e instala el `.vsix` con
+`code --install-extension`. Requiere `codec-cortex >= 1.0.1` resoluble por la
+cadena Rust → Go → Python → Node.
+
 ## Documentación
 
 | Audiencia | Entrada |
 |---|---|
 | Ver el producto en la web | [arqux.ai](https://arqux.ai/) · [Mapa](https://arqux.ai/es/) · [Caso práctico](https://arqux.ai/walkthrough/) · [Referencia](https://arqux.ai/reference/) |
-| Evaluar el producto | [`docs/es/README.md`](docs/es/README.md) — índice canónico |
-| Aprender haciendo | [`docs/es/tutorial/inicio-rapido.md`](docs/es/tutorial/inicio-rapido.md) |
-| Leer en inglés | [`docs/en/README.md`](docs/en/README.md) — espejo EN |
-| CLI, config, errores, formatos | [`docs/es/referencia/`](docs/es/referencia/) |
-| Especificación CORTEX | [`docs/es/especificacion/`](docs/es/especificacion/) |
-| Arquitectura y porqués | [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/es/explicacion/`](docs/es/explicacion/) |
-| Evidencia y cumplimiento | [`EVIDENCE.md`](EVIDENCE.md) · [`docs/es/guias/evidencia-y-cumplimiento.md`](docs/es/guias/evidencia-y-cumplimiento.md) |
-| Superficie MCP | [`HANDLERS.md`](HANDLERS.md) |
+| Evaluar el producto | [`docs/es/README.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md) — índice canónico |
+| Aprender haciendo | [`docs/es/tutorial/inicio-rapido.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/tutorial/inicio-rapido.md) |
+| Leer en inglés | [`docs/en/README.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/en/README.md) — espejo EN |
+| CLI, config, errores, formatos | [`docs/es/referencia/`](https://github.com/FidelErnesto03/arqux/tree/master/docs/es/referencia/) |
+| Especificación CORTEX | [`docs/es/especificacion/`](https://github.com/FidelErnesto03/arqux/tree/master/docs/es/especificacion/) |
+| Arquitectura y porqués | [`ARCHITECTURE.md`](https://github.com/FidelErnesto03/arqux/blob/master/ARCHITECTURE.md) · [`docs/es/explicacion/`](https://github.com/FidelErnesto03/arqux/tree/master/docs/es/explicacion/) |
+| Evidencia y cumplimiento | [`EVIDENCE.md`](https://github.com/FidelErnesto03/arqux/blob/master/EVIDENCE.md) · [`docs/es/guias/evidencia-y-cumplimiento.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/guias/evidencia-y-cumplimiento.md) |
+| Superficie MCP | [`HANDLERS.md`](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md) |
 
 ## Calidad y seguridad
 
 | Calidad | Seguridad |
 |---|---|
-| **3324 outcomes Python + 63 JS** (dogfooding: **3322 pasan + 2 omitidos**; CI limpio: **3234 pasan + 57 omitidos**; 2 módulos de voz se omiten al importar) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| **3393 outcomes Python + 63 JS** (dogfooding: **3391 pasan + 2 omitidos**; CI añade skips de voz/integración; 2 módulos de voz se omiten al importar) | Loopback, token 0600 y cookie `SameSite=Strict` |
 | CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
 | E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |
 
-Reportes de vulnerabilidades: [`SECURITY.md`](SECURITY.md).
+Reportes de vulnerabilidades: [`SECURITY.md`](https://github.com/FidelErnesto03/arqux/blob/master/SECURITY.md).
 
 ## Licencia y contribución
 
-**Apache-2.0** — [`LICENSE`](LICENSE) · [`CONTRIBUTING.md`](CONTRIBUTING.md) ·
-[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](CHANGELOG.md).
+**Apache-2.0** — [`LICENSE`](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE) · [`CONTRIBUTING.md`](https://github.com/FidelErnesto03/arqux/blob/master/CONTRIBUTING.md) ·
+[`CODE_OF_CONDUCT.md`](https://github.com/FidelErnesto03/arqux/blob/master/CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md).
 
 ---
 
@@ -436,5 +445,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.7 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.7 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

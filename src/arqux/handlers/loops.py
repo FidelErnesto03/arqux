@@ -23,7 +23,16 @@ def _canon_name(name: str) -> str:
 
 
 def _brain(path: str | Path) -> Path:
-    return Path(path) / ".arqux" / "brain.cortex"
+    """Resolve the brain for *path* — project root or its ``.arqux`` dir.
+
+    Callers pass both forms (``indicators`` passes ``project/.arqux`` — the
+    naive ``path/.arqux`` join produced ``.arqux/.arqux`` and silently
+    reported 0 loops, audit H-09).
+    """
+    p = Path(path)
+    if p.name == ".arqux" and (p / "brain.cortex").is_file():
+        return p / "brain.cortex"
+    return p / ".arqux" / "brain.cortex"
 
 
 def _find(path, name) -> dict | None:

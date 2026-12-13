@@ -29,7 +29,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `blueprint.create` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.execute` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.fail` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
-| `blueprint.frontmatter.update` | blueprint | FULL | todos (lectura) |
+| `blueprint.frontmatter.update` | blueprint | FULL | governor+executor (mutates; auditor denied) |
 | `blueprint.list` | blueprint | NANO | todos (lectura) |
 | `blueprint.re_delegate` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.read` | blueprint | NANO | todos (lectura) |
@@ -72,7 +72,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `cycle.create` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cycle.current` | cycle | NANO | todos (lectura) |
 | `cycle.list` | cycle | LITE | todos (lectura) |
-| `cycle.reopen` | cycle | FULL | todos (lectura) |
+| `cycle.reopen` | cycle | FULL | governor+executor (mutates; auditor denied) |
 | `cycle.synthesize` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cycle.update` | cycle | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cycle.read` | cycle | FULL | governor+executor (auditor: solo lectura) |
@@ -80,6 +80,8 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `evidence.read` | evidence | FULL | todos (lectura) |
 | `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `governance.integrity.check` | governance | FULL | todos (mutación condicional por flag) |
+| `governance.preflight` | governance | FULL | todos (lectura) |
+| `governance.protocol` | governance | FULL | todos (lectura) |
 | `handler.how_to` | handler | FULL | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |

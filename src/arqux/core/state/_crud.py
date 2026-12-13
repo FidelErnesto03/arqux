@@ -420,17 +420,9 @@ def cortex_write(
 
     # REQ-10: CODE-enforced policy hooks on governed writes. Rules whose
     # `on:` glob matches this operation run pre-write; violations block.
-    from ..policy_engine import _project_root_for, evaluate_hooks
-
-    proj_root = _project_root_for(Path(path))
-    if proj_root is not None:
-        violations = evaluate_hooks("cortex.write", content, proj_root, when="pre")
-        if violations and not force:
-            return {
-                "path": path,
-                "error": f"Policy hook blocked the write ({len(violations)} violation(s)). Use force=True to override.",
-                "diagnostics": violations,
-            }
+    blocked = _policy_gate(path, "cortex.write", content, force=force)
+    if blocked is not None:
+        return blocked
 
     result = atomic_write_json(doc, path)
     return {
@@ -698,6 +690,45 @@ def cortex_render(path: str | Path, profile: str | None = None) -> str:
 # --- _cortex_crud -- partial file mutation via ArqUX CRUD (BLP-005) ---------
 
 
+def _policy_gate(
+    path: Path | str,
+    operation: str,
+    content: str,
+    *,
+    force: bool,
+) -> dict | None:
+    """REQ-10 (CYCLE-21/BLP-006): CODE policy hooks on governed write deltas.
+
+    Called BEFORE the mutation with the delta the write introduces — the
+    serialized new entry, the incoming ``set_``/``replace_body`` — never the
+    whole document: scanning the full artifact would re-flag pre-existing
+    content and deadlock governance (the corpus's own ``task:"<slug>"`` AUD
+    entries trip the raw ``sk-`` token pattern).
+
+    ``force=True`` is the explicit bypass, mirroring ``cortex.write``.
+    """
+    from ..policy_engine import evaluate_write_hooks
+
+    violations = evaluate_write_hooks(path, operation, content, when="pre")
+    if violations and not force:
+        return {
+            "path": str(path),
+            "error": (
+                f"Policy hook blocked the write ({len(violations)} violation(s)). "
+                "Use force=True to override."
+            ),
+            "diagnostics": violations,
+        }
+    return None
+
+
+def _entry_delta(sigil: str, name: str, value: str | dict) -> str:
+    """Serialize the entry an add/update introduces — the policy delta."""
+    if isinstance(value, dict):
+        return _format_entry({"sigil": sigil, "name": name, "attrs": value})
+    return _format_entry({"sigil": sigil, "name": name, "body": value})
+
+
 def _read_and_mutate(
     path: Path,
     mutate_fn,
@@ -904,6 +935,11 @@ def crud_add(
     # Parse value: if it's a string that looks like attrs, try to parse it.
     parsed_value = _parse_value(value)
 
+    # BLP-006: policy gate on the delta this add introduces.
+    blocked = _policy_gate(p, "cortex.entry.add", _entry_delta(sigil, name, parsed_value), force=force)
+    if blocked is not None:
+        return blocked
+
     def _add(doc):
         _ax_add_entry(
             doc, section, sigil, name, parsed_value,
@@ -947,6 +983,18 @@ def crud_update(
     """
     p = Path(path)
 
+    # BLP-006: policy gate on the incoming material (set_ pairs and/or the
+    # replacement/append body). Deleting or moving entries introduces no
+    # content — their delta is empty by construction.
+    delta_parts = []
+    if set_:
+        delta_parts.append(", ".join(f"{k}:{v}" for k, v in set_.items()))
+    if replace_body is not None:
+        delta_parts.append(str(replace_body))
+    blocked = _policy_gate(p, "cortex.entry.update", "\n".join(delta_parts), force=force)
+    if blocked is not None:
+        return blocked
+
     def _update(doc):
         resolved = _resolve_legacy_selector(doc, selector, allow_deprecated=force)
         _ax_update_entry(
@@ -976,6 +1024,12 @@ def crud_delete(
     """
     p = Path(path)
 
+    # BLP-006: the hook still runs (uniform route coverage); a delete
+    # introduces no content, so its delta is empty.
+    blocked = _policy_gate(p, "cortex.entry.delete", "", force=force)
+    if blocked is not None:
+        return blocked
+
     def _delete(doc):
         resolved = _resolve_legacy_selector(doc, selector, allow_deprecated=force)
         _ax_delete_entry(doc, resolved, allow_deprecated=force)
@@ -1000,6 +1054,11 @@ def crud_move(
     (legacy CODEC format without section prefix).
     """
     p = Path(path)
+
+    # BLP-006: uniform route coverage; a move introduces no new content.
+    blocked = _policy_gate(p, "cortex.entry.move", "", force=force)
+    if blocked is not None:
+        return blocked
 
     def _move(doc):
         resolved = _resolve_legacy_selector(doc, selector, allow_deprecated=force)

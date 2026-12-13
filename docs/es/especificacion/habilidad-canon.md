@@ -55,7 +55,7 @@ dormida (sin uso en SES001–SES023), era redundante con `protocol.skill.md`,
 (w00 inexistente, w12/w14 ausentes, índice desincronizado). El patrón
 índice+subdir sigue siendo válido como formato de skill, pero ya no se
 distribuye ni se copia en workspaces nuevos. Copia histórica:
-`archive/hygiene-20261120/workflows-skill/`.
+`archive/hygiene-20261120/workflows-skill/` (movida a `ARQUX-internal/archive-backup-2026-12-13/` en BLP-008).
 
 ## 3. Reglas
 

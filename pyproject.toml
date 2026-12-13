@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Open-source project governance for AI agents: limits, decisions and evidence."
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [
     { name = "arqux Maintainers" }
 ]
@@ -28,8 +28,9 @@ classifiers = [
 dependencies = [
     # MCP runtime — Model Context Protocol server primitives.
     # Pinned <2: server.py uses the lowlevel Server decorators (list_tools/call_tool)
+    # Floor 1.30.0: five GHSAs in 1.28.x fixed there (OSV scan, CYCLE-21 BLP-009)
     # removed in mcp 2.x. Port to the new API before unpinning.
-    "mcp>=1.0.0,<2",
+    "mcp>=1.30.0,<2",
     # CODEC-CORTEX — CORTEX/HCORTEX codec. Core dependency since 1.0.0:
     # verify/render paths, REQ-04 loss-report and REQ-09 review delegate to
     # its dispatcher/hcortex surface. Pinned to the 1.0.x line (BLP-005,

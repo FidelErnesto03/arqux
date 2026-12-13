@@ -317,6 +317,10 @@ def restore_backup_handler(
                 #    this replace, so a failed restore destroyed a
                 #    generation — issue 2026-11-20).
                 os.replace(tmp_restore, target)
+                if target.suffix == ".cortex":
+                    from ...security import seal_cortex_file
+
+                    seal_cortex_file(target)
 
                 # 4. Rotate the chain best-effort: old .bak -> .bak.1,
                 #    snapshot -> .bak. The restore already succeeded, so a

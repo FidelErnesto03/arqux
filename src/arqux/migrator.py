@@ -61,6 +61,16 @@ _ARQX_IDENTITY_RE = re.compile(
 logger = logging.getLogger(__name__)
 
 
+def _record_governed(path: Path) -> None:
+    """Best-effort integrity registry refresh after a governed migration write."""
+    try:
+        from .integrity import record_governance_write
+
+        record_governance_write(path)
+    except Exception:  # noqa: BLE001 — a record never blocks the write it observes
+        pass
+
+
 def _inject_arqux_glossary_line(text: str) -> str:
     """Ensure the $0 glossary declares ARQX: pipe-table row + contract."""
     if not _ARQX_DECL_RE.search(text):
@@ -138,7 +148,10 @@ def migrate_file(
     if _read_arqux_from_ast(content) is not None:
         ensured = _inject_arqux_glossary_line(content)
         if ensured != content:
-            p.write_text(ensured, encoding="utf-8")
+            from .security import seal_cortex_text
+
+            p.write_text(seal_cortex_text(ensured), encoding="utf-8")
+            _record_governed(p)
             logger.info("migrate_file: %s — ensured ARQX glossary declaration", p)
             return True
         logger.info("migrate_file: %s already has ARQX:artifact — skip", p)
@@ -174,7 +187,10 @@ def migrate_file(
         # document for artifacts without an IDENTITY section.
         new_content = stripped.rstrip("\n") + "\n" + section_text
 
-    p.write_text(new_content, encoding="utf-8")
+    from .security import seal_cortex_text
+
+    p.write_text(seal_cortex_text(new_content), encoding="utf-8")
+    _record_governed(p)
     logger.info("migrate_file: injected ARQX:artifact into %s (level=%d, name=%s)", p, level, name)
     return True
 

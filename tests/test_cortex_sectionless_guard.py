@@ -97,7 +97,11 @@ class TestSectionlessRestore:
         result = restore_backup_handler(str(target), dry_run=False, force=True)
         assert _ok(result), result.to_text()
         assert result.fields["source_validation"] == "structural"
-        assert target.read_text(encoding="utf-8") == POLICY
+        from arqux.security import strip_integrity_header
+
+        restored = target.read_text(encoding="utf-8")
+        assert strip_integrity_header(restored) == POLICY
+        assert restored.startswith("# $INTEGRITY:")
 
     def test_garbage_backup_still_rejected(self, tmp_path: Path) -> None:
         target = self._files(tmp_path)

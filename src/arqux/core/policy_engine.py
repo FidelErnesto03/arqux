@@ -44,13 +44,17 @@ RULE_SIGILS = ("RUL", "GTE")
 
 # --- built-in CODE checks ---------------------------------------------------
 
+# CYCLE-21/BLP-006: token prefixes get a left word-boundary lookbehind —
+# ``task:"2026-11-20-...-slug"`` governance attrs contain ``sk-`` inside the
+# word ``task-`` and tripped the raw pattern on 8 corpus artifacts, which
+# would have deadlocked every mutation under document-wide scanning.
 _SECRET_PATTERNS = (
-    re.compile(r"sk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"AIza[0-9A-Za-z_-]{35}"),
+    re.compile(r"(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?<![A-Za-z0-9_-])gh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}"),
+    re.compile(r"(?<![A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"api[_-]?key\s*[:=]\s*['\"][A-Za-z0-9_-]{16,}", re.IGNORECASE),
 )
@@ -203,6 +207,27 @@ def _project_root_for(path: Path) -> Path | None:
     return None
 
 
+def evaluate_write_hooks(
+    path: Path | str,
+    operation: str,
+    content: str,
+    *,
+    when: str = "pre",
+) -> list[str]:
+    """Resolve the project root for a governed *path* and run its CODE hooks.
+
+    CYCLE-21/BLP-006: shared helper for write paths outside the crud funnel
+    (cycle.update, blueprint.update, cortex.patch, cortex.migrate,
+    skill.edit). Paths with no ``.arqux`` ancestry have no policy file, so
+    they resolve no root and evaluate to zero violations — same contract as
+    the ``cortex.write`` gate.
+    """
+    root = _project_root_for(Path(path))
+    if root is None:
+        return []
+    return evaluate_hooks(operation, content, root, when=when)
+
+
 __all__ = [
     "CODE_CHECKS",
     "ENFORCE_LEVELS",
@@ -210,6 +235,7 @@ __all__ = [
     "ERR_MISSING_ENFORCE",
     "EnforceRule",
     "evaluate_hooks",
+    "evaluate_write_hooks",
     "load_rules",
     "validate_policy_file",
     "validate_policy_text",

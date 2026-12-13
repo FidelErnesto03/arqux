@@ -21,6 +21,7 @@ from arqux.cortex.atomic import (
     atomic_write_text,
 )
 from arqux.cortex.writer import write_cortex_from_json
+from arqux.security import inject_hash_header, strip_integrity_header
 
 # ---------------------------------------------------------------------------
 # Fixtures & helpers
@@ -110,7 +111,7 @@ class TestAtomicWriteJson:
         assert os.path.isfile(path)
         content = Path(path).read_text(encoding="utf-8")
         expected = write_cortex_from_json(doc, strict=True)
-        assert content == expected
+        assert strip_integrity_header(content) == expected
 
     def test_returns_write_result(self, doc: dict, tmp_path) -> None:
         path = str(tmp_path / "out.cortex")
@@ -122,7 +123,7 @@ class TestAtomicWriteJson:
     def test_bytes_written_correct(self, doc: dict, tmp_path) -> None:
         path = str(tmp_path / "out.cortex")
         result = atomic_write_json(doc, path)
-        expected_bytes = len(write_cortex_from_json(doc, strict=True).encode("utf-8"))
+        expected_bytes = len(inject_hash_header(write_cortex_from_json(doc, strict=True)).encode("utf-8"))
         assert result.bytes_written == expected_bytes
 
 
@@ -153,7 +154,7 @@ class TestBackupCreation:
         # backup has old content
         assert Path(result.backup).read_text(encoding="utf-8") == original
         # path has new content
-        assert Path(path).read_text(encoding="utf-8") == write_cortex_from_json(doc, strict=True)
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == write_cortex_from_json(doc, strict=True)
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +171,7 @@ class TestNoBackup:
         assert result.backup is None
         assert not os.path.isfile(path + ".bak")
         # new content written
-        assert Path(path).read_text(encoding="utf-8") == write_cortex_from_json(doc, strict=True)
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == write_cortex_from_json(doc, strict=True)
 
     def test_no_backup_for_new_file(self, doc: dict, tmp_path) -> None:
         """AC-12: Write to new file: no backup, content written."""
@@ -179,7 +180,7 @@ class TestNoBackup:
         assert result.backup is None
         assert not os.path.isfile(path + ".bak")
         assert os.path.isfile(path)
-        assert Path(path).read_text(encoding="utf-8") == write_cortex_from_json(doc, strict=True)
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == write_cortex_from_json(doc, strict=True)
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +200,7 @@ class TestDryRun:
     def test_dry_run_bytes_correct(self, doc: dict, tmp_path) -> None:
         path = str(tmp_path / "dry.cortex")
         result = atomic_write_json(doc, path, dry_run=True)
-        expected = len(write_cortex_from_json(doc, strict=True).encode("utf-8"))
+        expected = len(inject_hash_header(write_cortex_from_json(doc, strict=True)).encode("utf-8"))
         assert result.bytes_written == expected
         assert result.backup is None
 
@@ -275,7 +276,7 @@ class TestParentDirCreation:
         assert not nested.exists()
         atomic_write_json(doc, path)
         assert os.path.isfile(path)
-        assert Path(path).read_text(encoding="utf-8") == write_cortex_from_json(doc, strict=True)
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == write_cortex_from_json(doc, strict=True)
 
     def test_deep_nested_dirs(self, tmp_path) -> None:
         path = str(tmp_path / "x" / "y" / "z" / "file.txt")
@@ -333,7 +334,7 @@ class TestWriteResult:
             f.write("x\n")
         result = atomic_write_json(doc, path)
         assert result.backup == str(os.path.abspath(path + ".bak"))
-        assert result.bytes_written == len(write_cortex_from_json(doc, strict=True).encode("utf-8"))
+        assert result.bytes_written == len(inject_hash_header(write_cortex_from_json(doc, strict=True)).encode("utf-8"))
 
     def test_result_fields_dry_run(self, doc: dict, tmp_path) -> None:
         path = str(tmp_path / "dry.cortex")
@@ -383,7 +384,7 @@ class TestRoundTrip:
         atomic_write_json(doc, path)
         on_disk = Path(path).read_text(encoding="utf-8")
         expected = write_cortex_from_json(doc, strict=True)
-        assert on_disk == expected
+        assert strip_integrity_header(on_disk) == expected
 
     def test_text_to_file_exact(self, tmp_path) -> None:
         path = str(tmp_path / "rt.txt")
@@ -468,8 +469,8 @@ class TestLargeDocument:
         result = atomic_write_json(large_doc, path)
         content = Path(path).read_text(encoding="utf-8")
         expected = write_cortex_from_json(large_doc, strict=True)
-        assert content == expected
-        assert result.bytes_written == len(expected.encode("utf-8"))
+        assert strip_integrity_header(content) == expected
+        assert result.bytes_written == len(inject_hash_header(expected).encode("utf-8"))
         # spot check a few entries
         assert "lesson_0" in content
         assert "lesson_199" in content
@@ -525,7 +526,7 @@ class TestUniqueTmpFile:
 
         assert errors == [], f"Concurrent writes failed: {errors}"
         # Final content must be one of the two (deterministic per run)
-        final = Path(path).read_text(encoding="utf-8")
+        final = strip_integrity_header(Path(path).read_text(encoding="utf-8"))
         assert final in ("CONTENT_A\n", "CONTENT_B\n")
         # No tmp files should linger in the directory
         leftovers = [
@@ -541,7 +542,7 @@ class TestUniqueTmpFile:
         # The predictable name should never have been used
         assert not os.path.isfile(path + ".tmp")
         # Final content is correct
-        assert Path(path).read_text(encoding="utf-8") == "second\n"
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == "second\n"
 
 
 # ---------------------------------------------------------------------------
@@ -607,7 +608,7 @@ class TestFsyncBeforeRename:
 
         assert len(fsync_called) >= 1, "os.fsync was not called"
         # File content is correct
-        assert Path(path).read_text(encoding="utf-8") == "synced content\n"
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == "synced content\n"
 
     def test_fsync_called_on_overwrite(self, tmp_path, monkeypatch) -> None:
         """fsync is called even when overwriting an existing file."""
@@ -648,8 +649,8 @@ class TestSidecarLock:
         path = str(tmp_path / "reentrant.cortex")
         with reentrant_file_lock(path + ".lock"):
             result = atomic_write_text("nested\n", path, keep_backup=False)
-        assert Path(path).read_text(encoding="utf-8") == "nested\n"
-        assert result.bytes_written == len(b"nested\n")
+        assert strip_integrity_header(Path(path).read_text(encoding="utf-8")) == "nested\n"
+        assert result.bytes_written == len(inject_hash_header("nested\n").encode("utf-8"))
 
     def test_concurrent_writes_remain_exclusive(self, tmp_path) -> None:
         """Four threads racing on one path: no errors, no lost tmp, one winner."""
@@ -672,6 +673,6 @@ class TestSidecarLock:
 
         assert errors == []
         final = Path(path).read_text(encoding="utf-8")
-        assert final.startswith("WINNER_")
+        assert "WINNER_" in final
         leftovers = [f for f in os.listdir(str(tmp_path)) if f.endswith(".tmp")]
         assert leftovers == []

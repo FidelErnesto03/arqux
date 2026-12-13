@@ -30,7 +30,7 @@ INTEGRITY_NAME = "integrity.cortex"
 _REGISTRY_TITLE = "INTEGRITY"
 _TRACKED_TOP = {
     "cycles", "identities", "skills", "originals", "templates", "issues",
-    "handoffs", "loops", "reports", "vault",
+    "handoffs", "loops", "reports", "vault", "timelog",
 }
 _TRACKED_ROOT_FILES = {
     "brain.cortex", "meta-brain.cortex", "projects.cortex",
@@ -359,6 +359,14 @@ def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, An
                 "revision": attrs.get("revision"),
             })
     unregistered = sorted(set(current) - set(registered))
+    # Every governed write refreshes its registry entry (record_governance_
+    # write), so a tracked file whose on-disk sha differs from the registry
+    # is a write that bypassed the governed paths (H-06, issue
+    # 2026-12-12-ejecución-sin-blp-listo). Blueprints additionally carry a
+    # last_writer@<pid> sha256 provenance stamp that names the concrete
+    # mismatch; other tracked files report the hash divergence itself.
+    # Unregistered files materialized under .arqux/ without any governed
+    # record are ungoverned creations.
     ungoverned_writes = []
     for item in changed:
         rel = item["path"]
@@ -366,6 +374,14 @@ def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, An
             issue = _blueprint_provenance_issue(current[rel])
             if issue:
                 ungoverned_writes.append({"path": rel, "reason": issue})
+                continue
+        ungoverned_writes.append(
+            {"path": rel, "reason": "changed_without_recorded_write"}
+        )
+    for rel in unregistered:
+        ungoverned_writes.append(
+            {"path": rel, "reason": "created_outside_governance"}
+        )
     return {
         "mode": "check",
         "registry": str(registry),

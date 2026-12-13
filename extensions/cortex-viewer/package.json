@@ -2,7 +2,7 @@
   "name": "arqux-cortex-viewer",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.4.10",
+  "version": "1.0.0",
   "publisher": "arqux",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -211,16 +211,15 @@
     "lint": "tsc -p ./ --noEmit",
     "esbuild": "esbuild src/extension.ts src/server/server.ts src/test/suite/*.test.ts --bundle --outbase=src --outdir=out --external:vscode --format=cjs --platform=node --sourcemap"
   },
-  "dependencies": {},
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/mocha": "^10.0.10",
     "@types/node": "^20.19.0",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.24.2",
+    "markdown-it": "^14.1.0",
     "mocha": "^10.8.2",
     "typescript": "~5.6.3",
-    "markdown-it": "^14.1.0",
     "vscode-languageclient": "^9.0.1",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"

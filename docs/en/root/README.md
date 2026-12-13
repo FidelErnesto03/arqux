@@ -22,7 +22,7 @@ ArqUX is an open-source framework for governing your projects with AI agents. Se
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-governance%20layer-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux)
 [![Getting Started](https://img.shields.io/badge/Getting%20Started-guide-2EC98D?style=flat-square&labelColor=050807)](../tutorial/inicio-rapido.md)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-140-purple)](../../../HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-141-purple)](../../../HANDLERS.md)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux)
 [![CORTEX](https://img.shields.io/badge/CORTEX-persistent%20memory-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/codec-cortex)
@@ -110,7 +110,7 @@ opencode --instructions "$(cat ../AGENTS.md)"
 | Multi-harness | `sync-harnesses` projects to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/`; `drift-check` detects manual edits (REQ-07) |
 | Exportable evidence | `evidence export` packages spans into `bundle.cortex`; `policy sign/verify` signs pure Ed25519 (REQ-11, REQ-12) |
 | Authoritative journal | `push-delta`/`pull-policy` with deterministic ordering and `ERR_CONFLICT_VERSION` on conflict (REQ-13) |
-| Measured quality | 3,289 tests collected; 3,248 pass + 41 skip in suite; 2 voice modules skip at import — 43 in clean CI summary |
+| Measured quality | 3,393 tests collected; 3,391 pass + 2 skip in suite; 2 voice modules skip at import |
 
 ## Local portal
 

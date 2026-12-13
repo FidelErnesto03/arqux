@@ -24,7 +24,7 @@ def _view(domain: str, ident: str = "", cycle: str | None = None):
     reason="requires a populated .arqux workspace (dogfood integration)",
 )
 def test_cycle_view_reports_active_cycle_and_commands() -> None:
-    out = _view("cycle", "CYCLE-20")
+    out = _view("cycle", "CYCLE-21")
     assert set(ENVELOPE_KEYS).issubset(out.fields)
     assert out.fields["adopted"] is True
     assert out.fields["state"] == "active"

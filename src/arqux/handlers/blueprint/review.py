@@ -153,8 +153,9 @@ def complete_blueprint(
     # Record completion in brain
     _record_to_brain(root, bp_id, "done", evidence or "")
 
-    # Record evidence in brain PULSE
-    _record_bp_evidence(root, bp_id, "blueprint.complete",
+    # Record evidence in brain PULSE — surfaced so a lost event is visible
+    # in the handler output (audit B-09), not just in a log.
+    evidence_event = _record_bp_evidence(root, bp_id, "blueprint.complete",
                         f"BLP {bp_id} completed — {evidence or 'execution done'}",
                         ctx=ctx)
 
@@ -176,6 +177,7 @@ def complete_blueprint(
         blueprint_id=bp_id,
         status=BP_DONE,
         evidence=evidence or "",
+        evidence_event=evidence_event or "UNRECORDED",
         instruction="Blueprint completed and approved. Check if cycle can be closed.",
     )
 
@@ -254,7 +256,7 @@ def cancel_blueprint(
     fm["closed_at"] = _now_iso()
     fm["updated_at"] = _now_iso()
     _write_blueprint(bp_path, fm, body, handler="blueprint.cancel")
-    _record_to_brain(root, bp_id, "cancelled", reason or "")
+    outcome_event = _record_to_brain(root, bp_id, "cancelled", reason or "")
 
     # Auto-sync brain context
     sync_brain(
@@ -271,6 +273,7 @@ def cancel_blueprint(
     return CortexOUT.work(
         f"blueprint.cancel ok id={bp_id}",
         blueprint_id=bp_id, status=BP_CANCELLED, reason=reason,
+        evidence_event=outcome_event or "UNRECORDED",
     )
 
 
@@ -542,8 +545,8 @@ def ac_blueprint(
     fm["updated_at"] = ts
     _write_blueprint(bp_path, fm, body, handler="blueprint.ac")
 
-    # Record evidence in brain PULSE
-    _record_bp_evidence(root, bp_id, "blueprint.ac",
+    # Record evidence in brain PULSE — surfaced (audit B-09).
+    evidence_event = _record_bp_evidence(root, bp_id, "blueprint.ac",
                         f"AC {ac_id} {status}{' — ' + (evidence or reason or '') if status == 'failed' else ' — ' + (evidence or '')}",
                         ctx=ctx)
 
@@ -551,6 +554,7 @@ def ac_blueprint(
         "blueprint_id": bp_id,
         "ac_id": ac_id,
         "status": status,
+        "evidence_event": evidence_event or "UNRECORDED",
     }
     if status == "failed":
         fields["instruction"] = "AC failed. Re-open via blueprint.re_delegate() if needed."

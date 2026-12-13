@@ -116,6 +116,14 @@ def _wrap_handler(name: str, handler: Any) -> Any:
         # not the static transport default. Without it a server started as
         # governor lets a switched-to auditor mutate state.
         apply_active_identity_role(ctx, handler=name)
+        from .security import verify_transport_hmac
+
+        hmac_ok, hmac_reason = verify_transport_hmac(ctx, name, kwargs)
+        if not hmac_ok:
+            return CortexOUT.profile(
+                OUT_ERROR,
+                f"ERROR code={PERMISSION_DENIED} handler={name} reason={hmac_reason}",
+            ).to_text()
         try:
             # T-020: forward the call args — ctx.check resolves signature
             # defaults for CONDITIONAL_MUTATING evaluation (e.g.

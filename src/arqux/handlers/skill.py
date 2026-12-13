@@ -634,6 +634,17 @@ def edit_skill(
             content=raw,
         )
 
+    # BLP-006: policy gate on the body being written (section or full file).
+    from ..core.policy_engine import evaluate_write_hooks
+
+    violations = evaluate_write_hooks(skill_path, "skill.edit", raw_body, when="pre")
+    if violations:
+        return CortexOUT.error(
+            f"Policy hook blocked the write ({len(violations)} violation(s)).",
+            code="POLICY_BLOCK",
+            diagnostics=violations,
+        )
+
     if section:
         current = skill_path.read_text(encoding="utf-8")
         updated = _replace_skill_section(current, section, raw_body)

@@ -266,7 +266,12 @@ def test_artifact_read_handlers_reachable(tmp_path, monkeypatch):
     for tool in ("blueprint_read", "issue_read", "issue_list", "task_read",
                  "cortex_render", "cortex_entry_list", "cortex_corpus_list",
                  "cortex_corpus_query", "timelog_query", "identity_get"):
-        code, body = _get(port, f"/api/{tool}?path=ARQUX%2F.arqux")
+        route = (
+            f"/api/{tool}?path=ARQUX%2F.arqux%2Fdoc.cortex"
+            if tool == "cortex_render"
+            else f"/api/{tool}?path=ARQUX%2F.arqux"
+        )
+        code, body = _get(port, route)
         assert code in (200, 500), f"{tool} -> {code} {body}"
         if code == 200:
             assert body["ok"] is True and "data" in body
@@ -788,6 +793,26 @@ def test_cortex_read_rejects_non_governed_files(tmp_path, monkeypatch):
     code, body = _request(port, "/api/cortex_read?path=.arqux%2Fserve.token")
     assert code == 403
     assert body["error"] == "not-exposed"
+
+
+def test_cortex_read_rejects_extensionless_file(tmp_path, monkeypatch):
+    """A file without a governed suffix must not be readable."""
+    ws = _workspace(tmp_path, monkeypatch)
+    (ws / ".env").write_text("SECRET=1", encoding="utf-8")
+    _t, port, _ = _serve_in_thread(ws)
+    code, body = _request(port, "/api/cortex_read?path=.env")
+    assert code == 403
+    assert body["error"] == "not-exposed"
+
+
+def test_portal_cookie_is_httponly_and_samesite(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path, monkeypatch)
+    _t, port, _ = _serve_in_thread(ws)
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+        cookie = resp.headers.get("Set-Cookie", "")
+    assert "arqux_ui=" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
 
 
 def test_cortex_read_rejects_sensitive_subtrees(tmp_path, monkeypatch):

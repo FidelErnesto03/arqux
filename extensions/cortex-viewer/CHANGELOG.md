@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0 — Primera versión estable (tren ArqUX V1.0.0)
+
+Consolidación del tren 0.x como primera versión estable, alineada con la
+salida de ArqUX 1.0.0 (CYCLE-21, BLP-010 — adenda del Arquitecto).
+
+- **Cobertura**: preview HCORTEX en vivo, diagnósticos en tiempo real,
+  hash C14N visible, edición bidireccional segura con gate
+  `from-hcortex + validate + loss-report`, `cortex-ls` (servidor LSP
+  stdio dedicado reutilizable desde Neovim/Zed/JetBrains), IntelliSense,
+  hover, outline, format canónico, quick fixes, snippets, plan de
+  remediación determinista.
+- **Seguridad**: CSP estricta (nonce 32B), `markdown-it html:false`,
+  sin `child_process.exec`/`shell:true`, zero telemetría, sin llamadas
+  de red, `dependencies` runtime vacío.
+- **Calidad**: tsc strict 0 errores, 78 tests mocha + 1 pending,
+  `vsce package` 0 warnings.
+- **Nota de audit**: las vulnerabilidades de `npm audit` se limitan a
+  `devDependencies` (cadena de mocha/esbuild) — ninguna viaja en el
+  `.vsix`, que solo empaqueta `out/` + assets.
+- Sin cambios funcionales respecto a 0.4.10: el bump es de madurez de
+  release, no de superficie.
+
 ## 0.4.10 — BLP-006: Guardar como icono + estado dirty
 
 - Botón Guardar como icono SVG con tooltip; gris/deshabilitado cuando no hay

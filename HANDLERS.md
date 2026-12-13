@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.0
-verified: 2026-12-12
+verified: 2026-12-13
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-12
 
 # Referencia de handlers MCP
 
-Total: **140** handlers en 21 dominios.
+Total: **141** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -28,7 +28,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Contexto](#contexto) — 2 handlers
 - [Cortex / memoria](#cortex--memoria) — 29 handlers
 - [Evidencia](#evidencia) — 3 handlers
-- [Governance](#governance) — 2 handlers
+- [Governance](#governance) — 3 handlers
 - [Identidades](#identidades) — 4 handlers
 - [Indicators](#indicators) — 5 handlers
 - [Issue](#issue) — 4 handlers
@@ -224,7 +224,7 @@ Set/repair Blueprint frontmatter scalars (title, cycle, priority, complexity, ob
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -339,7 +339,7 @@ Claim or close ONE task in §14. in_progress writes a claim (agent, timestamp, s
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -361,7 +361,7 @@ Update Blueprint progress with a note or refine a single section.
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -470,7 +470,7 @@ Reopen a closed cycle so its manifest can be amended.
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -505,7 +505,7 @@ Write ONE MANIFEST.md section deterministically (BLP parity): replaces the body 
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -936,7 +936,7 @@ Migrate a .cortex file by applying a named transform (reseccionar|resigilar|lega
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante (gate interno); auditor solo lectura
 
@@ -1180,6 +1180,23 @@ Compare governance files (.arqux cycles, blueprints, manifests, identities, skil
 
 ---
 
+### `governance.preflight`
+
+Declarative preflight for governed writes (audit H-06, issue D-03): reports session_bound, cycle_open, claimed_blps and an advisory governed|ungoverned verdict before touching project artifacts outside .arqux/. It informs; it cannot block a native write — detection is governance.integrity.check.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `artifact` | `string` | no | — | Optional artifact path to classify (inside/outside .arqux). |
+| `path` | `string` | no | — | Project root. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `governance.protocol`
 
 Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen domains with their manual reference and owning BLP; action=view returns the common envelope for one domain (state, next_legal, blocking, commands, manual_ref) and reports adopted=false with blp_ref while its BLP has not executed; action=conformance returns the principle x domain matrix with pass/gap/pending. Read-only.
@@ -1271,7 +1288,7 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`
+**Errores posibles**: `INVALID_ARGS`, `PERMISSION_DENIED`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -2184,7 +2201,7 @@ Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without cont
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante solo con `--content`; lectura permite auditor
 
@@ -2664,6 +2681,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-12 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-13 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

@@ -6,6 +6,7 @@ Private helpers, shared constants, and the read-only handler functions
 
 from __future__ import annotations
 
+import logging
 import re
 from contextlib import suppress
 from pathlib import Path
@@ -21,6 +22,8 @@ from ...core.timeutil import now_iso as _now_iso  # noqa: F401 — re-export
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_write_project_root, read_brain
+
+_log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -804,26 +807,30 @@ def _has_learning_recorded(root: Path, bp_id: str) -> bool:
     return False
 
 
-def _record_to_brain(root: Path, bp_id: str, outcome: str, evidence: str) -> None:
+def _record_to_brain(root: Path, bp_id: str, outcome: str, evidence: str) -> str | None:
     """Record Blueprint outcome via the unified pulse path (BLP-042).
 
     GRADIENT-12: routes through ``record_pulse`` so the event lands in the
     session timelog ``$5 EVENTS`` when a session is active, or the legacy
     brain ``PULSE`` fallback — never positionally in ``$7`` (canon
     ACTIVE_CONTEXT).
+
+    Returns the recorded event line, or ``None`` when the write failed —
+    the failure is logged (audit B-09: a lost event must not be silent).
     """
     try:
         from ...pulse import record_pulse
 
-        record_pulse(
+        return record_pulse(
             root,
             task_id=bp_id,
             kind="blueprint",
             agent=PermissionContext.from_env().agent_id,
             payload=f"{bp_id} {outcome}: {evidence}",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("pulse outcome for %s (%s) was not recorded: %s", bp_id, outcome, exc)
+        return None
 
 
 def _record_bp_evidence(
@@ -838,7 +845,8 @@ def _record_bp_evidence(
     """Record a blueprint lifecycle event as evidence in brain PULSE.
 
     Uses append_pulse_to_brain() for consistent formatting with evidence.record handler.
-    Returns the event_id if successful, None on failure.
+    Returns the event line if successful, ``None`` on failure — and logs it
+    so a lost lifecycle event is visible (audit B-09).
     """
     try:
         agent = (ctx or PermissionContext.from_env()).agent_id
@@ -850,7 +858,11 @@ def _record_bp_evidence(
             payload=f"[{handler}] {payload}",
         )
         return event_id
-    except Exception:
+    except Exception as exc:
+        _log.warning(
+            "blueprint lifecycle evidence for %s via %s was not recorded: %s",
+            bp_id, handler, exc,
+        )
         return None
 
 

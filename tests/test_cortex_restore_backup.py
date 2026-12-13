@@ -119,11 +119,15 @@ class TestRestoreBackupApply:
         assert _read_marker(rotated_file.with_name("brain.cortex.bak")) == "version-3"
 
     def test_restored_content_is_identical_to_source(self, rotated_file: Path) -> None:
+        from arqux.security import strip_integrity_header
+
         bak1 = rotated_file.with_name("brain.cortex.bak.1")
-        expected = bak1.read_bytes()
+        expected = strip_integrity_header(bak1.read_text(encoding="utf-8"))
         restore_backup_handler(str(rotated_file), generation=1, dry_run=False, force=True)
         assert rotated_file.exists()
-        assert rotated_file.read_bytes() == expected
+        restored = rotated_file.read_text(encoding="utf-8")
+        assert strip_integrity_header(restored) == expected
+        assert restored.startswith("# $INTEGRITY:")
 
     def test_missing_target_refused(self, tmp_path: Path) -> None:
         (tmp_path / "ghost.cortex.bak").write_text(V1, encoding="utf-8")

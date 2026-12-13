@@ -107,14 +107,24 @@ def init_workspace(
         for src in identities_src.glob("*.cortex"):
             dst = identities_dst / src.name
             if not dst.exists():
-                dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+                from ..security import seal_cortex_text
+
+                dst.write_text(
+                    seal_cortex_text(src.read_text(encoding="utf-8")),
+                    encoding="utf-8",
+                )
 
     # Copy learn-policies.cortex template to .arqux/.
     policy_tmpl = Path(__file__).resolve().parent.parent / "templates" / "learn-policies.cortex"
     if policy_tmpl.exists():
         policy_dst = gov_dir / "learn-policies.cortex"
         if not policy_dst.exists():
-            policy_dst.write_text(policy_tmpl.read_text(encoding="utf-8"), encoding="utf-8")
+            from ..security import seal_cortex_text
+
+            policy_dst.write_text(
+                seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")),
+                encoding="utf-8",
+            )
 
     # Copy all templates to .arqux/templates/ for maturation over time.
     templates_src = Path(__file__).resolve().parent.parent / "templates"
@@ -128,7 +138,12 @@ def init_workspace(
                 continue
             dst = templates_dst / src.name
             if not dst.exists():
-                dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+                text = src.read_text(encoding="utf-8")
+                if dst.suffix == ".cortex":
+                    from ..security import seal_cortex_text
+
+                    text = seal_cortex_text(text)
+                dst.write_text(text, encoding="utf-8")
 
     # Create skill management directories.
     (gov_dir / "skills" / "originals").mkdir(parents=True, exist_ok=True)

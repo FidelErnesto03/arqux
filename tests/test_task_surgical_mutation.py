@@ -154,8 +154,9 @@ def test_update_is_byte_surgical(
         assert 'AUD:note{text:"una nota"}' in after
         # Every line outside the WRK entry and the appended section is
         # byte-identical.
-        before_lines = [ln for ln in before.splitlines() if not ln.startswith("WRK:task")]
-        after_lines = [ln for ln in after.splitlines() if not ln.startswith("WRK:task")]
+        skip = ("WRK:task", "# $INTEGRITY:")
+        before_lines = [ln for ln in before.splitlines() if not ln.startswith(skip)]
+        after_lines = [ln for ln in after.splitlines() if not ln.startswith(skip)]
         assert after_lines[: len(before_lines)] == before_lines
         # The WRK line only changed in its mutable attrs.
         old_wrk = next(ln for ln in before.splitlines() if ln.startswith("WRK:task"))

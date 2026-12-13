@@ -71,13 +71,10 @@ class TestCortexVerifyCli:
         assert result.exit_code != 0
 
     def test_verify_unsigned_file(self, tmp_path: Path) -> None:
-        """Unsigned .cortex file behavior: verify_cortex tolerates missing header (no tamper)."""
+        """Unsigned .cortex files fail closed (BLP-002, audit B-02)."""
         from arqux.cli import main
         p = tmp_path / "unsigned.cortex"
         p.write_text(VALID_CORTEX, encoding="utf-8")
         runner = CliRunner()
         result = runner.invoke(main, ["cortex-verify", str(p)])
-        # verify_cortex returns True (no $INTEGRITY header → nothing to compare → OK)
-        # This is the current behavior. P2 enhancement: enforce signing.
-        # Test just verifies the command doesn't crash.
-        assert hasattr(result, "exit_code")
+        assert result.exit_code == 1

@@ -63,7 +63,16 @@ def patch_handler(
     patched: list[str] = []
     failed: list[dict[str, str]] = []
 
+    # BLP-006: policy gate per patch body. ``crud_update`` below runs with
+    # ``force=True`` (patch semantics), which bypasses the funnel gate — so
+    # the hook MUST run here, on the ``cortex.patch`` operation.
+    from ...core.policy_engine import evaluate_write_hooks
+
     for selector, new_body in patches.items():
+        violations = evaluate_write_hooks(src_path, "cortex.patch", new_body, when="pre")
+        if violations:
+            failed.append({"selector": selector, "reason": "; ".join(violations)})
+            continue
         if dry_run:
             # 2.2: dry-run must exercise the same resolution the apply path
             # does. Approving a selector that matches no entries was the

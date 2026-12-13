@@ -16,6 +16,7 @@ from rich.table import Table
 
 from .constants import ARQUX_DIR, META_BRAIN_CORTEX
 from .cortex_out import CortexOUT
+from .security import strip_integrity_header
 from .state import find_workspace_root
 
 _HAS_CODEC_CORTEX = False
@@ -41,7 +42,7 @@ def _get_agents_from_meta(ws_root: Path) -> list[dict]:
     if not meta_path.exists():
         return []
     text = meta_path.read_text(encoding="utf-8")
-    if "$0" not in text[:80]:
+    if "$0" not in strip_integrity_header(text)[:80]:
         return []
     # codec-cortex is core since 1.0.0: _cc_parser.parse_native raises
     # "no CORTEX codec available" on a sigil file if it is absent —
@@ -66,7 +67,7 @@ def _get_projects_from_meta(ws_root: Path) -> list[dict]:
     if not meta_path.exists():
         return []
     text = meta_path.read_text(encoding="utf-8")
-    if "$0" not in text[:80]:
+    if "$0" not in strip_integrity_header(text)[:80]:
         return []
     # Fail closed through the model layer: parse_native raises if no codec.
     doc = _cc_parser.parse_native(text, path=str(meta_path))
@@ -98,7 +99,7 @@ def _get_evidence_events(ws_root: Path) -> list[dict]:
     if not brain_path.exists():
         return []
     text = brain_path.read_text(encoding="utf-8")
-    if "$0" not in text[:80]:
+    if "$0" not in strip_integrity_header(text)[:80]:
         return []
     # Fail closed through the model layer: parse_native raises if no codec.
     doc = _cc_parser.parse_native(text, path=str(brain_path))
@@ -231,6 +232,19 @@ def _hcortex_agents(agents: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _project_dir(p: dict, roots_parent: Path) -> Path:
+    """Resolve a project's directory.
+
+    The DOM ``name`` is a display label and need not match the on-disk dir
+    (``arqux`` vs ``ARQUX`` — audit H-08). The DOM ``path`` is authoritative;
+    ``name`` under the workspace is only a fallback.
+    """
+    declared = Path(str(p.get("path") or ""))
+    if declared.is_absolute() and declared.is_dir():
+        return declared
+    return roots_parent / str(p.get("name") or declared.name)
+
+
 def _hcortex_blueprints(projects: list[dict], roots_parent: Path) -> str:
     if not projects:
         return ""
@@ -238,7 +252,7 @@ def _hcortex_blueprints(projects: list[dict], roots_parent: Path) -> str:
     lines.append("| Project | Done | Ready | In Prog. | Draft | Total |")
     lines.append("|---|---|---|---|---|---|")
     for p in projects:
-        proj_path = roots_parent / p["name"]
+        proj_path = _project_dir(p, roots_parent)
         counts = _count_blueprints(proj_path)
         total = sum(counts.values())
         lines.append(
@@ -389,7 +403,7 @@ def _build_rich(path: str | None = None) -> CortexOUT:
     bp_table.add_column("Draft", justify="right")
     bp_table.add_column("Total", justify="right")
     for p in projects:
-        proj_path = roots_parent / p["name"]
+        proj_path = _project_dir(p, roots_parent)
         counts = _count_blueprints(proj_path)
         total = sum(counts.values())
         bp_table.add_row(

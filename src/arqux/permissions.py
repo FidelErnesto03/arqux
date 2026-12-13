@@ -110,7 +110,7 @@ class Role(str, enum.Enum):
     def from_env(cls) -> Role:
         """Load role from ARQUX_AGENT_ROLE env var (defaults to GOVERNOR)."""
         prefix = f"{PRODUCT_NAME_UPPER}_"
-        role_str = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_GOVERNOR)
+        role_str = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_EXECUTOR)
         return cls.from_string(role_str)
 
 
@@ -128,6 +128,11 @@ _AGENT_ROLE_BY_NAME: dict[str, str] = {
     "seshat": ROLE_AUDITOR,
     "auditor": ROLE_AUDITOR,
 }
+
+
+def role_for_identity(agent_id: str | None) -> str | None:
+    """Governed role for an identity name, or None when unknown."""
+    return _AGENT_ROLE_BY_NAME.get(str(agent_id or "").strip().casefold())
 
 #: Handlers that change WHICH identity is active. They stay callable from any
 #: role; otherwise a session that switched to an auditor could never switch
@@ -182,7 +187,7 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     # blueprint mutations
     "blueprint.create",
     "blueprint.ready", "blueprint.claim",
-    "blueprint.update", "blueprint.complete", "blueprint.fail",
+    "blueprint.update", "blueprint.frontmatter.update", "blueprint.complete", "blueprint.fail",
     "blueprint.cancel", "blueprint.re_delegate",
     "blueprint.block_for_architect", "blueprint.task",
     "blueprint.ac",
@@ -204,6 +209,8 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "cycle.synthesize",
     # T-024: cycle.update rewrites one MANIFEST.md section deterministically.
     "cycle.update",
+    # CYCLE-21: reopening a closed cycle mutates terminal state.
+    "cycle.reopen",
     # evidence mutations
     "evidence.record",
     # issue registry mutations (T-027) — the auditor endorses via
@@ -546,11 +553,11 @@ class PermissionContext:
             Role.from_string(role)
         except ValueError:
             warnings.warn(
-                f"invalid ARQUX_AGENT_ROLE={role!r}, defaulting to GOVERNOR",
+                f"invalid ARQUX_AGENT_ROLE={role!r}, defaulting to AUDITOR",
                 RuntimeWarning,
                 stacklevel=2,
             )
-            role = ROLE_GOVERNOR
+            role = ROLE_AUDITOR
 
         return cls(
             agent_id=agent_id,

@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 140 handlers — generated from REGISTRY + permissions.py -->
+<!-- 141 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
@@ -74,7 +74,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `blueprint.create` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.execute` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.fail` | EXECUTOR | no | mutates — auditor denied |
-| `blueprint.frontmatter.update` | AUDITOR | no | read |
+| `blueprint.frontmatter.update` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.list` | AUDITOR | no | read |
 | `blueprint.re_delegate` | EXECUTOR | yes | mutates — auditor denied |
 | `blueprint.read` | AUDITOR | no | read |
@@ -118,13 +118,14 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `cycle.current` | AUDITOR | no | read |
 | `cycle.list` | AUDITOR | no | read |
 | `cycle.read` | AUDITOR | no | read |
-| `cycle.reopen` | AUDITOR | no | read |
+| `cycle.reopen` | EXECUTOR | no | mutates — auditor denied |
 | `cycle.synthesize` | EXECUTOR | no | mutates — auditor denied |
 | `cycle.update` | EXECUTOR | no | mutates — auditor denied |
 | `evidence.list` | AUDITOR | no | read |
 | `evidence.read` | AUDITOR | no | read |
 | `evidence.record` | EXECUTOR | yes | mutates — auditor denied |
 | `governance.integrity.check` | EXECUTOR* | no | auditor denied if `baseline` |
+| `governance.preflight` | AUDITOR | no | read |
 | `governance.protocol` | AUDITOR | no | read |
 | `handler.how_to` | AUDITOR | no | read |
 | `handler.list` | AUDITOR | no | read |

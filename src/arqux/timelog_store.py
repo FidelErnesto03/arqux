@@ -339,9 +339,21 @@ def _write(path: Path, text: str, *, keep_backup: bool = False) -> None:
 
     No durable ``.bak``/``.bak.1`` is produced for this capability (AC-06).
     """
+    if path.suffix == ".cortex":
+        from .security import seal_cortex_text
+
+        text = seal_cortex_text(text)
     temporary = path.with_name(f".{path.name}{TEMP_SUFFIX}")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+    # C2 (issue 2026-12-09): governed writes refresh the integrity registry.
+    # Best-effort — a failed record never fails the write it observes.
+    try:
+        from .integrity import record_governance_write
+
+        record_governance_write(path)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _resolve(project_root: Path | str, session_id: str, opened_at: str | None) -> Path:

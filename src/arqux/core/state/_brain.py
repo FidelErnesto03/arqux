@@ -83,8 +83,12 @@ def read_brain(project_root: Path) -> tuple[dict[str, Any], dict[str, str], str]
 
     text = brain_path.read_text(encoding="utf-8")
 
-    # Try CODEC-CORTEX parser for sigil-format brains.
-    if _HAS_CODEC_CORTEX and "$0" in text[:80]:
+    # Try CODEC-CORTEX parser for sigil-format brains. The optional
+    # ``$INTEGRITY`` seal line must not hide the ``$0`` header (BLP-002).
+    from ...security import strip_integrity_header
+
+    lead = strip_integrity_header(text.lstrip("\ufeff \t\r\n"))
+    if _HAS_CODEC_CORTEX and "$0" in lead[:80]:
         try:
             doc = _cc_parser.parse_cortex(text, path=str(brain_path))
             fm: dict[str, Any] = {
@@ -210,7 +214,7 @@ def read_brain(project_root: Path) -> tuple[dict[str, Any], dict[str, str], str]
 
         except Exception:  # noqa: BLE001
             pass
-    elif "$0" in text[:80]:
+    elif "$0" in lead[:80]:
         # Sigil-format brain but no codec: broken install — fail closed
         # instead of feeding sigil text to the legacy YAML parser.
         raise RuntimeError(

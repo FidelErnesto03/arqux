@@ -33,6 +33,28 @@ def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
     assert metadata["framework_version"] == "1.0.0"
 
 
+def test_workspace_dist_is_not_served_by_default(tmp_path, monkeypatch):
+    """A project dist/ must not receive the portal cookie/token."""
+    monkeypatch.delenv("ARQUX_UI_STATIC", raising=False)
+    foreign = tmp_path / "dist"
+    foreign.mkdir()
+    (foreign / "index.html").write_text("FOREIGN DIST", encoding="utf-8")
+
+    root = serve_ui._resolve_static(tmp_path, None)
+
+    assert root != foreign
+    assert "FOREIGN DIST" not in (root / "index.html").read_text(encoding="utf-8")
+
+
+def test_rotate_workspace_token_changes_value(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARQUX_UI_STATIC", raising=False)
+    (tmp_path / ".arqux").mkdir()
+    first = serve_ui._workspace_token(tmp_path)
+    second = serve_ui.rotate_workspace_token(tmp_path)
+    assert first != second
+    assert (tmp_path / ".arqux" / "serve.token").stat().st_mode & 0o777 == 0o600
+
+
 def test_client_lease_registers_heartbeat_and_unregisters(tmp_path):
     ws = _workspace(tmp_path)
     lease = serve_ui.ClientLease(ws, heartbeat=0.05).start()

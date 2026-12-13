@@ -188,6 +188,20 @@ def migrate_handler(
     except Exception as exc:  # noqa: BLE001
         return CortexOUT.error(str(exc), code="TRANSFORM_ERROR")
 
+    # BLP-006: policy gate on the migrated text (also on dry_run — a preview
+    # of a violating write must report the block, matching patch semantics).
+    from ...core.policy_engine import evaluate_write_hooks
+
+    violations = evaluate_write_hooks(
+        Path(target_path), "cortex.migrate", migrated_text, when="pre"
+    )
+    if violations:
+        return CortexOUT.error(
+            f"Policy hook blocked the write ({len(violations)} violation(s)).",
+            code="POLICY_BLOCK",
+            diagnostics=violations,
+        )
+
     if dry_run:
         return CortexOUT.work(
             f"cortex.migrate dry_run source={source_path} target={target_path} "
@@ -202,6 +216,10 @@ def migrate_handler(
     # Atomic write.
     target = Path(target_path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.suffix == ".cortex":
+        from ...security import seal_cortex_text
+
+        migrated_text = seal_cortex_text(migrated_text)
     fd, tmp_path = tempfile.mkstemp(
         prefix=f".{target.stem}_",
         suffix=".tmp",

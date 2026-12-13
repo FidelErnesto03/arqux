@@ -55,6 +55,7 @@ class TestAc01Schema:
         assert text.index("$0") < text.index("$4")
 
     def test_official_reader_accepts_the_extended_schema(self, session):
+        from arqux.security import strip_integrity_header
         from arqux.state import cortex_read
 
         _send(session)
@@ -62,7 +63,7 @@ class TestAc01Schema:
         doc = cortex_read(str(path))
         # codec-cortex 1.0 keeps the $0 glossary out of ``sections`` (it
         # lands in ``doc["glossary"]``); the file still leads with $0.
-        assert doc["content"].lstrip().startswith("$0"), doc["content"][:160]
+        assert strip_integrity_header(doc["content"]).lstrip().startswith("$0"), doc["content"][:160]
         assert doc["glossary"].get("sigil_count", 0) >= 1, doc["glossary"]
         ids = [s["id"] for s in doc["sections"]]
         assert ids == ["$1", "$2", "$3", "$4"], ids

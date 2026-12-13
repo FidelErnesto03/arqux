@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from ...cortex_out import CortexOUT
-from ...permissions import PermissionContext
+from ...permissions import PermissionContext, enforce_ctx
 from ...sync import _read_gate_table
 from ._helpers import (
     BP_DONE,
@@ -230,6 +230,21 @@ def update_blueprint(
             markers_after=sorted(markers_after),
         )
 
+    # BLP-006: policy gate on the free content being written (section body
+    # and/or progress note).
+    from ...core.policy_engine import evaluate_write_hooks
+
+    policy_content = "\n".join(
+        t for t in (section_content if section else None, note) if t
+    )
+    violations = evaluate_write_hooks(bp_path, "blueprint.update", policy_content, when="pre")
+    if violations:
+        return CortexOUT.error(
+            f"Policy hook blocked the write ({len(violations)} violation(s)).",
+            code="POLICY_BLOCK",
+            diagnostics=violations,
+        )
+
     _write_blueprint(bp_path, fm, body, handler="blueprint.update")
 
     fields = {
@@ -363,6 +378,18 @@ def task_blueprint(
         note = f"> [{ts}] claim @{agent} scope={scope}"
     else:
         note = f"> [{ts}] done @{agent} — {evidence.strip()}"
+
+    # BLP-006: policy gate on the free-text evidence being recorded.
+    if evidence:
+        from ...core.policy_engine import evaluate_write_hooks
+
+        violations = evaluate_write_hooks(bp_path, "blueprint.task", evidence, when="pre")
+        if violations:
+            return CortexOUT.error(
+                f"Policy hook blocked the write ({len(violations)} violation(s)).",
+                code="POLICY_BLOCK",
+                diagnostics=violations,
+            )
     new_line += f"\n  {note}"
 
     body = body.replace(old_line, new_line, 1)
@@ -395,8 +422,8 @@ def task_blueprint(
             cycle=resolved_cycle,
         )
 
-    # Record evidence in brain PULSE
-    _record_bp_evidence(root, bp_id, "blueprint.task",
+    # Record evidence in brain PULSE — surfaced (audit B-09).
+    evidence_event = _record_bp_evidence(root, bp_id, "blueprint.task",
                         f"task {task_id} marked as {status}{' — ' + evidence if evidence else ''}",
                         task_id=task_id, ctx=ctx)
 
@@ -408,6 +435,7 @@ def task_blueprint(
         "path": str(bp_path),
         "scope": scope,
         "verified": True,
+        "evidence_event": evidence_event or "UNRECORDED",
     }
     if status == "completed":
         fields["instruction"] = "Record learning: identity.record()"
@@ -474,6 +502,7 @@ def update_frontmatter(
     id silently wandered into another cycle and rewrote its ``cycle:`` field.
     The lookup cycle is ``target_cycle`` (or the qualifier in ``bp_id``).
     """
+    ctx = enforce_ctx(ctx, "blueprint.frontmatter.update")
     if objective is not None and objective != "" and not re.fullmatch(r"CYC-OBJ-\d+", objective):
         return CortexOUT.error(
             f"invalid objective {objective!r}; expected CYC-OBJ-N", code="INVALID_ARGS"

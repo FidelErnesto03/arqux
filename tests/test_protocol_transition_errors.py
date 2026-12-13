@@ -29,7 +29,7 @@ def _has_exit(fields: dict) -> bool:
 
 
 def test_task_rejection_carries_the_way_out() -> None:
-    out = claim_task("T-001", path=str(ROOT), ctx=_GOV)
+    out = claim_task("T-001", path=str(ROOT / ".arqux" / "cycles" / "CYCLE-20"), ctx=_GOV)
     assert out.profile == "OUT-ERROR"
     assert _has_exit(out.fields)
 

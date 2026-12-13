@@ -484,11 +484,11 @@ def create_issue(
         f"\nlast_writer@: {{handler:issue.create,agent:{agent},"
         f"sha256:{content_sha256(content.strip())},at:{now_iso()}}}\n"
     )
-    (issues_dir / filename).write_text(content, encoding="utf-8")
+    from ..cortex.atomic import atomic_write_text
     from ..integrity import record_governance_write
 
+    atomic_write_text(content, str(issues_dir / filename), keep_backup=False)
     record_governance_write(issues_dir / filename)
-
     fields = {
         "issue_id": issue_id,
         "file": str(issues_dir / filename),
@@ -644,9 +644,10 @@ def update_issue(
         f"\nlast_writer@: {{handler:issue.update,agent:{agent},"
         f"sha256:{content_sha256(text.strip())},at:{now_iso()}}}\n"
     )
-    issue_file.write_text(text, encoding="utf-8")
+    from ..cortex.atomic import atomic_write_text
     from ..integrity import record_governance_write
 
+    atomic_write_text(text, str(issue_file), keep_backup=False)
     record_governance_write(issue_file)
 
     fields = {

@@ -115,7 +115,12 @@ def init_project(
     if policy_tmpl.exists():
         dst = gov_dir / "learn-policies.cortex"
         if not dst.exists():
-            dst.write_text(policy_tmpl.read_text(encoding="utf-8"), encoding="utf-8")
+            from ..security import seal_cortex_text
+
+            dst.write_text(
+                seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")),
+                encoding="utf-8",
+            )
 
     # Register in workspace projects index (real DOM:<name> entry).
     ws_root = find_workspace_root(start=target)

@@ -19,12 +19,12 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ...constants import IDENTITIES_DIR, OUT_ERROR
+from ...constants import IDENTITIES_DIR, OUT_ERROR, ROLE_GOVERNOR
 from ...core.state._project import _context_candidates
 from ...cortex.parse_content import parse_content_entry
 from ...cortex_out import CortexOUT
 from ...execution import authoritative_execution_key
-from ...permissions import PermissionContext
+from ...permissions import PermissionContext, role_for_identity
 from ...pulse import record_pulse
 from ...session_identity import (
     current_session_ref,
@@ -397,6 +397,18 @@ def switch(
     start = _resolve_start_path(path)
     available = _available_identities(start)
     canonical = agent_id.casefold()
+
+    caller = ctx if ctx is not None else PermissionContext.from_env()
+    caller_role = role_for_identity(caller.agent_id) or caller.role
+    target_role = role_for_identity(canonical)
+    if target_role == ROLE_GOVERNOR and caller_role != ROLE_GOVERNOR:
+        return CortexOUT.error(
+            "switching to a governor identity requires Architect authorization and an explicit elevation",
+            code="PERMISSION_DENIED",
+            missing_step="architect_authorization",
+            next_command="request Architect authorization for identity elevation",
+            manual_ref="handler.how_to(topic='identidad')",
+        )
 
     # Step 1+2 — existence + contract hydration (read-only composition).
     ident = get_handler(agent_id=canonical, path=str(start), ctx=ctx)

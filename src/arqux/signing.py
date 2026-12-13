@@ -156,8 +156,10 @@ def canonical_signed_text(text: str) -> bytes:
 
     SIG:signature lines are stripped and trailing whitespace normalized to a
     single newline, so the signature is stable regardless of how the sig
-    entry was appended.
+    entry was appended. ``$INTEGRITY`` headers are stripped too: the seal is
+    a transport envelope added after signing (BLP-002).
     """
+    text = re.sub(r"(?m)^# \$INTEGRITY:.*\n?", "", text)
     return (_SIG_LINE_RX.sub("", text).rstrip("\n") + "\n").encode("utf-8")
 
 
@@ -192,6 +194,9 @@ def sign_document(path: Path, key_path: Path) -> dict:
     )
     path.write_text(base_text.rstrip("\n") + "\n\n" + sig_line + "\n",
                     encoding="utf-8")
+    from .security import seal_cortex_file
+
+    seal_cortex_file(path)
     return {"key_id": pub.hex()[:16], "payload_sha256": digest, "sig": sig}
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
 from ..cortex_out import CortexOUT
@@ -236,6 +237,86 @@ def protocol_handler(
     return CortexOUT.work(f"governance.protocol ok domain={domain}", **envelope)
 
 
+def preflight_handler(
+    path: str | None = None,
+    artifact: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Declarative preflight for governed writes (audit H-06, issue D-03).
+
+    Reports whether the current governance state would make a write
+    *governed*: a session bound to this execution, an open cycle and a
+    claimed (in_progress) blueprint. ADVISORY — it informs; it cannot
+    block a native write (AXM:native_read_limit / C3). Call it before
+    touching project artifacts outside ``.arqux/``.
+    """
+    root = find_project_root(start=path)
+    if root is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+
+    from ..cortex_out import _out_fields
+    from .blueprint._read import list_blueprints
+    from .cycle import current_cycle
+    from .session_lifecycle import status as session_status
+
+    sess = _out_fields(session_status(path=str(root), ctx=ctx))
+    session_bound = bool(sess.get("session_ref")) and sess.get("state") == "open"
+
+    cur = _out_fields(current_cycle(path=str(root), ctx=ctx))
+    open_cycles = cur.get("open_cycles") or []
+
+    blps = _out_fields(list_blueprints(path=str(root), status="in_progress"))
+    claimed = [
+        {"id": b.get("id"), "executor": b.get("executor"), "cycle": b.get("cycle")}
+        for b in (blps.get("blueprints") or [])
+    ]
+
+    governed_zone = None
+    if artifact:
+        try:
+            rel = Path(artifact).expanduser().resolve().relative_to(root)
+            governed_zone = rel.parts[0] == ARQUX_DIR if rel.parts else False
+        except (OSError, ValueError):
+            governed_zone = False
+
+    legs = {
+        "session_bound": session_bound,
+        "cycle_open": bool(open_cycles),
+        "claimed_blp": bool(claimed),
+    }
+    verdict = "governed" if all(legs.values()) else "ungoverned"
+    missing = [k for k, ok in legs.items() if not ok]
+    fields: dict[str, Any] = {
+        "project": str(root),
+        "session_bound": session_bound,
+        "session_ref": sess.get("session_ref") or "",
+        "cycle_open": bool(open_cycles),
+        "open_cycles": open_cycles,
+        "claimed_blps": claimed,
+        "claimed_blp": bool(claimed),
+        "verdict": verdict,
+        "advisory": True,
+        "advisory_note": (
+            "preflight informs; it cannot block a native write — the "
+            "detection of ungoverned writes is governance.integrity.check "
+            "(C2), not this verdict"
+        ),
+    }
+    if artifact:
+        fields["artifact"] = artifact
+        fields["governed_zone"] = governed_zone
+    if missing:
+        fields["missing"] = missing
+        fields["next_command"] = (
+            "session.context_set(project, scope) to bind; blueprint.claim "
+            "for the BLP that owns the artifact"
+        )
+    return CortexOUT.work(
+        f"governance.preflight ok verdict={verdict}",
+        **fields,
+    )
+
+
 handler_schemas = [
     {
         "name": "governance.integrity.check",
@@ -256,6 +337,27 @@ handler_schemas = [
                     "type": "boolean",
                     "default": False,
                     "description": "Build/refresh the registry from current files (mutating).",
+                },
+            },
+        },
+    },
+    {
+        "name": "governance.preflight",
+        "fn": preflight_handler,
+        "description": (
+            "Declarative preflight for governed writes (audit H-06, issue "
+            "D-03): reports session_bound, cycle_open, claimed_blps and an "
+            "advisory governed|ungoverned verdict before touching project "
+            "artifacts outside .arqux/. It informs; it cannot block a "
+            "native write — detection is governance.integrity.check."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root."},
+                "artifact": {
+                    "type": "string",
+                    "description": "Optional artifact path to classify (inside/outside .arqux).",
                 },
             },
         },

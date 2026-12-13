@@ -1107,7 +1107,7 @@ def _seal_cycle(cdir: Path) -> str | None:
     for rel, digest, name in entries:
         lines.append(f'HSH:{name}{{file:"{rel}", sha256:"{digest}"}}')
 
-    (cdir / "seal.cortex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_text("\n".join(lines) + "\n", str(cdir / "seal.cortex"))
     from ..integrity import record_governance_write
 
     record_governance_write(cdir / "seal.cortex")
@@ -1424,6 +1424,17 @@ def _apply_bulk_sections(
     Holds the manifest lock and re-reads inside it so a bulk write never
     clobbers a concurrent ``cycle.update``; the write itself is atomic.
     """
+    # BLP-006: the deprecated bulk path is still a governed write — gate
+    # every section body before the lock+replace.
+    from ..core.policy_engine import evaluate_write_hooks
+
+    for sid, section_body in sections.items():
+        violations = evaluate_write_hooks(mf, "cycle.synthesize", section_body, when="pre")
+        if violations:
+            raise ValueError(
+                f"Policy hook blocked the bulk write (§{sid}): " + "; ".join(violations)
+            )
+
     with reentrant_file_lock(mf.with_name(mf.name + ".lock")):
         text = mf.read_text(encoding="utf-8")
         parts = text.split("---", 2)
@@ -1569,6 +1580,17 @@ def update_cycle_section(
                 code="VALIDATION",
                 errors=objective_errors,
             )
+
+    # BLP-006: policy gate on the section body being written.
+    from ..core.policy_engine import evaluate_write_hooks
+
+    violations = evaluate_write_hooks(mf, "cycle.update", body_text, when="pre")
+    if violations:
+        return CortexOUT.error(
+            f"Policy hook blocked the write ({len(violations)} violation(s)).",
+            code="POLICY_BLOCK",
+            diagnostics=violations,
+        )
 
     with reentrant_file_lock(mf.with_name(mf.name + ".lock")):
         text = mf.read_text(encoding="utf-8")
