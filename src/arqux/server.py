@@ -171,11 +171,14 @@ def _wrap_handler(name: str, handler: Any) -> Any:
             # A sigil artifact that cannot be parsed strictly is a governed
             # condition, not an internal failure: report the actionable code.
             _status = "parse_error"
+            from .cortex.diagnostics import classify_cortex_failure
+
+            diag = classify_cortex_failure(exc)
             return CortexOUT.profile(
                 OUT_ERROR,
-                f"ERROR code=PARSE_ERROR handler={name} message={exc} "
-                "remediation=cortex.verify the artifact; repair metadata from "
-                "filename/cycle or restore a validated backup",
+                f"ERROR code={diag['code']} handler={name} "
+                f"kind={diag['kind']} path={diag['path'] or ''} "
+                f"message={exc} remediation={diag['remediation']}",
             ).to_text()
         except Exception as exc:  # noqa: BLE001
             _status = "internal_error"
@@ -305,7 +308,7 @@ def build_server() -> Any:
     """Build the MCP server with all handlers registered."""
     try:
         from mcp.server import Server
-        from mcp.types import TextContent, Tool
+        from mcp.types import CallToolResult, TextContent, Tool
     except ImportError as exc:
         raise RuntimeError(
             "mcp package is required. Install with: pip install mcp"
@@ -345,8 +348,18 @@ def build_server() -> Any:
     async def list_tools() -> list[Tool]:
         return tools
 
+    def _as_result(text: str) -> CallToolResult:
+        # Audit R4: domain errors must be VISIBLE as errors. A plain-text
+        # OUT-ERROR with isError absent is read by generic clients as success.
+        # The compact text stays — isError is the semantic flag on top of it,
+        # not a replacement for the contract.
+        is_error = text.lstrip().startswith(("OUT-ERROR", "ERROR "))
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)], isError=is_error
+        )
+
     @server.call_tool(validate_input=False)
-    async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    async def call_tool(name: str, arguments: dict[str, Any]) -> CallToolResult:
         resolved = name
         if resolved not in handlers:
             # Some MCP clients forward the namespaced tool name
@@ -357,14 +370,11 @@ def build_server() -> Any:
             if stripped in handlers:
                 resolved = stripped
         if resolved not in handlers:
-            return [
-                TextContent(
-                    type="text",
-                    text=CortexOUT.profile(
-                        OUT_ERROR, f"ERROR code=NOT_FOUND handler={name}"
-                    ).to_text(),
-                )
-            ]
+            return _as_result(
+                CortexOUT.profile(
+                    OUT_ERROR, f"ERROR code=NOT_FOUND handler={name}"
+                ).to_text()
+            )
         # Schema validation lives here (not in the SDK) so a bad call gets a
         # compact INVALID_ARGS text instead of an isError that makes clients
         # re-dump the full tool catalog (issue 2026-11-02).
@@ -378,9 +388,9 @@ def build_server() -> Any:
                 dotted, spec.input_schema, arguments or {}
             )
             if invalid is not None:
-                return [TextContent(type="text", text=invalid)]
+                return _as_result(invalid)
         text = await handlers[resolved](**arguments)
-        return [TextContent(type="text", text=text)]
+        return _as_result(text)
 
     return server
 

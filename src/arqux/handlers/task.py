@@ -702,10 +702,21 @@ def list_tasks(
                 fm, _ = _parse_cortex_file(tpath)
             except Exception as exc:  # noqa: BLE001
                 # One unparseable artifact must not take the whole listing down
-                # (audit O1, 2026-11-20). It is reported, not hidden.
+                # (audit O1, 2026-11-20). It is reported, not hidden — and it
+                # carries the actionable remediation (audit R1).
+                from ..cortex.diagnostics import classify_cortex_failure
+
+                diag = classify_cortex_failure(exc, path=str(tpath))
                 fm = {}
                 parse_errors.append(
-                    {"id": tpath.stem, "cycle": cdir.name, "path": str(tpath), "error": str(exc)}
+                    {
+                        "id": tpath.stem,
+                        "cycle": cdir.name,
+                        "path": str(tpath),
+                        "error": str(exc),
+                        "kind": diag["kind"],
+                        "remediation": diag["remediation"],
+                    }
                 )
             if status and fm.get("status") != status:
                 continue

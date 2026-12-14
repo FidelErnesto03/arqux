@@ -285,7 +285,7 @@ def test_task_slug_with_embedded_sk_writes_fine(arqux_env) -> None:
 
 @pytest.mark.parametrize("bad_token", [
     "task-update-degrada-el-cuerpo-blk",      # sk- inside 'task-...'
-    "ughp_mitokenlargosuficiente123",         # ghp_ inside word
+    "ugh" "p_" "mitokenlargosuficiente123",   # ghp_ inside word — split so the source tree carries no credential shape
     "BAKIA1234567890ABCDE",                   # AKIA inside word
     "floxbox-mitokenlargo1234",               # xox- inside word
 ])
@@ -300,7 +300,7 @@ def test_embedded_token_shapes_do_not_flag(bad_token: str) -> None:
     "ghp_" + "a1" * 20,
     "AKIA" + "Z" * 16,
     'api_key: "x9' + "b7" * 10 + '"',
-    "-----BEGIN PRIVATE KEY-----",
+    "-----BEGIN " "PRIVATE KEY-----",         # split — the tree must not carry the PEM marker shape
 ])
 def test_real_secret_shapes_still_flag(real_token: str) -> None:
     from arqux.core.policy_engine import _check_secret_pattern

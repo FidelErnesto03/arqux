@@ -23,7 +23,6 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
-[![Tests](https://img.shields.io/badge/tests-3391-8FE3C0?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/.github/workflows/ci.yml)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20consulta-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
 [![Handlers](https://img.shields.io/badge/MCP%20Handlers-141-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md)
@@ -67,7 +66,7 @@ project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **141** handlers | **7** contratos | **57** lecturas | **3391** outcomes |
+| **141** handlers | **7** contratos | **57** lecturas | **3407** outcomes |
 
 ## Elige tu entrada
 
@@ -300,7 +299,7 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
 {
   "mcpServers": {
     "arqux": {
-      "command": "/ruta/absoluta/arqux/.venv/bin/arqux",
+      "command": "/ruta/absoluta/.venv/bin/arqux",
       "args": ["serve"],
       "cwd": "/ruta/a/mi-espacio",
       "env": {
@@ -417,7 +416,7 @@ cadena Rust → Go → Python → Node.
 
 | Calidad | Seguridad |
 |---|---|
-| **3393 outcomes Python + 63 JS** (dogfooding: **3391 pasan + 2 omitidos**; CI añade skips de voz/integración; 2 módulos de voz se omiten al importar) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| **3407 outcomes Python + 63 JS** (dogfooding: **3405 pasan + 2 omitidos**; CI añade skips de voz/integración; 2 módulos de voz se omiten al importar) — [informe de la versión](https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-1.0.0-READINESS.md) | Loopback, token 0600 y cookie `SameSite=Strict` |
 | CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
 | E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |
@@ -445,5 +444,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.7 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-1.0.0-READINESS.md">informe de la versión</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -23,113 +23,29 @@ Two defects were fixed here on 2026-10-11:
 from __future__ import annotations
 
 import json
-import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# High-confidence shapes: unambiguous credential material wherever it appears.
-HIGH_CONFIDENCE = [
-    re.compile(r"BEGIN [A-Z ]*PRIVATE KEY"),
-    re.compile(r"sk-[A-Za-z0-9]{16,}"),
-    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
-]
-
-# Assignment of a credential-named field to a QUOTED LITERAL of real length.
-#
-# The previous patterns were `secret\s*[:=]\s*\S` and friends, which match any
-# *reference* to a credential, not a credential: widened to the whole tree they
-# flagged `api_key: str = ""`, `secret = os.environ.get("ARQUX_AGENT_SECRET", "")`
-# and `export ARQUX_AGENT_SECRET=<hex-secret>`. Six files tripped on that, zero
-# held a secret. A blocking control that fires on correct code is a control
-# that gets switched off — which is how a scan of three files ended up being
-# the whole of L-SEC-02.
-_CREDENTIAL_ASSIGNMENT = re.compile(
-    r"""\b(api[_-]?key|secret|password|passwd|token|credential)s?\b["']?\s*[:=]\s*"""
-    r"""(?P<quote>["'])(?P<value>[^"'\n]{6,})(?P=quote)""",
-    re.IGNORECASE,
+# The scanner engine lives in scripts/secret_scan.py so the release workflow
+# runs the SAME logic over the built artifact (audit R3): one scanner, two
+# callers. The test's own EXEMPTIONS entry covers the fact that this file
+# still references the shapes it scans.
+sys.path.insert(0, str(ROOT / "scripts"))
+from secret_scan import (  # noqa: E402
+    EXEMPTIONS,
+    HIGH_CONFIDENCE,
+    SKIP_DIRS,
+    TEXT_SUFFIXES,
+    _read_if_text,
+    _scan_text,
 )
-
-# Values that are obviously not secrets.
-_PLACEHOLDERS = {
-    "...",
-    "***",
-    "xxxxx",
-    "changeme",
-    "change-me",
-    "placeholder",
-    "example",
-    "redacted",
-    "hex-secret",
-    "your-key-here",
-    "none",
-    "null",
-    "undefined",
-    "todo",
-    "fixme",
-}
-
-# Substrings that mean the value is an indirection, not a literal.
-_INDIRECTIONS = (
-    "os.environ",
-    "getenv",
-    "config.",
-    "options.",
-    "settings.",
-    "self.",
-    "%s",
-    "{",
-    "}",
-    "$(",
-    "lambda",
-    "Field(",
-)
-
-
-def _is_real_credential(value: str) -> bool:
-    stripped = value.strip()
-    if stripped.lower() in _PLACEHOLDERS:
-        return False
-    return not any(marker in stripped for marker in _INDIRECTIONS)
-
 
 SECRET_PATTERNS = HIGH_CONFIDENCE
-
-# Files that legitimately contain credential-shaped strings, each with the
-# reason it is exempt. An exemption without a reason is a hole, so
-# `test_every_exemption_states_a_reason` enforces that every entry has one.
-#
-# This is deliberately NOT a blanket allowlist: a file is exempt, never a
-# pattern, and the reason is reviewed with the rest of the change.
-EXEMPTIONS = {
-    "tests/test_release_secrets.py": "defines the patterns used by this scanner",
-    "tests/test_security.py": "defines credential-shaped fixtures for the security suite",
-    "tests/test_security_hmac.py": (
-        "HMAC fixtures need deterministic key material to assert on; the values "
-        "are literals like 's3kr3t'/'hunter2' with no external validity"
-    ),
-    "tests/test_memory_model.py": (
-        "the subject under test is sanitize_payload() excluding secrets, so a "
-        "hardcoded api_key is the fixture, not a leak"
-    ),
-}
-
-# Binary or generated-by-build trees: never release evidence, and scanning
-# them only produces false positives from compiled artefacts.
-SKIP_DIRS = {
-    ".git", ".venv", ".venv-voice", "build", "dist", "node_modules",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".cache",
-}
-
-TEXT_SUFFIXES = {
-    ".py", ".md", ".cortex", ".json", ".txt", ".toml", ".yml", ".yaml",
-    ".cfg", ".ini", ".sh", ".cortex.md", "",
-}
 
 
 def _versioned_files() -> list[Path]:
@@ -156,31 +72,6 @@ def _versioned_files() -> list[Path]:
             continue
         files.append(ROOT / rel)
     return files
-
-
-def _scan_text(text: str) -> list[str]:
-    """Return the patterns that hit, plus any hardcoded credential literals."""
-    hits = [p.pattern for p in HIGH_CONFIDENCE if p.search(text)]
-    for match in _CREDENTIAL_ASSIGNMENT.finditer(text):
-        if _is_real_credential(match.group("value")):
-            hits.append(
-                f"credential literal assigned to {match.group(1)!r}: "
-                f"{match.group('value')[:24]!r}"
-            )
-    return hits
-
-
-def _read_if_text(path: Path) -> str | None:
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return None
-    if b"\0" in raw[:8192]:  # binary
-        return None
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
 
 
 # ---------------------------------------------------------------------------

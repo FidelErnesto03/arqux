@@ -2,7 +2,12 @@
 
 All notable changes to ArqUX are documented here.
 
-## [Unreleased]
+## [1.0.0] — 2026-12-14
+
+> Primera versión **1.0** de ArqUX. Los 13 requisitos ejecutables de
+> `nicho.md` (spec interna, `ARQUX-internal/spec/`) están implementados y verificados con careo
+> (`audit_record`) por milestone: M1 núcleo local, M2 ergonomía
+> multi-harness, M3 plataforma/compliance.
 
 ### CYCLE-21 — endurecimiento de release V1.0.0 (2026-12-13)
 
@@ -191,13 +196,6 @@ All notable changes to ArqUX are documented here.
   y arrastraba drift (w00 inexistente, w12/w14 ausentes, índice
   desincronizado). Ya no se empaqueta ni se copia en `workspace.init`.
   Copia histórica: `archive/hygiene-20261120/workflows-skill/` (movida fuera del repo a `ARQUX-internal/archive-backup-2026-12-13/` en BLP-008).
-
-## [1.0.0] — estable (spec nicho.md completa: 13/13 REQs)
-
-> Primera versión **1.0** de ArqUX. Los 13 requisitos ejecutables de
-> `nicho.md` (spec interna, `ARQUX-internal/spec/`) están implementados y verificados con careo
-> (`audit_record`) por milestone: M1 núcleo local, M2 ergonomía
-> multi-harness, M3 plataforma/compliance.
 
 ### Added — M3 plataforma / compliance
 

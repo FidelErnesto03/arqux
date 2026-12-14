@@ -2,7 +2,7 @@
 doc_type: report
 status: informative
 version: 1.0.0
-verified: 2026-12-13
+verified: 2026-12-14
 ---
 
 <!-- DOC-BRAND -->
@@ -17,24 +17,36 @@ verified: 2026-12-13
 # RELEASE-1.0.0-READINESS
 
 Estado de preparación para declarar ArqUX **1.0.0**, consolidado en
-CYCLE-21 (2026-12-13). Cada fila declara solo lo que un comando o un
+CYCLE-21 (2026-12-13) y revisitado en CYCLE-22 (2026-12-14, auditoría
+externa R1–R8 cerradas). Cada fila declara solo lo que un comando o un
 archivo verifica — ninguna afirmación sin evidencia.
+
+> **Alcance:** resultado de ejecución **privada** (workstation del
+> Arquitecto). Estado del commit público: `2ef1dfc` en `master`
+> (FidelErnesto03/arqux), más los cambios de CYCLE-22 en working tree.
+> La evidencia reproducible por terceros vive en los artefactos de CI
+> (`dep-scan-<sha>`) y en los comandos de cada fila.
 
 ## Gates de calidad
 
 | Gate | Comando | Estado |
 |---|---|---|
-| Suite completa | `pytest -q` | ✅ 3391 passed + 2 skipped |
+| Suite completa | `pytest -q` | ✅ 3405 passed + 2 skipped |
 | Lint | `ruff check src tests` | ✅ All checks passed |
 | Superficies de release | `pytest tests/test_release_surfaces.py` | ✅ verde |
 | Consistencia de docs | `pytest tests/e2e/test_docs_consistency.py` | ✅ 7/7 |
 | Integridad .cortex | `python -m arqux cortex-seal <root> --check` | ✅ ARQUX 216/216 · workspace 140/140 |
 | Build del paquete | `python -m build` | ✅ `arqux-1.0.0.tar.gz` + `arqux-1.0.0-py3-none-any.whl` (240 files: NOTICE+LICENSE en `dist-info/licenses/`, 45 estáticos UI, sin archive/tests/pyc) |
 | twine check | `twine check dist/*` | ✅ PASSED ×2 (re-verificado tras bump `mcp>=1.30.0`) |
-| OSV scan | `api.osv.dev/v1/querybatch` | ✅ runtime tree **0 vulns** — 5 GHSAs de `mcp 1.28.1` remediadas con piso `mcp>=1.30.0,<2` (arreglan en 1.30.0); transitivos anyio/certifi/cryptography actualizados; 112 hallazgos restantes solo en dev-tooling no empaquetado (pip/virtualenv/filelock/PyJWT) — informe `/tmp/osv-report.json` |
+| OSV scan | `api.osv.dev/v1/querybatch` | ✅ runtime tree **0 vulns** — 5 GHSAs de `mcp 1.28.1` remediadas con piso `mcp>=1.30.0,<2` (arreglan en 1.30.0); transitivos anyio/certifi/cryptography actualizados; 112 hallazgos restantes solo en dev-tooling no empaquetado (pip/virtualenv/filelock/PyJWT). Evidencia reproducible por terceros: job `dep-scan` de `ci.yml` sube resolución + entorno + `pip-audit` + `SHA256SUMS.txt` como artefacto por commit |
 | PyPI dry-run | `twine check --strict` + venv scratch | ✅ PASSED ×2; wheel instala limpio en `/tmp/arqux-rc1-venv` → `arqux 1.0.0`; quickstart real (`init`, `status`) + `serve-ui` smoke 200 (index/app.mjs/css, CSP estricto). Metadatos auditados: 9/9 classifiers trove válidos, License-Expression SPDX, README renderiza GFM, **0 refs relativas** en la descripción (imágenes/enlaces → URLs absolutas GitHub), RECORD 301/301, `arqux@1.0.0` libre en PyPI. Upload real excluido — requiere credenciales y autorización (acuerdo 8) |
 | Extensión VSCode | `vsce package` + `code --install-extension` | ✅ `arqux-cortex-viewer-1.0.0.vsix` (0 warnings, 16 archivos shippables); `--list-extensions --show-versions` → `@1.0.0`; compile 0 errores, mocha 78+1; audit devDeps documentado en CHANGELOG; marketplace pendiente autorización |
-| GitHub Actions (tag `v*.*.*`) | inspección estática + ensayo local | ✅ `release.yml`: 5/5 actions existen, OIDC trusted publishing ya probado en v0.9.0 (run 2026-11-14 ✓), gate chain ensayada verbatim en wheel actual (init→evidence→`events=1`), **gate tag↔versión añadido** (faltaba — CYC-OBJ-1); `quickstart.yml`: source path verde vía `uv build` local; `ci.yml` no dispara en tags (solo ramas) |
+| GitHub Actions (tag `v*.*.*`) | inspección estática + ensayo local | ✅ `release.yml`: 5/5 actions existen, OIDC trusted publishing ya probado en v0.9.0 (run 2026-11-14 ✓), **preflight contra matriz CI del SHA** + gate tag↔versión + re-scan L-SEC-02 del sdist + SHA256SUMS + verify post-publish; gate chain reescrita a `cycle.update` por sección con IDs parseados (R6); `ci.yml` no dispara en tags (solo ramas) |
+| Upgrade path 0.9.0→1.0.0 | `bash scripts/ci_upgrade_check.sh` | ✅ **UPGRADE-CHECK PASSED** — 3 workspaces sembrados con arqux 0.9.0 real, upgrade al wheel, todos los .cortex dan diagnóstico `MIGRATION_REQUIRED kind=format_old` + remediación (sin traza), `cortex-migrate` idempotente (2ª pasada: 0 migrados, hashes estables); job `upgrade-check` en `ci.yml` (`needs: test`) |
+| Escaneo de secretos | `pytest tests/test_release_secrets.py` + `scripts/secret_scan.py` | ✅ motor compartido (`secret_scan.py`) usado por test y release.yml; sufijos JS/TS/HTML/CSS incluidos con filtro `_is_real_credential`; reporta campo+offset sin valor; sdist real re-escaneada limpia |
+| Semántica de errores MCP | ensayo `request_handlers[CallToolRequest]` | ✅ errores de dominio → `CallToolResult(isError=true)` con texto compacto conservado; éxitos → `isError=false`; 15 server tests verdes |
+| Inventario de artefactos | `pytest tests/test_artifact_inventory.py` | ✅ wheel: sin `tests/`, licenses LICENSE+NOTICE, RECORD sha256 íntegro, `arqux=arqux.cli:main`; sdist: `tests/` incluido a propósito, sin `.venv`/`.git`/`__pycache__`/`dist/` |
+| Build al mínimo | `setuptools==77.0.3 --no-isolation` | ✅ construye sdist+wheel con `License-Expression: Apache-2.0` (PEP 639 falla bajo 77.0.3 → piso declarado) |
 
 ## Controles de seguridad verificados
 
@@ -59,9 +71,8 @@ archivo verifica — ninguna afirmación sin evidencia.
 
 | Riesgo | Estado | Acción |
 |---|---|---|
-| Daemon `arqux serve`/`comms-serve` arrancado antes del código de sello | abierto | reiniciar procesos y re-verificar `cortex-seal --check` tras cualquier escritura nueva |
-| Publicación PyPI/tag | pendiente autorización del Arquitecto | ensayo (BLP-009) sin tag ni push |
-| `archive/` trackeado en git | 108 deletions en working tree sin commit | commit solo con autorización |
+| Publicación PyPI/tag | pendiente autorización del Arquitecto | `git tag v1.0.0` + push dispara `release.yml` (gate tag↔versión, matriz, sdist-scan, SHA256SUMS, post-publish verify, OIDC probado en v0.9.0) |
+| Hallazgos de portal (P1–P3) | fuera de alcance de este repo | `arqux-landing` no forma parte del workspace gobernado |
 
 ## Decisión
 
@@ -69,5 +80,5 @@ No declarado. El Arquitecto conserva la decisión final de release.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0 (fuente) · UI v0.7 · PyPI 0.9.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

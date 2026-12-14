@@ -23,13 +23,20 @@ def _view(domain: str, ident: str = "", cycle: str | None = None):
     not has_workspace(),
     reason="requires a populated .arqux workspace (dogfood integration)",
 )
-def test_cycle_view_reports_active_cycle_and_commands() -> None:
-    out = _view("cycle", "CYCLE-21")
+def test_cycle_view_reports_current_cycle_and_commands() -> None:
+    # Resolve through cycle.current like a real caller: pinning a cycle id
+    # (this used to hardcode CYCLE-21) breaks the suite every time the
+    # dogfooding cycle closes — lifecycle transitions are not regressions.
+    out = _view("cycle")
     assert set(ENVELOPE_KEYS).issubset(out.fields)
     assert out.fields["adopted"] is True
-    assert out.fields["state"] == "active"
-    assert "close" in out.fields["next_legal"]
-    assert out.fields["commands"]["close"].startswith("cycle.close")
+    assert out.fields["state"] in {"active", "closed"}
+    if out.fields["state"] == "active":
+        assert "close" in out.fields["next_legal"]
+        assert out.fields["commands"]["close"].startswith("cycle.close")
+    else:
+        assert "reopen" in out.fields["next_legal"]
+        assert out.fields["commands"]["reopen"].startswith("cycle.reopen")
 
 
 @pytest.mark.skipif(

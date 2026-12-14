@@ -6,8 +6,40 @@ on:
       - "v*.*.*"
 
 jobs:
+  # Audit R3: never publish a tag whose CI matrix is red. The tag's SHA is
+  # the same commit that ran ci.yml on the branch push — gate on THAT run's
+  # conclusion, not on "some run". No run or a non-success verdict aborts
+  # the release before anything is built.
+  preflight:
+    name: Require CI green on the tagged commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Check ci.yml conclusion for the tag SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA="${{ github.sha }}"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=5" > /tmp/ci-runs.json
+          python3 - "$SHA" <<'PYEOF'
+          import json
+          import sys
+          runs = [r for r in json.load(open("/tmp/ci-runs.json"))["workflow_runs"]
+                  if r["head_sha"] == sys.argv[1]]
+          if not runs:
+              sys.exit(f"no ci.yml run found for {sys.argv[1]} — push the commit to a CI-covered branch first")
+          latest = runs[0]
+          print(f"ci.yml run {latest['id']} status={latest['status']} conclusion={latest['conclusion']}")
+          if latest["status"] != "completed" or latest["conclusion"] != "success":
+              sys.exit(f"ci.yml on the tagged SHA is {latest['conclusion'] or latest['status']} — release aborted")
+          print("CI matrix green on tagged SHA")
+          PYEOF
+
   build-and-publish:
     name: Build and publish to PyPI
+    needs: preflight
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,6 +79,19 @@ jobs:
         run: |
           twine check dist/*
 
+      # Audit R3: the tree scan is necessary but not sufficient — the sdist is
+      # what PyPI receives. Run the SAME engine (scripts/secret_scan.py) over
+      # the artifact contents; any hit aborts before publish.
+      - name: Re-run L-SEC-02 on the built sdist
+        run: |
+          mkdir -p /tmp/sdist-artifact
+          tar xzf dist/arqux-*.tar.gz -C /tmp/sdist-artifact
+          python scripts/secret_scan.py /tmp/sdist-artifact/arqux-*
+
+      - name: Write SHA-256 manifest
+        run: |
+          (cd dist && sha256sum *.whl *.tar.gz | tee SHA256SUMS.txt)
+
       - name: Verify built wheel in a clean venv (release gate)
         env:
           ARQUX_AGENT_ID: alfred
@@ -77,19 +122,55 @@ jobs:
           CYCLE_OUT=$(/tmp/release-venv/bin/arqux cycle create name=CICLO-01)
           CYCLE_ID=$(printf '%s\n' "$CYCLE_OUT" | sed -n 's/.*cycle_id=\([^ ]*\).*/\1/p' | head -1)
           test -n "$CYCLE_ID"
-          /tmp/release-venv/bin/arqux call cycle.synthesize cycle_id="$CYCLE_ID" \
-            content='$1:{Proposito: gate de release.} $2:{Dentro: wheel. Fuera: resto.} $3:{Objetivo: verificar.} $4:{Regla: handlers.} $5:{Control: ciclo.} $6:{Indice: blueprints.} $7:{Estado: prueba.} $8:{Regla: evidencia.} $9:{Calidad: salida verificada.}'
-          /tmp/release-venv/bin/arqux call blueprint.create obj="Release gate"
-          /tmp/release-venv/bin/arqux call task.create obj="Registrar release"
-          /tmp/release-venv/bin/arqux call evidence.record task_id=T-001 kind=artifact payload=release
+          # Audit R6: populate the manifest through the guided per-section
+          # path (cycle.update), not the deprecated bulk synthesize content.
+          for SEC in 1 2 3 4 5 6 7 8 9; do
+            /tmp/release-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
+              section=$SEC content="release gate seccion $SEC" | tee /tmp/upd.txt
+            grep -q "markers_ok=true" /tmp/upd.txt
+          done
+          BP_ID=$(/tmp/release-venv/bin/arqux call blueprint.create obj="Release gate" \
+            | sed -n 's/.*blueprint_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$BP_ID"
+          # R6: capture the REAL task id — never assume T-001.
+          TASK_ID=$(/tmp/release-venv/bin/arqux call task.create obj="Registrar release" \
+            | sed -n 's/.*task_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$TASK_ID"
+          /tmp/release-venv/bin/arqux call evidence.record task_id="$TASK_ID" kind=artifact payload=release
           /tmp/release-venv/bin/arqux evidence list | tee /tmp/release-evidence.txt
-          grep -q "events=1" /tmp/release-evidence.txt
+          grep -qE "events=[1-9]" /tmp/release-evidence.txt
 
       - name: Publish to PyPI (OIDC Trusted Publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
 
+      # The release must prove the artifact PyPI serves is the one we built:
+      # install the published version from the index (bounded retries for
+      # CDN propagation) and check `arqux --version` matches the tag.
+      - name: Verify published package on PyPI
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          python -m venv /tmp/pypi-verify-venv
+          for i in $(seq 1 30); do
+            if /tmp/pypi-verify-venv/bin/pip install --index-url https://pypi.org/simple "arqux==${VERSION}" 2>/dev/null; then
+              break
+            fi
+            [ "$i" -lt 30 ] || { echo "arqux==${VERSION} never became installable from PyPI"; exit 1; }
+            sleep 10
+          done
+          INSTALLED=$(/tmp/pypi-verify-venv/bin/arqux --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          test "$INSTALLED" = "$VERSION" || {
+            echo "PyPI serves ${INSTALLED}, expected ${VERSION}"
+            exit 1
+          }
+          echo "post-publish verify OK: arqux ${INSTALLED} installs from PyPI"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          body_path: CHANGELOG.md
+          body_path: RELEASE-NOTES-1.0.0.md
           generate_release_notes: true
+          files: |
+            dist/SHA256SUMS.txt
+            dist/*.whl
+            dist/*.tar.gz

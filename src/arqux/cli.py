@@ -29,6 +29,7 @@ import click
 
 from . import __version__
 from .constants import PRODUCT_NAME
+from .core.state._project import CortexParseError
 from .cortex_out import _out_fields  # noqa: F401 — canonical home, re-exported
 
 
@@ -151,6 +152,23 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
 
 class _IntentGroup(click.Group):
     """click.Group whose help lists commands grouped by intent (REQ-017)."""
+
+    def invoke(self, ctx: click.Context) -> Any:
+        # Audit R1: a strict-parser failure is a governed condition, not a
+        # crash — translate it at the CLI boundary into a short actionable
+        # error (path + failure class + remediation), non-zero exit, no
+        # traceback. The parser itself stays strict.
+        try:
+            return super().invoke(ctx)
+        except CortexParseError as exc:
+            from .cortex.diagnostics import classify_cortex_failure
+
+            diag = classify_cortex_failure(exc)
+            raise click.ClickException(
+                f"{diag['code']} kind={diag['kind']} "
+                f"path={diag['path'] or 'unknown'}\n"
+                f"{exc}\nremediation: {diag['remediation']}"
+            ) from exc
 
     def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
         commands: list[tuple[str, click.Command]] = []
@@ -1022,10 +1040,12 @@ def cmd_migrate(
 @click.option("--apply", is_flag=True, help="Write changes; default is dry-run.")
 @click.option("--no-backup", is_flag=True, help="Do not retain the atomic-write backup.")
 def cmd_cortex_migrate(path: str, apply: bool, no_backup: bool):
-    """Inspect or migrate legacy CORTEX files for CODEC-CORTEX 1.0.0rc1.
+    """Inspect or migrate legacy CORTEX files for CODEC-CORTEX 1.0.0.
 
     A file or directory may be supplied. The default is a non-mutating
     preview; --apply performs atomic writes after CODEC verification.
+    Exits non-zero when any row fails (unparseable source, invalid target)
+    so a batch result is never reported as a blanket success.
     """
     from .cortex.migration import migrate_file, migrate_tree
 
@@ -1033,6 +1053,17 @@ def cmd_cortex_migrate(path: str, apply: bool, no_backup: bool):
     kwargs = {"dry_run": not apply, "keep_backup": not no_backup}
     results = migrate_tree(target, **kwargs) if target.is_dir() else [migrate_file(target, **kwargs)]
     click.echo(json.dumps(results, ensure_ascii=False, indent=2, default=str))
+    failed = [
+        r for r in results
+        if r.get("status") in {"unparseable", "unreadable", "error"}
+        or r.get("codec", {}).get("target_valid") is False
+    ]
+    click.echo(
+        f"summary: {len(results)} file(s), {len(failed)} failure(s)",
+        err=True,
+    )
+    if failed:
+        raise click.exceptions.Exit(1)
 
 
 @main.command("migrate-dialect")

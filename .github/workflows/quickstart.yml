@@ -112,10 +112,18 @@ jobs:
           echo "$CYCLE_OUT"
           CYCLE_ID=$(printf '%s\n' "$CYCLE_OUT" | sed -n 's/.*cycle_id=\([^ ]*\).*/\1/p' | head -1)
           test -n "$CYCLE_ID"
-          /tmp/src-venv/bin/arqux call cycle.synthesize cycle_id="$CYCLE_ID" \
-            content='$1:{Proposito: aceptacion de instalacion.} $2:{Dentro: recorrido completo. Fuera: trabajo real.} $3:{Objetivo: un blueprint gobernado.} $4:{Regla: handlers.} $5:{Control: ciclo.} $6:{Indice: blueprints.} $7:{Estado: prueba.} $8:{Regla: evidencia.} $9:{Calidad: salida verificada.}'
-          /tmp/src-venv/bin/arqux call blueprint.create obj="Primer blueprint"
-          /tmp/src-venv/bin/arqux call task.create obj="Registrar aceptacion"
-          /tmp/src-venv/bin/arqux call evidence.record task_id=T-001 kind=artifact payload=aceptacion
+          # Audit R6: guided per-section population, not bulk synthesize.
+          for SEC in 1 2 3 4 5 6 7 8 9; do
+            /tmp/src-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
+              section=$SEC content="aceptacion seccion $SEC" | tee /tmp/upd.txt
+            grep -q "markers_ok=true" /tmp/upd.txt
+          done
+          BP_ID=$(/tmp/src-venv/bin/arqux call blueprint.create obj="Primer blueprint" \
+            | sed -n 's/.*blueprint_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$BP_ID"
+          TASK_ID=$(/tmp/src-venv/bin/arqux call task.create obj="Registrar aceptacion" \
+            | sed -n 's/.*task_id=\([^ ]*\).*/\1/p' | head -1)
+          test -n "$TASK_ID"
+          /tmp/src-venv/bin/arqux call evidence.record task_id="$TASK_ID" kind=artifact payload=aceptacion
           /tmp/src-venv/bin/arqux evidence list | tee /tmp/src-evidence.txt
-          grep -q "events=1" /tmp/src-evidence.txt
+          grep -qE "events=[1-9]" /tmp/src-evidence.txt

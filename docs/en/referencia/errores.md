@@ -49,6 +49,10 @@ Practical rule: an `exit 1` with `ERR_*`/`OUT-ERROR` is a product rejection (rea
 | `ERR_HASH_MISMATCH` | CLI | `seal.cortex`: artifact differs from the hash recorded at close | Cycle artifact modified post-close | Compare `recorded` vs `actual`; restore the artifact from backup | `tests/test_req_m1.py` |
 | `NOT_FOUND` | handler | Nonexistent resource (project, cycle, blueprint, entry) | Typo'd ID, wrong path, resource not created | List first (`*.list`) and verify `path` points at the right project | `src/arqux/server.py` (generic wrapper) |
 | `ERR_MISSING_ENFORCE` / `ERR_MISSING_ENFORCE_LEVEL` / `ERR_INVALID_ENFORCE` / `ERR_INVALID_ENFORCE_LEVEL` | policy engine | Malformed policy rule or missing enforce level | `RUL:` rule without a required field or value outside the set | Fix the rule in the delta; `validate_policy_file` diagnoses it before applying | `src/arqux/core/policy_engine.py` |
+| `G010_FORMAT_REQUIRED` | codec | The strict parser rejects a `.cortex` with no `$0:format` dialect line | File written by 0.9.x or an old writer | `arqux cortex-migrate <path>` (preview) → `--apply`; do not hand-edit | `tests/test_c22_migration.py` |
+| `PARSE_ERROR` | handler/CLI | A `.cortex` could not be parsed at the read boundary | Legacy format (G010), unreadable or corrupt artifact | Read the `kind=` + `remediation=` fields — they name the file and the `cortex-migrate` command | `src/arqux/cortex_out.py`, `tests/test_c22_migration.py` |
+| `MIGRATION_REQUIRED` | CLI boundary | Read blocked: the file predates the strict dialect; migration is the sanctioned fix | First read after `pip install -U arqux` on a 0.9.0 workspace | `arqux cortex-migrate <path>` preview → `--apply`; reread afterwards | `src/arqux/cortex/diagnostics.py`, `tests/test_c22_migration.py` |
+| `TASK_PARSE_ERROR` | handler | A task file failed strict parsing; the row is kept with `status: null` + `kind` + `remediation` | A task `.cortex` predates the dialect or is corrupt | `cortex-migrate` the workspace; healthy rows keep listing | `src/arqux/handlers/task.py` |
 
 ## Synchrony
 

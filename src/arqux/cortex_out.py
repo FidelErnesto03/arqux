@@ -64,6 +64,22 @@ class CortexOUT:
 
     @classmethod
     def error(cls, message: str = "", **fields: Any) -> CortexOUT:
+        # Audit R1: a strict-parse failure reported through any handler must
+        # carry its actionable classification, not just the raw code. The
+        # classifier only fires on cortex-read failure shapes (G010 dialect,
+        # integrity, unreadable artifact) — other errors are untouched.
+        if "remediation" not in fields:
+            try:
+                from .cortex.diagnostics import classify_cortex_failure
+            except Exception:  # noqa: BLE001 — never break the error path
+                classify_cortex_failure = None
+            if classify_cortex_failure is not None:
+                code = str(fields.get("code", ""))
+                if code.startswith(("PARSE", "INTEGRITY", "MIGRATION")) or "G010" in message or "$0:format" in message:
+                    diag = classify_cortex_failure(Exception(message))
+                    if diag["kind"] != "unreadable" or code.startswith("INTEGRITY"):
+                        fields.setdefault("kind", diag["kind"])
+                        fields["remediation"] = diag["remediation"]
         return cls(profile=OUT_ERROR, fields=dict(fields), message=message)
 
     def to_text(self) -> str:

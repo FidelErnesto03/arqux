@@ -135,7 +135,7 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 {
   "mcpServers": {
     "arqux": {
-      "command": "/absolute/path/to/arqux/.venv/bin/arqux",
+      "command": "/absolute/path/to/.venv/bin/arqux",
       "args": ["serve"],
       "cwd": "/absolute/path/to/mi-espacio",
       "env": {

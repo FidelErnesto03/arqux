@@ -133,7 +133,7 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 {
   "mcpServers": {
     "arqux": {
-      "command": "/ruta/absoluta/arqux/.venv/bin/arqux",
+      "command": "/ruta/absoluta/.venv/bin/arqux",
       "args": ["serve"],
       "cwd": "/ruta/absoluta/mi-espacio",
       "env": {

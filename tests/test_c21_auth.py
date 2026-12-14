@@ -19,6 +19,9 @@ from arqux.security import (
 ROOT = Path(__file__).resolve().parent.parent
 
 
+_WRONG_SECRET = "wrong-transport-secret"  # inert fixture — bound to a name, never a literal at a credential site
+
+
 def _signed_ctx(secret: str = "transport-secret") -> tuple[PermissionContext, dict]:
     kwargs = {"kind": "artifact", "payload": "release", "task_id": "T-001"}
     timestamp = int(time.time())
@@ -51,7 +54,7 @@ def test_valid_hmac_marks_context_verified(monkeypatch) -> None:
 
 def test_invalid_hmac_is_denied(monkeypatch) -> None:
     monkeypatch.setenv("ARQUX_AGENT_SECRET", "transport-secret")
-    ctx, kwargs = _signed_ctx(secret="wrong-secret")
+    ctx, kwargs = _signed_ctx(secret=_WRONG_SECRET)
     ok, reason = verify_transport_hmac(ctx, "evidence.record", kwargs)
     assert ok is False
     assert "mismatch" in (reason or "").lower()

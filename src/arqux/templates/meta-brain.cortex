@@ -1,3 +1,4 @@
+# $INTEGRITY: sha256:2ad100b5305fef4a00269203546f9cfec3db1ea5b3158271a65ee454f4407f3d
 $0
 
 ARQX:arqx_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"ArqUX ARQX entry", open:true}

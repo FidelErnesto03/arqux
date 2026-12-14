@@ -95,6 +95,7 @@ verified: 2026-11-15   # fecha ISO del último check contra el código
 | `docs/es/guias/sincronizar-equipo.md` | guide | Journal autoritativo — `pull-policy` → `push-delta`, conflicto `ERR_CONFLICT_VERSION` resuelto |
 | `docs/es/guias/arranque-agente.md` | guide | `arqux wake` — contexto de arranque por rol, integración bootstrap, medidas reales |
 | `docs/es/guias/despliegue.md` | guide | Despliegue 1.0.0 — modos, env vars, hardening, journal compartido, perf medido |
+| `docs/es/guias/actualizar-a-1-0.md` | guide | Upgrade 0.9.0→1.0.0 — error accionable, `cortex-migrate` idempotente, `.bak`, FAQ |
 | `docs/es/formato-documental.md` | canon | Formato documental oficial — cabecera/pie de marca generados, tokens del Brand Kit v1.0, excepciones |
 | `docs/es/referencia/formatos.md` | reference | Spec de artefactos de producto — seal, bundle, journal, firma, HCORTEX |
 | `docs/es/referencia/cli.md` | reference | Referencia CLI exhaustiva — toda la superficie `arqux`, flags, exit codes, ejemplos |

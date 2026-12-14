@@ -1,3 +1,4 @@
+# $INTEGRITY: sha256:d8efb4e2e59bc0f5dc5434c488391128ca34af48401339e3a8a7e96742b49ca0
 $0
 
 AXM:axm_contract{type:"attrs", weight:"H", focus:"value", fields:"value:any?", desc:"ArqUX AXM entry", open:true}

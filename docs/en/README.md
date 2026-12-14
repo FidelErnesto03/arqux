@@ -70,7 +70,7 @@ verified: 2026-11-15   # ISO date of the last check against the code
 |---|---|---|
 | `docs/en/README.md` | reference | This document — portal and contract |
 | `docs/en/tutorial/inicio-rapido.md` | tutorial | Zero to governed workspace + MCP agent in ~10 min — verified end-to-end |
-| `docs/en/guias/` (6 docs) | guide | Deployment, agent boot, agent projection, work audit, team sync, evidence & compliance |
+| `docs/en/guias/` (7 docs) | guide | Deployment, agent boot, agent projection, work audit, team sync, evidence & compliance, 0.9.0→1.0.0 upgrade |
 | `docs/en/referencia/` (7 docs) | reference | CLI surface, error catalog, configuration surface, artifact formats, handler guides, tiers, vault |
 | `docs/en/explicacion/` (7 docs) | explanation | Codec boundary, journal & ordering, edge cases, sync internals, test doctrine, aliases, README |
 | `docs/en/especificacion/` (16 docs) | canon | Normative CORTEX specification — English mirror (ES shard excluded) |
