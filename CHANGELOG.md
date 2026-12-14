@@ -2,6 +2,17 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.0.0.post1] — 2026-12-14
+
+> Post-release de **1.0.0**: los artefactos son los mismos de la release
+> (sin cambios de software). Se republica porque PyPI quema
+> permanentemente los nombres de fichero de una subida eliminada
+> (`arqux-1.0.0-…` fue subido y borrado antes del pipeline de release,
+> por lo que `1.0.0` ya no puede existir en el índice). Cambios de
+> distribución, no de producto: pipeline de release corregido
+> (`SHA256SUMS.txt` fuera de `dist/`, `pypi-publish` fijado a `v1.14.3`,
+> permiso `attestations: write`).
+
 ## [1.0.0] — 2026-12-14
 
 > Primera versión **1.0** de ArqUX. Los 13 requisitos ejecutables de

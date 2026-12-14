@@ -17,7 +17,7 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.0.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.0.post1-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)

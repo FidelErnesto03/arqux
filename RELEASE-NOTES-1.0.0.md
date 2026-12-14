@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.0
+version: 1.0.0.post1
 verified: 2026-12-14
 ---
 
@@ -25,13 +25,20 @@ verified: 2026-12-14
 > operator coordinating several agents: 141 MCP handlers across 21 domains,
 > SHA-256-sealed evidence, write policy on every governed path, and a
 > local read-only portal.
+>
+> **Publicado en PyPI como `1.0.0.post1`** — los nombres de fichero
+> `arqux-1.0.0-…` quedaron quemados por una subida anterior eliminada
+> (PyPI no permite reusarlos). Mismo contenido de la release 1.0.0.
+> **Published on PyPI as `1.0.0.post1`** — the `arqux-1.0.0-…` filenames
+> were burned by a previously deleted upload (PyPI never allows reusing
+> them). Same 1.0.0 release content.
 
 ## Instalación / Install
 
 ```bash
 pip install arqux
 # desde fuente / from source:
-pip install git+https://github.com/FidelErnesto03/arqux.git@v1.0.0
+pip install git+https://github.com/FidelErnesto03/arqux.git@v1.0.0.post1
 ```
 
 Requisitos / Requirements: **Python ≥ 3.10**. Linux verificado; macOS y

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arqux"
-version = "1.0.0"
+version = "1.0.0.post1"
 description = "Open-source project governance for AI agents: limits, decisions and evidence."
 readme = "README.md"
 license = "Apache-2.0"

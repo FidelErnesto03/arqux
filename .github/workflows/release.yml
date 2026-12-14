@@ -173,7 +173,7 @@ jobs:
             [ "$i" -lt 30 ] || { echo "arqux==${VERSION} never became installable from PyPI"; exit 1; }
             sleep 10
           done
-          INSTALLED=$(/tmp/pypi-verify-venv/bin/arqux --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          INSTALLED=$(/tmp/pypi-verify-venv/bin/arqux --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+([.][0-9A-Za-z]+)*' | head -1)
           test "$INSTALLED" = "$VERSION" || {
             echo "PyPI serves ${INSTALLED}, expected ${VERSION}"
             exit 1
