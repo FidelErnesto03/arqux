@@ -33,8 +33,21 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 ---
 
-> **Estado 1.0.0 (local).** Este repositorio ejecuta la 1.0.0. Si PyPI todavía
-> publica la línea 0.9.x, instala desde el repositorio.
+> ArqUX es un framework de código abierto para quienes gestionan proyectos de
+> software con agentes de IA — las decisiones, el historial de tareas y la
+> evidencia quedan en tu workspace local. Incluye CLI y servidor MCP.
+
+```bash
+pip install arqux
+arqux --version            # → arqux 1.0.0.post1
+```
+
+**Pruébalo:** [el caso ilustrativo](https://arqux.ai/es/caso/) — un ejercicio
+de relevo entre dos sesiones, reproducible sin cuentas ni modelos de pago.
+**Actualizas desde 0.9.x:** [guía de actualización](./docs/es/guias/actualizar-a-1-0.md).
+
+**Límite honesto:** el portal de consulta es local y de solo lectura
+(loopback) — no es un servicio multi-usuario.
 
 ## El problema
 
