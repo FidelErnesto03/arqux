@@ -124,11 +124,16 @@ jobs:
           test -n "$CYCLE_ID"
           # Audit R6: populate the manifest through the guided per-section
           # path (cycle.update), not the deprecated bulk synthesize content.
-          for SEC in 1 2 3 4 5 6 7 8 9; do
+          # §3 enforces verifiable objectives — it needs real CYC-OBJ syntax,
+          # not generic text (the runner fails there, locally rehearsed).
+          for SEC in 1 2 4 5 6 7 8 9; do
             /tmp/release-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
               section=$SEC content="release gate seccion $SEC" | tee /tmp/upd.txt
             grep -q "markers_ok=true" /tmp/upd.txt
           done
+          /tmp/release-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
+            section=3 content='- [ ] **CYC-OBJ-1:** El wheel instalado completa el gate de release.' | tee /tmp/upd.txt
+          grep -q "markers_ok=true" /tmp/upd.txt
           BP_ID=$(/tmp/release-venv/bin/arqux call blueprint.create obj="Release gate" \
             | sed -n 's/.*blueprint_id=\([^ ]*\).*/\1/p' | head -1)
           test -n "$BP_ID"

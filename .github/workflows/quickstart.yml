@@ -113,11 +113,15 @@ jobs:
           CYCLE_ID=$(printf '%s\n' "$CYCLE_OUT" | sed -n 's/.*cycle_id=\([^ ]*\).*/\1/p' | head -1)
           test -n "$CYCLE_ID"
           # Audit R6: guided per-section population, not bulk synthesize.
-          for SEC in 1 2 3 4 5 6 7 8 9; do
+          # §3 enforces verifiable objectives — needs real CYC-OBJ syntax.
+          for SEC in 1 2 4 5 6 7 8 9; do
             /tmp/src-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
               section=$SEC content="aceptacion seccion $SEC" | tee /tmp/upd.txt
             grep -q "markers_ok=true" /tmp/upd.txt
           done
+          /tmp/src-venv/bin/arqux call cycle.update cycle_id="$CYCLE_ID" \
+            section=3 content='- [ ] **CYC-OBJ-1:** La instalacion desde fuente alcanza evidencia.' | tee /tmp/upd.txt
+          grep -q "markers_ok=true" /tmp/upd.txt
           BP_ID=$(/tmp/src-venv/bin/arqux call blueprint.create obj="Primer blueprint" \
             | sed -n 's/.*blueprint_id=\([^ ]*\).*/\1/p' | head -1)
           test -n "$BP_ID"
