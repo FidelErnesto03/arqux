@@ -44,6 +44,10 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      # pypa/gh-action-pypi-publish ≥1.12 auto-generates Sigstore attestations
+      # when id-token is granted — without this permission the publish step
+      # fails at the attestation upload (observed on v1.0.0, run 49197433862).
+      attestations: write
 
     steps:
       - uses: actions/checkout@v7
@@ -90,7 +94,11 @@ jobs:
 
       - name: Write SHA-256 manifest
         run: |
-          (cd dist && sha256sum *.whl *.tar.gz | tee SHA256SUMS.txt)
+          # Must live outside dist/: gh-action-pypi-publish ships every file in
+          # packages-dir and twine rejects SHA256SUMS.txt as an unknown
+          # distribution format (observed on v1.0.0, run 49197433862).
+          mkdir -p release-assets
+          (cd dist && sha256sum *.whl *.tar.gz) | tee release-assets/SHA256SUMS.txt
 
       - name: Verify built wheel in a clean venv (release gate)
         env:
@@ -146,7 +154,9 @@ jobs:
           grep -qE "events=[1-9]" /tmp/release-evidence.txt
 
       - name: Publish to PyPI (OIDC Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+        # Pinned to a release tag, not the floating release/v1 branch — the
+        # publish surface must not drift between tags (audit R5 reproducibility).
+        uses: pypa/gh-action-pypi-publish@v1.14.3
 
       # The release must prove the artifact PyPI serves is the one we built:
       # install the published version from the index (bounded retries for
@@ -176,6 +186,6 @@ jobs:
           body_path: RELEASE-NOTES-1.0.0.md
           generate_release_notes: true
           files: |
-            dist/SHA256SUMS.txt
+            release-assets/SHA256SUMS.txt
             dist/*.whl
             dist/*.tar.gz
