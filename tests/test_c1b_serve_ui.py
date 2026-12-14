@@ -35,13 +35,18 @@ def _serve_in_thread(ws: Path, token: str = "tok"):
 
     t = threading.Thread(target=run, daemon=True)
     t.start()
-    # Wait for the lock to expose the ephemeral port.
+    # Wait for the lock to expose the ephemeral port. The file is created
+    # empty by the O_EXCL claim before its JSON body lands — exists() can
+    # win over the write, so tolerate a momentary empty/partial file.
     port = None
     for _ in range(100):
         lock_file = ws / ".arqux" / "serve.lock"
         if lock_file.exists():
-            port = json.loads(lock_file.read_text())["port"]
-            break
+            try:
+                port = json.loads(lock_file.read_text())["port"]
+                break
+            except (json.JSONDecodeError, KeyError):
+                pass
         time.sleep(0.05)
     assert port, "serve.lock/port not published"
     return t, port, result
