@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0
+version: 1.0.0.post1
 verified: 2026-12-10
 ---
 
