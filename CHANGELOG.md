@@ -2,6 +2,67 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.0.0.post2] — 2026-12-15
+
+> Post-release de **paridad multiplataforma**: el núcleo de ArqUX funciona
+> igual en Linux, macOS y Windows. Corrige el arranque en Windows nativo, el
+> locking cross-process, la integridad/firma con fin de línea canónico y la
+> homologación de documentación, superficies y CI. Sin cambios de protocolo
+> CORTEX ni de la superficie de handlers (141).
+
+### Fixed
+
+- **Windows nativo (core)**: eliminado el `import fcntl` sin guard en
+  `core/learning/_lesson.py`; nuevo backend Windows real de `file_lock()` con
+  `msvcrt.locking(LK_NBLCK/LK_UNLCK)` sobre sidecar de 1 byte; fallback a
+  `threading.Lock` solo si no existe primitivo OS. `vault.py`/`security.py`/
+  `doctor.py` omiten chequeos de modo/UID/`os.fchmod` en Windows (sin modelo
+  POSIX) y los mantienen intactos en POSIX. `serve_ui._pid_alive` usa ctypes
+  `OpenProcess`/`GetExitCodeProcess` (el viejo `os.kill(pid, 0)` terminaba el
+  proceso en Windows); spawn detached con `creationflags`; guards de AF_UNIX en
+  host-bridge/voice; `quickstart` y `secret.exec_env` emiten sintaxis PowerShell
+  en Windows; `comms.skill.md` y `voice.skill.md` reflejan su plataforma.
+- **Integridad y firma cross-OS**: todas las escrituras de texto gobernado usan
+  LF canónico (`arqux.newlines.write_text_lf`, `atomic_write_text`,
+  `secure_write_cortex`, `signing`, templates/skills/estado/CLI); la
+  verificación de `$INTEGRITY` y Ed25519 canonicaliza CRLF→LF, de modo que el
+  mismo archivo verifica en Linux/macOS/Windows. `AGENTS.md` instalado queda
+  byte-idéntico a la plantilla.
+- **Portal**: el `scope` del snapshot se emite con separador POSIX `/` en todas
+  las plataformas (en Windows salía con `\`).
+- **Vault en Windows**: `vault._current_uid()` documentado y el check de
+  ownership solo aplica en POSIX; `verify_vault` reporta `key_mode` solo en
+  POSIX.
+
+### Changed
+
+- **Clasificadores y documentación de plataforma**: `pyproject.toml` declara
+  Windows/Linux/MacOS (sin `OS Independent` falso); README, tutoriales ES/EN,
+  guías de despliegue, referencias de CLI/configuración/vault y THREAT_MODEL
+  (ES/EN) alineados con soporte Linux/macOS/Windows y residuales honestos de
+  Windows (lock obligatorio por rango, permisos POSIX ausentes → ACL del perfil).
+- **Superficies homologadas**: versión `1.0.0.post2` en pyproject, `uv.lock`,
+  `UI-VERSION.json`, front-matter de 98 docs, badge de README, CHANGELOG y
+  RELEASE-NOTES; pin documentado de `mcp>=1.30.0,<2` y `codex`/voice como extra
+  Linux/PipeWire.
+
+### Added
+
+- **CI multiplataforma**: job `macos-smoke` (3.10–3.12) junto a
+  `windows-smoke` (3.10–3.12): import/flags del backend OS, `arqux init` con
+  hash de `AGENTS.md`, `check_surfaces.py` y selección de tests de portabilidad
+  ampliada (portabilidad, concurrencia, learning, quickstart, portal, vault,
+  security, doctor, UI contract). `release.yml` verifica el paquete publicado
+  desde PyPI en Ubuntu, Windows y macOS (`verify-published`).
+- **Estándar local de Windows (Bottles/Wine)**: `scripts/windows_wine_smoke.sh`
+  + `scripts/windows_wine_smoke_inner.py` (bottle `WArqUX`, Python embebible,
+  wheel del repo, init/proyecto/ciclo/brain, lock cross-process real y pytest),
+  documentado en CONTRIBUTING ES/EN.
+- **Tests de portabilidad**: `tests/test_windows_portability.py` (AST sin
+  imports POSIX sin guard, import/lecciones sin fcntl, backend msvcrt
+  offset-aware, vault Windows, roundtrip de integridad LF/CRLF, pid probe) y
+  gating POSIX de aserciones de modo/symlink en tests de vault/security/portal.
+
 ## [1.0.0.post1] — 2026-12-14
 
 > Post-release de **1.0.0**: los artefactos son los mismos de la release

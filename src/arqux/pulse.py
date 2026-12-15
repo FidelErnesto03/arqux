@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .constants import ARQUX_DIR, BRAIN_CORTEX
+from .newlines import write_text_lf
 from .state import _now_iso, crud_add, crud_read, crud_update, find_project_root
 
 
@@ -454,7 +455,7 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
         text = seal_cortex_text(text)
     temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(text, encoding="utf-8")
+    write_text_lf(temporary, text)
     os.replace(temporary, path)
     # C2 (issue 2026-12-09): governed writes refresh the integrity registry.
     # Best-effort — a failed record never fails the write it observes.

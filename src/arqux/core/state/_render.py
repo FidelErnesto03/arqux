@@ -9,6 +9,7 @@ from typing import Any
 
 from ... import formats
 from ...cortex.atomic import atomic_write_text
+from ...newlines import write_text_lf
 from ..primitives import render_cortex as _render_cortex  # noqa: F401 — re-export
 from ..primitives import yaml_value as _yaml_value
 
@@ -219,14 +220,14 @@ def _write_md_twin(
             text = cortex_path.read_text(encoding="utf-8")
             doc = _cc_parser.parse_cortex(text, path=str(cortex_path))
             md_content = _cc_renderer.render_hcortex_read(doc)
-            hcortex_path.write_text(md_content, encoding="utf-8")
+            write_text_lf(hcortex_path, md_content)
             return True
         except Exception:  # noqa: BLE001
             # Fall through to manual rendering if parse fails (e.g. YAML format).
             pass
 
     hcortex_content = _render_hcortex(frontmatter, body)
-    hcortex_path.write_text(hcortex_content, encoding="utf-8")
+    write_text_lf(hcortex_path, hcortex_content)
     return False
 
 

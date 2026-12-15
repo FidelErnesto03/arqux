@@ -135,7 +135,9 @@ class OriginalStore:
         # (canonical slot, BLP-041) + content.
         arqux_section = render_arqux_section(declaration.to_metadata())
         full_content = f"{_SKILL_GLOSSARY}\n{arqux_section}\n\n{content}\n"
-        path.write_text(full_content, encoding="utf-8")
+        from .newlines import write_text_lf
+
+        write_text_lf(path, full_content)
         logger.info("OriginalStore.save: %s", path)
         return path
 
@@ -216,7 +218,9 @@ class AdaptedStore:
 
         arqux_section = render_arqux_section(declaration.to_metadata())
         full_content = f"{_SKILL_GLOSSARY}\n{arqux_section}\n\n{content}\n"
-        path.write_text(full_content, encoding="utf-8")
+        from .newlines import write_text_lf
+
+        write_text_lf(path, full_content)
         logger.info("AdaptedStore.save: %s (kind=%s)", path, declaration.kind)
         return path
 

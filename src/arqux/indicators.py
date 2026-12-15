@@ -561,7 +561,7 @@ def collect_project(
     gov = project_root / ARQUX_DIR
 
     try:
-        scope = str(project_root.resolve().relative_to(ws_root.resolve())) if ws_root else str(project_root)
+        scope = project_root.resolve().relative_to(ws_root.resolve()).as_posix() if ws_root else str(project_root)
     except ValueError:
         scope = str(project_root)
 

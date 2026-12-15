@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-14
 ---
 
@@ -15,6 +15,12 @@ verified: 2026-12-14
 <!-- /DOC-BRAND -->
 
 # RELEASE-1.0.0-READINESS
+
+> **Nota 2026-12-15:** este informe documenta la preparación de la release
+> **1.0.0** (CYCLE-21/22). El post-release **1.0.0.post2** — paridad nativa
+> Linux/macOS/Windows, integridad LF canónico y CI multiplataforma — se
+> documenta en [`RELEASE-NOTES-1.0.0.md`](./RELEASE-NOTES-1.0.0.md) y
+> [`CHANGELOG.md`](./CHANGELOG.md).
 
 Estado de preparación para declarar ArqUX **1.0.0**, consolidado en
 CYCLE-21 (2026-12-13) y revisitado en CYCLE-22 (2026-12-14, auditoría

@@ -62,6 +62,14 @@ _FORBIDDEN_BINARIES = {
     "sh", "bash", "zsh", "dash", "ksh", "fish", "env", "xargs",
     "find", "busybox",
 }
+_IS_POSIX = os.name == "posix"
+
+
+def _current_uid() -> int:
+    """Return the effective uid on POSIX; Windows has no uid model."""
+    geteuid = getattr(os, "geteuid", None)
+    return int(geteuid()) if callable(geteuid) else 0
+
 
 GRANTS_FILE = "grants.cortex"
 _GRANT_ID_RE = re.compile(r"^GRT-[0-9a-f]{12}$")
@@ -491,6 +499,9 @@ def _ensure_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise VaultError("VAULT_KEY_SYMLINK", f"{path} is a symlink")
+    if not _IS_POSIX:
+        # Windows has no POSIX permission bits to tighten.
+        return
     if path.name == ARQUX_DIR:
         # Never change the project's governance directory permissions.
         return
@@ -509,9 +520,9 @@ def _secure_read(path: Path, *, check_mode: bool = True) -> bytes:
         raise VaultError("VAULT_SECRET_NOT_FOUND", f"{path} does not exist") from exc
     if stat.S_ISLNK(info.st_mode):
         raise VaultError("VAULT_KEY_SYMLINK", f"{path} is a symlink")
-    if info.st_uid != os.geteuid():
+    if _IS_POSIX and info.st_uid != _current_uid():
         raise VaultError("VAULT_OWNER_MISMATCH", f"{path} is not owned by this user")
-    if check_mode and stat.S_IMODE(info.st_mode) & 0o077:
+    if _IS_POSIX and check_mode and stat.S_IMODE(info.st_mode) & 0o077:
         raise VaultError("VAULT_KEY_PERMISSIONS", f"{path} must be mode 0600")
     return path.read_bytes()
 
@@ -520,7 +531,8 @@ def _secure_write(path: Path, data: bytes, *, mode: int = 0o600) -> None:
     _ensure_dir(path.parent)
     fd, tmp = tempfile.mkstemp(prefix=".vault-", dir=str(path.parent))
     try:
-        os.fchmod(fd, mode)
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
             handle.flush()
@@ -1501,7 +1513,7 @@ def verify_vault(project_root: Path) -> dict[str, Any]:
     }
     try:
         key_file = key_path()
-        if key_file.exists():
+        if key_file.exists() and _IS_POSIX:
             result["key_mode"] = oct(stat.S_IMODE(key_file.stat().st_mode))
         data = load_vault(project_root)
         entries = data.get("entries", {})
@@ -1626,7 +1638,7 @@ def request_secret(project_root: Path, name: str, *, reason: str = "", ttl_minut
     created = datetime.now(timezone.utc)
     payload = {
         "id": vrq, "project": project_root.name, "key": name,
-        "actor": actor, "uid": os.geteuid(), "reason": reason,
+        "actor": actor, "uid": _current_uid(), "reason": reason,
         "created": created.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "expires": (created + timedelta(minutes=max(1, ttl_minutes))).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "state": "pending",
@@ -1664,7 +1676,10 @@ def fulfill_request(project_root: Path, vrq: str) -> dict[str, Any]:
         raise VaultError("VAULT_REQUEST_USED", "request already fulfilled")
     if data.get("state") != "pending":
         raise VaultError("VAULT_REQUEST_USED", "request is not pending")
-    if data.get("project") != project_root.name or data.get("uid") != os.geteuid():
+    # Windows has no uid ownership model: the project binding is the only
+    # enforceable check there (documented residual in THREAT_MODEL).
+    uid_matches = (not _IS_POSIX) or data.get("uid") == _current_uid()
+    if data.get("project") != project_root.name or not uid_matches:
         raise VaultError("VAULT_REQUEST_NOT_FOUND", "request does not belong to this project/user")
     expires = str(data.get("expires", ""))
     if expires and expires < _now():

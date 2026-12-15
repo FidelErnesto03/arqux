@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -26,8 +26,8 @@ Five scenarios where "correct" behavior is not obvious. Each case states the exp
 **Scenario:** two processes write the same `.cortex` at once.
 
 - **Expected:** locking prevents corruption; the second writer waits or fails cleanly; zero loss.
-- **Actual:** `security.py` implements locking via `fcntl.flock()`; `secure_write_cortex()` acquires an exclusive lock before writing; without the lock the operation fails with a clear error.
-- **Test:** `tests/test_security.py::test_secure_write_cortex`
+- **Actual:** governance writers take an exclusive lock via `arqux.concurrency.file_lock()`/`reentrant_file_lock()` on a `<file>.lock` sidecar (POSIX: `fcntl.flock`; Windows: `msvcrt.locking`), and `arqux.cortex.atomic` writes to a temp file + atomic rename under that lock. `security.secure_write_cortex()` adds the integrity seal (SHA-256/signature) and does not take its own lock.
+- **Test:** `tests/test_concurrency.py` (exclusion and timeout) · `tests/test_cortex_atomic.py` (atomic write)
 
 ## 2. Empty `brain.cortex`
 

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-10
 ---
 
@@ -65,6 +65,10 @@ line; it never returns values or executes commands. Then, in the terminal:
 export ARQUX_AGENT_ID=... ARQUX_EXECUTION_KEY=exec-...
 arqux vault exec --path . --only JENKINS_ -- jenkins-cli build ARTVERT/job
 ```
+
+On Windows PowerShell the binding is set with
+`$env:ARQUX_AGENT_ID="..."; $env:ARQUX_EXECUTION_KEY="exec-..."`; the `shell`
+field returned by `secret.exec_env` already uses the active OS syntax.
 
 The handler requires the `exec-<key>-<digest>.cortex` context to exist and the
 agent/project to match; otherwise it fails with `VAULT_IDENTITY_REQUIRED` or

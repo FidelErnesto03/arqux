@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -25,15 +25,29 @@ Gracias por tu interés. Esta guía te lleva de `git clone` a un PR verde: setup
 
 Requisitos: Python 3.10+ y pip (o [uv](https://docs.astral.sh/uv/) — ver abajo).
 
+**Linux / macOS** (bash/zsh):
+
 ```bash
 git clone https://github.com/FidelErnesto03/arqux.git
 cd arqux
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pre-commit install
 ```
 
-El extra `dev` instala: pytest, pytest-asyncio, pytest-cov, ruff, mypy y pre-commit.
+**Windows** (PowerShell):
+
+```powershell
+git clone https://github.com/FidelErnesto03/arqux.git
+cd arqux
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+pre-commit install
+```
+
+En `cmd.exe` la activación es `.venv\Scripts\activate.bat`. El extra `dev`
+instala: pytest, pytest-asyncio, pytest-cov, ruff, mypy y pre-commit.
 
 **Alternativa con uv:** `uv sync --group dev` usa el grupo `dev` de `[dependency-groups]` (versiones más recientes, sin mypy).
 
@@ -70,6 +84,18 @@ python scripts/check_surfaces.py  # homologación: conteo de handlers, versión
 - Markers registrados (`--strict-markers`): `slow` e `integration`. Marca tests lentos con `@pytest.mark.slow`.
 - `asyncio_mode = "auto"`: los tests async no necesitan decorador.
 - Un test nuevo debe fallar antes del fix y pasar después — es la doctrina del repo.
+
+### Smoke nativo de Windows en host Linux (Bottles/Wine)
+
+Con Bottles instalado (`com.usebottles.bottles`) se reproduce el smoke de Windows sin runner:
+
+```bash
+bash scripts/windows_wine_smoke.sh
+```
+
+El script es idempotente: crea o reutiliza el bottle `WArqUX` (runner `soda-11.0-10`), instala el Python embebible de Windows y el wheel del repo, y ejecuta flags reales (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → proyecto → ciclo → brain, lock cross-process real (`msvcrt.locking`) y la selección de tests del job `windows-smoke` de CI. Requiere `flatpak` y `uv`; el runner `windows-latest` de CI sigue siendo la evidencia autoritativa.
+
+CI ejecuta además `windows-smoke` y `macos-smoke` (matriz Python 3.10–3.12) con la misma selección de tests de portabilidad, más la suite completa en Ubuntu. Para probar el pipeline completo en macOS local: `bash` con los mismos pasos del job `macos-smoke` de `.github/workflows/ci.yml`.
 
 ## Contribuir documentación
 

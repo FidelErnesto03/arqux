@@ -10,6 +10,7 @@ Validates:
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,7 @@ class TestCheckMetaBrainIntegrity:
 class TestCheckBakFiles:
     """P0-E: check_bak_files() detects .bak files."""
 
+    @pytest.mark.skipif(shutil.which("git") is None, reason="git CLI required")
     def test_pass_when_no_bak(self, workspace_path: Path) -> None:
         arqux_dir = workspace_path / ".arqux"
         result = check_bak_files(arqux_dir)

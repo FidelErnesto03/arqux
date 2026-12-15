@@ -56,7 +56,8 @@ def test_init_creates_key_vault_index_policy(env, vpath: Path) -> None:
     result = vault.init_vault(root)
     assert result["entries"] == 0
     assert vpath.is_file()
-    assert stat.S_IMODE(vpath.stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(vpath.stat().st_mode) == 0o600
     assert vault.vault_path(root).is_file()
     assert vault.index_path(root).is_file()
     assert vault.policy_path(root).is_file()
@@ -129,7 +130,8 @@ def test_import_parses_and_never_echoes_values(env, tmp_path: Path) -> None:
     assert vault.get_secret(root, "TEST_C") == "a=b"
     archive = Path(result["archive"])
     assert archive.is_file()
-    assert stat.S_IMODE(archive.stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(archive.stat().st_mode) == 0o600
 
 
 def test_policy_deny_default(env) -> None:
@@ -230,6 +232,7 @@ def test_metadata_secret_rejected(env) -> None:
     assert exc.value.code == "VAULT_METADATA_SECRET"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission and symlink semantics")
 def test_fs_symlink_and_permissions(env, vpath: Path, tmp_path: Path) -> None:
     root = env.proj_root
     vault.init_vault(root)

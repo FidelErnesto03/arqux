@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -18,6 +18,8 @@ verified: 2026-11-15
 # Configuración de ArqUX
 
 Superficie configurable completa en un solo lugar: variables de entorno, rutas de archivos, permisos requeridos, defaults operativos y perfiles por escenario. Cada entrada cita dónde se consume en `src/` — el documento se audita con `grep`.
+
+**Plataformas:** el núcleo funciona igual en Linux (suite completa en CI), macOS y Windows (smoke de CI). Locks OS-native (`fcntl.flock` POSIX / `msvcrt.locking` Windows), artefactos de texto con LF canónico, y permisos `0600` aplicados solo en POSIX (en Windows se usan ACL del perfil).
 
 ## Variables de entorno — núcleo
 
@@ -50,7 +52,7 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 | `ARQUX_COMMS_ALLOWLIST` | vacío | Lista de destinos permitidos (vacía = todo bloqueado) | módulo comms |
 | `ARQUX_COMMS_TELEGRAM_TOKEN` | — | Token del bot Telegram | módulo comms |
 
-**Voice** (`arqux[voice]` — extra opcional). Los defaults viven en `src/arqux/voice/config.py`; requiere `numpy` y dependencias del extra — sin ellas `voice-doctor` falla con `ModuleNotFoundError`.
+**Voice** (`arqux[voice]` — extra opcional, **solo Linux con PipeWire**). Los defaults viven en `src/arqux/voice/config.py`; requiere `numpy` y dependencias del extra — sin ellas `voice-doctor` falla con `ModuleNotFoundError`.
 
 | Variable | Efecto |
 |---|---|
@@ -83,24 +85,24 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 |---|---|---|---|
 | `<proyecto>/.arqux/` | Gobernanza del proyecto | — | Sí (salvo excepciones abajo) |
 | `.arqux/brain.cortex` | Brain nivel 3 — memoria gobernada | convencional | Sí |
-| `.arqux/secrets/<agent>.key` | Clave HMAC por agente | **0600 obligatorio** — `security.py` lo exige | **Nunca** — secreto simétrico |
-| `.arqux/keys/` | Keypairs Ed25519 (`seed:` + `public:`) | **0600** al crearse con `policy keygen` | `public:` compartible; `seed:` **nunca** |
+| `.arqux/secrets/<agent>.key` | Clave HMAC por agente | **0600 obligatorio en POSIX** — `security.py` lo exige (Windows: ACL del perfil) | **Nunca** — secreto simétrico |
+| `.arqux/keys/` | Keypairs Ed25519 (`seed:` + `public:`) | **0600** al crearse con `policy keygen` (POSIX) | `public:` compartible; `seed:` **nunca** |
 | `.arqux/journal.cortex` | Journal de políticas autoritativo | convencional | Sí — es historial |
 | `.arqux/timelog/SES*.cortex` | Timelogs por sesión | convencional | Sí — evidencia |
 | `.arqux/handoffs/`, `cycles/`, `blueprints/` | Artefactos de ciclo | convencional | Sí |
 | `<workspace>/.arqux/meta-brain.cortex` | Meta-brain del workspace | convencional | No — estado local del workspace |
 | `<workspace>/.arqux/identities/*.cortex` | Contratos de identidad | convencional | No — viven en el workspace |
 | `AGENTS.md` `CLAUDE.md` `GEMINI.md` `.opencode/instructions.md` | Proyecciones de gobernanza | generadas | Regeneradas por `sync-harnesses` — no editar a mano |
-| `$XDG_RUNTIME_DIR/arqux-*` | Sockets de bridge/daemon | runtime | No |
+| `$XDG_RUNTIME_DIR/arqux-*` | Sockets de bridge/daemon (POSIX; fallback `~/.cache/arqux`) | runtime | No |
 
 ## Defaults operativos (verificados en código)
 
 | Parámetro | Valor | Ubicación |
 |---|---|---|
 | Ventana de skew HMAC | **300 s** (±5 min) | `security.py` — `MAX_CLOCK_SKEW_SECONDS` |
-| Timeout de `fcntl.flock` | **10 s** | `concurrency.py` |
+| Timeout de `file_lock` (OS-native: `fcntl.flock` POSIX / `msvcrt.locking` Windows) | **10 s** | `concurrency.py` |
 | `session-bridge --request-timeout` | **90.0 s** | `cli.py` |
-| Permiso de `secrets/*.key` | **0600** exigido | `security.py` |
+| Permiso de `secrets/*.key` | **0600** exigido (solo POSIX; Windows no tiene bits de permisos POSIX) | `security.py` |
 | Permiso de keypair Ed25519 | **0600** al keygen | `signing.py` — verificado en ejecución |
 
 ## Perfiles por escenario

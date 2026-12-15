@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -30,7 +31,7 @@ def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
     assert (root / "index.html").is_file()
     metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
     assert metadata["ui_version"] == "0.7"
-    assert metadata["framework_version"] == "1.0.0.post1"
+    assert metadata["framework_version"] == "1.0.0.post2"
 
 
 def test_workspace_dist_is_not_served_by_default(tmp_path, monkeypatch):
@@ -52,7 +53,8 @@ def test_rotate_workspace_token_changes_value(tmp_path, monkeypatch):
     first = serve_ui._workspace_token(tmp_path)
     second = serve_ui.rotate_workspace_token(tmp_path)
     assert first != second
-    assert (tmp_path / ".arqux" / "serve.token").stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert (tmp_path / ".arqux" / "serve.token").stat().st_mode & 0o777 == 0o600
 
 
 def test_client_lease_registers_heartbeat_and_unregisters(tmp_path):
@@ -131,7 +133,10 @@ def test_ensure_spawns_detached_supervised_portal(tmp_path, monkeypatch):
         assert result["started"] is True
         assert result["pid"] == 4242
         assert "--watch-clients" in captured["cmd"]
-        assert captured["kwargs"]["start_new_session"] is True
+        if os.name == "nt":
+            assert captured["kwargs"]["creationflags"] & getattr(subprocess, "DETACHED_PROCESS", 0)
+        else:
+            assert captured["kwargs"]["start_new_session"] is True
         assert captured["kwargs"]["stdin"] is not None
         assert serve_ui.live_clients(ws), "client must be registered before spawn"
     finally:

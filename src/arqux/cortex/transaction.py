@@ -57,7 +57,7 @@ def _atomic_restore(path: Path, text: str) -> bool:
             prefix=f".{path.name}.", suffix=".restore", dir=str(path.parent)
         )
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
                 handle.flush()
                 os.fsync(handle.fileno())

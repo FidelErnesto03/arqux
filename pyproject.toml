@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arqux"
-version = "1.0.0.post1"
+version = "1.0.0.post2"
 description = "Open-source project governance for AI agents: limits, decisions and evidence."
 readme = "README.md"
 license = "Apache-2.0"
@@ -17,7 +17,9 @@ keywords = ["ai-agents", "governance", "mcp", "agent-orchestration", "cortex", "
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",

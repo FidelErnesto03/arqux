@@ -24,6 +24,10 @@ class SocketCurrentAgentAdapter:
         self.timeout_s = timeout_s
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not hasattr(socket, "AF_UNIX"):
+            raise BridgeUnavailable(
+                "host bridge requires Unix domain sockets (AF_UNIX), unavailable on this platform"
+            )
         if not self.path.exists():
             raise BridgeUnavailable(f"host session bridge not found: {self.path}")
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shlex
 from datetime import datetime, timezone
 from pathlib import Path
@@ -205,10 +206,20 @@ def exec_env(
             "execution context belongs to another project",
             code="VAULT_IDENTITY_MISMATCH",
         )
-    shell = (
-        f"export ARQUX_AGENT_ID={shlex.quote(agent)} "
-        f"ARQUX_EXECUTION_KEY={shlex.quote(execution)}"
-    )
+    if os.name == "nt":
+        # PowerShell syntax (cmd.exe callers must adapt the snippet).
+        def _ps_quote(value: str) -> str:
+            return "'" + value.replace("'", "''") + "'"
+
+        shell = (
+            f"$env:ARQUX_AGENT_ID={_ps_quote(agent)}; "
+            f"$env:ARQUX_EXECUTION_KEY={_ps_quote(execution)}"
+        )
+    else:
+        shell = (
+            f"export ARQUX_AGENT_ID={shlex.quote(agent)} "
+            f"ARQUX_EXECUTION_KEY={shlex.quote(execution)}"
+        )
     return CortexOUT.work(
         "vault.exec_env ok",
         schema_version=1,

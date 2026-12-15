@@ -48,6 +48,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .newlines import to_lf, to_lf_bytes, write_text_lf
+
 # Optional Ed25519 support (only if 'cryptography' is installed).
 try:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -355,10 +357,10 @@ def _load_agent_secret(agent_id: str | None = None, secret_store: Path | None = 
     if not secret_file.exists():
         return ""
 
-    # Verify file permissions (warn if too open).
+    # Verify file permissions (warn if too open). POSIX mode bits only.
     try:
         mode = secret_file.stat().st_mode & 0o777
-        if mode & 0o077:
+        if os.name == "posix" and mode & 0o077:
             # File is group/world readable — security risk.
             import warnings
             warnings.warn(
@@ -428,6 +430,8 @@ def hash_cortex(content: bytes | str) -> str:
     """
     if isinstance(content, str):
         content = content.encode("utf-8")
+    # Canonical LF line endings: hashes are identical across Linux/macOS/Windows.
+    content = to_lf_bytes(content)
     # Strip any existing integrity header before hashing.
     stripped = _strip_integrity_headers(content)
     return hashlib.sha256(stripped).hexdigest()
@@ -448,6 +452,7 @@ def inject_hash_header(content: bytes | str, hash_hex: str | None = None) -> str
     """
     if isinstance(content, bytes):
         content = content.decode("utf-8")
+    content = to_lf(content)
     if hash_hex is None:
         hash_hex = hash_cortex(content)
 
@@ -485,7 +490,7 @@ def verify_cortex(file_path: Path | str, strict: bool | None = None) -> bool:
     if not path.exists():
         raise FileNotFoundError(str(path))
 
-    content = path.read_bytes()
+    content = to_lf_bytes(path.read_bytes())
     stored_hash, stripped = _extract_integrity_hash(content)
 
     if stored_hash is None:
@@ -524,7 +529,7 @@ def _extract_integrity_hash(content: bytes) -> tuple[str | None, bytes]:
 
 def _strip_integrity_headers(content: bytes) -> bytes:
     """Remove ALL integrity/signature/signer headers from content."""
-    text = content.decode("utf-8", errors="replace")
+    text = to_lf(content.decode("utf-8", errors="replace"))
     lines = text.split("\n")
     kept = []
     for line in lines:
@@ -745,7 +750,7 @@ def verify_cortex_signature(
             "Ed25519 verification requires 'cryptography' package."
         )
     path = Path(file_path)
-    content = path.read_bytes()
+    content = to_lf_bytes(path.read_bytes())
     text = content.decode("utf-8", errors="replace")
     lines = text.split("\n")
     if len(lines) < 2:
@@ -823,7 +828,7 @@ def secure_write_cortex(
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    content_str = content.decode("utf-8") if isinstance(content, bytes) else content
+    content_str = to_lf(content.decode("utf-8") if isinstance(content, bytes) else content)
 
     # 1. Sign first (signature covers content without headers).
     if sign_with:
@@ -835,8 +840,8 @@ def secure_write_cortex(
     if inject_hash:
         content_str = inject_hash_header(content_str)
 
-    # 3. Atomic write.
-    path.write_text(content_str, encoding="utf-8")
+    # 3. Atomic write (canonical LF bytes; hashes/signatures stay valid cross-OS).
+    write_text_lf(path, content_str)
 
     return {
         "path": str(path),

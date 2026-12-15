@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-12
 ---
 
@@ -25,33 +25,56 @@ You will build an ArqUX workspace from scratch: install the package, initialize 
 
 - Python 3.10+ and ~10 minutes.
 - An MCP client (Claude Desktop in the example; any stdio client works).
-- Linux or macOS — commands verified on Linux (ArqUX 1.0.0 from source; PyPI may still serve 0.9.x).
+- Linux, macOS or Windows — Linux verified with the full suite; Windows and macOS with CI smoke (`arqux init` + portability tests). ArqUX 1.0.0.post2 installs from PyPI; to work on the source code, install from a clone.
 
 ## Step 1 — Install ArqUX
 
+**Linux / macOS** (bash/zsh):
+
 ```bash
-git clone https://github.com/FidelErnesto03/arqux.git
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./arqux
-arqux --version   # 1.0.0
+python -m pip install arqux
+arqux --version
 ```
 
-You will see version `1.0.0` on the last line.
+**Windows** (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install arqux
+arqux --version
+```
+
+In `cmd.exe` activation is `.venv\Scripts\activate.bat`. You will see the
+installed version on the last line. To work on the source code: clone the
+repository and run `python -m pip install ./arqux` inside the checkout.
 
 ## Step 2 — Define your identity and initialize the workspace
+
+**Linux / macOS**:
 
 ```bash
 export ARQUX_AGENT_ID=alfred
 export ARQUX_AGENT_ROLE=governor
-mkdir mi-espacio && cd mi-espacio
+mkdir arqux-workspace && cd arqux-workspace
+arqux init
+```
+
+**Windows** (PowerShell):
+
+```powershell
+$env:ARQUX_AGENT_ID="alfred"
+$env:ARQUX_AGENT_ROLE="governor"
+mkdir arqux-workspace; cd arqux-workspace
 arqux init
 ```
 
 You will see:
 
 ```text
-OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
+OUT-MIN workspace=./.arqux governor=alfred workspace.init ok
 ```
 
 `arqux init` requires `ARQUX_AGENT_ID`; without it, it stops with
@@ -59,14 +82,19 @@ OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
 `arqux project init` requires `ARQUX_AGENT_ROLE=governor`; with the default
 role (`executor`) it returns `PERMISSION_DENIED`.
 
+By convention the workspace is named `arqux-workspace` and lives in your user
+home folder; the tutorial creates it wherever you are. `alfred` is the seeded
+default agent — the Architect's personal assistant; the catalog also ships
+Jarvis, Heimdall and Seshat.
+
 You just created `AGENTS.md` and `.arqux/`:
 
 ```text
-mi-espacio/
+arqux-workspace/
 ├── AGENTS.md
 └── .arqux/
     ├── meta-brain.cortex   # workspace memory + project registry
-    ├── identities/         # 7 role contracts
+    ├── identities/         # catalog: 4 agents + 3 role contracts
     └── skills/
 ```
 
@@ -129,7 +157,7 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 `arqux serve` exposes the governance handlers over stdio. Add the server to your client:
 
 **Claude Desktop** — `claude_desktop_config.json`
-(macOS: `~/Library/Application Support/Claude/` · Linux: `~/.config/Claude/`)
+(macOS: `~/Library/Application Support/Claude/` · Linux: `~/.config/Claude/` · Windows: `%APPDATA%\Claude\`)
 
 ```json
 {
@@ -137,7 +165,7 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
     "arqux": {
       "command": "/absolute/path/to/.venv/bin/arqux",
       "args": ["serve"],
-      "cwd": "/absolute/path/to/mi-espacio",
+      "cwd": "/absolute/path/to/arqux-workspace",
       "env": {
         "ARQUX_AGENT_ID": "alfred",
         "ARQUX_AGENT_ROLE": "governor"
@@ -148,12 +176,15 @@ The blueprint is an 18-section decision document at `.arqux/cycles/CYCLE-01/blue
 ```
 
 Replace both paths with the absolute paths of your installation and
-`mi-espacio`. UI v0.7 ships in the package and is served by default; add
+`arqux-workspace`. On Windows `command` is
+`C:\\path\\to\\.venv\\Scripts\\arqux.exe` and `cwd` uses the Windows absolute
+path (remember to double the backslashes in JSON).
+UI v0.7 ships in the package and is served by default; add
 `"ARQUX_UI_STATIC": "/absolute/path/to/another/build"` only to replace it.
 
-**Any stdio client** must launch `arqux serve` with `cwd` set to `mi-espacio`
-and the identity/role variables in `env`. If you run it by hand from
-`mi-espacio/mi-proyecto`, go back first:
+**Any stdio client** must launch `arqux serve` with `cwd` set to
+`arqux-workspace` and the identity/role variables in `env`. If you run it by
+hand from `arqux-workspace/mi-proyecto`, go back first:
 
 ```bash
 cd .. && arqux serve

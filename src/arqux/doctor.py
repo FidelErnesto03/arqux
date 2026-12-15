@@ -671,7 +671,7 @@ def check_vault(arqux_dir: Path) -> CheckResult:
                 context="project",
             )
         key = key_path()
-        if key.exists():
+        if os.name == "posix" and key.exists():
             mode = key.stat().st_mode & 0o777
             if mode & 0o077:
                 return CheckResult(

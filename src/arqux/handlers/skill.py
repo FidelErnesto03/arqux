@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from ..cortex_out import CortexOUT
+from ..newlines import write_text_lf
 from ..permissions import PermissionContext
 from ..state import cortex_write, crud_add, find_workspace_root, find_write_project_root
 from ..sync import sync_brain
@@ -193,7 +194,7 @@ def _append_ada_to_skill(skill_path: Path, name: str, line: str) -> None:
     else:
         content = content.rstrip("\n") + f"\n\n$4: ADAPTATIONS\n\n{ada_entry}\n"
 
-    skill_path.write_text(content, encoding="utf-8")
+    write_text_lf(skill_path, content)
     from ..integrity import record_governance_write
 
     record_governance_write(skill_path)
@@ -267,7 +268,7 @@ def import_skill(
             code="ALREADY_EXISTS",
         )
 
-    dest.write_text(raw_body, encoding="utf-8")
+    write_text_lf(dest, raw_body)
     from ..integrity import record_governance_write
 
     record_governance_write(dest)
@@ -486,7 +487,7 @@ def evolve_skill(
         target_line.replace('status:"active"', 'status:"applied"'),
         1,
     )
-    skill_path.write_text(updated, encoding="utf-8")
+    write_text_lf(skill_path, updated)
     from ..integrity import record_governance_write
 
     record_governance_write(skill_path)
@@ -654,7 +655,7 @@ def edit_skill(
                 code="NOT_FOUND",
                 hint="Sections use CORTEX format: $0, $1, $2.1, etc.",
             )
-        skill_path.write_text(updated, encoding="utf-8")
+        write_text_lf(skill_path, updated)
         from ..integrity import record_governance_write
 
         record_governance_write(skill_path)
@@ -673,7 +674,7 @@ def edit_skill(
         )
 
     skill_path.parent.mkdir(parents=True, exist_ok=True)
-    skill_path.write_text(raw_body, encoding="utf-8")
+    write_text_lf(skill_path, raw_body)
     from ..integrity import record_governance_write
 
     record_governance_write(skill_path)

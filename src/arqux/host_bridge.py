@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import json
 import os
+import socket
 import socketserver
 import threading
 import time
@@ -25,6 +26,8 @@ from .session_models import (
     SessionMismatch,
     opaque_id,
 )
+
+_UNIX_SOCKETS = hasattr(socket, "AF_UNIX") and hasattr(socketserver, "UnixStreamServer")
 
 
 def host_bridge_socket_path() -> Path:
@@ -164,9 +167,12 @@ class HostBridgeClient:
         self.timeout_s = timeout_s
 
     def request(self, op: str, **payload: Any) -> Any:
+        if not _UNIX_SOCKETS:
+            raise BridgeUnavailable(
+                "host bridge requires Unix domain sockets (AF_UNIX), unavailable on this platform"
+            )
         if not self.path.exists():
             raise BridgeUnavailable(f"host bridge not found: {self.path}")
-        import socket
 
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         client.settimeout(self.timeout_s)
@@ -209,14 +215,21 @@ class HostBridgeClient:
         return self.request("shutdown")
 
 
-class _BridgeServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
-    allow_reuse_address = True
+if _UNIX_SOCKETS:
+    class _BridgeServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+        allow_reuse_address = True
 
-    def __init__(self, path: str, bridge: HostSessionBridge):
-        self.bridge = bridge
-        self.stop_event = threading.Event()
-        super().__init__(path, _BridgeRequestHandler)
+        def __init__(self, path: str, bridge: HostSessionBridge):
+            self.bridge = bridge
+            self.stop_event = threading.Event()
+            super().__init__(path, _BridgeRequestHandler)
+else:  # pragma: no cover - platforms without Unix domain sockets
+    class _BridgeServer:  # type: ignore[no-redef]
+        def __init__(self, path: str, bridge: HostSessionBridge):
+            raise RuntimeError(
+                "host bridge requires Unix domain sockets (AF_UNIX), unavailable on this platform"
+            )
 
 
 class _BridgeRequestHandler(socketserver.StreamRequestHandler):

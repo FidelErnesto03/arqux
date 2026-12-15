@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -74,10 +74,10 @@ La frontera real es la llamada MCP: todo acceso a estado gobernado pasa por un h
 | 5 | Secreto escrito en artefacto | Check pre-escritura | `policy_engine.py: _check_secret_pattern` registrado en `CODE_CHECKS` — detecta patrones de secreto en contenido | `tests/e2e/test_security_controls.py` |
 | 6 | Alteración de `.cortex` en disco | Sello de integridad SHA-256 | `security.py: hash_cortex/inject_hash_header/verify_cortex` — mismatch → `TamperError` | `arqux cortex-verify <file>`; `tests/test_security_cortex.py` |
 | 7 | Repudio de evidencia exportada | Firma Ed25519 del documento | `signing.py` — Ed25519 puro RFC 8032 sin dependencia externa; firma los bytes canónicos excluyendo líneas `SIG:signature`; alteración → `ERR_INVALID_SIGNATURE` | `arqux policy keygen` + `sign <doc> --key <k>` + `verify <doc> --key <k>` |
-| 8 | Colisión de IDs en escritura concurrente | Lock de archivo | `concurrency.py: file_lock()` — `fcntl.flock(LOCK_EX)` cross-process en POSIX, `TimeoutError` a los 10 s | `tests/test_concurrency.py` |
+| 8 | Colisión de IDs en escritura concurrente | Lock de archivo | `concurrency.py: file_lock()` — `fcntl.flock(LOCK_EX)` cross-process en POSIX, `msvcrt.locking(LK_NBLCK/LK_UNLCK)` en Windows, `TimeoutError` a los 10 s | `tests/test_concurrency.py` |
 | 9 | Sobrescritura de journal con base obsoleta | Optimistic locking | `journal.py: push_delta` exige `base_version` == versión actual; rechazo → `ERR_CONFLICT_VERSION` para triaje humano | `tests/test_req_m3.py` |
 | 10 | Fuga de datos privados en export | Gate de privacidad fail-closed | `evidence_export.py: export_bundle` — entradas marcadas `visibility:"private"` no salen del workspace: sin `--redact-private` ni `--allow-raw` → `PermissionError`; `EVD:bundle` registra `redacted`/`raw` | `arqux evidence export --out <f> --redact-private`; `tests/test_req_m3.py` |
-| 11 | Clave de agente legible por terceros | Permisos de store | `security.py: save_agent_secret` fuerza `chmod 0600`; `_load_agent_secret` advierte si el modo es más permisivo | inspección de `.arqux/secrets/` |
+| 11 | Clave de agente legible por terceros | Permisos de store | `security.py: save_agent_secret` fuerza `chmod 0600`; `_load_agent_secret` advierte si el modo es más permisivo (POSIX) | inspección de `.arqux/secrets/` |
 
 ## Fuera de alcance
 
@@ -97,7 +97,8 @@ Declarado, no implícito. Estas amenazas son reales pero **no las cubre ArqUX**:
 | Sello SHA-256 convive con el contenido en el mismo archivo | Quien escribe el archivo recomputa el sello — el sello detecta corrupción y edición casual, no adversario con escritura total | Ed25519 con clave privada fuera del archivo: no-repudio real |
 | Rol por defecto sin enforcement | Sin `ARQUX_STRICT_ROLES=1`, el modelo es legacy (bypass governor) | Exportar la variable en todo despliegue serio |
 | Ventana de replay de 5 minutos | Una invocación capturada es rejugable dentro del skew | Reducir `MAX_CLOCK_SKEW_SECONDS`; NTP en agentes |
-| Lock solo intra-proceso en Windows | `fcntl` no existe en Windows; el fallback es `threading.Lock` | No operar procesos ArqUX concurrentes en Windows |
+| Lock obligatorio por rango de bytes en Windows | Lock nativo Windows vía `msvcrt.locking` sobre 1 byte del sidecar (obligatorio, a diferencia de `flock` advisory); solo afecta a quien abra el `.lock` | Tratar `*.lock` como interno de ArqUX; no abrirlos desde herramientas externas con procesos ArqUX activos |
+| Sin bits de permisos POSIX en Windows | `vault.py` omite el chequeo de modo 0600 y de UID/ownership en Windows (no existe ese modelo); `_load_agent_secret` tampoco puede detectar un modo abierto | Restringir ACL de `.arqux/` y `%USERPROFILE%` a la cuenta del operador |
 | Dependencias transitivas opacas | `pip-audit` limpio sobre directas; el grafo transitivo no está congelado | Auditar periódicamente; fijar lockfile en despliegues |
 | Secreto legible por mismo UID/root | 0600 no protege contra el propio usuario ni privilegiados | Cifrado de disco a nivel OS, shells restringidos |
 

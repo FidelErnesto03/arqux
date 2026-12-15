@@ -5,14 +5,17 @@ Solves ALTO-2 (race condition in ID generation) detected in the
 v2.0 experimental benchmark.
 
 Provides:
-    - `file_lock()` context manager using fcntl.flock (POSIX).
+    - `file_lock()` context manager using OS-native file locking.
     - `next_blueprint_id_safe()` — race-free blueprint ID generation.
     - `next_task_id_safe()` — race-free task ID generation.
     - `next_cycle_id_safe()` — race-free cycle ID generation.
 
 Design:
-    - Uses fcntl.flock(LOCK_EX) on a sidecar `.lock` file.
-    - Falls back to threading.Lock() on non-POSIX systems (Windows).
+    - POSIX: `fcntl.flock(LOCK_EX)` on a sidecar `.lock` file.
+    - Windows: `msvcrt.locking(LK_NBLCK/LK_UNLCK)` on the sidecar `.lock` file,
+      giving real cross-process locking on native Windows.
+    - Last-resort fallback: `threading.Lock()` (in-process only) only when
+      neither OS locking primitive is available.
     - Lock files live at `<dir>/.<name>.lock` (hidden, gitignored).
     - Context manager ensures lock release even on exceptions.
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -34,12 +38,84 @@ try:
 except ImportError:
     _HAS_FCNTL = False
 
-# Fallback per-thread locks for non-POSIX systems.
-# NOTE: This only protects against in-process race conditions, not
-# cross-process. On Windows, true cross-process locking requires
-# msvcrt.locking or win32file — out of scope for v0.4.0.
+try:
+    import msvcrt
+    _HAS_MSVCRT = True
+except ImportError:
+    _HAS_MSVCRT = False
+
+# Fallback per-thread locks when no OS-level locking primitive is available.
 _THREAD_LOCKS: dict[str, threading.Lock] = {}
 _THREAD_LOCKS_GUARD = threading.Lock()
+
+
+@contextmanager
+def _posix_file_lock(
+    lock_path: Path,
+    *,
+    timeout: float,
+    poll_interval: float,
+) -> Generator[IO[bytes], None, None]:
+    """Cross-process lock via fcntl.flock on the sidecar file."""
+    fh = lock_path.open("a+b")
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except (BlockingIOError, OSError):
+            if time.monotonic() >= deadline:
+                fh.close()
+                raise TimeoutError(
+                    f"could not acquire lock {lock_path} within {timeout}s"
+                )
+            time.sleep(poll_interval)
+    try:
+        yield fh
+    finally:
+        with suppress(OSError):
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        fh.close()
+
+
+@contextmanager
+def _windows_file_lock(
+    lock_path: Path,
+    *,
+    timeout: float,
+    poll_interval: float,
+) -> Generator[IO[bytes], None, None]:
+    """Cross-process lock via msvcrt.locking on the sidecar file.
+
+    ``msvcrt.locking`` locks ``nbytes`` starting at the current file offset
+    and requires a non-empty range, so the sidecar is seeded with one byte and
+    every lock/unlock call re-seeks to offset 0.
+    """
+    fh = lock_path.open("a+b")
+    fh.seek(0, 2)
+    if fh.tell() == 0:
+        fh.write(b"\0")
+        fh.flush()
+    deadline = time.monotonic() + timeout
+    while True:
+        fh.seek(0)
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                fh.close()
+                raise TimeoutError(
+                    f"could not acquire lock {lock_path} within {timeout}s"
+                )
+            time.sleep(poll_interval)
+    try:
+        yield fh
+    finally:
+        with suppress(OSError):
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        fh.close()
 
 
 @contextmanager
@@ -51,16 +127,17 @@ def file_lock(
 ) -> Generator[IO[bytes] | None, None, None]:
     """Acquire an exclusive file lock.
 
-    On POSIX systems, uses fcntl.flock(LOCK_EX) on a sidecar file.
-    On non-POSIX, falls back to threading.Lock (in-process only).
+    On POSIX uses ``fcntl.flock``; on Windows uses ``msvcrt.locking``. Both
+    operate on a sidecar lock file, so the protected artifact is not touched.
+    Falls back to a per-thread lock only when neither OS primitive exists.
 
     Args:
         lock_path: Path to the lock file (created if it doesn't exist).
         timeout: Maximum seconds to wait for the lock.
-        poll_interval: Sleep duration between lock attempts (fallback mode).
+        poll_interval: Sleep duration between lock attempts.
 
     Yields:
-        File handle (POSIX) or None (fallback).
+        File handle (POSIX/Windows) or None (last-resort thread fallback).
 
     Raises:
         TimeoutError: If lock cannot be acquired within `timeout` seconds.
@@ -72,27 +149,11 @@ def file_lock(
     lock_key = str(lock_path.resolve())
 
     if _HAS_FCNTL:
-        # POSIX: use fcntl.flock for cross-process locking.
-        import time as _time
-        fh = lock_path.open("a+b")
-        deadline = _time.monotonic() + timeout
-        while True:
-            try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except (BlockingIOError, OSError):
-                if _time.monotonic() >= deadline:
-                    fh.close()
-                    raise TimeoutError(
-                        f"could not acquire lock {lock_path} within {timeout}s"
-                    )
-                _time.sleep(poll_interval)
-        try:
+        with _posix_file_lock(lock_path, timeout=timeout, poll_interval=poll_interval) as fh:
             yield fh
-        finally:
-            with suppress(OSError):
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-            fh.close()
+    elif _HAS_MSVCRT:
+        with _windows_file_lock(lock_path, timeout=timeout, poll_interval=poll_interval) as fh:
+            yield fh
     else:
         # Fallback: threading.Lock (in-process only).
         with _THREAD_LOCKS_GUARD:

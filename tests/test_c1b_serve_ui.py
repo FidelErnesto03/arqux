@@ -7,6 +7,7 @@ equivalence, no mutations (403), isolation, lifecycle, bootstrap token.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -349,7 +350,8 @@ def test_bootstrap_token_stable_across_restart(tmp_path, monkeypatch):
     token_file = ws / ".arqux" / "serve.token"
     assert token_file.is_file()
     # owner-only perms
-    assert oct(token_file.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":
+        assert oct(token_file.stat().st_mode & 0o777) == "0o600"
     # second call reuses the same credential
     assert _workspace_token(ws) == t1
     assert len(t1) >= 24
@@ -866,7 +868,8 @@ def test_portal_state_file_is_owner_only(tmp_path, monkeypatch):
     )
     assert code == 200
     state_file = ws / ".arqux" / "portal-state.json"
-    assert state_file.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert state_file.stat().st_mode & 0o777 == 0o600
 
 
 def test_portal_state_accepts_real_payload_size(tmp_path, monkeypatch):

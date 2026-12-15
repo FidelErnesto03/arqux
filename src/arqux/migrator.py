@@ -29,6 +29,7 @@ from .formats import (
     _read_arqux_from_ast,
     render_arqux_section,
 )
+from .newlines import write_text_lf
 
 # ARQX pipe-table declaration line to inject if missing.
 _ARQX_PIPE_LINE = "# ARQX   | artifact   | attrs      | B | Semantic       | ArqUX artifact metadata"
@@ -150,7 +151,7 @@ def migrate_file(
         if ensured != content:
             from .security import seal_cortex_text
 
-            p.write_text(seal_cortex_text(ensured), encoding="utf-8")
+            write_text_lf(p, seal_cortex_text(ensured))
             _record_governed(p)
             logger.info("migrate_file: %s — ensured ARQX glossary declaration", p)
             return True
@@ -189,7 +190,7 @@ def migrate_file(
 
     from .security import seal_cortex_text
 
-    p.write_text(seal_cortex_text(new_content), encoding="utf-8")
+    write_text_lf(p, seal_cortex_text(new_content))
     _record_governed(p)
     logger.info("migrate_file: injected ARQX:artifact into %s (level=%d, name=%s)", p, level, name)
     return True

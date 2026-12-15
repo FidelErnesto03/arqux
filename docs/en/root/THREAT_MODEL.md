@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -76,10 +76,10 @@ The real boundary is the MCP call: every access to governed state goes through a
 | 5 | Secret written into an artifact | Pre-write check | `policy_engine.py: _check_secret_pattern` registered in `CODE_CHECKS` — detects secret patterns in content | `tests/e2e/test_security_controls.py` |
 | 6 | `.cortex` tampering on disk | SHA-256 integrity seal | `security.py: hash_cortex/inject_hash_header/verify_cortex` — mismatch → `TamperError` | `arqux cortex-verify <file>`; `tests/test_security_cortex.py` |
 | 7 | Exported-evidence repudiation | Ed25519 document signature | `signing.py` — pure RFC 8032 Ed25519, no external dependency; signs canonical bytes excluding `SIG:signature` lines; tampering → `ERR_INVALID_SIGNATURE` | `arqux policy keygen` + `sign <doc> --key <k>` + `verify <doc> --key <k>` |
-| 8 | ID collision under concurrent writes | File lock | `concurrency.py: file_lock()` — cross-process `fcntl.flock(LOCK_EX)` on POSIX, `TimeoutError` after 10 s | `tests/test_concurrency.py` |
+| 8 | ID collision under concurrent writes | File lock | `concurrency.py: file_lock()` — cross-process `fcntl.flock(LOCK_EX)` on POSIX, `msvcrt.locking(LK_NBLCK/LK_UNLCK)` on Windows, `TimeoutError` after 10 s | `tests/test_concurrency.py` |
 | 9 | Journal overwrite with stale base | Optimistic locking | `journal.py: push_delta` requires `base_version` == current version; rejection → `ERR_CONFLICT_VERSION` for human triage | `tests/test_req_m3.py` |
 | 10 | Private-data leak in export | Fail-closed privacy gate | `evidence_export.py: export_bundle` — entries marked `visibility:"private"` never leave the workspace: without `--redact-private` or `--allow-raw` → `PermissionError`; `EVD:bundle` records `redacted`/`raw` | `arqux evidence export --out <f> --redact-private`; `tests/test_req_m3.py` |
-| 11 | Agent key readable by third parties | Store permissions | `security.py: save_agent_secret` forces `chmod 0600`; `_load_agent_secret` warns if the mode is more permissive | inspect `.arqux/secrets/` |
+| 11 | Agent key readable by third parties | Store permissions | `security.py: save_agent_secret` forces `chmod 0600`; `_load_agent_secret` warns if the mode is more permissive (POSIX) | inspect `.arqux/secrets/` |
 
 ## Out of scope
 
@@ -99,7 +99,8 @@ Declared, not implicit. These threats are real but **ArqUX does not cover them**
 | SHA-256 seal coexists with content in the same file | Whoever writes the file recomputes the seal — the seal detects corruption and casual edits, not an adversary with full write access | Ed25519 with private key outside the file: real non-repudiation |
 | Default role without enforcement | Without `ARQUX_STRICT_ROLES=1`, the model is legacy (governor bypass) | Export the variable in every serious deployment |
 | 5-minute replay window | A captured invocation is replayable within the skew | Reduce `MAX_CLOCK_SKEW_SECONDS`; NTP on agents |
-| Lock is intra-process only on Windows | `fcntl` does not exist on Windows; the fallback is `threading.Lock` | Do not run concurrent ArqUX processes on Windows |
+| Mandatory byte-range lock on Windows | Native Windows locking via `msvcrt.locking` on 1 byte of the sidecar (mandatory, unlike advisory `flock`); only affects whoever opens the `.lock` | Treat `*.lock` as internal to ArqUX; do not open them from external tools while ArqUX processes run |
+| No POSIX permission bits on Windows | `vault.py` skips 0600 mode and UID/ownership checks on Windows (that model does not exist); `_load_agent_secret` likewise cannot detect an open mode | Restrict ACLs on `.arqux/` and `%USERPROFILE%` to the operator account |
 | Opaque transitive dependencies | `pip-audit` clean on direct deps; the transitive graph is not frozen | Audit periodically; pin a lockfile in deployments |
 | Secret readable by same UID/root | 0600 does not protect against the user itself or privileged processes | OS-level disk encryption, restricted shells |
 

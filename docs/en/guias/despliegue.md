@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -35,20 +35,23 @@ Modes accumulate: a typical team deploys standalone + MCP + harness projection.
 
 Common prerequisites (all three modes):
 
-- Python ≥ 3.11
-- `pip install arqux` — installs the published PyPI line (as of this guide, **0.9.0**; this repo's 1.0.0 is not yet on PyPI). To deploy 1.0.0 today: `pip install -e .` from the repo.
+- Python ≥ 3.10
+- `pip install arqux` — installs the latest published PyPI version (1.0.0 line). To deploy the repo tree: `pip install -e .`.
 
 Runtime dependencies (declared in `pyproject.toml`):
 
-- `mcp>=1.0.0,<2` — MCP server (deliberate pin: `server.py` uses the lowlevel API)
+- `mcp>=1.30.0,<2` — MCP server (deliberate pin: `server.py` uses the lowlevel API; 1.30.0 floor for GHSAs)
 - `codec-cortex>=1.0,<1.1` — CORTEX/HCORTEX codec (1.0.x line, boundary pin)
 - `jsonschema>=4.20`, `click>=8.1.0`, `rich>=13.0.0`
 
 Optional extras:
 
 - `pip install "arqux[crypto]"` — `cryptography>=41` only for the legacy `arqux.security` API. `arqux policy sign/verify` uses pure-Python Ed25519 and does **not** need it.
-- `pip install "arqux[voice]"` — local voice pipeline (faster-whisper + Piper/Kokoro + Silero VAD). Not required for governance.
+- `pip install "arqux[comms]"` — cross-platform Telegram extension (Linux/macOS/Windows).
+- `pip install "arqux[voice]"` — local voice pipeline (faster-whisper + Piper/Kokoro + Silero VAD) with PipeWire capture/playback: **Linux only** for now. Not required for governance.
 - `pip install "arqux[dev]"` — development toolchain (pytest, ruff, mypy, pre-commit).
+
+The core works the same on Linux, macOS and Windows (OS-native lock layers: `fcntl.flock` on POSIX, `msvcrt.locking` on Windows; canonical LF text files).
 
 ## Deployment by mode
 
@@ -74,7 +77,10 @@ Register the server in the MCP client (same pattern everywhere):
 {"mcpServers": {"arqux": {"command": "arqux", "args": ["serve"], "cwd": "/path/to/workspace"}}}
 ```
 
-A `tools/list` must return all registered handlers. If the agent identifies itself, export `ARQUX_AGENT_ID` (see env table) before launching the client.
+On Windows use the absolute executable path (`.venv\Scripts\arqux.exe`) and an
+absolute Windows `cwd`. A `tools/list` must return all registered handlers. If
+the agent identifies itself, export `ARQUX_AGENT_ID` (see env table) before
+launching the client.
 
 ### 3. Shared multi-harness
 
@@ -119,18 +125,19 @@ The journal (`journal.cortex`) is the workspace's append-only evidence. There is
 
 ## Hardening
 
-Minimum production checklist:
+Minimum production checklist (POSIX/macOS permissions; on Windows use profile ACLs via `icacls`):
 
-- [ ] `.arqux/keys/` (if signing material exists): `chmod 700`, keys `chmod 600`
+- [ ] `.arqux/keys/` (if signing material exists): `chmod 700`, keys `chmod 600` (POSIX)
 - [ ] `ARQUX_AGENT_SECRET` in a secrets manager — **never** in the repo or `AGENTS.md`
 - [ ] `.gitignore`: `.arqux/keys/`, `*.secret`, venvs; the rest of `.arqux/` **is** versioned (it is the evidence)
 - [ ] `ARQUX_STRICT_ROLES=1` and `ARQUX_STRICT_SECURITY=1` in multi-agent environments
 - [ ] Journal backup: it is a flat file — include `.arqux/journal.cortex` in the repo backup
 - [ ] Dependency pinning in production (`codec-cortex>=1.0,<1.1` already bounded)
+- [ ] Windows: restrict `.arqux/` and `%USERPROFILE%` ACLs to the operator account (`icacls <path> /inheritance:r /grant:r "%USERNAME%":F`)
 
-## Optional filesystem protection (C4)
+## Optional filesystem protection (C4 — POSIX/macOS)
 
-ArqUX does not require it and it does not replace C2. It is a deployment option that separates the agent identity from the MCP process identity: `.arqux/` is writable only by the user running the handlers.
+ArqUX does not require it and it does not replace C2. It is a deployment option that separates the agent identity from the MCP process identity: `.arqux/` is writable only by the user running the handlers. It applies to POSIX hosts (Linux/macOS); on Windows the equivalent is separate accounts plus explicit ACLs.
 
 1. Create a service user for the MCP process (`arqux-mcp`), different from the agent user.
 2. `chown -R arqux-mcp:arqux-gov .arqux/` and `chmod -R u+rwX,g+rX,o-rwx .arqux/`.

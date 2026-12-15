@@ -54,6 +54,10 @@ class VoiceDaemonClient:
 
     def request(self, op: str, timeout: float | None = None,
                 **args: Any) -> Any:
+        if not hasattr(socket, "AF_UNIX"):
+            raise DaemonUnavailable(
+                "arqux-voice daemon requires Unix domain sockets (AF_UNIX), unavailable on this platform"
+            )
         if not self.path.exists():
             raise DaemonUnavailable(f"socket not found: {self.path}")
         request = json.dumps({"op": op, "args": args}, ensure_ascii=False)

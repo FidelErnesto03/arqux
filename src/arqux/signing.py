@@ -135,8 +135,10 @@ def generate_keypair(key_path: Path) -> dict:
     seed = os.urandom(32)
     pub = public_key(seed)
     key_path.parent.mkdir(parents=True, exist_ok=True)
-    key_path.write_text(
-        f"seed:{seed.hex()}\npublic:{pub.hex()}\n", encoding="utf-8"
+    from .newlines import write_text_lf
+
+    write_text_lf(
+        key_path, f"seed:{seed.hex()}\npublic:{pub.hex()}\n"
     )
     key_path.chmod(0o600)
     return {"key_id": pub.hex()[:16], "public": pub.hex()}
@@ -160,6 +162,9 @@ def canonical_signed_text(text: str) -> bytes:
     a transport envelope added after signing (BLP-002).
     """
     text = re.sub(r"(?m)^# \$INTEGRITY:.*\n?", "", text)
+    from .newlines import to_lf
+
+    text = to_lf(text)
     return (_SIG_LINE_RX.sub("", text).rstrip("\n") + "\n").encode("utf-8")
 
 
@@ -192,8 +197,9 @@ def sign_document(path: Path, key_path: Path) -> dict:
         f'SIG:signature{{algo:"ed25519", key_id:"{pub.hex()[:16]}", '
         f'payload_sha256:"{digest}", sig:"{sig}"}}'
     )
-    path.write_text(base_text.rstrip("\n") + "\n\n" + sig_line + "\n",
-                    encoding="utf-8")
+    path.write_bytes(
+        (base_text.rstrip("\n") + "\n\n" + sig_line + "\n").encode("utf-8")
+    )
     from .security import seal_cortex_file
 
     seal_cortex_file(path)

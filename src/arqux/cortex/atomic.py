@@ -206,7 +206,7 @@ def _replace_file(path: str, text: str, bytes_to_write: int, *, keep_backup: boo
 
     # Write tmp file content with fsync for crash-consistency (OBS-008)
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())

@@ -17,7 +17,7 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.0.0.post1-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.0.post2-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
@@ -35,16 +35,18 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 > ArqUX es un framework de código abierto para quienes gestionan proyectos de
 > software con agentes de IA — las decisiones, el historial de tareas y la
-> evidencia quedan en tu workspace local. Incluye CLI y servidor MCP.
+> evidencia quedan en tu workspace local. Incluye CLI y servidor MCP, con el
+> núcleo funcionando igual en Linux, macOS y Windows.
 
 ```bash
 pip install arqux
-arqux --version            # → arqux 1.0.0.post1
+arqux --version            # → arqux 1.0.0.post2
 ```
 
 **Pruébalo:** [el caso ilustrativo](https://arqux.ai/es/caso/) — un ejercicio
 de relevo entre dos sesiones, reproducible sin cuentas ni modelos de pago.
 **Actualizas desde 0.9.x:** [guía de actualización](./docs/es/guias/actualizar-a-1-0.md).
+**Actualizas desde 1.0.0:** `pip install -U arqux`.
 
 **Límite honesto:** el portal de consulta es local y de solo lectura
 (loopback) — no es un servicio multi-usuario.
@@ -72,6 +74,8 @@ arqux init          # workspace gobernado
 arqux ui            # portal local incluido (UI v0.7)
 ```
 
+En Windows PowerShell: `$env:ARQUX_AGENT_ID="alfred"; $env:ARQUX_AGENT_ROLE="governor"`.
+
 Las operaciones gobernadas requieren un actor con nombre. `arqux init` exige
 `ARQUX_AGENT_ID`; sin rol, el primer actor se promueve a gobernador. `arqux
 project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
@@ -79,7 +83,7 @@ project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **141** handlers | **7** contratos | **57** lecturas | **3407** outcomes |
+| **141** handlers | **7** contratos | **57** lecturas | **3413** tests |
 
 ## Elige tu entrada
 
@@ -234,25 +238,49 @@ sequenceDiagram
 
 ### 1. Instala
 
-Requisitos: **Python 3.10+**; Linux verificado, macOS y Windows soportados por
-diseño (sin runner en CI). Empieza en una carpeta vacía.
+Requisitos: **Python 3.10+**; Linux (suite completa en CI), Windows y macOS
+(smoke de CI con `arqux init` + tests de portabilidad). Empieza en una carpeta
+vacía.
+
+**Linux / macOS** (bash/zsh):
 
 ```bash
-git clone https://github.com/FidelErnesto03/arqux.git
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./arqux
-arqux --version   # 1.0.0
+python -m pip install arqux
+arqux --version
 ```
 
-Extensiones opcionales: `arqux[comms]` y `arqux[voice]` (voz requiere
-`faster_whisper`; sus tests se omiten si no está).
+**Windows** (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install arqux
+arqux --version
+```
+
+En `cmd.exe` la activación es `.venv\Scripts\activate.bat`. Para trabajar
+sobre el código fuente: clona el repositorio y ejecuta `python -m pip install ./arqux`
+(o `python -m pip install -e ".[dev]"`) dentro de la copia.
+
+Extensiones opcionales: `arqux[comms]` (multiplataforma) y `arqux[voice]`
+(requiere Linux con PipeWire y modelos locales; sus tests se omiten si no está).
 
 ### 2. Define tu identidad
+
+**Linux / macOS** (bash/zsh):
 
 ```bash
 export ARQUX_AGENT_ID=alfred
 export ARQUX_AGENT_ROLE=governor
+```
+
+**Windows** (PowerShell):
+
+```powershell
+$env:ARQUX_AGENT_ID="alfred"
+$env:ARQUX_AGENT_ROLE="governor"
 ```
 
 Las operaciones gobernadas requieren un actor con nombre. `arqux init` exige
@@ -263,7 +291,7 @@ Las operaciones gobernadas requieren un actor con nombre. `arqux init` exige
 ### 3. Inicializa el espacio de trabajo
 
 ```bash
-mkdir mi-espacio && cd mi-espacio
+mkdir arqux-workspace && cd arqux-workspace
 arqux init
 ```
 
@@ -314,7 +342,7 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
     "arqux": {
       "command": "/ruta/absoluta/.venv/bin/arqux",
       "args": ["serve"],
-      "cwd": "/ruta/a/mi-espacio",
+      "cwd": "/ruta/a/arqux-workspace",
       "env": {
         "ARQUX_AGENT_ID": "alfred",
         "ARQUX_AGENT_ROLE": "governor"
@@ -325,9 +353,10 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
 ```
 
 El cliente debe arrancar `arqux serve` con `cwd` en el workspace y las variables
-de identidad y rol en `env`; el binario debe ser una ruta absoluta. El portal se
-sirve desde la UI v0.7 incluida; `ARQUX_UI_STATIC` solo hace falta si usas otro
-build. Ábrelo con `arqux ui` o con `arqux://portal`.
+de identidad y rol en `env`; el binario debe ser una ruta absoluta. En Windows el
+comando es `.venv\Scripts\arqux.exe` (y `cwd` una ruta absoluta de Windows). El
+portal se sirve desde la UI v0.7 incluida; `ARQUX_UI_STATIC` solo hace falta si
+usas otro build. Ábrelo con `arqux ui` o con `arqux://portal`.
 
 ## MCP
 
@@ -429,7 +458,7 @@ cadena Rust → Go → Python → Node.
 
 | Calidad | Seguridad |
 |---|---|
-| **3407 outcomes Python + 63 JS** (dogfooding: **3405 pasan + 2 omitidos**; CI añade skips de voz/integración; 2 módulos de voz se omiten al importar) — [informe de la versión](https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-1.0.0-READINESS.md) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| **3413 tests Python** (suite completa en CI Linux; smoke de portabilidad + `arqux init` en Windows y macOS) + **63 JS** en el portal — [notas 1.0.0.post2](https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-NOTES-1.0.0.md) | Loopback, token 0600 y cookie `SameSite=Strict` |
 | CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
 | E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |

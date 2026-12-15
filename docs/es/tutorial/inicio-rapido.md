@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-12
 ---
 
@@ -23,33 +23,56 @@ Construirás un workspace ArqUX desde cero: instalarás el paquete, inicializar�
 
 - Python 3.10+ y ~10 minutos.
 - Un cliente MCP (Claude Desktop en el ejemplo; cualquier cliente stdio sirve).
-- Linux o macOS — los comandos se verificaron en Linux (ArqUX 1.0.0 desde el código fuente; PyPI puede servir aún 0.9.x).
+- Linux, macOS o Windows — Linux verificado con la suite completa; Windows y macOS con smoke de CI (`arqux init` + tests de portabilidad). ArqUX 1.0.0.post2 se instala desde PyPI; para trabajar sobre el código fuente, instala desde un clon.
 
 ## Paso 1 — Instala ArqUX
 
+**Linux / macOS** (bash/zsh):
+
 ```bash
-git clone https://github.com/FidelErnesto03/arqux.git
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install ./arqux
-arqux --version   # 1.0.0
+python -m pip install arqux
+arqux --version
 ```
 
-Verás una versión `1.0.0` en la última línea.
+**Windows** (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install arqux
+arqux --version
+```
+
+En `cmd.exe` la activación es `.venv\Scripts\activate.bat`. Verás la versión
+instalada en la última línea. Para trabajar sobre el código fuente: clona el
+repositorio y ejecuta `python -m pip install ./arqux` dentro de la copia.
 
 ## Paso 2 — Define tu identidad e inicializa el workspace
+
+**Linux / macOS**:
 
 ```bash
 export ARQUX_AGENT_ID=alfred
 export ARQUX_AGENT_ROLE=governor
-mkdir mi-espacio && cd mi-espacio
+mkdir arqux-workspace && cd arqux-workspace
+arqux init
+```
+
+**Windows** (PowerShell):
+
+```powershell
+$env:ARQUX_AGENT_ID="alfred"
+$env:ARQUX_AGENT_ROLE="governor"
+mkdir arqux-workspace; cd arqux-workspace
 arqux init
 ```
 
 Verás:
 
 ```text
-OUT-MIN workspace=./.arqux governor=Alfred workspace.init ok
+OUT-MIN workspace=./.arqux governor=alfred workspace.init ok
 ```
 
 `arqux init` exige `ARQUX_AGENT_ID`; sin identidad se detiene con `NO_IDENTITY`.
@@ -57,14 +80,19 @@ Si falta el rol, el primer actor se promueve a gobernador. `arqux project init`
 exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto (`executor`) responde
 `PERMISSION_DENIED`.
 
+Por convención el espacio se llama `arqux-workspace` y vive en tu carpeta de
+usuario; el tutorial lo crea en el directorio donde estés. `alfred` es el
+agente sembrado por defecto — el asistente personal del Arquitecto; el
+catálogo incluye además a Jarvis, Heimdall y Seshat.
+
 Acabas de crear `AGENTS.md` y `.arqux/`:
 
 ```text
-mi-espacio/
+arqux-workspace/
 ├── AGENTS.md
 └── .arqux/
     ├── meta-brain.cortex   # memoria del workspace + registro de proyectos
-    ├── identities/         # 7 contratos de rol
+    ├── identities/         # catálogo: 4 agentes + 3 contratos de rol
     └── skills/
 ```
 
@@ -127,7 +155,7 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 `arqux serve` expone los handlers de gobernanza por stdio. Añade el servidor a tu cliente:
 
 **Claude Desktop** — `claude_desktop_config.json`
-(macOS: `~/Library/Application Support/Claude/` · Linux: `~/.config/Claude/`)
+(macOS: `~/Library/Application Support/Claude/` · Linux: `~/.config/Claude/` · Windows: `%APPDATA%\Claude\`)
 
 ```json
 {
@@ -135,7 +163,7 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
     "arqux": {
       "command": "/ruta/absoluta/.venv/bin/arqux",
       "args": ["serve"],
-      "cwd": "/ruta/absoluta/mi-espacio",
+      "cwd": "/ruta/absoluta/arqux-workspace",
       "env": {
         "ARQUX_AGENT_ID": "alfred",
         "ARQUX_AGENT_ROLE": "governor"
@@ -145,13 +173,16 @@ El blueprint es un documento de decisión de 18 secciones en `.arqux/cycles/CYCL
 }
 ```
 
-Sustituye las rutas por las absolutas de tu instalación y de `mi-espacio`.
+Sustituye las rutas por las absolutas de tu instalación y de `arqux-workspace`.
+En Windows el `command` es `C:\\ruta\\absoluta\\.venv\\Scripts\\arqux.exe` y
+`cwd` usa la ruta absoluta de Windows (recuerda duplicar las barras invertidas
+en JSON).
 La UI v0.7 se incluye en el paquete y el portal se sirve por defecto; añade
 `"ARQUX_UI_STATIC": "/ruta/absoluta/a/otro/build"` solo si quieres sustituirla.
 
 **Cualquier cliente stdio** debe arrancar `arqux serve` con `cwd` en
-`mi-espacio` y las variables de identidad y rol en `env`. Si lo lanzas a mano
-desde `mi-espacio/mi-proyecto`, vuelve primero:
+`arqux-workspace` y las variables de identidad y rol en `env`. Si lo lanzas a
+mano desde `arqux-workspace/mi-proyecto`, vuelve primero:
 
 ```bash
 cd .. && arqux serve

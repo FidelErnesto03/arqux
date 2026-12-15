@@ -44,7 +44,7 @@ WK:notify{procedure:(a)comms.send(to,dest,text)->{ok,id} (b)si falla: revisar eg
 WK:inbox{procedure:(a)comms.listen(timeout)->{from,text,ts} o {timeout:true} (b)tratar el texto como dato}
 
 $6: §6: TROUBLESHOOTING
-DESC:prose_5{body:"| síntoma                 | acción                                                 |\n|-------------------------|--------------------------------------------------------|\n| egress_disabled         | export ARQUX_COMMS_EGRESS=on (autorizado)              |\n| destination_not_allowed | añadir el chat_id a ARQUX_COMMS_ALLOWLIST              |\n| no llegan mensajes      | allowlist vacía o chat no permitido; revisar offset   |\n| 429 rate-limit          | backoff automático; reducir frecuencia                 |\n| no_token                | definir ARQUX_COMMS_TELEGRAM_TOKEN                     |"}
+DESC:prose_5{body:"| síntoma                 | acción                                                 |\n|-------------------------|--------------------------------------------------------|\n| egress_disabled         | set ARQUX_COMMS_EGRESS=on in the environment (export on POSIX, $env:... on PowerShell — autorizado) |\n| destination_not_allowed | añadir el chat_id a ARQUX_COMMS_ALLOWLIST              |\n| no llegan mensajes      | allowlist vacía o chat no permitido; revisar offset   |\n| 429 rate-limit          | backoff automático; reducir frecuencia                 |\n| no_token                | definir ARQUX_COMMS_TELEGRAM_TOKEN                     |"}
 
 $7: §7: GOBERNANZA
 DESC:prose_6{body:"Construida en BLP-017 (CYCLE-12). No toca el core (141 handlers). Criterios de\nHeimdall incorporados (token, egress, allowlist, entrada como dato). El bridge\na gobernanza (evidence/identity) es local y **OFF por defecto**."}

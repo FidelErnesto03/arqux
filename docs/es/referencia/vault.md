@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-10
 ---
 
@@ -71,6 +71,10 @@ Devuelve `agent`, `project`, `scope`, `session`, `execution` y una línea
 export ARQUX_AGENT_ID=... ARQUX_EXECUTION_KEY=exec-...
 arqux vault exec --path . --only JENKINS_ -- jenkins-cli build ARTVERT/job
 ```
+
+En Windows PowerShell el binding se aplica con
+`$env:ARQUX_AGENT_ID="..."; $env:ARQUX_EXECUTION_KEY="exec-..."`; el campo
+`shell` que devuelve `secret.exec_env` ya viene en la sintaxis del OS activo.
 
 El handler exige que el contexto `exec-<clave>-<digest>.cortex` exista y que
 agente y proyecto coincidan; si no, falla con `VAULT_IDENTITY_REQUIRED` o

@@ -8,13 +8,14 @@ reads brain ``$8`` via ``core.learning._identity_elevate``.
 """
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import re
 from collections.abc import Callable
 from pathlib import Path
 
+from ...concurrency import reentrant_file_lock
 from ...constants import W003_LEARNING_DEBT_BEHAVIORAL
+from ...newlines import write_text_lf
 from ._common import logger
 from ._models import (
     _LNG_RE,
@@ -25,6 +26,11 @@ from ._models import (
     _now_epoch,
     _parse_lng_attrs,
 )
+
+
+def _lock_path(path: Path) -> Path:
+    return path.with_name(path.name + ".lock")
+
 
 # --- LessonStore (Nivel 0 behavioral container) ------------------------------
 
@@ -44,8 +50,9 @@ class LessonStore:
     (Rule 3 — Acumulación Append-Only). Only the Governor can mark lessons
     as ``elevated`` or ``discarded`` via ``elevate()``.
 
-    The store uses a file-lock (``fcntl``) to guarantee integrity under
-    concurrent capture from multiple agent instances (R-03 mitigation).
+    The store uses the shared sidecar file-lock (``arqux.concurrency``) to
+    guarantee integrity under concurrent capture from multiple agent instances
+    (R-03 mitigation), applying the same OS-native locking on POSIX and Windows.
 
     Hook contracts (BLP-038 §8):
         - ``on_capture(lesson)`` — invoked after a lesson is appended.
@@ -129,7 +136,7 @@ class LessonStore:
             ],
         }
         cortex_text = write_cortex_from_json(doc)
-        self.path.write_text(cortex_text, encoding="utf-8")
+        write_text_lf(self.path, cortex_text)
         from ...integrity import record_governance_write
 
         record_governance_write(self.path)
@@ -178,23 +185,19 @@ class LessonStore:
                 previous_sha = hashlib.sha256(self.path.read_bytes()).hexdigest()
             except OSError:
                 previous_sha = None
-        with self.path.open("a+", encoding="utf-8") as fh:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            try:
-                # Re-append glossary marker if file is empty.
-                content = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
-                if not content.strip():
-                    fh.write("$1: LESSONS\n")
-                # Write the LNG line + body.
-                fh.write("\n")
-                fh.write(lesson.to_sigil() + "\n")
-                fh.write(f'- context: "{context}"\n')
-                fh.write(f'- pattern: "{pattern}"\n')
-                if evidence_ref:
-                    fh.write(f'- evidence_ref: "{evidence_ref}"\n')
-                fh.flush()
-            finally:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        with reentrant_file_lock(_lock_path(self.path)), self.path.open("a+", encoding="utf-8") as fh:
+            # Re-append glossary marker if file is empty.
+            content = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+            if not content.strip():
+                fh.write("$1: LESSONS\n")
+            # Write the LNG line + body.
+            fh.write("\n")
+            fh.write(lesson.to_sigil() + "\n")
+            fh.write(f'- context: "{context}"\n')
+            fh.write(f'- pattern: "{pattern}"\n')
+            if evidence_ref:
+                fh.write(f'- evidence_ref: "{evidence_ref}"\n')
+            fh.flush()
 
         record_governance_write(self.path, previous_sha256=previous_sha)
         self._fire("on_capture", lesson)
@@ -328,7 +331,7 @@ class LessonStore:
             return f"LNG:{name}{{{new_attrs}}}"
 
         new_text = _LNG_RE.sub(_replace, text)
-        self.path.write_text(new_text, encoding="utf-8")
+        write_text_lf(self.path, new_text)
         from ...integrity import record_governance_write
 
         record_governance_write(self.path)
@@ -424,16 +427,12 @@ class LessonStore:
             )
             # Append (without re-firing on_capture, since this is migration).
             self.ensure_container()
-            with self.path.open("a", encoding="utf-8") as fh:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-                try:
-                    fh.write("\n")
-                    fh.write(lesson.to_sigil() + "\n")
-                    fh.write(f'- context: "{lesson.context}"\n')
-                    fh.write(f'- pattern: "{lesson.pattern}"\n')
-                    fh.flush()
-                finally:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            with reentrant_file_lock(_lock_path(self.path)), self.path.open("a", encoding="utf-8") as fh:
+                fh.write("\n")
+                fh.write(lesson.to_sigil() + "\n")
+                fh.write(f'- context: "{lesson.context}"\n')
+                fh.write(f'- pattern: "{lesson.pattern}"\n')
+                fh.flush()
             migrated.append(lesson)
         return migrated
 

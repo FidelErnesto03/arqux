@@ -1,8 +1,8 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.0.post1
-verified: 2026-12-14
+version: 1.0.0.post2
+verified: 2026-12-15
 ---
 
 <!-- DOC-BRAND -->
@@ -14,35 +14,72 @@ verified: 2026-12-14
 </p>
 <!-- /DOC-BRAND -->
 
-# ArqUX 1.0.0
+# ArqUX 1.0.0.post2
 
-> **ES** · Primera versión estable. Framework de gobernanza local para un
-> operador individual que coordina varios agentes: 141 handlers MCP en 21
-> dominios, evidencia sellada con SHA-256, política de escritura en todas
-> las rutas gobernadas y portal de consulta local.
+> **ES** · Post-release de **paridad multiplataforma**: el núcleo de ArqUX
+> funciona igual en Linux, macOS y Windows — locking OS-native, integridad y
+> firma con LF canónico, `arqux init` y gobernanza verificados por smoke en CI
+> (Linux suite completa; Windows y macOS smoke). 141 handlers MCP sin cambios.
 >
-> **EN** · First stable release. A local governance framework for a single
-> operator coordinating several agents: 141 MCP handlers across 21 domains,
-> SHA-256-sealed evidence, write policy on every governed path, and a
-> local read-only portal.
+> **EN** · **Cross-platform parity** patch release: the ArqUX core behaves the
+> same on Linux, macOS and Windows — OS-native locking, integrity and signature
+> over canonical LF, `arqux init` and governance verified by CI smoke (full
+> Linux suite; Windows and macOS smoke). 141 MCP handlers unchanged.
 >
-> **Publicado en PyPI como `1.0.0.post1`** — los nombres de fichero
-> `arqux-1.0.0-…` quedaron quemados por una subida anterior eliminada
-> (PyPI no permite reusarlos). Mismo contenido de la release 1.0.0.
-> **Published on PyPI as `1.0.0.post1`** — the `arqux-1.0.0-…` filenames
-> were burned by a previously deleted upload (PyPI never allows reusing
-> them). Same 1.0.0 release content.
+> **Publicado en PyPI como `1.0.0.post2`** — si ya tenés la línea 1.0.0,
+> `pip install -U arqux` te deja esta versión.
+> **Published on PyPI as `1.0.0.post2`** — if you are on the 1.0.0 line,
+> `pip install -U arqux` installs this release.
+
+## Novedades / What's new
+
+- **Windows nativo**: `file_lock()` con backend real `msvcrt.locking`;
+  `_lesson.py` sin `fcntl`; vault/security/doctor sin asunciones POSIX en
+  Windows; `_pid_alive` con ctypes (ya no mata el proceso al sondear);
+  spawn detached con `creationflags`; hints PowerShell en `quickstart` y
+  `secret.exec_env`.
+- **Integridad cross-OS**: escrituras de texto gobernado con LF canónico;
+  `$INTEGRITY` y firmas Ed25519 verifican aunque el archivo circule con CRLF;
+  `AGENTS.md` instalado queda byte-idéntico a la plantilla.
+- **Portal**: `scope` del snapshot normalizado a `/` en todas las plataformas.
+- **Documentación/CI**: plataforma soportada y residuales honestos de Windows
+  en THREAT_MODEL ES/EN; guías ES/EN con instalación bash y PowerShell;
+  `windows-smoke` + `macos-smoke` (Python 3.10–3.12) y verificación
+  post-publicación desde PyPI en Ubuntu/Windows/macOS; estándar local de
+  pruebas Windows con Bottles/Wine (`scripts/windows_wine_smoke.sh`).
+- **Superficies homologadas**: versión `1.0.0.post2` en pyproject, `uv.lock`,
+  `UI-VERSION.json`, front-matter de docs, badge de README y CHANGELOG.
 
 ## Instalación / Install
 
+**Linux / macOS** (bash/zsh):
+
 ```bash
-pip install arqux
-# desde fuente / from source:
-pip install git+https://github.com/FidelErnesto03/arqux.git@v1.0.0.post1
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install arqux
+arqux --version   # 1.0.0.post2
 ```
 
-Requisitos / Requirements: **Python ≥ 3.10**. Linux verificado; macOS y
-Windows soportados por diseño (la matriz de CI hoy es Ubuntu).
+**Windows** (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install arqux
+arqux --version   # 1.0.0.post2
+```
+
+En `cmd.exe`: `.venv\Scripts\activate.bat`. Desde fuente / from source:
+
+```bash
+pip install git+https://github.com/FidelErnesto03/arqux.git@v1.0.0.post2
+```
+
+Requisitos / Requirements: **Python ≥ 3.10**. Linux: suite completa en CI;
+Windows y macOS: smoke de CI (`import`, `arqux init`, tests de portabilidad).
+El extra `arqux[comms]` es multiplataforma; `arqux[voice]` requiere Linux con
+PipeWire.
 
 ## Actualización desde 0.9.x / Upgrading from 0.9.x
 
@@ -53,35 +90,28 @@ arqux cortex-migrate --root <workspace-o-proyecto>             # aplica
 ```
 
 Los artefactos `.cortex` creados por 0.9.x se leen como `MIGRATION_REQUIRED`
-con remediación explícita; `cortex-migrate` es idempotente (segunda pasada:
-0 migrados). Guía completa / full guide:
+con remediación explícita; `cortex-migrate` es idempotente. Guía completa /
+full guide:
 [actualizar a 1.0](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/guias/actualizar-a-1-0.md) ·
 [upgrade to 1.0](https://github.com/FidelErnesto03/arqux/blob/master/docs/en/guias/actualizar-a-1-0.md).
 
-## Lo más destacado / Highlights
-
-- **Spec completa**: los 13 requisitos ejecutables de `nicho.md`
-  implementados y verificados por milestone (M1 núcleo local, M2 ergonomía
-  multi-harness, M3 plataforma/compliance).
-- **Seguridad**: autenticación HMAC por agente, política de escritura en
-  todas las rutas, integridad `$INTEGRITY` SHA-256 fail-closed.
-- **Ciclo de vida gobernado**: cycles + blueprints con maduración por
-  secciones, quality gates y evidencia auditada.
-- **Paquete**: SPDX `Apache-2.0` (PEP 639), LICENSE + NOTICE en
-  `dist-info/licenses/`, sdist con tests, artefactos con `SHA256SUMS.txt`.
-
 ## Límites conocidos / Known limits
 
-- CI verificado en Ubuntu; binarios nativos de voz (`faster_whisper`) solo
-  con el extra `arqux[voice]`.
+- El núcleo corre en Linux, macOS y Windows; el extra de voz (`arqux[voice]`)
+  es Linux + PipeWire por ahora.
+- En Windows no existe el modelo de permisos POSIX: los archivos `0600` se
+  garantizan vía ACL del perfil (ver THREAT_MODEL); el lock nativo es
+  byte-range obligatorio sobre el sidecar `.lock` (no abrir `*.lock` desde
+  herramientas externas).
 - El portal es de **solo consulta** y loopback; no es un servicio multi-usuario.
 - Herramientas `mcp` soportadas: `>=1.30.0,<2`.
 
 ## Verificables / Verifiable
 
 - `SHA256SUMS.txt` adjunto a esta release firma wheel + sdist.
-- Tras `pip install arqux==1.0.0`: `arqux --version` → `1.0.0`.
-- Inventario del artefacto verificado por `tests/test_artifact_inventory.py`.
+- Tras `pip install arqux==1.0.0.post2`: `arqux --version` → `1.0.0.post2`.
+- `tests/test_windows_portability.py`, job CI `windows-smoke` y `macos-smoke`;
+  estándar local Windows: `bash scripts/windows_wine_smoke.sh`.
 
 ## Historial completo / Full history
 
@@ -89,5 +119,5 @@ con remediación explícita; `cortex-migrate` es idempotente (segunda pasada:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0.post2 · UI v0.7 · verificado 2026-12-15 · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

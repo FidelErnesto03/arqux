@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: informative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-13
 ---
 

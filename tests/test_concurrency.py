@@ -169,10 +169,11 @@ def test_next_cycle_id_existing(tmp_path) -> None:
 
 
 def test_file_lock_fallback(monkeypatch, tmp_path) -> None:
-    """file_lock uses threading fallback when _HAS_FCNTL is False."""
+    """file_lock uses threading fallback when no OS lock primitive exists."""
     from arqux.concurrency import file_lock
 
     monkeypatch.setattr("arqux.concurrency._HAS_FCNTL", False)
+    monkeypatch.setattr("arqux.concurrency._HAS_MSVCRT", False)
     lock_file = tmp_path / "fallback.lock"
     with file_lock(lock_file) as fh:
         assert fh is None  # threading fallback yields None
@@ -187,6 +188,7 @@ def test_file_lock_fallback_timeout(monkeypatch, tmp_path) -> None:
     from arqux.concurrency import file_lock
 
     monkeypatch.setattr("arqux.concurrency._HAS_FCNTL", False)
+    monkeypatch.setattr("arqux.concurrency._HAS_MSVCRT", False)
     lock_file = tmp_path / "timeout_fallback.lock"
 
     # Acquire once (will be held)

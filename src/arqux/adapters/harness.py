@@ -139,7 +139,9 @@ def _backup(project_root: Path, rel: str, content: str) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     destination = project_root / _BACKUP_ROOT / stamp / rel
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(content, encoding="utf-8")
+    from ..newlines import write_text_lf
+
+    write_text_lf(destination, content)
     return destination
 
 
@@ -173,7 +175,9 @@ def sync_harnesses(
             statuses[rel] = "would-write" if dry_run else "wrote"
             if not dry_run:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(expected, encoding="utf-8")
+                from ..newlines import write_text_lf
+
+                write_text_lf(path, expected)
                 written.append(rel)
             continue
         actual = path.read_text(encoding="utf-8")
@@ -190,7 +194,9 @@ def sync_harnesses(
         backup = _backup(project_root, rel, actual)
         backups.append(str(backup))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(expected, encoding="utf-8")
+        from ..newlines import write_text_lf
+
+        write_text_lf(path, expected)
         statuses[rel] = "overwrote"
 
     return {

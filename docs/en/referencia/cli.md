@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-12-12
 ---
 
@@ -96,8 +96,11 @@ $ arqux quickstart --path /tmp/ws
 ✅ Workspace already governed at /tmp/ws
 📋 Next steps:
   1. Set your identity:     export ARQUX_AGENT_ID=<name>
-  2. Set your role:         export ARQUX_AGENT_ROLE=governor|executor|auditor
+  2. Set your role:          export ARQUX_AGENT_ROLE=governor  # executor|auditor
 ```
+
+On Windows PowerShell the same output uses `$env:ARQUX_AGENT_ID=<name>` and
+`$env:ARQUX_AGENT_ROLE=governor`.
 
 ### `arqux status`
 
@@ -504,7 +507,7 @@ MCP server over stdio — the agent's entry point to the handlers.
 
 ### `arqux session-bridge serve`
 
-Host-bridge broker in the foreground — Unix socket between agent sessions.
+Host-bridge broker in the foreground — Unix socket between agent sessions (POSIX/macOS; on Windows the AF_UNIX socket layer depends on the host).
 
 | Flag | Type | Default | Effect |
 |---|---|---|---|
@@ -541,7 +544,7 @@ $ arqux render-diagram diagrams/architecture.puml --format svg -o /tmp
 
 ## Extensions
 
-Optional extras — require `pip install arqux[comms]` / `arqux[voice]`.
+Optional extras — require `pip install arqux[comms]` (cross-platform) / `arqux[voice]` (Linux with PipeWire).
 
 ### `arqux comms-serve` / `arqux comms-doctor`
 

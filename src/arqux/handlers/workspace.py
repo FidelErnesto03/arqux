@@ -75,7 +75,7 @@ def init_workspace(
     if agents_tmpl.exists():
         agents_dst = target / "AGENTS.md"
         if not agents_dst.exists():
-            agents_dst.write_text(agents_tmpl.read_text(encoding="utf-8"), encoding="utf-8")
+            agents_dst.write_bytes(agents_tmpl.read_bytes())
 
     # P0-A FIX: Copy meta-brain template directly (preserves $2/DOM:arqux).
     meta_brain_path = gov_dir / META_BRAIN_CORTEX
@@ -107,24 +107,20 @@ def init_workspace(
         for src in identities_src.glob("*.cortex"):
             dst = identities_dst / src.name
             if not dst.exists():
+                from ..newlines import write_text_lf
                 from ..security import seal_cortex_text
 
-                dst.write_text(
-                    seal_cortex_text(src.read_text(encoding="utf-8")),
-                    encoding="utf-8",
-                )
+                write_text_lf(dst, seal_cortex_text(src.read_text(encoding="utf-8")))
 
     # Copy learn-policies.cortex template to .arqux/.
     policy_tmpl = Path(__file__).resolve().parent.parent / "templates" / "learn-policies.cortex"
     if policy_tmpl.exists():
         policy_dst = gov_dir / "learn-policies.cortex"
         if not policy_dst.exists():
+            from ..newlines import write_text_lf
             from ..security import seal_cortex_text
 
-            policy_dst.write_text(
-                seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")),
-                encoding="utf-8",
-            )
+            write_text_lf(policy_dst, seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")))
 
     # Copy all templates to .arqux/templates/ for maturation over time.
     templates_src = Path(__file__).resolve().parent.parent / "templates"
@@ -143,7 +139,9 @@ def init_workspace(
                     from ..security import seal_cortex_text
 
                     text = seal_cortex_text(text)
-                dst.write_text(text, encoding="utf-8")
+                from ..newlines import write_text_lf
+
+                write_text_lf(dst, text)
 
     # Create skill management directories.
     (gov_dir / "skills" / "originals").mkdir(parents=True, exist_ok=True)
@@ -154,7 +152,7 @@ def init_workspace(
         for src in skills_src.glob("*.skill.md"):
             dst = skills_dst / src.name
             if not dst.exists():
-                dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+                dst.write_bytes(src.read_bytes())
 
     # Workflows library archived 2026-11-20 (dormant + redundant with
     # protocol/blueprint skills and handler guides); not copied to new workspaces.

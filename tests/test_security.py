@@ -315,8 +315,9 @@ def test_save_agent_secret(tmp_path) -> None:
     )
     assert secret_path.exists()
     assert secret_path.read_text(encoding="utf-8").strip() == "my-secret-value"
-    mode = secret_path.stat().st_mode & 0o777
-    assert mode == 0o600
+    if os.name == "posix":
+        mode = secret_path.stat().st_mode & 0o777
+        assert mode == 0o600
 
 
 def test_save_then_load_agent_secret(tmp_path) -> None:
@@ -383,6 +384,7 @@ def test_save_agent_secret_walk_up(tmp_path) -> None:
     assert secret_path.read_text(encoding="utf-8").strip() == "walk-up-secret"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
 def test_load_agent_secret_bad_permissions(tmp_path) -> None:
     """_load_agent_secret warns when file has open permissions."""
     from arqux.security import _load_agent_secret, save_agent_secret

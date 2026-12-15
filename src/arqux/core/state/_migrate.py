@@ -14,6 +14,7 @@ from ...cortex.atomic import atomic_write_text
 
 # BLP-005: ArqUX's own writer and atomic writer.
 from ...cortex.writer import write_cortex_from_json
+from ...newlines import write_text_lf
 
 # BLP-fix (T-005/G-9): _cc_* are defined in core.state.__init__
 # (as None when CODEC-CORTEX is absent), so a top-level 'from . import'
@@ -219,7 +220,7 @@ def _build_migration_document(
 def _revert_from_backup(path: Path, backup: Path) -> None:
     """Restore *path* from *backup* and drop the backup file."""
     if backup.exists():
-        path.write_text(backup.read_text(encoding="utf-8"), encoding="utf-8")
+        write_text_lf(path, backup.read_text(encoding="utf-8"))
         backup.unlink()
 
 

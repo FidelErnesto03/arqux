@@ -314,6 +314,43 @@ AUTOSTART_PORT = int(os.environ.get("ARQUX_UI_PORT", "43100"))
 
 
 def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        # os.kill(pid, 0) on Windows calls TerminateProcess, so probe the
+        # process handle instead of treating signal 0 as an existence check.
+        try:
+            import ctypes
+
+            process_query_limited_information = 0x1000
+            still_active = 259
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            kernel32.OpenProcess.restype = ctypes.c_void_p
+            kernel32.OpenProcess.argtypes = [
+                ctypes.c_uint32,
+                ctypes.c_int,
+                ctypes.c_uint32,
+            ]
+            kernel32.GetExitCodeProcess.restype = ctypes.c_int
+            kernel32.GetExitCodeProcess.argtypes = [
+                ctypes.c_void_p,
+                ctypes.POINTER(ctypes.c_ulong),
+            ]
+            kernel32.CloseHandle.restype = ctypes.c_int
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            handle = kernel32.OpenProcess(process_query_limited_information, False, int(pid))
+            if not handle:
+                kernel32.GetLastError.restype = ctypes.c_ulong
+                # ERROR_ACCESS_DENIED (5): the process exists but cannot be queried.
+                return kernel32.GetLastError() == 5
+            try:
+                exit_code = ctypes.c_ulong()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return False
+                return exit_code.value == still_active
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception as exc:
+            sys.stderr.write(f"[arqux] Windows pid probe failed for {pid}: {exc}\n")
+            return False
     try:
         os.kill(pid, 0)
     except (OSError, OverflowError):
@@ -479,6 +516,8 @@ def stop_portal(workspace: Path, timeout: float = 5.0) -> bool:
     if pid <= 0:
         return False
     try:
+        # Windows: os.kill(pid, SIGTERM) is TerminateProcess (hard kill; the
+        # target's handlers/serve.lock cleanup do not run).
         os.kill(pid, signal.SIGTERM)
     except OSError:
         return False
@@ -521,8 +560,21 @@ def ensure_ui_portal(path: str | None = None, port: int | None = None, static: s
     with contextlib.suppress(OSError):
         os.chmod(log_path, 0o600)
     log = os.fdopen(fd, "a", encoding="utf-8")
+    popen_kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": log,
+        "stderr": log,
+        "close_fds": True,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        popen_kwargs["start_new_session"] = True
     try:
-        proc = subprocess.Popen(cmd, cwd=str(workspace), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, close_fds=True)
+        proc = subprocess.Popen(cmd, cwd=str(workspace), **popen_kwargs)
     finally:
         log.close()
     return {"started": True, "reason": "spawned", "pid": proc.pid, "port": target_port, "log": str(log_path), "lease": lease}

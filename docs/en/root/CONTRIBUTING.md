@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.0.post1
+version: 1.0.0.post2
 verified: 2026-11-15
 ---
 
@@ -27,15 +27,28 @@ Thanks for your interest. This guide takes you from `git clone` to a green PR: r
 
 Requirements: Python 3.10+ and pip (or [uv](https://docs.astral.sh/uv/) — see below).
 
+**Linux / macOS** (bash/zsh):
+
 ```bash
 git clone https://github.com/FidelErnesto03/arqux.git
 cd arqux
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pre-commit install
 ```
 
-The `dev` extra installs: pytest, pytest-asyncio, pytest-cov, ruff, mypy and pre-commit.
+**Windows** (PowerShell):
+
+```powershell
+git clone https://github.com/FidelErnesto03/arqux.git
+cd arqux
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+pre-commit install
+```
+
+In `cmd.exe` activation is `.venv\Scripts\activate.bat`. The `dev` extra installs: pytest, pytest-asyncio, pytest-cov, ruff, mypy and pre-commit.
 
 **uv alternative:** `uv sync --group dev` uses the `dev` group from `[dependency-groups]` (newer versions, no mypy).
 
@@ -72,6 +85,18 @@ python scripts/check_surfaces.py  # homologation: handler count, version
 - Registered markers (`--strict-markers`): `slow` and `integration`. Mark slow tests with `@pytest.mark.slow`.
 - `asyncio_mode = "auto"`: async tests need no decorator.
 - A new test must fail before the fix and pass after — that is the repo's doctrine.
+
+### Native Windows smoke on a Linux host (Bottles/Wine)
+
+With Bottles installed (`com.usebottles.bottles`), the Windows smoke is reproducible without a runner:
+
+```bash
+bash scripts/windows_wine_smoke.sh
+```
+
+The script is idempotent: it creates or reuses the `WArqUX` bottle (runner `soda-11.0-10`), installs embedded Windows Python and the repo wheel, and runs real flags (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → project → cycle → brain, a real cross-process lock (`msvcrt.locking`) and the CI `windows-smoke` test selection. It requires `flatpak` and `uv`; the CI `windows-latest` runner remains the authoritative evidence.
+
+CI also runs `windows-smoke` and `macos-smoke` (Python 3.10–3.12 matrix) with the same portability test selection, plus the full suite on Ubuntu.
 
 ## Contributing documentation
 

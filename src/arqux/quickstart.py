@@ -27,6 +27,12 @@ def _copy_agents_md(ws_root: Path) -> str:
     return "AGENTS.md placed in workspace root"
 
 
+def _env_hint(name: str, value: str) -> str:
+    if os.name == "nt":
+        return f"$env:{name}={value}"
+    return f"export {name}={value}"
+
+
 def quickstart(path: str | None = None) -> CortexOUT:
     """Interactive workspace onboarding.
 
@@ -58,8 +64,8 @@ def quickstart(path: str | None = None) -> CortexOUT:
     # Suggest next steps
     steps.append("")
     steps.append("📋 Next steps:")
-    steps.append("  1. Set your identity:     export ARQUX_AGENT_ID=<name>")
-    steps.append("  2. Set your role:          export ARQUX_AGENT_ROLE=governor|executor|auditor")
+    steps.append(f"  1. Set your identity:     {_env_hint('ARQUX_AGENT_ID', '<name>')}")
+    steps.append(f"  2. Set your role:          {_env_hint('ARQUX_AGENT_ROLE', 'governor')}  # executor|auditor")
     steps.append("  3. Register a project:     arqux call project.init path=<project-dir>")
     steps.append("  4. Create a cycle:         arqux call cycle.create name=CYCLE-01")
 

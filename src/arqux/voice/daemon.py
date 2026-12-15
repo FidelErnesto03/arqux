@@ -37,14 +37,20 @@ from .meeting import Meeting
 from .session_bridge import VoiceSessionBridge
 from .session_runtime import VoiceSessionRuntime
 
+if hasattr(socketserver, "UnixStreamServer"):
+    class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+        allow_reuse_address = True
 
-class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
-    allow_reuse_address = True
-
-    def __init__(self, path: str, state: VoiceDaemon):
-        self.state = state
-        super().__init__(path, _RequestHandler)
+        def __init__(self, path: str, state: VoiceDaemon):
+            self.state = state
+            super().__init__(path, _RequestHandler)
+else:  # pragma: no cover - platforms without Unix domain sockets
+    class _UnixServer:  # type: ignore[no-redef]
+        def __init__(self, path: str, state: VoiceDaemon):
+            raise RuntimeError(
+                "arqux-voice daemon requires Unix domain sockets (AF_UNIX), unavailable on this platform"
+            )
 
 
 class _RequestHandler(socketserver.StreamRequestHandler):

@@ -730,7 +730,9 @@ def cmd_from_hcortex(md_path: str, out: str | None):
         click.echo(f"FAIL: {'; '.join(result['errors'])}", err=True)
         sys.exit(1)
     out_path = Path(out) if out else Path(md_path).with_suffix(".cortex")
-    out_path.write_text(result["text"], encoding="utf-8")
+    from .newlines import write_text_lf
+
+    write_text_lf(out_path, result["text"])
     click.echo(f"recompiled {out_path} entries={result['entries']} "
                f"loss_count={result['loss_count']}")
     if result["loss_count"]:

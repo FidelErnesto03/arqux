@@ -189,3 +189,51 @@ jobs:
             release-assets/SHA256SUMS.txt
             dist/*.whl
             dist/*.tar.gz
+
+  verify-published:
+    name: Verify published package from PyPI (${{ matrix.os }})
+    needs: build-and-publish
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install from PyPI and run init smoke
+        shell: bash
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          python -m venv .venv-pypi
+          if [ -f .venv-pypi/bin/python ]; then
+            PY=.venv-pypi/bin/python
+          elif [ -f .venv-pypi/Scripts/python.exe ]; then
+            PY=.venv-pypi/Scripts/python.exe
+          else
+            echo "venv python not found" >&2; exit 1
+          fi
+          for i in $(seq 1 30); do
+            if "$PY" -m pip install -q --disable-pip-version-check "arqux==${VERSION}"; then
+              break
+            fi
+            [ "$i" -lt 30 ] || { echo "arqux==${VERSION} never became installable from PyPI"; exit 1; }
+            sleep 10
+          done
+          INSTALLED=$("$PY" -m arqux --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+([.][0-9A-Za-z]+)*' | head -1)
+          test "$INSTALLED" = "$VERSION" || {
+            echo "PyPI serves ${INSTALLED}, expected ${VERSION}"; exit 1
+          }
+          WS="$("$PY" -c 'import tempfile; print(tempfile.mkdtemp(prefix="arqux-pypi-"))')"
+          "$PY" -m arqux init --path "$WS"
+          test -f "$WS/AGENTS.md"
+          test -f "$WS/.arqux/meta-brain.cortex"
+          grep -q "DOM:arqux" "$WS/.arqux/meta-brain.cortex"
+          echo "post-publish verify OK on $RUNNER_OS: arqux ${INSTALLED} installs from PyPI and initializes a workspace"

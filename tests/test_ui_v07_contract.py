@@ -15,7 +15,7 @@ UI = ROOT / "src" / "arqux" / "ui"
 
 def test_bundled_ui_is_v07() -> None:
     metadata = json.loads((UI / "static" / "UI-VERSION.json").read_text(encoding="utf-8"))
-    assert metadata["framework_version"] == "1.0.0.post1"
+    assert metadata["framework_version"] == "1.0.0.post2"
     assert metadata["ui_version"] == "0.7"
     assert (UI / "static" / "index.html").is_file()
     shell = (UI / "static" / "index.html").read_text(encoding="utf-8")

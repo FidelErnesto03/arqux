@@ -226,7 +226,7 @@ def migrate_handler(
         dir=str(target.parent),
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(migrated_text)
         os.replace(tmp_path, target)
     except Exception:
