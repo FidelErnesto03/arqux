@@ -42,6 +42,7 @@ import os
 import re
 import secrets
 import signal
+import socketserver
 import sys
 import tempfile
 import threading
@@ -1672,6 +1673,24 @@ class _PortalState:
         self.started = time.time()
 
 
+class _LocalThreadingHTTPServer(ThreadingHTTPServer):
+    """Loopback portal server that never performs reverse DNS on bind.
+
+    ``HTTPServer.server_bind`` calls ``socket.getfqdn(host)``; on macOS/CI that
+    reverse lookup can block for seconds and delay the portal's ``serve.lock``.
+    The portal only listens on 127.0.0.1, so the host string is enough.
+    """
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
+
+
 def _make_handler(state: _PortalState, ctx: PermissionContext):
     class PortalHandler(BaseHTTPRequestHandler):
         server_version = f"{PRODUCT_NAME_TITLE}UI/1.0"
@@ -1707,6 +1726,20 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
 
         def _json(self, code: int, obj: Any, set_cookie: bool = False) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), set_cookie=set_cookie)
+
+        def _reject_too_large(self, message: str, length: int) -> None:
+            # Drain a bounded portion of the request body so HTTP/1.1 clients
+            # receive the 413 instead of a TCP reset (observed on macOS).
+            remaining = min(max(length, 0), 1_048_576)
+            with contextlib.suppress(Exception):
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65_536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            if length > 1_048_576:
+                self.close_connection = True
+            self._json(413, {"error": message})
 
         def _same_site(self) -> bool:
             """True for a direct/same-origin page load (not a cross-site fetch).
@@ -1780,7 +1813,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 262144:
-                return self._json(413, {"error": "state too large or empty"})
+                return self._reject_too_large("state too large or empty", length)
             body = self.rfile.read(length)
             try:
                 data = json.loads(body)
@@ -1833,7 +1866,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 65536:
-                return self._json(413, {"error": "body too large or empty"})
+                return self._reject_too_large("body too large or empty", length)
             try:
                 data = json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
@@ -1861,7 +1894,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 65536:
-                return self._json(413, {"error": "body too large or empty"})
+                return self._reject_too_large("body too large or empty", length)
             try:
                 data = json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
@@ -1889,7 +1922,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 65536:
-                return self._json(413, {"error": "body too large or empty"})
+                return self._reject_too_large("body too large or empty", length)
             try:
                 data = json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
@@ -1919,7 +1952,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 262144:
-                return self._json(413, {"error": "body too large or empty"})
+                return self._reject_too_large("body too large or empty", length)
             try:
                 data = json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
@@ -2043,7 +2076,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             except ValueError:
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 262144:
-                return self._json(413, {"error": "plantuml source too large or empty"})
+                return self._reject_too_large("plantuml source too large or empty", length)
             try:
                 payload = json.loads(self.rfile.read(length))
             except json.JSONDecodeError:
@@ -2162,13 +2195,13 @@ def run_ui_server(
     handler = _make_handler(state, ctx)
 
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        httpd = _LocalThreadingHTTPServer(("127.0.0.1", port), handler)
     except OSError as exc:
         if port == 0:
             sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: cannot bind: {exc}\n")
             return 1
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: port {port} busy ({exc}); using an ephemeral port\n")
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        httpd = _LocalThreadingHTTPServer(("127.0.0.1", 0), handler)
     actual_port = httpd.server_address[1]
     lock = ServeLock(workspace)
     try:

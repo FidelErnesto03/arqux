@@ -64,6 +64,19 @@ def _get(port: int, route: str, token: str | None = "tok"):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def test_portal_bind_does_not_require_fqdn(tmp_path, monkeypatch):
+    """Loopback bind must not block on reverse DNS (HTTPServer.getfqdn)."""
+    import socket
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        socket, "getfqdn",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("getfqdn must not run on bind")),
+    )
+    _t, port, _ = _serve_in_thread(ws)
+    assert port
+
+
 def test_static_index_served(tmp_path, monkeypatch):
     ws = _workspace(tmp_path, monkeypatch)
     t, port, _ = _serve_in_thread(ws)

@@ -29,7 +29,9 @@ All notable changes to ArqUX are documented here.
   mismo archivo verifica en Linux/macOS/Windows. `AGENTS.md` instalado queda
   byte-idéntico a la plantilla.
 - **Portal**: el `scope` del snapshot se emite con separador POSIX `/` en todas
-  las plataformas (en Windows salía con `\`).
+  las plataformas (en Windows salía con `\`); el bind loopback ya no llama
+  `socket.getfqdn()` (DNS inverso lento en macOS) y las respuestas 413 drenan
+  un cuerpo acotado para evitar TCP RST en macOS.
 - **Vault en Windows**: `vault._current_uid()` documentado y el check de
   ownership solo aplica en POSIX; `verify_vault` reporta `key_mode` solo en
   POSIX.

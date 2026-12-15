@@ -41,7 +41,8 @@ verified: 2026-12-15
 - **Integridad cross-OS**: escrituras de texto gobernado con LF canónico;
   `$INTEGRITY` y firmas Ed25519 verifican aunque el archivo circule con CRLF;
   `AGENTS.md` instalado queda byte-idéntico a la plantilla.
-- **Portal**: `scope` del snapshot normalizado a `/` en todas las plataformas.
+- **Portal**: `scope` del snapshot normalizado a `/` en todas las plataformas;
+  bind loopback sin `getfqdn()` (DNS lento en macOS) y 413 con drenado acotado.
 - **Documentación/CI**: plataforma soportada y residuales honestos de Windows
   en THREAT_MODEL ES/EN; guías ES/EN con instalación bash y PowerShell;
   `windows-smoke` + `macos-smoke` (Python 3.10–3.12) y verificación
