@@ -134,7 +134,7 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
     "Bootstrap & status (lectura)": (
         "init", "status", "project", "cycle", "context", "lessons",
     ),
-    "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call"),
+    "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call", "remote"),
     "Governed writes (escritura)": (
         "blueprint", "migrate", "cortex-migrate", "cortex-seal", "migrate-dialect",
         "skill",
@@ -547,6 +547,74 @@ def cmd_call(handler: str, args: tuple[str, ...]):
     # P1-A/P1-B FIX: non-zero exit code on ERROR.
     if isinstance(result, str) and (result.startswith("ERROR") or "OUT-ERROR" in result):
         sys.exit(1)
+
+
+# CYCLE-23 / BLP-002 / ADR-005: explicit remote mode. The `remote` group is
+# resolved by click dispatch before `_call_handler` ever runs — remote
+# arguments see no @file expansion, no @- stdin read and no cwd injection.
+
+
+@main.group("remote")
+def cmd_remote():
+    """Typed remote reads against an admitted Server authority."""
+
+
+@cmd_remote.command("read")
+@click.argument("operation", type=click.Choice(["context", "task"]))
+@click.option("--profile", required=True, help="Approved remote profile name.")
+@click.option("--space", default=None, help="Remote space id (overrides profile default).")
+@click.option("--project", default=None, help="Remote project id (overrides profile default).")
+@click.option("--agent", default=None, help="Acting agent id (overrides profile default).")
+@click.option("--cycle", "cycle_id", default=None, help="Task's cycle (task only).")
+@click.option("--blueprint", "blueprint_id", default=None, help="Task's blueprint (task only).")
+@click.option("--task", "task_id", default=None, help="Task id (task only).")
+def cmd_remote_read(operation: str, profile: str, space: str | None,
+                    project: str | None, agent: str | None, cycle_id: str | None,
+                    blueprint_id: str | None, task_id: str | None):
+    """Read one remote view (context or a qualified task) and exit.
+
+    Example:
+        arqux remote read context --profile banco --space E1 --project P1 --agent Alfred
+    """
+    from .remote.cli import read_once
+    from .remote.views import remote_error
+
+    params = (
+        {}
+        if operation == "context"
+        else {"cycle": cycle_id, "blueprint": blueprint_id, "task": task_id}
+    )
+    if operation == "task" and not all(params.values()):
+        click.echo(remote_error("INVALID_ARGUMENT").to_text())
+        sys.exit(1)
+    out = read_once(
+        operation,
+        {k: v for k, v in params.items() if v is not None},
+        profile=profile,
+        space=space,
+        project=project,
+        agent=agent,
+    )
+    click.echo(out.to_text())
+    if out.profile == "OUT-ERROR":
+        sys.exit(1)
+
+
+@cmd_remote.command("serve")
+@click.option("--profile", required=True, help="Approved remote profile name.")
+@click.option("--space", default=None, help="Remote space id (overrides profile default).")
+@click.option("--project", default=None, help="Remote project id (overrides profile default).")
+@click.option("--agent", default=None, help="Acting agent id (overrides profile default).")
+def cmd_remote_serve(profile: str, space: str | None, project: str | None,
+                     agent: str | None):
+    """Serve the remote read catalog over MCP stdio."""
+    from .remote.cli import serve
+
+    out = serve(profile=profile, space=space, project=project, agent=agent)
+    if out is not None:
+        click.echo(out.to_text())
+        if out.profile == "OUT-ERROR":
+            sys.exit(1)
 
 
 def _group_dispatch(prefix: str, sub: str, args: tuple[str, ...]) -> None:

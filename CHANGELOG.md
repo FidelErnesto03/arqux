@@ -1,7 +1,25 @@
 # Changelog
 
 All notable changes to ArqUX are documented here.
+
 ## [Unreleased]
+
+### Added
+
+- **Remote read boundary (CYCLE-23 / ADR-005)**: new public package
+  `arqux.remote` — `target` (immutable `Destination`), `port` (`ReadPort`
+  typed IPC-1 session + `StdioTransport` JSONL transport), `catalog`
+  (ephemeral operations ∩ granted capabilities), `views` (closed public
+  response schemas + CORTEX-OUT projection `source=remote`, `partial=true`),
+  `cli` (approved-profile resolution + `read_once`) and `mcp` (dedicated
+  `arqux-remote` stdio server exposing only `remote_context`/`remote_task`).
+- New explicit CLI group `arqux remote` with `read context|task` and
+  `serve`; remote arguments never pass through `_call_handler` (no `@file`
+  expansion, no `@-` stdin read, no cwd injection). Approved profiles are
+  read from `~/.config/arqux/remote.json` (`ARQUX_REMOTE_PROFILES` override).
+- Public test suite `tests/remote/` — 48 cases with local doubles only
+  (in-memory `scripted_exchange`, `RevocableLink`, real-stdio
+  `fake_connector.py`); zero private material.
 
 ### Docs
 
@@ -9,7 +27,6 @@ All notable changes to ArqUX are documented here.
   capability — across README, docs ES/EN (deployment, CLI, configuration),
   ARCHITECTURE ES/EN, `voice.skill.md` and `pyproject.toml` comments;
   also align the documented `mcp` floor (`>=1.30.0,<2`) in ARCHITECTURE.
-
 
 ## [1.0.0.post2] — 2026-12-15
 
