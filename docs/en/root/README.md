@@ -131,7 +131,7 @@ opencode --instructions "$(cat ../AGENTS.md)"
 | Multi-harness | `sync-harnesses` projects to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/`; `drift-check` detects manual edits (REQ-07) |
 | Exportable evidence | `evidence export` packages spans into `bundle.cortex`; `policy sign/verify` signs pure Ed25519 (REQ-11, REQ-12) |
 | Authoritative journal | `push-delta`/`pull-policy` with deterministic ordering and `ERR_CONFLICT_VERSION` on conflict (REQ-13) |
-| Measured quality | Full Linux suite in CI (Python 3.10–3.12); Windows/macOS portability smoke + `arqux init` in CI; 2 voice modules skip at import when the extra is absent |
+| Measured quality | Full Linux suite in CI (Python 3.10–3.12); Windows/macOS portability smoke + `arqux init` in CI; 2 voice prototype modules skip at import when the extra is absent |
 
 ## Local portal
 

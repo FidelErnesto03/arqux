@@ -264,8 +264,9 @@ En `cmd.exe` la activación es `.venv\Scripts\activate.bat`. Para trabajar
 sobre el código fuente: clona el repositorio y ejecuta `python -m pip install ./arqux`
 (o `python -m pip install -e ".[dev]"`) dentro de la copia.
 
-Extensiones opcionales: `arqux[comms]` (multiplataforma) y `arqux[voice]`
-(requiere Linux con PipeWire y modelos locales; sus tests se omiten si no está).
+Extensiones opcionales: `arqux[comms]` (multiplataforma, soportada) y
+`arqux[voice]` (**prototipo no terminado**: no es una capacidad soportada;
+requiere Linux con PipeWire y modelos locales, sus tests se omiten si no está).
 
 ### 2. Define tu identidad
 
@@ -379,7 +380,7 @@ La superficie completa —141 handlers, firmas y permisos— está en
 | Lectura y auditoría | `evidence` · `task` · `issue` · `corpus` · `call` · `handlers` |
 | Escritura gobernada | `blueprint` · `migrate` · `cortex-migrate` · `skill` |
 | Autonomía | `loop` · `loop-watch` · `protocol` |
-| Sesiones y runtime | `serve` · `serve-ui` · `ui` · `session-bridge` · `comms-serve` · `voice-serve` |
+| Sesiones y runtime | `serve` · `serve-ui` · `ui` · `session-bridge` · `comms-serve` · `voice-serve` (prototipo no terminado) |
 | Diagnóstico | `doctor` · `validate` · `cortex-verify` · `drift-check` · `render-diagram` |
 | Entrega y política | `backup` · `restore` · `policy` · `push-delta` · `pull-policy` · `review` |
 

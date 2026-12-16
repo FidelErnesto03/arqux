@@ -79,8 +79,8 @@ pip install git+https://github.com/FidelErnesto03/arqux.git@v1.0.0.post2
 
 Requisitos / Requirements: **Python ≥ 3.10**. Linux: suite completa en CI;
 Windows y macOS: smoke de CI (`import`, `arqux init`, tests de portabilidad).
-El extra `arqux[comms]` es multiplataforma; `arqux[voice]` requiere Linux con
-PipeWire.
+El extra `arqux[comms]` es multiplataforma; `arqux[voice]` es un **prototipo
+no terminado** (Linux con PipeWire), no una capacidad soportada.
 
 ## Actualización desde 0.9.x / Upgrading from 0.9.x
 
@@ -99,7 +99,8 @@ full guide:
 ## Límites conocidos / Known limits
 
 - El núcleo corre en Linux, macOS y Windows; el extra de voz (`arqux[voice]`)
-  es Linux + PipeWire por ahora.
+  es un **prototipo no terminado** (Linux + PipeWire), no una capacidad
+  soportada.
 - En Windows no existe el modelo de permisos POSIX: los archivos `0600` se
   garantizan vía ACL del perfil (ver THREAT_MODEL); el lock nativo es
   byte-range obligatorio sobre el sidecar `.lock` (no abrir `*.lock` desde

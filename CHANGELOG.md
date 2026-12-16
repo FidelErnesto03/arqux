@@ -1,6 +1,15 @@
 # Changelog
 
 All notable changes to ArqUX are documented here.
+## [Unreleased]
+
+### Docs
+
+- Reclassify `arqux[voice]` as an **unfinished prototype** — not a supported
+  capability — across README, docs ES/EN (deployment, CLI, configuration),
+  ARCHITECTURE ES/EN, `voice.skill.md` and `pyproject.toml` comments;
+  also align the documented `mcp` floor (`>=1.30.0,<2`) in ARCHITECTURE.
+
 
 ## [1.0.0.post2] — 2026-12-15
 

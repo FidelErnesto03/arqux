@@ -385,7 +385,7 @@ def cmd_loop_watch(path: str, interval: float, once: bool):
 
 @main.command("voice-serve")
 def cmd_voice_serve():
-    """Start the arqux-voice MCP server on stdio (requires arqux[voice])."""
+    """Start the arqux-voice MCP server on stdio (unfinished prototype; Linux/PipeWire; requires arqux[voice])."""
     try:
         from .voice.server import run
     except ImportError as exc:
@@ -398,7 +398,7 @@ def cmd_voice_serve():
 
 @main.command("voice-doctor")
 def cmd_voice_doctor():
-    """Check the voice extension environment (devices, deps, models)."""
+    """Check the voice prototype environment (unfinished prototype; Linux/PipeWire)."""
     try:
         from .voice.doctor import run
     except ImportError as exc:
@@ -411,7 +411,7 @@ def cmd_voice_doctor():
 
 @main.group("voice-daemon")
 def cmd_voice_daemon():
-    """Control the optional persistent local voice daemon."""
+    """Control the unfinished voice prototype daemon (Linux/PipeWire only; not a supported capability)."""
 
 
 @cmd_voice_daemon.command("start")

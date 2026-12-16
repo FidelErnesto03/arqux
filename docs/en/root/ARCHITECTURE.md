@@ -110,7 +110,7 @@ Click interface. The 1.0.0 surface groups:
 - **Direct handler access:** `call <handler>` (any handler without MCP), `handlers` (lists the registry), `cortex-verify` (SHA-256 integrity), `elevate`, `identity`, `skill`
 - **M2 — multi-harness ergonomics:** `sync-harnesses` projects `.arqux/` to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.opencode/instructions.md` with a common `source_hash`; `drift-check` detects manual edits (REQ-07). `wake --identity <role>` emits a <1500-token CORTEX payload with state, rules and active task (REQ-08). `review --cycle <id>` recompiles the cycle to HCORTEX with `loss_count == 0` (REQ-09).
 - **M3 — platform/compliance:** `evidence export` packages execution spans into `bundle.cortex` with `--redact-private` by default (REQ-11). `policy keygen|sign|verify` signs pure Ed25519 with no new dependencies (REQ-12). `push-delta`/`pull-policy` sync against the authoritative journal with optimistic locking (REQ-13).
-- **Servers:** `serve` (MCP core stdio), `serve-plantuml`, `session-bridge`, `loop-watch`, `comms-serve`, `voice-serve`, `voice-daemon`.
+- **Servers:** `serve` (MCP core stdio), `serve-plantuml`, `session-bridge`, `loop-watch`, `comms-serve`, `voice-serve` and `voice-daemon` (unfinished prototype).
 
 ### 2.2 MCP Server (`src/arqux/server.py`)
 
@@ -155,7 +155,7 @@ Native learning engine (Apache-2.0): `authority` (learning permissions), `events
 ### 2.9 Extensions (outside the core)
 
 - `comms/` — Telegram bridge as a separate MCP stdio server (`comms-serve`), `comms` extra.
-- `voice/` — local voice participation (faster-whisper STT + Piper/Kokoro TTS + Silero VAD), separate server and daemon, `voice` extra.
+- `voice/` — **unfinished prototype** of local voice participation (faster-whisper STT + Piper/Kokoro TTS + Silero VAD, Linux/PipeWire), separate server and daemon, `voice` extra; not a supported capability.
 - `plantuml` — diagram rendering (`serve-plantuml`, `render-diagram`, `setup-plantuml`).
 
 ---
@@ -204,7 +204,7 @@ pull-policy — fetches consolidated policy in total order
 
 | Dependency | Pin | Function |
 |---|---|---|
-| `mcp` | `>=1.0.0,<2` | MCP runtime (pin <2: server.py uses lowlevel decorators) |
+| `mcp` | `>=1.30.0,<2` | MCP runtime (pin <2: server.py uses lowlevel decorators; 1.30.0 floor for GHSAs) |
 | `codec-cortex` | `>=1.0,<1.1` | CORTEX/HCORTEX codec — verify/render/REQ-04/REQ-09 |
 | `jsonschema` | `>=4.20` | `input_schema` validation in server.py |
 | `click` | `>=8.1.0` | CLI |
@@ -215,7 +215,7 @@ pull-policy — fetches consolidated policy in total order
 | Extra | Contents | For |
 |---|---|---|
 | `crypto` | `cryptography>=41` | Legacy `security.py` API (REQ-12 does not need it) |
-| `voice` | faster-whisper, kokoro-onnx, piper-tts, onnxruntime, numpy, onnx-asr, huggingface-hub | Local voice extension |
+| `voice` | faster-whisper, kokoro-onnx, piper-tts, onnxruntime, numpy, onnx-asr, huggingface-hub | Unfinished local voice prototype (Linux/PipeWire) |
 | `comms` | `httpx>=0.24` | Telegram bridge |
 | `dev` | pytest, pytest-asyncio | Development |
 

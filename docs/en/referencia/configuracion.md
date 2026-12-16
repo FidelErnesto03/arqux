@@ -54,7 +54,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 | `ARQUX_COMMS_ALLOWLIST` | empty | Allowed destination list (empty = all blocked) | comms module |
 | `ARQUX_COMMS_TELEGRAM_TOKEN` | — | Telegram bot token | comms module |
 
-**Voice** (`arqux[voice]` — optional extra, **Linux with PipeWire only**). Defaults live in `src/arqux/voice/config.py`; requires `numpy` and the extra's dependencies — without them `voice-doctor` fails with `ModuleNotFoundError`.
+**Voice** (`arqux[voice]` — **unfinished prototype**, not a supported capability; Linux with PipeWire only). Defaults live in `src/arqux/voice/config.py`; requires `numpy` and the extra's dependencies — without them `voice-doctor` fails with `ModuleNotFoundError`.
 
 | Variable | Effect |
 |---|---|
@@ -113,7 +113,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 |---|---|---|
 | Local development | No env vars — lax mode by default | Roles are lax without `STRICT_ROLES`/`STRICT_SECURITY`; comfortable for iterating |
 | Governed production | `ARQUX_AGENT_ID` + `ARQUX_AGENT_SECRET` + `ARQUX_STRICT_SECURITY=1` + `ARQUX_STRICT_ROLES=1` + `secrets/` 0600 | Role denylist active; auditor stays read-only (`PERMISSION_DENIED` verified live) |
-| Air-gapped | Same as production; no network access | The whole core operates offline: init, MCP stdio, pure Ed25519 signatures (no external libs — `signing.py` is pure-python by design). Verified: `uv run arqux init/status/validate/policy` work without connectivity. Voice/comms extras require their dependencies pre-installed |
+| Air-gapped | Same as production; no network access | The whole core operates offline: init, MCP stdio, pure Ed25519 signatures (no external libs — `signing.py` is pure-python by design). Verified: `uv run arqux init/status/validate/policy` work without connectivity. Voice/comms extras require their dependencies pre-installed (voice is an unfinished prototype) |
 | CI | `ARQUX_AGENT_ID=ci` + pipeline secret | The docs/`validate`/`doctor` commands are non-interactive and pipeline-usable |
 
 ## Per-path security rules

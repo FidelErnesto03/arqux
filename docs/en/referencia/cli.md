@@ -60,7 +60,7 @@ Exhaustive reference of the ArqUX 1.0.0 CLI: every command, every flag, every ex
 | `session-bridge serve` | Host-bridge broker (Unix socket) | Services |
 | `serve-plantuml`, `setup-plantuml`, `render-diagram` | Diagram rendering | Services |
 | `comms-serve`, `comms-doctor` | Comms extension (`arqux[comms]`) | Extensions |
-| `voice-serve`, `voice-doctor`, `voice-daemon` | Voice extension (`arqux[voice]`) | Extensions |
+| `voice-serve`, `voice-doctor`, `voice-daemon` | Unfinished voice prototype (`arqux[voice]`) | Extensions |
 
 ---
 
@@ -544,7 +544,7 @@ $ arqux render-diagram diagrams/architecture.puml --format svg -o /tmp
 
 ## Extensions
 
-Optional extras — require `pip install arqux[comms]` (cross-platform) / `arqux[voice]` (Linux with PipeWire).
+Optional extras — require `pip install arqux[comms]` (cross-platform, supported) / `arqux[voice]` (**unfinished prototype**, Linux with PipeWire; not a supported capability).
 
 ### `arqux comms-serve` / `arqux comms-doctor`
 
@@ -561,7 +561,7 @@ $ arqux comms-doctor
 
 ### `arqux voice-serve` / `arqux voice-doctor` / `arqux voice-daemon`
 
-Voice extension. `voice-daemon` manages the persistent daemon:
+Voice extension (**unfinished prototype**, not a supported capability). `voice-daemon` manages the persistent daemon:
 
 | Subcommand | Effect |
 |---|---|
@@ -575,7 +575,7 @@ $ arqux voice-daemon status          # without the extra installed:
 ERROR: voice extra not installed (No module named 'numpy')   (exit 1)
 ```
 
-**Honest note**: `voice-doctor` without the `arqux[voice]` extra ends in `ModuleNotFoundError: numpy` — a product UX defect (it should report like `voice-daemon`); the way to fix the environment is `pip install arqux[voice]`.
+**Honest note**: `voice-doctor` without the `arqux[voice]` extra ends in `ModuleNotFoundError: numpy` — a product UX defect (it should report like `voice-daemon`); to experiment with the prototype, install `pip install arqux[voice]` (Linux + PipeWire). It is not a supported capability.
 
 ---
 

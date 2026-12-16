@@ -48,7 +48,7 @@ Optional extras:
 
 - `pip install "arqux[crypto]"` — `cryptography>=41` only for the legacy `arqux.security` API. `arqux policy sign/verify` uses pure-Python Ed25519 and does **not** need it.
 - `pip install "arqux[comms]"` — cross-platform Telegram extension (Linux/macOS/Windows).
-- `pip install "arqux[voice]"` — local voice pipeline (faster-whisper + Piper/Kokoro + Silero VAD) with PipeWire capture/playback: **Linux only** for now. Not required for governance.
+- `pip install "arqux[voice]"` — **unfinished prototype** of local voice (faster-whisper + Piper/Kokoro + Silero VAD, Linux + PipeWire): not a supported capability and not required for governance.
 - `pip install "arqux[dev]"` — development toolchain (pytest, ruff, mypy, pre-commit).
 
 The core works the same on Linux, macOS and Windows (OS-native lock layers: `fcntl.flock` on POSIX, `msvcrt.locking` on Windows; canonical LF text files).
@@ -155,7 +155,7 @@ Measured on this development machine (Linux, Python 3.11, modest CPU — treat a
 | `arqux --version` | ~0.16 s |
 | `arqux wake` | ~0.2 s (serializes+renders brain) |
 | `arqux init` | <1 s |
-| Full `pytest` suite | 3,324 outcomes (dogfooding: 3,322 pass + 2 skipped; clean CI: 3,234 pass + 57 skipped; 2 voice at import), ~1–2 min depending on machine |
+| Full `pytest` suite | 3414 outcomes (Linux CI suite; Windows/macOS smoke in CI), ~1–2 min depending on machine |
 
 The product is I/O over flat `.cortex` files: the dominant cost is parsing the brain, which grows with its size — `cortex.gc` and periodic compaction keep it bounded.
 

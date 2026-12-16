@@ -52,7 +52,7 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 | `ARQUX_COMMS_ALLOWLIST` | vacío | Lista de destinos permitidos (vacía = todo bloqueado) | módulo comms |
 | `ARQUX_COMMS_TELEGRAM_TOKEN` | — | Token del bot Telegram | módulo comms |
 
-**Voice** (`arqux[voice]` — extra opcional, **solo Linux con PipeWire**). Los defaults viven en `src/arqux/voice/config.py`; requiere `numpy` y dependencias del extra — sin ellas `voice-doctor` falla con `ModuleNotFoundError`.
+**Voice** (`arqux[voice]` — **prototipo no terminado**, no una capacidad soportada; solo Linux con PipeWire). Los defaults viven en `src/arqux/voice/config.py`; requiere `numpy` y dependencias del extra — sin ellas `voice-doctor` falla con `ModuleNotFoundError`.
 
 | Variable | Efecto |
 |---|---|
@@ -111,7 +111,7 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 |---|---|---|
 | Desarrollo local | Ninguna env var — modo laxo por defecto | Los roles son laxos sin `STRICT_ROLES`/`STRICT_SECURITY`; cómodo para iterar |
 | Producción gobernada | `ARQUX_AGENT_ID` + `ARQUX_AGENT_SECRET` + `ARQUX_STRICT_SECURITY=1` + `ARQUX_STRICT_ROLES=1` + `secrets/` 0600 | Denylist de roles activa; auditor queda read-only (`PERMISSION_DENIED` verificado en vivo) |
-| Air-gapped | Igual que producción; sin acceso a red | Todo el núcleo opera offline: init, MCP stdio, firmas Ed25519 puras (sin libs externas — `signing.py` es pure-python por diseño). Verificado: `uv run arqux init/status/validate/policy` funcionan sin conectividad. Extras voice/comms requieren sus dependencias pre-instaladas |
+| Air-gapped | Igual que producción; sin acceso a red | Todo el núcleo opera offline: init, MCP stdio, firmas Ed25519 puras (sin libs externas — `signing.py` es pure-python por diseño). Verificado: `uv run arqux init/status/validate/policy` funcionan sin conectividad. Extras comms/voice requieren sus dependencias pre-instaladas (voice es prototipo no terminado) |
 | CI | `ARQUX_AGENT_ID=ci` + secreto de pipeline | Los docs/`validate`/`doctor` son no-interactivos y usables en pipeline |
 
 ## Reglas de seguridad por ruta

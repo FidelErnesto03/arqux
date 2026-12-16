@@ -58,7 +58,7 @@ Referencia exhaustiva de la CLI de ArqUX 1.0.0: cada comando, cada flag, cada ex
 | `session-bridge serve` | Broker host-bridge (socket Unix) | Servicios |
 | `serve-plantuml`, `setup-plantuml`, `render-diagram` | Render de diagramas | Servicios |
 | `comms-serve`, `comms-doctor` | Extensión comms (`arqux[comms]`) | Extensiones |
-| `voice-serve`, `voice-doctor`, `voice-daemon` | Extensión voice (`arqux[voice]`) | Extensiones |
+| `voice-serve`, `voice-doctor`, `voice-daemon` | Prototipo voice no terminado (`arqux[voice]`) | Extensiones |
 
 ---
 
@@ -542,7 +542,7 @@ $ arqux render-diagram diagramas/arquitectura.puml --format svg -o /tmp
 
 ## Extensiones
 
-Extras opcionales — requieren `pip install arqux[comms]` (multiplataforma) / `arqux[voice]` (Linux con PipeWire).
+Extras opcionales — requieren `pip install arqux[comms]` (multiplataforma, soportada) / `arqux[voice]` (**prototipo no terminado**, Linux con PipeWire; no es capacidad soportada).
 
 ### `arqux comms-serve` / `arqux comms-doctor`
 
@@ -559,7 +559,7 @@ $ arqux comms-doctor
 
 ### `arqux voice-serve` / `arqux voice-doctor` / `arqux voice-daemon`
 
-Extensión de voz. `voice-daemon` gestiona el demonio persistente:
+Extensión de voz (**prototipo no terminado**, no una capacidad soportada). `voice-daemon` gestiona el demonio persistente:
 
 | Subcomando | Efecto |
 |---|---|
@@ -573,7 +573,7 @@ $ arqux voice-daemon status          # sin el extra instalado:
 ERROR: voice extra not installed (No module named 'numpy')   (exit 1)
 ```
 
-**Nota honesta**: `voice-doctor` sin el extra `arqux[voice]` termina en `ModuleNotFoundError: numpy` — un defecto de UX del producto (debería reportar como `voice-daemon`); la forma de corregir el entorno es `pip install arqux[voice]`.
+**Nota honesta**: `voice-doctor` sin el extra `arqux[voice]` termina en `ModuleNotFoundError: numpy` — un defecto de UX del producto (debería reportar como `voice-daemon`); para experimentar con el prototipo, instala `pip install arqux[voice]` (Linux + PipeWire). No es una capacidad soportada.
 
 ---
 

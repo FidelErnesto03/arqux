@@ -54,9 +54,9 @@ dependencies = [
 crypto = [
     "cryptography>=41.0",
 ]
-# ARQUX Voice (BLP-015) — harness-agnostic local voice participation.
-# Fully local audio pipeline: faster-whisper STT + Piper/Kokoro TTS +
-# Silero VAD (onnxruntime, no torch) + PipeWire capture/playback. Install:
+# ARQUX Voice (BLP-015) — UNFINISHED PROTOTYPE, not a supported capability.
+# Linux + PipeWire only; local audio pipeline: faster-whisper STT + Piper/Kokoro
+# TTS + Silero VAD (onnxruntime, no torch). Install:
 #   pip install "arqux[voice]"
 voice = [
     "faster-whisper>=1.0.0",
