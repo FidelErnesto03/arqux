@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-15
 ---
 
@@ -101,6 +101,9 @@ Declared, not implicit. These threats are real but **ArqUX does not cover them**
 | 5-minute replay window | A captured invocation is replayable within the skew | Reduce `MAX_CLOCK_SKEW_SECONDS`; NTP on agents |
 | Mandatory byte-range lock on Windows | Native Windows locking via `msvcrt.locking` on 1 byte of the sidecar (mandatory, unlike advisory `flock`); only affects whoever opens the `.lock` | Treat `*.lock` as internal to ArqUX; do not open them from external tools while ArqUX processes run |
 | No POSIX permission bits on Windows | `vault.py` skips 0600 mode and UID/ownership checks on Windows (that model does not exist); `_load_agent_secret` likewise cannot detect an open mode | Restrict ACLs on `.arqux/` and `%USERPROFILE%` to the operator account |
+| Vault initialization from the portal | `POST /api/vault_init` requires same-site token+cookie and confirmation; creates the 0600 key outside the workspace with `O_CREAT\|O_EXCL\|O_NOFOLLOW` and fails closed when `vault.enc` exists without a key; the key never crosses HTTP | Same OS-user boundary; use CLI TTY if the local browser is not trusted |
+| Bindings and `env_map` | `bindings.cortex` holds only names (0600, integrity); the denylist rejects `ARQUX_*`, `DYLD_*`, `PATH`, `LD_PRELOAD`, `PYTHONPATH`, etc. plus collisions | Review bindings as governed metadata; policy/grant still decide each use |
+| Execution capability in `ready_invocation` | `secret.exec_env` exposes the ephemeral execution key and never persists it in logs/PULSE; copying it into shell history would leak it | Avoid history; resolve from authenticated context or a 0600 file; expire/rotate execution |
 | Opaque transitive dependencies | `pip-audit` clean on direct deps; the transitive graph is not frozen | Audit periodically; pin a lockfile in deployments |
 | Secret readable by same UID/root | 0600 does not protect against the user itself or privileged processes | OS-level disk encryption, restricted shells |
 

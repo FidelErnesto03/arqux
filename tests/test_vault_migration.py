@@ -46,18 +46,18 @@ def test_migrate_legacy_entry_is_idempotent(env) -> None:
 
     first = vault.migrate_vault(root)
     assert first["migrated"] == 1
-    assert first["index_schema"] == 2
+    assert first["index_schema"] == 3
     assert first["backup"]
 
     entry = vault.load_vault(root)["entries"]["OLD_TOKEN"]
     assert entry["kind"] == "token"
     assert entry["fields"] == {"token": "leg" + "acy-value"}
-    assert entry["version"] == 2
+    assert entry["version"] == 3
     assert entry["tags"] == ["legacy"]
     assert entry["note"] == "legacy note"
 
     index = vault.read_index(root)
-    assert index["schema_version"] == 2
+    assert index["schema_version"] == 3
     assert index["entries"][0]["kind"] == "token"
     assert "legacy-value" not in str(index)
 

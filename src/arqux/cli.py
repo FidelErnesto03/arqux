@@ -1885,17 +1885,18 @@ def vault_migrate(path: str | None):
 @vault.command("set")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--kind", default="token", help="Credential kind (token, user_password, client_secret, private_key, connection_string).")
+@click.option("--kind", default=None, help="Credential kind (token, user_password, client_secret, private_key, certificate, connection_string, or registered).")
 @click.option("--stdin", "from_stdin", is_flag=True, help="Read the token value from stdin.")
-@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read typed fields as a JSON object from stdin.")
+@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read typed fields as a JSON object from stdin (requires --kind).")
 @click.option("--from-env", "env_var", default=None, help="Read the token value from this env var.")
 @click.option("--env-map", "env_maps", multiple=True, help="FIELD=ENV_VAR mapping (repeatable).")
+@click.option("--clear-field", "clear_fields", multiple=True, help="Optional field to remove on edit (repeatable).")
 @click.option("--note", default="", help="Non-secret note.")
 @click.option("--tag", "tags", multiple=True, help="Non-secret tag (repeatable).")
 @click.option("--rotation-days", default=None, type=int, help="Rotation hint in days.")
 @click.option("--expires-at", default="", help="Expiry date YYYY-MM-DD.")
 def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_maps,
-              note, tags, rotation_days, expires_at):
+              clear_fields, note, tags, rotation_days, expires_at):
     """Add or update a credential (TTY; values never in argv)."""
     import getpass
     import json as _json
@@ -1907,13 +1908,15 @@ def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_ma
     fields = None
     value = None
     if from_stdin_json:
+        if not kind:
+            raise click.ClickException("--stdin-json requires --kind")
         try:
             fields = _json.loads(sys.stdin.read() or "{}")
         except ValueError as exc:
             raise click.ClickException(f"invalid JSON fields: {exc}") from exc
         if not isinstance(fields, dict):
             raise click.ClickException("--stdin-json expects a JSON object")
-    elif kind != "token":
+    elif kind not in (None, "token"):
         spec = CREDENTIAL_KINDS.get(kind)
         if spec is None:
             raise click.ClickException(f"unknown kind {kind!r}")
@@ -1934,9 +1937,10 @@ def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_ma
         if sep and field and env_name:
             env_map[field.strip()] = env_name.strip()
     _vault_call(_vault_set, root, key, value, kind=kind, fields=fields,
-                env_map=env_map or None, note=note, tags=list(tags),
+                env_map=env_map or None, clear_fields=list(clear_fields) or None,
+                note=note, tags=list(tags),
                 rotation_days=rotation_days, expires_at=expires_at)
-    click.echo(f"secret.set ok name={key} kind={kind}")
+    click.echo(f"secret.set ok name={key} kind={kind or 'preserved/token'}")
 
 
 @vault.command("list")
@@ -1963,14 +1967,15 @@ def vault_list(path: str | None, as_json: bool):
 @vault.command("get")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
+@click.option("--field", default=None, help="Field to reveal (typed credentials).")
 @click.option("--reveal", is_flag=True, help="Reveal the value (human TTY only).")
-def vault_get(key: str, path: str | None, reveal: bool):
+def vault_get(key: str, path: str | None, field: str | None, reveal: bool):
     """Show metadata, or reveal the value with --reveal (TTY)."""
     import json as _json
 
     root = _vault_root(path)
     if reveal:
-        value = _vault_call(_vault_reveal, root, key)
+        value = _vault_call(_vault_reveal, root, key, field=field)
         click.echo(value)
         return
     index = _vault_call(_vault_read_index, root)
@@ -1993,28 +1998,69 @@ def vault_remove(key: str, path: str | None):
 @vault.command("rotate")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--generate/--no-generate", default=True, help="Generate a random value.")
-def vault_rotate(key: str, path: str | None, generate: bool):
-    """Rotate a credential value (TTY)."""
+@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read secret fields as a JSON object from stdin.")
+@click.option("--generate/--no-generate", default=True, help="Generate a random token (token kind only).")
+def vault_rotate(key: str, path: str | None, from_stdin_json: bool, generate: bool):
+    """Rotate secret material preserving kind and non-secret fields (TTY)."""
     import getpass
+    import json as _json
+
+    from .vault import CREDENTIAL_KINDS
 
     root = _vault_root(path)
-    value = None if generate else getpass.getpass(f"New value for {key}: ")
-    _vault_call(_vault_rotate, root, key, value)
-    click.echo(f"secret.rotate ok name={key}")
+    if from_stdin_json:
+        try:
+            payload = _json.loads(sys.stdin.read() or "{}")
+        except ValueError as exc:
+            raise click.ClickException(f"invalid JSON fields: {exc}") from exc
+        if not isinstance(payload, dict) or not payload:
+            raise click.ClickException("--stdin-json expects a non-empty JSON object of secret fields")
+        _vault_call(_vault_rotate, root, key, fields=payload)
+        click.echo(f"secret.rotate ok name={key} fields={','.join(sorted(payload))}")
+        return
+    index = _vault_call(_vault_read_index, root)
+    row = next((item for item in index.get("entries", []) if item.get("name") == key), None)
+    if row is None:
+        raise click.ClickException("VAULT_SECRET_NOT_FOUND: credential not found")
+    kind = str(row.get("kind") or "token")
+    if kind == "token":
+        value = None if generate else getpass.getpass(f"New value for {key}: ")
+        _vault_call(_vault_rotate, root, key, value)
+        click.echo(f"secret.rotate ok name={key} fields=token")
+        return
+    spec = CREDENTIAL_KINDS.get(kind, {})
+    meta = spec.get("fields") or {}
+    secret_fields = [
+        field
+        for field in list(spec.get("required", ())) + list(spec.get("optional", ()))
+        if bool((meta.get(field) or {}).get("secret"))
+    ]
+    fields = {}
+    for field in secret_fields:
+        entered = getpass.getpass(f"New {field} for {key}: ")
+        if entered:
+            fields[field] = entered
+    if not fields:
+        raise click.ClickException(
+            "VAULT_FIELD_MISSING: rotating a typed credential requires at least one new secret value "
+            "(use --stdin-json for multi-field bundles)"
+        )
+    _vault_call(_vault_rotate, root, key, fields=fields)
+    click.echo(f"secret.rotate ok name={key} fields={','.join(sorted(fields))}")
 
 
 @vault.command("import")
 @click.argument("source", type=click.Path(exists=True, dir_okay=False))
 @click.option("--path", default=None, help="Project root.")
+@click.option("--kind", default=None, help="Only 'token' is supported for flat dotenv imports.")
 @click.option("--keep-original", is_flag=True, help="Keep the plaintext source.")
 @click.option("--overwrite", is_flag=True, help="Overwrite existing entries.")
-def vault_import(source: str, path: str | None, keep_original: bool, overwrite: bool):
+def vault_import(source: str, path: str | None, kind: str | None, keep_original: bool, overwrite: bool):
     """Import a KEY=VALUE file, encrypt the original and remove plaintext (TTY)."""
     import json as _json
 
     root = _vault_root(path)
-    result = _vault_call(_vault_import, root, Path(source),
+    result = _vault_call(_vault_import, root, Path(source), kind=kind,
                          keep_original=keep_original, overwrite=overwrite)
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
@@ -2023,13 +2069,101 @@ def vault_import(source: str, path: str | None, keep_original: bool, overwrite: 
 @click.option("--path", default=None, help="Project root.")
 @click.option("--only", default=None, help="Comma-separated name prefixes.")
 @click.option("--keys", default=None, help="Comma-separated exact names.")
+@click.option("--bind", "bind_specs", multiple=True, help="Bind spec: NAME or NAME:FIELD=ENV,FIELD2=ENV2 (repeatable).")
+@click.option("--binding", default=None, help="Named binding profile from bindings.cortex.")
+@click.option("--explain", is_flag=True, help="Show the plan (decision and variable names) without decrypting or executing.")
 @click.argument("cmd", nargs=-1, type=click.UNPROCESSED)
-def vault_exec(path: str | None, only: str | None, keys: str | None, cmd: tuple[str, ...]):
+def vault_exec(path: str | None, only: str | None, keys: str | None,
+               bind_specs: tuple[str, ...], binding: str | None,
+               explain: bool, cmd: tuple[str, ...]):
     """Run a command with selected credentials in its environment."""
+    import json as _json
+
     root = _vault_root(path)
-    selection = _vault_call(_vault_expand, root, only=only, keys=keys)
-    code = _vault_call(_vault_exec, root, selection, list(cmd))
+    selection: list[str] = []
+    if only or keys:
+        selection = _vault_call(_vault_expand, root, only=only, keys=keys)
+    if explain:
+        from .vault import explain_execution
+
+        plan = _vault_call(
+            explain_execution, root, list(cmd), keys=selection or None,
+            bind_specs=list(bind_specs) or None, binding=binding,
+        )
+        click.echo(_json.dumps(plan, ensure_ascii=False, indent=2))
+        if plan.get("decision") != "allowed":
+            raise SystemExit(1)
+        return
+    code = _vault_call(
+        _vault_exec, root, selection, list(cmd),
+        bind_specs=list(bind_specs) or None, binding=binding,
+    )
     raise SystemExit(code)
+
+
+@vault.group("binding")
+def vault_binding():
+    """Declarative credential bindings (metadata only; no values)."""
+
+
+@vault_binding.command("add")
+@click.argument("binding_id")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--credential", "credentials", multiple=True, required=True,
+              help="CREDENTIAL or CREDENTIAL=FIELD:ENV[,FIELD2:ENV2] (repeatable).")
+def vault_binding_add(binding_id: str, path: str | None, credentials: tuple[str, ...]):
+    """Create/replace a binding profile (TTY)."""
+    import json as _json
+
+    from .vault import set_binding
+
+    root = _vault_root(path)
+    specs = []
+    for raw in credentials:
+        name, sep, raw_map = raw.partition("=")
+        if not sep:
+            raise click.ClickException(
+                f"binding credential {raw!r} requires CREDENTIAL=FIELD:ENV[,FIELD2:ENV2]"
+            )
+        field_map = {}
+        for item in raw_map.split(","):
+            field, colon, env_name = item.partition(":")
+            if not colon or not field or not env_name:
+                raise click.ClickException(
+                    f"invalid field mapping {item!r}; expected FIELD:ENV"
+                )
+            field_map[field.strip()] = env_name.strip()
+        specs.append({"credential": name.strip(), "fields": field_map})
+    result = _vault_call(
+        set_binding, root, binding_id, specs, require_tty=True, actor="architect"
+    )
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@vault_binding.command("list")
+@click.option("--path", default=None, help="Project root.")
+def vault_binding_list(path: str | None):
+    """List binding profiles (metadata only)."""
+    import json as _json
+
+    from .vault import list_bindings
+
+    root = _vault_root(path)
+    click.echo(_json.dumps(_vault_call(list_bindings, root), ensure_ascii=False, indent=2))
+
+
+@vault_binding.command("remove")
+@click.argument("binding_id")
+@click.option("--path", default=None, help="Project root.")
+def vault_binding_remove(binding_id: str, path: str | None):
+    """Remove a binding profile (TTY)."""
+    import json as _json
+
+    from .vault import remove_binding
+
+    root = _vault_root(path)
+    result = _vault_call(remove_binding, root, binding_id, require_tty=True, actor="architect")
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
 @vault.command("request")

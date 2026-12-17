@@ -35,7 +35,7 @@ def test_workspace_view_reports_context() -> None:
 def test_project_view_reports_project_context() -> None:
     out = _view("project")
     assert out.fields["adopted"] is True
-    assert str(out.fields["project"]).endswith("ARQUX")
+    assert Path(out.fields["project"]).resolve() == ROOT.resolve()
 
 
 def test_identity_view_summarizes_a_contract() -> None:
@@ -65,7 +65,7 @@ def test_vault_view_serializes_no_secret_values() -> None:
 
 def test_handlers_view_reports_registry_total() -> None:
     out = _view("handlers")
-    assert out.fields["total"] == 141
+    assert out.fields["total"] == 143
 
 
 def test_directives_view_points_to_the_manual_index() -> None:

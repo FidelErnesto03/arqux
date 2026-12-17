@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-16
 ---
 

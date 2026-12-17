@@ -41,9 +41,11 @@ except ImportError:  # pragma: no cover - exercised only without the extra
     _HAS_CRYPTO = False
 
 VAULT_VERSION = 1
+SCHEMA_VERSION = 3
 VAULT_DIR = "vault"
 VAULT_FILE = "vault.enc"
 VAULT_INDEX = "vault.index"
+BINDINGS_FILE = "bindings.cortex"
 POLICY_FILE = "vault-policy.cortex"
 USAGE_FILE = "usage.json"
 USAGE_CORTEX = "usage.cortex"
@@ -55,6 +57,10 @@ AGENT_ENV = "ARQUX_AGENT_ID"
 EXECUTION_ENV = "ARQUX_EXECUTION_KEY"
 
 _KEY_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+_KIND_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_FIELD_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_BINDING_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 _POL_RE = re.compile(r"^POL:([\w.-]+)\{([^}\n]*)\}", re.MULTILINE)
 _CTX_RE = re.compile(r"CTX:([^{}\n]+)\{([^}\n]*)\}")
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "env", "xargs", "find"}
@@ -74,35 +80,192 @@ def _current_uid() -> int:
 GRANTS_FILE = "grants.cortex"
 _GRANT_ID_RE = re.compile(r"^GRT-[0-9a-f]{12}$")
 
-#: Credential shapes (BLP-010). Each field is encrypted inside the same entry;
-#: only the field *names* reach the index.
+#: Environment variables that env_map/bindings may never inject or override.
+_FORBIDDEN_ENV_NAMES = frozenset({
+    "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH", "NODE_OPTIONS",
+    "HOME", "SHELL", "BASH_ENV", "ENV", "CDPATH",
+})
+_FORBIDDEN_ENV_PREFIXES = ("ARQUX_", "DYLD_")
+
+
+def validate_env_name(env_name: str) -> str:
+    """Validate an environment variable name against syntax and the denylist."""
+    name = str(env_name or "").strip()
+    if not _ENV_NAME_RE.match(name):
+        raise VaultError(
+            "VAULT_ENV_INVALID",
+            f"invalid environment variable name {name!r}",
+        )
+    if name in _FORBIDDEN_ENV_NAMES or name.startswith(_FORBIDDEN_ENV_PREFIXES):
+        raise VaultError(
+            "VAULT_ENV_FORBIDDEN",
+            f"environment variable {name!r} is reserved and cannot be injected",
+        )
+    return name
+
+
+def _canonical_value(value: Any, *, multiline: bool) -> str:
+    text = str(value)
+    if multiline:
+        return text.replace("\r\n", "\n").replace("\r", "\n")
+    return text
+
+
+#: Credential shapes (BLP-010, v3 in BLP-001 CYCLE-24). Each field is
+#: encrypted inside the same entry; only the field *names* reach the index.
 CREDENTIAL_KINDS: dict[str, dict[str, Any]] = {
     "token": {
+        "description": "API key or single token",
         "required": ("token",),
         "optional": (),
         "env": {"token": "{name}"},
+        "fields": {"token": {"secret": True, "multiline": False}},
     },
     "user_password": {
+        "description": "Username and password pair",
         "required": ("username", "password"),
         "optional": (),
         "env": {"username": "{name}_USER", "password": "{name}_PASS"},
+        "fields": {
+            "username": {"secret": False, "multiline": False},
+            "password": {"secret": True, "multiline": False},
+        },
     },
     "client_secret": {
+        "description": "OAuth client id and secret",
         "required": ("client_id", "client_secret"),
         "optional": (),
         "env": {"client_id": "{name}_CLIENT_ID", "client_secret": "{name}_CLIENT_SECRET"},
+        "fields": {
+            "client_id": {"secret": False, "multiline": False},
+            "client_secret": {"secret": True, "multiline": False},
+        },
     },
     "private_key": {
+        "description": "Private key (PEM/SSH) with optional passphrase",
         "required": ("private_key",),
         "optional": ("passphrase",),
         "env": {"private_key": "{name}_PRIVATE_KEY", "passphrase": "{name}_PASSPHRASE"},
+        "fields": {
+            "private_key": {"secret": True, "multiline": True},
+            "passphrase": {"secret": True, "multiline": False},
+        },
+    },
+    "certificate": {
+        "description": "X.509 certificate bundle (PEM), optional key and chain",
+        "required": ("certificate",),
+        "optional": ("private_key", "chain", "passphrase"),
+        "env": {
+            "certificate": "{name}_CERT",
+            "private_key": "{name}_KEY",
+            "chain": "{name}_CHAIN",
+            "passphrase": "{name}_PASSPHRASE",
+        },
+        "fields": {
+            "certificate": {"secret": True, "multiline": True},
+            "private_key": {"secret": True, "multiline": True},
+            "chain": {"secret": False, "multiline": True},
+            "passphrase": {"secret": True, "multiline": False},
+        },
     },
     "connection_string": {
+        "description": "Connection string or DSN",
         "required": ("dsn",),
         "optional": (),
         "env": {"dsn": "{name}"},
+        "fields": {"dsn": {"secret": True, "multiline": False}},
     },
 }
+
+
+def _kind_catalog_entry(kind: str) -> dict[str, Any]:
+    spec = CREDENTIAL_KINDS[kind]
+    fields: list[dict[str, Any]] = []
+    for field in list(spec["required"]) + list(spec["optional"]):
+        meta = dict((spec.get("fields") or {}).get(field, {}))
+        fields.append({
+            "name": field,
+            "required": field in spec["required"],
+            "secret": bool(meta.get("secret", False)),
+            "multiline": bool(meta.get("multiline", False)),
+        })
+    return {
+        "id": kind,
+        "description": spec.get("description", ""),
+        "fields": fields,
+        "env_map_default": dict(spec.get("env") or {}),
+    }
+
+
+def kind_catalog() -> dict[str, Any]:
+    """Return the read-only credential kind catalog (no values)."""
+    return {
+        "schema_version": 1,
+        "kinds": [_kind_catalog_entry(kind) for kind in sorted(CREDENTIAL_KINDS)],
+    }
+
+
+def register_kind(
+    kind_id: str,
+    *,
+    fields: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    env_map_default: dict[str, str] | None = None,
+    description: str = "",
+) -> dict[str, Any]:
+    """Register an extensible credential kind (metadata only).
+
+    Each field declares ``name`` plus optional ``required`` (default True),
+    ``secret`` and ``multiline`` booleans. ``env_map_default`` maps field names
+    to env variable templates; missing templates default to ``{name}`` (single
+    field) or ``{name}_<FIELD>``.
+    """
+    kind = str(kind_id or "").strip().lower()
+    if not _KIND_ID_RE.match(kind):
+        raise VaultError("VAULT_KIND_INVALID", f"invalid kind id {kind_id!r}")
+    if kind in CREDENTIAL_KINDS:
+        raise VaultError("VAULT_KIND_INVALID", f"credential kind {kind!r} already registered")
+    if not isinstance(fields, (list, tuple)) or not fields:
+        raise VaultError("VAULT_KIND_INVALID", "register_kind requires a non-empty fields list")
+    required: list[str] = []
+    optional: list[str] = []
+    metadata: dict[str, dict[str, bool]] = {}
+    for raw in fields:
+        if not isinstance(raw, dict) or not raw.get("name"):
+            raise VaultError("VAULT_KIND_INVALID", "each field requires a name")
+        fname = str(raw["name"]).strip()
+        if not _FIELD_NAME_RE.match(fname) or fname in metadata:
+            raise VaultError("VAULT_KIND_INVALID", f"invalid or duplicate field {fname!r}")
+        metadata[fname] = {
+            "secret": bool(raw.get("secret", False)),
+            "multiline": bool(raw.get("multiline", False)),
+        }
+        is_required = bool(raw.get("required", True))
+        (required if is_required else optional).append(fname)
+    all_fields = required + optional
+    defaults: dict[str, str] = {}
+    provided = dict(env_map_default or {})
+    unknown_env = sorted(set(provided) - set(all_fields))
+    if unknown_env:
+        raise VaultError("VAULT_ENV_INVALID", f"env_map_default has unknown fields: {unknown_env}")
+    for fname in all_fields:
+        template = provided.get(fname)
+        if not template:
+            template = "{name}" if len(all_fields) == 1 else "{name}_" + fname.upper()
+        template = str(template)
+        try:
+            sample = template.format(name="CREDENTIAL") if "{" in template else template
+        except (KeyError, IndexError, ValueError) as exc:
+            raise VaultError("VAULT_ENV_INVALID", f"invalid env template for {fname!r}: {template}") from exc
+        validate_env_name(sample)
+        defaults[fname] = template
+    CREDENTIAL_KINDS[kind] = {
+        "description": description,
+        "required": tuple(required),
+        "optional": tuple(optional),
+        "env": defaults,
+        "fields": metadata,
+    }
+    return _kind_catalog_entry(kind)
 
 
 def _validate_kind(kind: str) -> str:
@@ -120,30 +283,72 @@ def _default_env_map(name: str, kind: str) -> dict[str, str]:
     return {field: template.format(name=name) for field, template in spec["env"].items()}
 
 
+def _validate_env_map(
+    name: str, kind: str, env_map: dict[str, Any] | None
+) -> dict[str, str]:
+    spec = CREDENTIAL_KINDS[kind]
+    allowed = set(spec["required"]) | set(spec["optional"])
+    merged = _default_env_map(name, kind)
+    if env_map is not None:
+        if not isinstance(env_map, dict):
+            raise VaultError("VAULT_ENV_INVALID", "env_map must be an object of field->env var")
+        for field, env_name in env_map.items():
+            field = str(field)
+            if field not in allowed:
+                raise VaultError(
+                    "VAULT_ENV_INVALID",
+                    f"env_map references field {field!r} not declared for kind {kind!r}",
+                )
+            merged[field] = validate_env_name(str(env_name))
+    seen: dict[str, str] = {}
+    result: dict[str, str] = {}
+    for field, env_name in merged.items():
+        if field not in allowed:
+            continue
+        validate_env_name(env_name)
+        if env_name in seen and seen[env_name] != field:
+            raise VaultError(
+                "VAULT_ENV_COLLISION",
+                f"environment variable {env_name!r} is mapped twice: {seen[env_name]} and {field}",
+            )
+        seen[env_name] = field
+        result[field] = env_name
+    return result
+
+
 def _normalize_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
-    """Upgrade a v1 entry (``value``) to the typed v2 shape in memory.
+    """Upgrade a v1/v2 entry to the typed v3 shape in memory.
 
     The encrypted envelope version is unchanged (AAD compatibility); the entry
-    gains ``kind``/``fields``/``env_map`` and keeps ``value`` for token entries
-    so BLP-009 readers and tests continue to work.
+    gains ``kind``/``fields``/``env_map``/``version:3`` and keeps ``value`` for
+    token entries so BLP-009 readers and tests continue to work.
     """
     if not isinstance(entry, dict):
         raise VaultError("VAULT_CORRUPT", f"credential {name} is malformed")
     kind = str(entry.get("kind") or "token").lower()
     if kind not in CREDENTIAL_KINDS:
         raise VaultError("VAULT_KIND_INVALID", f"credential {name} has unknown kind {kind!r}")
+    spec = CREDENTIAL_KINDS[kind]
+    meta_fields = spec.get("fields") or {}
     fields = entry.get("fields")
     if not isinstance(fields, dict) or not fields:
         value = entry.get("value")
         fields = {"token": str(value)} if value is not None else {}
-    fields = {str(k): str(v) for k, v in fields.items()}
+    fields = {
+        str(k): _canonical_value(
+            v, multiline=bool((meta_fields.get(str(k)) or {}).get("multiline"))
+        )
+        for k, v in fields.items()
+    }
     env_map = entry.get("env_map")
     if not isinstance(env_map, dict) or not env_map:
         env_map = _default_env_map(name, kind)
+    else:
+        env_map = {str(k): str(v) for k, v in env_map.items()}
     entry["kind"] = kind
     entry["fields"] = fields
     entry["env_map"] = env_map
-    entry["version"] = 2
+    entry["version"] = SCHEMA_VERSION
     if kind == "token" and "value" not in entry:
         entry["value"] = fields.get("token", "")
     return entry
@@ -159,19 +364,27 @@ def _entry_env(name: str, entry: dict[str, Any]) -> dict[str, str]:
     fields = entry["fields"]
     env_map = entry["env_map"]
     out: dict[str, str] = {}
+    seen: dict[str, str] = {}
     for field, env_name in env_map.items():
-        if field in fields:
-            out[str(env_name)] = str(fields[field])
+        env_name = validate_env_name(str(env_name))
+        if field not in fields:
+            continue
+        if env_name in seen and seen[env_name] != field:
+            raise VaultError(
+                "VAULT_ENV_COLLISION",
+                f"environment variable {env_name!r} is mapped twice: {seen[env_name]} and {field}",
+            )
+        seen[env_name] = field
+        out[env_name] = str(fields[field])
     return out
 
 
 def _primary_value(name: str, entry: dict[str, Any]) -> str:
     entry = _normalize_entry(name, entry)
     fields = entry["fields"]
-    if "token" in fields:
-        return str(fields["token"])
-    if "password" in fields:
-        return str(fields["password"])
+    for candidate in ("token", "password", "client_secret", "private_key", "certificate", "dsn"):
+        if candidate in fields:
+            return str(fields[candidate])
     return str(next(iter(fields.values()), ""))
 
 
@@ -329,7 +542,7 @@ def find_grant(
             continue
         if key and grant.get("credential") != key:
             continue
-        if grant.get("execution") and execution and grant.get("execution") != execution:
+        if grant.get("execution") and str(grant.get("execution")) != str(execution or ""):
             continue
         grant_binary = str(grant.get("binary") or "")
         if binary and grant_binary and _binary_real(binary) != grant_binary:
@@ -659,6 +872,10 @@ def _index_from_entries(project: str, entries: dict[str, Any]) -> dict[str, Any]
             "name": name,
             "kind": entry.get("kind", "token"),
             "fields": sorted((entry.get("fields") or {}).keys()),
+            "env_map": {
+                str(k): str(v)
+                for k, v in (entry.get("env_map") or {}).items()
+            },
             "created": entry.get("created", ""),
             "updated": entry.get("updated", ""),
             "tags": entry.get("tags", []),
@@ -670,7 +887,7 @@ def _index_from_entries(project: str, entries: dict[str, Any]) -> dict[str, Any]
         })
     return {
         "version": VAULT_VERSION,
-        "schema_version": 2,
+        "schema_version": SCHEMA_VERSION,
         "project": project,
         "generated_at": _now(),
         "entries": rows,
@@ -705,11 +922,12 @@ def read_index(project_root: Path) -> dict[str, Any]:
 
 
 def migrate_vault(project_root: Path) -> dict[str, Any]:
-    """Upgrade entries to the typed v2 shape in place, idempotently.
+    """Upgrade entries to the typed v3 shape in place, idempotently.
 
     The encrypted envelope version and AAD stay unchanged (BLP-009
-    compatibility); ``value`` becomes ``fields.token`` with ``kind=token``.
-    A pre-existing vault is rotated to ``.bak`` before the write.
+    compatibility); legacy ``value`` becomes ``fields.token`` with
+    ``kind=token`` and entry/index versions move to 3. A pre-existing vault
+    is rotated to ``.bak`` before the write.
     """
     path = vault_path(project_root)
     if not path.exists():
@@ -719,14 +937,18 @@ def migrate_vault(project_root: Path) -> dict[str, Any]:
     legacy = sum(
         1
         for entry in entries.values()
-        if isinstance(entry, dict) and ("kind" not in entry or "fields" not in entry)
+        if isinstance(entry, dict) and (
+            "kind" not in entry
+            or "fields" not in entry
+            or int(entry.get("version", 0) or 0) < SCHEMA_VERSION
+        )
     )
     index_schema = 0
     try:
         index_schema = int(read_index(project_root).get("schema_version") or 0)
     except VaultError:
         index_schema = 0
-    if not legacy and index_schema >= 2:
+    if not legacy and index_schema >= SCHEMA_VERSION:
         return {"migrated": 0, "entries": len(entries), "index_schema": index_schema}
     data = load_vault(project_root)
     save_vault(project_root, data)
@@ -734,7 +956,7 @@ def migrate_vault(project_root: Path) -> dict[str, Any]:
     return {
         "migrated": legacy,
         "entries": len(data.get("entries", {})),
-        "index_schema": 2,
+        "index_schema": SCHEMA_VERSION,
         "backup": str(backup) if backup.exists() else "",
     }
 
@@ -953,8 +1175,21 @@ def _split(value: str) -> list[str]:
     return [item.strip() for item in str(value or "").split(",") if item.strip()]
 
 
-def _rule_matches(rule: dict[str, str], actor: str, project: str) -> bool:
+def _rule_active(rule: dict[str, str]) -> bool:
     if rule.get("status", "current") != "current":
+        return False
+    expires = str(rule.get("expires_at", "") or "").strip()
+    if expires:
+        try:
+            if date.fromisoformat(expires).isoformat() < _today():
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _rule_matches(rule: dict[str, str], actor: str, project: str) -> bool:
+    if not _rule_active(rule):
         return False
     rule_agent = str(rule.get("agent", "*")).strip()
     if rule_agent not in ("*",) and rule_agent.casefold() != str(actor).strip().casefold():
@@ -991,7 +1226,7 @@ def _binary_in_any_policy(project_root: Path, binary: str) -> bool:
     if not real:
         return False
     for rule in load_policy(project_root):
-        if rule.get("status", "current") != "current":
+        if not _rule_active(rule):
             continue
         try:
             if _binary_allowed(rule, real):
@@ -999,6 +1234,32 @@ def _binary_in_any_policy(project_root: Path, binary: str) -> bool:
         except VaultError:
             continue
     return False
+
+
+def available_actions(
+    project_root: Path, actor: str, key: str, *, disabled: bool = False
+) -> list[str]:
+    """Compute real actions for a credential from policy and grants (metadata only)."""
+    if disabled:
+        return ["disabled"]
+    project = project_root.name
+    actions: set[str] = set()
+    for rule in load_policy(project_root):
+        if not _rule_matches(rule, actor, project):
+            continue
+        if rule.get("keys") and not _key_matches(rule.get("keys", ""), key):
+            continue
+        for item in _split(rule.get("allow", "")):
+            if item in ("exec", "request"):
+                actions.add(item)
+    execution = str(os.environ.get(EXECUTION_ENV, "") or "")
+    grant = find_grant(project_root, actor, key, execution=execution)
+    if grant is not None:
+        actions.add("exec")
+        actions.add("request")
+    if not actions:
+        actions.add("needs_grant")
+    return sorted(actions)
 
 
 def authorize(
@@ -1010,6 +1271,8 @@ def authorize(
     binary: str | None = None,
 ) -> dict[str, str]:
     project = project_root.name
+    if action == "exec" and not binary:
+        raise VaultError("VAULT_POLICY_DENIED", "exec requires a binary")
     for rule in load_policy(project_root):
         if not _rule_matches(rule, actor, project):
             continue
@@ -1019,11 +1282,10 @@ def authorize(
             continue
         if action == "reveal" and str(rule.get("human_only", "")).lower() not in ("true", "1", "yes"):
             continue
-        if action == "exec":
-            if not binary:
-                raise VaultError("VAULT_POLICY_DENIED", "exec requires a binary")
-            if not _binary_allowed(rule, binary):
-                raise VaultError("VAULT_BINARY_DENIED", f"binary {binary!r} is not allowed by policy")
+        if action == "exec" and not _binary_allowed(rule, binary or ""):
+            # A rule that matches the actor/key but not the binary must not cut
+            # the evaluation short: later rules or an explicit grant may allow it.
+            continue
         return rule
 
     # BLP-010: an explicit Architect grant prevails over the agent/key allowlist.
@@ -1062,17 +1324,17 @@ def explain_authorization(
     *,
     binary: str | None = None,
 ) -> dict[str, Any]:
-    """Explain the policy decision without raising or revealing values.
+    """Explain the policy decision (including grants) without revealing values.
 
-    Returns the matching rule on allow, or the per-rule reasons on deny. Names,
-    key patterns and binary paths are policy metadata, not credential values.
+    Returns the matching rule/grant on allow, or the per-rule reasons on deny.
+    Names, key patterns and binary paths are policy metadata, not credential values.
     """
     project = project_root.name
     reasons: list[dict[str, str]] = []
     for rule in load_policy(project_root):
         name = str(rule.get("name") or "rule")
-        if rule.get("status", "current") != "current":
-            reasons.append({"rule": name, "reason": "status is not current"})
+        if not _rule_active(rule):
+            reasons.append({"rule": name, "reason": "status is not current or rule expired"})
             continue
         rule_agent = str(rule.get("agent", "*")).strip()
         if rule_agent not in ("*",) and rule_agent.casefold() != str(actor).strip().casefold():
@@ -1120,6 +1382,48 @@ def explain_authorization(
                 )
                 continue
         return {"decision": "allow", "rule": rule, "reasons": reasons}
+
+    if action in ("exec", "request") and key:
+        execution = str(os.environ.get(EXECUTION_ENV, "") or "")
+        grant = find_grant(project_root, actor, key, binary=binary, execution=execution)
+        if grant is not None:
+            grant_id = str(grant.get("id") or "")
+            if action == "exec":
+                if not binary:
+                    reasons.append({"rule": f"grant:{grant_id}", "reason": "exec requires a binary"})
+                else:
+                    real = _binary_real(binary)
+                    if not real:
+                        reasons.append({"rule": f"grant:{grant_id}", "reason": f"binary {binary!r} not found"})
+                    elif os.path.basename(real) in _FORBIDDEN_BINARIES:
+                        reasons.append({"rule": f"grant:{grant_id}", "reason": "a grant cannot authorize a shell"})
+                    elif not _binary_in_any_policy(project_root, real):
+                        reasons.append({"rule": f"grant:{grant_id}", "reason": f"binary {binary!r} is not allowed by policy"})
+                    else:
+                        return {
+                            "decision": "allow",
+                            "rule": {
+                                "name": f"grant:{grant_id}",
+                                "grant_id": grant_id,
+                                "effect": "allow",
+                            },
+                            "grant_id": grant_id,
+                            "reasons": reasons,
+                        }
+            else:
+                return {
+                    "decision": "allow",
+                    "rule": {
+                        "name": f"grant:{grant_id}",
+                        "grant_id": grant_id,
+                        "effect": "allow",
+                    },
+                    "grant_id": grant_id,
+                    "reasons": reasons,
+                }
+        else:
+            reasons.append({"rule": "grant", "reason": "no active grant for actor/credential/execution"})
+
     if not reasons:
         reasons.append({"rule": "-", "reason": "no active policy rules"})
     return {"decision": "deny", "rule": None, "reasons": reasons}
@@ -1258,69 +1562,148 @@ def _entry_expired(entry: dict[str, Any]) -> bool:
 
 
 def _write_secret(project_root: Path, name: str, value: str | None = None, *,
-                  kind: str = "token", fields: dict[str, Any] | None = None,
+                  kind: str | None = None,
+                  fields: dict[str, Any] | None = None,
                   env_map: dict[str, str] | None = None,
+                  clear_fields: list[str] | tuple[str, ...] | None = None,
                   note: str = "", tags: list[str] | None = None,
-                  rotation_days: int | None = None, expires_at: str = "") -> None:
-    kind = _validate_kind(kind)
+                  rotation_days: int | None = None, expires_at: str = "") -> str:
+    """Single governed write path for credentials (LifecycleGuard v3).
+
+    Preserves ``kind``/fields/env_map not provided, refuses kind changes on
+    existing credentials, canonicalizes multiline fields to LF and validates
+    env_map against the denylist and collisions.
+    """
     data = load_vault(project_root)
     entries = data.setdefault("entries", {})
     now = _now()
-    existing = entries.get(name, {})
+    raw_existing = entries.get(name)
+    existing = _normalize_entry(name, raw_existing) if isinstance(raw_existing, dict) else None
+    if existing and kind is not None:
+        requested = _validate_kind(kind)
+        if requested != existing["kind"]:
+            raise VaultError(
+                "VAULT_KIND_IMMUTABLE",
+                f"credential {name} is {existing['kind']!r}; changing kind to "
+                f"{requested!r} is not allowed (remove and recreate)",
+            )
+    effective_kind = _validate_kind(
+        kind if kind is not None else (existing["kind"] if existing else "token")
+    )
+    spec = CREDENTIAL_KINDS[effective_kind]
+    field_meta = spec.get("fields") or {}
+    allowed = set(spec["required"]) | set(spec["optional"])
+    base: dict[str, str] = (
+        dict(existing["fields"]) if existing and existing["kind"] == effective_kind else {}
+    )
     if fields is None:
-        if value is not None:
-            if kind == "token":
-                fields = {"token": value}
+        if value:
+            if effective_kind == "token":
+                base["token"] = str(value)
             else:
                 raise VaultError(
                     "VAULT_FIELD_MISSING",
-                    f"credential kind {kind!r} requires fields, not a single value",
+                    f"credential kind {effective_kind!r} requires fields, not a single value",
                 )
-        elif existing.get("kind") == kind and existing.get("fields"):
-            fields = dict(existing.get("fields") or {})
-        else:
-            fields = {}
-    fields = {str(k): str(v) for k, v in fields.items()}
-    spec = CREDENTIAL_KINDS[kind]
-    missing = [field for field in spec["required"] if not str(fields.get(field, ""))]
+    elif not isinstance(fields, dict):
+        raise VaultError("VAULT_FIELD_MISSING", "fields must be an object of field->value")
+    else:
+        for field, raw_value in fields.items():
+            fname = str(field)
+            if fname not in allowed:
+                raise VaultError(
+                    "VAULT_KIND_INVALID",
+                    f"fields not valid for {effective_kind!r}: {[fname]}",
+                )
+            if raw_value is None:
+                continue
+            meta = field_meta.get(fname) or {}
+            text = _canonical_value(raw_value, multiline=bool(meta.get("multiline")))
+            if text == "" and existing:
+                continue
+            base[fname] = text
+    clear_list = [str(f) for f in (clear_fields or [])]
+    for cfield in clear_list:
+        if cfield not in allowed:
+            raise VaultError(
+                "VAULT_FIELD_INVALID",
+                f"clear_fields references unknown field {cfield!r} for kind {effective_kind!r}",
+            )
+        if cfield in spec["required"]:
+            raise VaultError(
+                "VAULT_FIELD_INVALID",
+                f"cannot clear required field {cfield!r} of kind {effective_kind!r}",
+            )
+        base.pop(cfield, None)
+    fields_out: dict[str, str] = {}
+    for fname, raw_value in base.items():
+        meta = field_meta.get(fname) or {}
+        fields_out[fname] = _canonical_value(
+            raw_value, multiline=bool(meta.get("multiline"))
+        )
+    missing = [field for field in spec["required"] if not str(fields_out.get(field, ""))]
     if missing:
         raise VaultError(
             "VAULT_FIELD_MISSING",
-            f"credential kind {kind!r} requires non-empty fields: {missing}",
+            f"credential kind {effective_kind!r} requires non-empty fields: {missing}",
         )
-    unknown = set(fields) - set(spec["required"]) - set(spec["optional"])
+    unknown = set(fields_out) - allowed
     if unknown:
-        raise VaultError("VAULT_KIND_INVALID", f"fields not valid for {kind!r}: {sorted(unknown)}")
+        raise VaultError(
+            "VAULT_KIND_INVALID",
+            f"fields not valid for {effective_kind!r}: {sorted(unknown)}",
+        )
+    existing_env = (
+        existing.get("env_map")
+        if existing and existing.get("kind") == effective_kind
+        else None
+    )
+    if env_map is not None:
+        effective_env = _validate_env_map(name, effective_kind, env_map)
+    else:
+        effective_env = _validate_env_map(name, effective_kind, existing_env)
+    for cfield in clear_list:
+        effective_env.pop(cfield, None)
     entry = {
-        "kind": kind,
-        "fields": fields,
-        "env_map": {str(k): str(v) for k, v in (env_map or _default_env_map(name, kind)).items()},
-        "version": 2,
-        "created": existing.get("created", now),
+        "kind": effective_kind,
+        "fields": fields_out,
+        "env_map": effective_env,
+        "version": SCHEMA_VERSION,
+        "created": existing.get("created", now) if existing else now,
         "updated": now,
-        "note": note or existing.get("note", ""),
-        "tags": tags or existing.get("tags", []),
-        "rotation_days": int(rotation_days or existing.get("rotation_days", 0) or 0),
-        "expires_at": expires_at or existing.get("expires_at", ""),
-        "disabled": bool(existing.get("disabled", False)),
+        "note": note or (existing.get("note", "") if existing else ""),
+        "tags": tags or (existing.get("tags", []) if existing else []),
+        "rotation_days": int(
+            rotation_days
+            if rotation_days not in (None, "")
+            else (existing.get("rotation_days", 0) if existing else 0)
+            or 0
+        ),
+        "expires_at": expires_at or (existing.get("expires_at", "") if existing else ""),
+        "disabled": bool(existing.get("disabled", False)) if existing else False,
     }
-    if kind == "token":
-        entry["value"] = fields.get("token", "")
+    if effective_kind == "token":
+        entry["value"] = fields_out.get("token", "")
     entries[name] = entry
     save_vault(project_root, data)
+    return effective_kind
 
 
-def set_secret(project_root: Path, name: str, value: str | None = None, *, kind: str = "token",
+def set_secret(project_root: Path, name: str, value: str | None = None, *, kind: str | None = None,
                fields: dict[str, Any] | None = None, env_map: dict[str, str] | None = None,
+               clear_fields: list[str] | tuple[str, ...] | None = None,
                note: str = "", tags: list[str] | None = None,
                rotation_days: int | None = None, expires_at: str = "") -> None:
     _require_tty("vault set")
     name = _validate_name(name)
     _scan_metadata(note)
     _scan_metadata(" ".join(tags or []))
-    _write_secret(project_root, name, value, kind=kind, fields=fields, env_map=env_map,
-                  note=note, tags=tags, rotation_days=rotation_days, expires_at=expires_at)
-    _audit(project_root, "vault_write", "architect", f"name={name} kind={kind}")
+    actual_kind = _write_secret(
+        project_root, name, value, kind=kind, fields=fields, env_map=env_map,
+        clear_fields=clear_fields, note=note, tags=tags,
+        rotation_days=rotation_days, expires_at=expires_at,
+    )
+    _audit(project_root, "vault_write", "architect", f"name={name} kind={actual_kind}")
 
 
 def remove_secret(project_root: Path, name: str) -> None:
@@ -1342,6 +1725,7 @@ def set_secret_from_portal(
     kind: str | None = None,
     fields: dict[str, Any] | None = None,
     env_map: dict[str, str] | None = None,
+    clear_fields: list[str] | tuple[str, ...] | None = None,
     note: str = "",
     tags: list[str] | str | None = None,
     rotation_days: int | None = None,
@@ -1351,22 +1735,18 @@ def set_secret_from_portal(
 
     The portal is the Architect's local human surface (token + same-site), not
     an agent transport; it never returns values and audit records only the
-    credential name.
+    credential name. Editing merges provided fields, refuses kind changes and
+    uses ``clear_fields`` to remove optional fields explicitly.
     """
     name = _validate_name(name)
     if isinstance(tags, str):
         tags = [item.strip() for item in tags.split(",") if item.strip()]
-    current: dict[str, Any] | None = None
+    if fields is not None and not isinstance(fields, dict):
+        raise VaultError("VAULT_FIELD_MISSING", "fields must be an object of field->value")
     if fields is None and not value:
         data = load_vault(project_root)
-        current = data.get("entries", {}).get(name)
-        if not current:
+        if name not in data.get("entries", {}):
             raise VaultError("VAULT_VALUE_EMPTY", "new credentials require a value or fields")
-        fields = dict(current.get("fields") or {})
-        if not fields and current.get("value"):
-            fields = {"token": str(current.get("value"))}
-        kind = kind or str(current.get("kind") or "token")
-        env_map = env_map or current.get("env_map")
     _scan_metadata(note)
     _scan_metadata(" ".join(tags or []))
     if expires_at:
@@ -1380,19 +1760,20 @@ def set_secret_from_portal(
         raise VaultError("VAULT_POLICY_INVALID", "rotation_days must be an integer") from None
     if rotation is not None and rotation < 0:
         raise VaultError("VAULT_POLICY_INVALID", "rotation_days must be >= 0")
-    _write_secret(
+    effective_kind = _write_secret(
         project_root,
         name,
         value,
-        kind=kind or "token",
+        kind=kind,
         fields=fields,
         env_map=env_map,
+        clear_fields=clear_fields,
         note=note,
         tags=tags,
         rotation_days=rotation,
         expires_at=expires_at,
     )
-    _audit(project_root, "vault_write", "portal", f"name={name} action=set")
+    _audit(project_root, "vault_write", "portal", f"name={name} action=set kind={effective_kind}")
     return name
 
 
@@ -1408,17 +1789,65 @@ def remove_secret_from_portal(project_root: Path, name: str) -> str:
     return name
 
 
-def rotate_secret(project_root: Path, name: str, value: str | None = None) -> str:
+def rotate_secret(
+    project_root: Path,
+    name: str,
+    value: str | None = None,
+    *,
+    fields: dict[str, Any] | None = None,
+) -> str:
+    """Rotate secret material without degrading type or non-secret fields.
+
+    For ``token`` credentials a value is accepted or generated. For typed
+    credentials, callers pass explicit secret ``fields`` (non-secret fields
+    are immutable during rotation and preserved).
+    """
     _require_tty("vault rotate")
     name = _validate_name(name)
     data = load_vault(project_root)
     if name not in data.get("entries", {}):
         raise VaultError("VAULT_SECRET_NOT_FOUND", f"credential {name} not found")
-    new_value = value if value is not None else secrets.token_hex(32)
-    if not new_value:
+    existing = _normalize_entry(name, data["entries"][name])
+    kind = existing["kind"]
+    spec = CREDENTIAL_KINDS[kind]
+    field_meta = spec.get("fields") or {}
+    secret_fields = [
+        field
+        for field in list(spec["required"]) + list(spec["optional"])
+        if bool((field_meta.get(field) or {}).get("secret"))
+    ]
+    if fields is not None:
+        if not isinstance(fields, dict) or not fields:
+            raise VaultError("VAULT_FIELD_MISSING", "rotate fields must be a non-empty object")
+        unknown = sorted({str(k) for k in fields} - set(spec["required"]) - set(spec["optional"]))
+        if unknown:
+            raise VaultError("VAULT_KIND_INVALID", f"fields not valid for {kind!r}: {unknown}")
+        non_secret = sorted(
+            str(k) for k in fields
+            if str(k) not in secret_fields
+        )
+        if non_secret:
+            raise VaultError(
+                "VAULT_KIND_INVALID",
+                f"rotate only replaces secret fields; non-secret fields are preserved: {non_secret}",
+            )
+        _write_secret(
+            project_root,
+            name,
+            fields={str(k): v for k, v in fields.items() if v is not None},
+        )
+        _audit(project_root, "vault_rotate", "architect", f"name={name} fields={','.join(sorted(map(str, fields)))}")
+        return ""
+    if kind != "token":
+        raise VaultError(
+            "VAULT_FIELD_MISSING",
+            f"rotating {kind!r} requires explicit secret fields (use --stdin-json)",
+        )
+    if value is not None and not str(value):
         raise VaultError("VAULT_VALUE_EMPTY", "credential value cannot be empty")
+    new_value = value if value is not None else secrets.token_hex(32)
     _write_secret(project_root, name, new_value)
-    _audit(project_root, "vault_write", "architect", f"name={name} action=rotate")
+    _audit(project_root, "vault_rotate", "architect", f"name={name} fields=token")
     return new_value
 
 
@@ -1435,7 +1864,7 @@ def disable_secret(project_root: Path, name: str, disabled: bool = True) -> None
     _audit(project_root, "vault_write", "architect", f"name={name} disabled={disabled}")
 
 
-def get_secret(project_root: Path, name: str) -> str:
+def get_secret(project_root: Path, name: str, field: str | None = None) -> str:
     name = _validate_name(name)
     data = load_vault(project_root)
     entry = data.get("entries", {}).get(name)
@@ -1445,61 +1874,90 @@ def get_secret(project_root: Path, name: str) -> str:
         raise VaultError("VAULT_KEY_DISABLED", f"credential {name} is disabled")
     if _entry_expired(entry):
         raise VaultError("VAULT_EXPIRED", f"credential {name} is expired")
+    if field is not None:
+        fields = _entry_fields(name, entry)
+        if field not in fields:
+            raise VaultError(
+                "VAULT_FIELD_INVALID",
+                f"credential {name} has no field {field!r}",
+            )
+        return fields[field]
     return _primary_value(name, entry)
 
 
-def reveal_secret(project_root: Path, name: str) -> str:
+def reveal_secret(project_root: Path, name: str, field: str | None = None) -> str:
     if not _is_tty():
         raise VaultError("VAULT_REVEAL_REQUIRES_TTY", "reveal requires a TTY")
     actor, is_human = resolve_exec_actor(project_root)
     if not is_human:
         raise VaultError("VAULT_REVEAL_DENIED", "reveal is human-only")
     authorize(project_root, actor, name, "reveal")
-    return get_secret(project_root, name)
+    return get_secret(project_root, name, field=field)
 
 
 def list_metadata(project_root: Path) -> dict[str, Any]:
     return read_index(project_root)
 
 
-def init_vault(project_root: Path, *, reinit_empty: bool = False) -> dict[str, Any]:
-    _require_tty("vault init")
+def init_vault(project_root: Path, *, reinit_empty: bool = False,
+               require_tty: bool = True, actor: str = "architect") -> dict[str, Any]:
+    """Initialize the vault fail-closed: never regenerate a key for existing data.
+
+    ``require_tty=False`` is reserved for the portal's authenticated human
+    same-site surface; the master key never travels over HTTP.
+    """
+    if require_tty:
+        _require_tty("vault init")
     if not (_archx(project_root) / BRAIN_CORTEX).is_file():
         raise VaultError("VAULT_PROJECT_MISMATCH", "not a governed project (missing brain.cortex)")
-    ensure_master_key()
-    _ensure_dir(vault_dir(project_root))
-    _ensure_dir(requests_dir(project_root))
-    _ensure_dir(imports_dir(project_root))
     exists = vault_path(project_root).exists()
+    key_existed = key_path().exists()
     if exists:
+        if not key_existed:
+            raise VaultError(
+                "VAULT_KEY_MISSING",
+                "vault.enc exists without a master key; refusing to regenerate a key "
+                "and orphan existing data",
+            )
+        _load_key()
         current = load_vault(project_root)
         if current.get("entries") and not reinit_empty:
             raise VaultError(
                 "VAULT_ALREADY_INITIALIZED",
                 "vault already has entries; use --reinit-empty explicitly to reset it",
             )
+    ensure_master_key()
+    _ensure_dir(vault_dir(project_root))
+    _ensure_dir(requests_dir(project_root))
+    _ensure_dir(imports_dir(project_root))
     data = _empty_vault(project_root.name)
     save_vault(project_root, data)
+    policy_created = False
     if not policy_path(project_root).exists():
         _ensure_dir(policy_path(project_root).parent)
         _secure_write(policy_path(project_root), _default_policy().encode())
+        policy_created = True
     if not usage_path(project_root).exists():
         _write_usage(project_root, _usage_default())
-    try:
-        from .integrity import record_governance_write
+    if policy_created:
+        try:
+            from .integrity import record_governance_write
 
-        record_governance_write(policy_path(project_root), force=True)
-    except Exception:  # noqa: BLE001
-        pass
-    _audit(project_root, "vault_init", "architect", f"project={project_root.name} entries=0 v={VAULT_VERSION}")
+            record_governance_write(policy_path(project_root), force=True)
+        except Exception:  # noqa: BLE001
+            pass
+    _audit(project_root, "vault_init", actor,
+           f"project={project_root.name} entries=0 v={VAULT_VERSION} key_created={not key_existed}")
     return {
         "project": project_root.name,
         "vault": str(vault_path(project_root)),
         "key": str(key_path()),
+        "key_created": not key_existed,
         "index": str(index_path(project_root)),
         "policy": str(policy_path(project_root)),
         "entries": 0,
         "version": VAULT_VERSION,
+        "schema_version": SCHEMA_VERSION,
     }
 
 
@@ -1582,10 +2040,16 @@ def parse_dotenv(text: str) -> tuple[dict[str, str], list[dict[str, Any]]]:
 
 
 def import_dotenv(project_root: Path, source: Path, *, keep_original: bool = False,
-                  overwrite: bool = False) -> dict[str, Any]:
+                  overwrite: bool = False, kind: str | None = None) -> dict[str, Any]:
     _require_tty("vault import")
     if not source.is_file():
         raise VaultError("VAULT_SECRET_NOT_FOUND", f"{source} does not exist")
+    if kind is not None and _validate_kind(kind) != "token":
+        raise VaultError(
+            "VAULT_KIND_INVALID",
+            "dotenv import only supports token credentials; use 'arqux vault set --stdin-json' "
+            "for multi-field bundles",
+        )
     text = source.read_text(encoding="utf-8")
     values, problems = parse_dotenv(text)
     data = load_vault(project_root)
@@ -1597,7 +2061,7 @@ def import_dotenv(project_root: Path, source: Path, *, keep_original: bool = Fal
             skipped.append(name)
             continue
         _scan_metadata("")
-        _write_secret(project_root, name, value)
+        _write_secret(project_root, name, value, kind="token")
         imported.append(name)
     key = _load_key()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -1684,10 +2148,29 @@ def fulfill_request(project_root: Path, vrq: str) -> dict[str, Any]:
     expires = str(data.get("expires", ""))
     if expires and expires < _now():
         raise VaultError("VAULT_REQUEST_EXPIRED", "request expired")
-    value = getpass.getpass(f"Value for {data['key']}: ")
-    if not value:
-        raise VaultError("VAULT_VALUE_EMPTY", "credential value cannot be empty")
-    _write_secret(project_root, data["key"], value)
+    key = str(data["key"])
+    vault_data = load_vault(project_root)
+    existing_raw = vault_data.get("entries", {}).get(key)
+    existing = _normalize_entry(key, existing_raw) if isinstance(existing_raw, dict) else None
+    kind = existing["kind"] if existing else "token"
+    if kind == "token":
+        value = getpass.getpass(f"Value for {key}: ")
+        if not value:
+            raise VaultError("VAULT_VALUE_EMPTY", "credential value cannot be empty")
+        _write_secret(project_root, key, value)
+    else:
+        spec = CREDENTIAL_KINDS[kind]
+        field_meta = spec.get("fields") or {}
+        fields: dict[str, str] = {}
+        for field in list(spec["required"]) + list(spec["optional"]):
+            entered = getpass.getpass(f"{field} for {key}: ")
+            if entered:
+                fields[field] = _canonical_value(
+                    entered, multiline=bool((field_meta.get(field) or {}).get("multiline"))
+                )
+            elif field in spec["required"]:
+                raise VaultError("VAULT_FIELD_MISSING", f"fulfill requires non-empty field {field!r}")
+        _write_secret(project_root, key, fields=fields)
     data["state"] = "used"
     data["fulfilled"] = _now()
     _ensure_dir(requests_dir(project_root) / USED_DIR)
@@ -1697,38 +2180,491 @@ def fulfill_request(project_root: Path, vrq: str) -> dict[str, Any]:
     return {"key": data["key"], "actor": data.get("actor"), "state": "used"}
 
 
-def exec_with_secrets(project_root: Path, keys: list[str], command: list[str]) -> int:
-    if not keys:
-        raise VaultError("VAULT_POLICY_DENIED", "exec is deny-by-default: pass --only or --keys")
+def bindings_path(project_root: Path) -> Path:
+    return vault_dir(project_root) / BINDINGS_FILE
+
+
+def load_bindings(project_root: Path) -> list[dict[str, Any]]:
+    path = bindings_path(project_root)
+    if not path.exists():
+        return []
+    try:
+        from .cortex.reader import cortex_to_dict
+
+        doc = cortex_to_dict(_secure_read(path).decode())
+    except VaultError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise VaultError("VAULT_BINDING_INVALID", f"bindings file is unreadable: {exc}") from exc
+    bindings: list[dict[str, Any]] = []
+    for section in doc.get("sections", []):
+        for entry in section.get("entries", []):
+            if entry.get("sigil") != "BND":
+                continue
+            attrs = entry.get("attrs")
+            if not isinstance(attrs, dict):
+                continue
+            raw_creds = attrs.get("credentials")
+            if isinstance(raw_creds, str):
+                try:
+                    creds = json.loads(raw_creds)
+                except Exception:  # noqa: BLE001
+                    raise VaultError("VAULT_BINDING_INVALID", "bindings credentials payload is invalid") from None
+            else:
+                creds = raw_creds or []
+            bindings.append({
+                "id": str(attrs.get("name") or entry.get("name") or ""),
+                "project": str(attrs.get("project") or project_root.name),
+                "credentials": creds if isinstance(creds, list) else [],
+                "updated": str(attrs.get("updated") or ""),
+            })
+    return bindings
+
+
+def save_bindings(project_root: Path, bindings: list[dict[str, Any]]) -> None:
+    from .cortex.writer import write_cortex_from_json
+
+    entries = []
+    for binding in bindings:
+        attrs = {
+            "name": str(binding["id"]),
+            "project": str(binding.get("project") or project_root.name),
+            "credentials": json.dumps(
+                binding.get("credentials") or [], ensure_ascii=False, sort_keys=True
+            ),
+            "updated": str(binding.get("updated") or _now()),
+        }
+        entries.append({"sigil": "BND", "name": str(binding["id"]), "attrs": attrs})
+    doc = {"sections": [{"id": "$1", "title": "BINDINGS", "entries": entries, "comments": []}]}
+    path = bindings_path(project_root)
+    _secure_write(path, write_cortex_from_json(doc).encode())
+    try:
+        from .integrity import record_governance_write
+
+        record_governance_write(path, force=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _validate_binding_credentials(
+    project_root: Path, credentials: Any
+) -> list[dict[str, Any]]:
+    if not isinstance(credentials, list) or not credentials:
+        raise VaultError("VAULT_BINDING_INVALID", "binding requires a non-empty credentials list")
+    try:
+        index = read_index(project_root)
+    except VaultError:
+        raise
+    rows = {str(row.get("name")): row for row in index.get("entries", [])}
+    cleaned: list[dict[str, Any]] = []
+    seen_creds: set[str] = set()
+    env_owner: dict[str, str] = {}
+    for item in credentials:
+        if not isinstance(item, dict):
+            raise VaultError("VAULT_BINDING_INVALID", "each binding credential must be an object")
+        cred = _validate_name(str(item.get("credential") or item.get("name") or ""))
+        if cred in seen_creds:
+            raise VaultError("VAULT_BINDING_INVALID", f"duplicate credential {cred} in binding")
+        seen_creds.add(cred)
+        field_map = item.get("fields")
+        if not isinstance(field_map, dict) or not field_map:
+            raise VaultError("VAULT_BINDING_INVALID", f"binding for {cred} requires a fields mapping")
+        row = rows.get(cred)
+        allowed: set[str] | None = None
+        if row is not None:
+            kind = str(row.get("kind") or "token")
+            spec = CREDENTIAL_KINDS.get(kind)
+            if spec is not None:
+                allowed = set(spec["required"]) | set(spec["optional"])
+        cleaned_fields: dict[str, str] = {}
+        for field, raw_env in field_map.items():
+            fname = str(field).strip().lower()
+            if not _FIELD_NAME_RE.match(fname):
+                raise VaultError("VAULT_BINDING_INVALID", f"invalid field name {field!r} in binding for {cred}")
+            if allowed is not None and fname not in allowed:
+                raise VaultError("VAULT_BINDING_INVALID", f"field {fname!r} is not declared for {cred}")
+            env_name = validate_env_name(str(raw_env))
+            owner = f"{cred}:{fname}"
+            if env_name in env_owner and env_owner[env_name] != owner:
+                raise VaultError(
+                    "VAULT_ENV_COLLISION",
+                    f"environment variable {env_name!r} is mapped twice in the binding",
+                )
+            env_owner[env_name] = owner
+            cleaned_fields[fname] = env_name
+        cleaned.append({"credential": cred, "fields": cleaned_fields})
+    return cleaned
+
+
+def set_binding(
+    project_root: Path,
+    binding_id: str,
+    credentials: list[dict[str, Any]],
+    *,
+    require_tty: bool = True,
+    actor: str = "architect",
+) -> dict[str, Any]:
+    if require_tty:
+        _require_tty("vault binding")
+    binding_id = str(binding_id or "").strip()
+    if not _BINDING_ID_RE.match(binding_id):
+        raise VaultError("VAULT_BINDING_INVALID", f"invalid binding id: {binding_id!r}")
+    cleaned = _validate_binding_credentials(project_root, credentials)
+    bindings = load_bindings(project_root)
+    now = _now()
+    record = {
+        "id": binding_id,
+        "project": project_root.name,
+        "credentials": cleaned,
+        "updated": now,
+    }
+    for index, current in enumerate(bindings):
+        if current.get("id") == binding_id:
+            bindings[index] = record
+            break
+    else:
+        bindings.append(record)
+    save_bindings(project_root, bindings)
+    _audit(project_root, "vault_binding_change", actor,
+           f"binding={binding_id} credentials={','.join(c['credential'] for c in cleaned)} action=set")
+    return record
+
+
+def remove_binding(
+    project_root: Path, binding_id: str, *, require_tty: bool = True, actor: str = "architect"
+) -> dict[str, Any]:
+    if require_tty:
+        _require_tty("vault binding")
+    binding_id = str(binding_id or "").strip()
+    if not _BINDING_ID_RE.match(binding_id):
+        raise VaultError("VAULT_BINDING_INVALID", f"invalid binding id: {binding_id!r}")
+    bindings = load_bindings(project_root)
+    remaining = [b for b in bindings if b.get("id") != binding_id]
+    if len(remaining) == len(bindings):
+        raise VaultError("VAULT_BINDING_INVALID", f"binding {binding_id} not found")
+    save_bindings(project_root, remaining)
+    _audit(project_root, "vault_binding_change", actor, f"binding={binding_id} action=remove")
+    return {"id": binding_id, "removed": True}
+
+
+def list_bindings(project_root: Path) -> list[dict[str, Any]]:
+    return load_bindings(project_root)
+
+
+def parse_bind_spec(spec: str) -> dict[str, Any]:
+    """Parse an inline binding spec: ``NAME`` or ``NAME:FIELD=VAR,...``."""
+    text = str(spec or "").strip()
+    if not text:
+        raise VaultError("VAULT_BINDING_INVALID", "empty --bind specification")
+    if ":" not in text:
+        return {"credential": _validate_name(text), "fields": None, "source": "bind"}
+    name, _, raw_map = text.partition(":")
+    cred = _validate_name(name)
+    fields: dict[str, str] = {}
+    for raw_item in raw_map.split(","):
+        item = raw_item.strip()
+        if not item:
+            continue
+        field, sep, raw_env = item.partition("=")
+        if not sep:
+            raise VaultError(
+                "VAULT_BINDING_INVALID",
+                f"invalid bind mapping {item!r}; expected FIELD=ENV_VAR",
+            )
+        fname = field.strip().lower()
+        if not _FIELD_NAME_RE.match(fname):
+            raise VaultError("VAULT_BINDING_INVALID", f"invalid field name {field!r} in bind spec")
+        fields[fname] = validate_env_name(raw_env.strip())
+    if not fields:
+        raise VaultError("VAULT_BINDING_INVALID", "bind spec with ':' requires FIELD=ENV mappings")
+    return {"credential": cred, "fields": fields, "source": "bind"}
+
+
+def _execution_specs(
+    project_root: Path,
+    *,
+    keys: list[str] | None = None,
+    bind_specs: list[str] | tuple[str, ...] | None = None,
+    binding: str | None = None,
+) -> list[dict[str, Any]]:
+    specs: list[dict[str, Any]] = []
+    for name in keys or []:
+        cred = _validate_name(str(name))
+        specs.append({"credential": cred, "fields": None, "source": "keys"})
+    for raw_spec in bind_specs or []:
+        specs.append(parse_bind_spec(raw_spec))
+    if binding:
+        binding_id = str(binding).strip()
+        matches = [b for b in load_bindings(project_root) if b.get("id") == binding_id]
+        if not matches:
+            raise VaultError("VAULT_BINDING_INVALID", f"binding {binding_id} not found")
+        profile = matches[0]
+        if str(profile.get("project") or project_root.name) != project_root.name:
+            raise VaultError("VAULT_BINDING_INVALID", "binding belongs to another project")
+        for item in profile.get("credentials", []):
+            specs.append({
+                "credential": _validate_name(str(item.get("credential") or "")),
+                "fields": dict(item.get("fields") or {}),
+                "source": "binding",
+            })
+    if not specs:
+        raise VaultError(
+            "VAULT_POLICY_DENIED",
+            "exec is deny-by-default: pass --only, --keys, --bind or --binding",
+        )
+    return specs
+
+
+def _build_exec_plan(
+    project_root: Path,
+    *,
+    actor: str,
+    command_binary: str,
+    keys: list[str] | None = None,
+    bind_specs: list[str] | tuple[str, ...] | None = None,
+    binding: str | None = None,
+) -> list[dict[str, Any]]:
+    """Resolve credentials/env maps and authorize from the index (no decryption)."""
+    specs = _execution_specs(project_root, keys=keys, bind_specs=bind_specs, binding=binding)
+    index = read_index(project_root)
+    rows = {str(row.get("name")): row for row in index.get("entries", [])}
+    env_owner: dict[str, str] = {}
+    plan: list[dict[str, Any]] = []
+    for spec in specs:
+        cred = spec["credential"]
+        row = rows.get(cred)
+        denial: tuple[str, str] | None = None
+        kind = ""
+        variables: dict[str, str] = {}
+        if row is None:
+            denial = (
+                "VAULT_BINDING_CREDENTIAL_MISSING" if spec.get("source") == "binding" else "VAULT_SECRET_NOT_FOUND",
+                f"credential {cred} not found",
+            )
+        else:
+            kind = str(row.get("kind") or "token")
+            spec_meta = CREDENTIAL_KINDS.get(kind)
+            if spec_meta is None:
+                raise VaultError("VAULT_KIND_INVALID", f"credential {cred} has unknown kind {kind!r}")
+            required = tuple(spec_meta["required"])
+            optional = tuple(spec_meta["optional"])
+            allowed = set(required) | set(optional)
+            actual_fields = set(row.get("fields") or [])
+            if spec["fields"] is None:
+                env_map = row.get("env_map") or _default_env_map(cred, kind)
+                for field, raw_env in env_map.items():
+                    field = str(field)
+                    if field not in actual_fields:
+                        continue
+                    env_name = validate_env_name(str(raw_env))
+                    if env_name in env_owner:
+                        raise VaultError(
+                            "VAULT_ENV_COLLISION",
+                            f"environment variable {env_name!r} is mapped by {env_owner[env_name]} and {cred}",
+                        )
+                    env_owner[env_name] = cred
+                    variables[env_name] = field
+            else:
+                for raw_field, raw_env in spec["fields"].items():
+                    field = str(raw_field).strip().lower()
+                    if field not in allowed:
+                        raise VaultError(
+                            "VAULT_BINDING_INVALID",
+                            f"bind references field {field!r} not declared for {kind!r}",
+                        )
+                    if field not in actual_fields:
+                        raise VaultError(
+                            "VAULT_BINDING_INVALID",
+                            f"bind references field {field!r} missing in credential {cred}",
+                        )
+                    env_name = validate_env_name(str(raw_env))
+                    owner = f"{cred}:{field}"
+                    if env_name in env_owner and env_owner[env_name] != owner:
+                        raise VaultError(
+                            "VAULT_ENV_COLLISION",
+                            f"environment variable {env_name!r} is mapped by {env_owner[env_name]} and {owner}",
+                        )
+                    env_owner[env_name] = owner
+                    variables[env_name] = field
+        rule: dict[str, Any] = {}
+        if denial is None:
+            if row.get("disabled"):
+                denial = ("VAULT_KEY_DISABLED", f"credential {cred} is disabled")
+            elif row.get("expires_at") and str(row["expires_at"]) < _today():
+                denial = ("VAULT_EXPIRED", f"credential {cred} is expired")
+        if denial is None:
+            try:
+                rule = authorize(project_root, actor, cred, "exec", binary=command_binary)
+            except VaultError as exc:
+                denial = (exc.code, exc.message)
+        entry: dict[str, Any] = {
+            "credential": cred,
+            "kind": kind,
+            "variables": variables,
+            "_rule": rule,
+        }
+        if denial is not None:
+            entry.update({
+                "decision": "denied",
+                "error": {"code": denial[0], "message": denial[1]},
+                "missing_step": "grant_or_policy",
+                "next_command": (
+                    f"arqux vault grant add {cred} --agent {actor} "
+                    f"--purpose '<reason>' --binary {command_binary}"
+                ),
+                "manual_ref": "handler.how_to(topic='vault')",
+            })
+        else:
+            entry.update({
+                "decision": "allowed",
+                "rule": str(rule.get("name") or ""),
+                "grant_id": str(rule.get("grant_id") or ""),
+            })
+        plan.append(entry)
+    return plan
+
+
+def _public_plan(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {k: v for k, v in entry.items() if not str(k).startswith("_")}
+        for entry in entries
+    ]
+
+
+def explain_execution(
+    project_root: Path,
+    command: list[str],
+    *,
+    keys: list[str] | None = None,
+    bind_specs: list[str] | tuple[str, ...] | None = None,
+    binding: str | None = None,
+    actor: str | None = None,
+) -> dict[str, Any]:
+    """Return the execution plan without decrypting the vault or running anything."""
+    if not command:
+        raise VaultError("VAULT_POLICY_DENIED", "exec requires a command")
+    if actor is None:
+        resolved, _ = resolve_exec_actor(project_root)
+        actor = resolved
+    plan = _build_exec_plan(
+        project_root,
+        actor=actor,
+        command_binary=command[0],
+        keys=keys,
+        bind_specs=bind_specs,
+        binding=binding,
+    )
+    public = _public_plan(plan)
+    decision = "allowed" if public and all(p["decision"] == "allowed" for p in public) else "denied"
+    denied = [p for p in public if p["decision"] == "denied"]
+    return {
+        "schema_version": 1,
+        "project": project_root.name,
+        "actor": actor,
+        "binding": binding or None,
+        "binary": os.path.basename(command[0]),
+        "decision": decision,
+        "credentials": public,
+        "next_command": denied[0].get("next_command") if denied else "",
+        "missing_step": denied[0].get("missing_step") if denied else "",
+        "manual_ref": "handler.how_to(topic='vault')",
+    }
+
+
+def exec_with_secrets(
+    project_root: Path,
+    keys: list[str] | None,
+    command: list[str],
+    *,
+    bind_specs: list[str] | tuple[str, ...] | None = None,
+    binding: str | None = None,
+) -> int:
+    selection = list(keys or [])
+    if not selection and not bind_specs and not binding:
+        raise VaultError(
+            "VAULT_POLICY_DENIED",
+            "exec is deny-by-default: pass --only, --keys, --bind or --binding",
+        )
     if not command:
         raise VaultError("VAULT_POLICY_DENIED", "exec requires a command")
     actor, _ = resolve_exec_actor(project_root)
+    plan = _build_exec_plan(
+        project_root,
+        actor=actor,
+        command_binary=command[0],
+        keys=selection or None,
+        bind_specs=bind_specs,
+        binding=binding,
+    )
+    denied = [entry for entry in plan if entry["decision"] != "allowed"]
+    if denied:
+        first = denied[0]
+        error = first.get("error") or {}
+        exc = VaultError(
+            str(error.get("code") or "VAULT_POLICY_DENIED"),
+            str(error.get("message") or "credential exec denied"),
+        )
+        for attr in ("missing_step", "next_command", "manual_ref"):
+            if first.get(attr):
+                setattr(exc, attr, first[attr])
+        raise exc
+    # Decryption happens only after every credential in the plan was authorized.
     data = load_vault(project_root)
     entries = data.get("entries", {})
-    selected: dict[str, str] = {}
-    for name in keys:
-        entry = entries.get(name)
-        if entry is None:
-            raise VaultError("VAULT_SECRET_NOT_FOUND", f"credential {name} not found")
+    injected: dict[str, str] = {}
+    used_grants: list[str] = []
+    used_credentials: list[str] = []
+    for entry_plan in plan:
+        cred = entry_plan["credential"]
+        if cred not in entries:
+            raise VaultError("VAULT_SECRET_NOT_FOUND", f"credential {cred} not found")
+        entry = _normalize_entry(cred, entries[cred])
         if entry.get("disabled"):
-            raise VaultError("VAULT_KEY_DISABLED", f"credential {name} is disabled")
+            raise VaultError("VAULT_KEY_DISABLED", f"credential {cred} is disabled")
         if _entry_expired(entry):
-            raise VaultError("VAULT_EXPIRED", f"credential {name} is expired")
-        rule = authorize(project_root, actor, name, "exec", binary=command[0])
-        _check_quota(project_root, actor, [name], rule)
-        selected[name] = str(entry.get("value", ""))
+            raise VaultError("VAULT_EXPIRED", f"credential {cred} is expired")
+        fields = entry["fields"]
+        for env_name, field in entry_plan["variables"].items():
+            if field not in fields:
+                raise VaultError(
+                    "VAULT_BINDING_INVALID",
+                    f"bind references field {field!r} missing in credential {cred}",
+                )
+            if env_name in os.environ:
+                raise VaultError(
+                    "VAULT_ENV_COLLISION",
+                    f"environment variable {env_name!r} already exists in the process environment",
+                )
+            if env_name in injected:
+                raise VaultError(
+                    "VAULT_ENV_COLLISION",
+                    f"environment variable {env_name!r} is injected by more than one credential",
+                )
+            injected[env_name] = str(fields[field])
+        rule = entry_plan.get("_rule") or {}
+        _check_quota(project_root, actor, [cred], rule)
+        if entry_plan.get("grant_id"):
+            used_grants.append(str(entry_plan["grant_id"]))
+        if cred not in used_credentials:
+            used_credentials.append(cred)
     env = os.environ.copy()
-    env.update(selected)
-    _increment_usage(project_root, actor, list(selected))
-    _audit(project_root, "vault_access", actor,
-           f"keys={','.join(sorted(selected))} bin={os.path.basename(command[0])} "
-           f"hash={hashlib.sha256(' '.join(command).encode()).hexdigest()[:12]}")
+    env.update(injected)
+    _increment_usage(project_root, actor, used_credentials)
+    grant_field = f" grants={','.join(sorted(set(used_grants)))}" if used_grants else ""
+    _audit(
+        project_root,
+        "vault_access",
+        actor,
+        f"keys={','.join(sorted(used_credentials))} bin={os.path.basename(command[0])} "
+        f"hash={hashlib.sha256(' '.join(command).encode()).hexdigest()[:12]}"
+        f"{grant_field}",
+    )
     return subprocess.run(command, env=env).returncode
 
 
 def expand_key_selection(project_root: Path, *, only: str | None, keys: str | None) -> list[str]:
-    data = load_vault(project_root)
-    available = sorted(data.get("entries", {}))
+    index = read_index(project_root)
+    available = sorted(str(row.get("name")) for row in index.get("entries", []))
     if keys:
         names = [item.strip() for item in keys.split(",") if item.strip()]
         return [name for name in names if name in available]

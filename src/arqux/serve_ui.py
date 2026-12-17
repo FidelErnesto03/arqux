@@ -140,6 +140,8 @@ READ_ALLOWLIST: dict[str, str] = {
     # BLP-009: project credential metadata, read-only for the portal.
     "secret_list": "secret.list",
     "secret_verify": "secret.verify",
+    # BLP-001 CYCLE-24: credential kind catalog (metadata only).
+    "secret_kinds": "secret.kinds",
     # BLP-010: policy metadata/read; editing uses a same-site POST, not here.
     "secret_policy_get": "secret.policy.get",
     "secret_policy_list": "secret.policy.list",
@@ -1446,6 +1448,18 @@ def _secret_write_payload(
             value = data.get("value")
             if value is not None and not isinstance(value, str):
                 raise _LockError("value must be a string")
+            raw_fields = data.get("fields")
+            if raw_fields is not None and not isinstance(raw_fields, dict):
+                raise _LockError("fields must be an object of field->value")
+            raw_env_map = data.get("env_map")
+            if raw_env_map is not None and not isinstance(raw_env_map, dict):
+                raise _LockError("env_map must be an object of field->env_var")
+            clear_fields = data.get("clear_fields")
+            if clear_fields is not None and (
+                not isinstance(clear_fields, list)
+                or not all(isinstance(item, str) for item in clear_fields)
+            ):
+                raise _LockError("clear_fields must be a list of field names")
             tags = data.get("tags") or []
             if isinstance(tags, str):
                 tags = [item.strip() for item in tags.split(",") if item.strip()]
@@ -1456,8 +1470,9 @@ def _secret_write_payload(
                 name,
                 value,
                 kind=data.get("kind"),
-                fields=data.get("fields") if isinstance(data.get("fields"), dict) else None,
-                env_map=data.get("env_map") if isinstance(data.get("env_map"), dict) else None,
+                fields=raw_fields,
+                env_map=raw_env_map,
+                clear_fields=clear_fields,
                 note=str(data.get("note") or ""),
                 tags=tags,
                 rotation_days=data.get("rotation_days"),
@@ -1483,6 +1498,67 @@ def _project_root_for_portal(workspace: Path, data: dict[str, Any]) -> Path:
     if not (root / ARQUX_DIR / "vault" / "vault.enc").is_file():
         raise _LockError(f"vault is not initialized in {root.name}")
     return root
+
+
+def _vault_init_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Human same-site vault initialization; fail-closed and audited.
+
+    The master key never crosses HTTP; ``init_vault(require_tty=False)``
+    refuses to regenerate a key when a vault already exists.
+    """
+    from .vault import VaultError, init_vault
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    project = str(data.get("project") or "").strip()
+    if not project:
+        raise _LockError("project is required")
+    raw_root = _workspace_path(project, workspace)
+    if raw_root is None:
+        raise _LockError("project is required")
+    root = Path(raw_root)
+    if root == workspace.resolve() or not root.is_dir():
+        raise _LockError(f"project {project!r} is not a project directory")
+    try:
+        result = init_vault(root, require_tty=False, actor="portal")
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "project": root.name,
+        "initialized": True,
+        "entries": result.get("entries", 0),
+        "version": result.get("version"),
+        "schema_version": result.get("schema_version"),
+        "key_created": bool(result.get("key_created")),
+    }
+
+
+def _secret_bindings_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Human same-site binding profile write (metadata only, never values)."""
+    from .vault import VaultError, remove_binding, set_binding
+
+    root = _project_root_for_portal(workspace, data)
+    binding_id = str(data.get("id") or "").strip()
+    try:
+        if data.get("remove") is True:
+            if data.get("confirm") is not True:
+                raise _LockError("explicit confirmation is required")
+            result = remove_binding(root, binding_id, require_tty=False, actor="portal")
+        else:
+            credentials = data.get("credentials")
+            result = set_binding(
+                root, binding_id, credentials, require_tty=False, actor="portal"
+            )
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "project": root.name,
+        "id": result.get("id", binding_id),
+        "removed": bool(result.get("removed")),
+        "credentials": [str(c.get("credential")) for c in result.get("credentials", [])],
+    }
 
 
 def _secret_policy_update_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
@@ -1971,10 +2047,18 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _secret_grant(self) -> None:
             return self._secret_governed_write(_secret_grant_payload)
 
+        def _vault_init_write(self) -> None:
+            return self._secret_governed_write(_vault_init_payload)
+
+        def _secret_bindings_write(self) -> None:
+            return self._secret_governed_write(_secret_bindings_payload)
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
             if route == "/api/portal-state":
                 return self._write_portal_state()
+            if route == "/api/vault_init":
+                return self._vault_init_write()
             if route == "/api/secret_set":
                 return self._secret_set()
             if route == "/api/secret_remove":
@@ -1983,6 +2067,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._secret_policy_update()
             if route == "/api/secret_grant":
                 return self._secret_grant()
+            if route == "/api/secret_bindings":
+                return self._secret_bindings_write()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
             if route == "/api/cortex_entry_update":

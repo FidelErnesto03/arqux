@@ -512,6 +512,24 @@ def update_frontmatter(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
+    from ...constants import BLUEPRINTS_DIR, CYCLES_DIR
+
+    if target_cycle is None and "/" not in bp_id:
+        cycles_base = root / CYCLES_DIR
+        if cycles_base.is_dir():
+            candidates = [
+                cdir.name
+                for cdir in sorted(cycles_base.iterdir(), reverse=True)
+                if (cdir / BLUEPRINTS_DIR / f"{bp_id}.md").exists()
+            ]
+            if len(candidates) > 1:
+                return CortexOUT.error(
+                    f"blueprint {bp_id} exists in multiple cycles ({', '.join(candidates)}); "
+                    f"pass target_cycle explicitly",
+                    code="AMBIGUOUS_BLUEPRINT",
+                    candidates=candidates,
+                )
+
     try:
         bp_path, fm, body = _find_blueprint(root, bp_id, cycle=target_cycle)
     except AmbiguousBlueprint as exc:
@@ -524,6 +542,28 @@ def update_frontmatter(
         _require_writable_cycle(root, str(fm.get("cycle", "") or target_cycle or ""))
     except BlueprintCycleClosed as exc:
         return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
+
+    current_cycle = str(fm.get("cycle", "") or "").strip()
+    if cycle is not None and cycle.strip() != current_cycle:
+        status = str(fm.get("status", "") or "").strip()
+        if status != "draft":
+            return CortexOUT.error(
+                f"cannot change cycle of blueprint {bp_id} with status {status!r}; "
+                "only draft blueprints can be retargeted",
+                code="BLUEPRINT_IMMUTABLE",
+                status=status,
+            )
+        target_cycle_id = cycle.strip()
+        if not (root / CYCLES_DIR / target_cycle_id).is_dir():
+            return CortexOUT.error(
+                f"target cycle {target_cycle_id} does not exist",
+                code="NOT_FOUND",
+                cycle=target_cycle_id,
+            )
+        try:
+            _require_writable_cycle(root, target_cycle_id)
+        except BlueprintCycleClosed as exc:
+            return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
 
     changed: list[str] = []
     if title is not None:

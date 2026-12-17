@@ -63,7 +63,12 @@ def test_task_view_missing_is_actionable() -> None:
     reason="requires a populated .arqux workspace (dogfood integration)",
 )
 def test_session_view_reports_open_session() -> None:
-    out = _view("session", "SES037")
+    from arqux.session_identity import open_sessions
+
+    sessions = open_sessions(ROOT)
+    if not sessions:
+        pytest.skip("live workspace has no open session")
+    out = _view("session", str(sessions[0]["session_id"]))
     assert out.fields["adopted"] is True
     assert out.fields["state"] == "open"
     assert "close" in out.fields["next_legal"]

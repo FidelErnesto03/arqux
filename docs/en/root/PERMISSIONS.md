@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-15
 ---
 
@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 141 handlers — generated from REGISTRY + permissions.py -->
+<!-- 143 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
@@ -163,10 +163,12 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `protocol.release` | EXECUTOR | no | mutates — auditor denied |
 | `protocol.resume` | EXECUTOR | no | mutates — auditor denied |
 | `secret.exec_env` | AUDITOR | no | read |
+| `secret.kinds` | AUDITOR | no | read |
 | `secret.list` | AUDITOR | no | read |
 | `secret.policy` | AUDITOR | no | read |
 | `secret.policy.get` | AUDITOR | no | read |
 | `secret.policy.list` | AUDITOR | no | read |
+| `secret.use_plan` | AUDITOR | no | read |
 | `secret.verify` | AUDITOR | no | read |
 | `session.bootstrap` | EXECUTOR | no | mutates — auditor denied |
 | `session.close` | EXECUTOR | no | mutates — auditor denied |

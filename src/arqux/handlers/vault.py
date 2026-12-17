@@ -13,10 +13,14 @@ from ..execution import authoritative_execution_key
 from ..permissions import PermissionContext
 from ..state import find_project_root
 from ..vault import (
+    SCHEMA_VERSION,
     VaultError,
+    available_actions,
     execution_binding,
     explain_authorization,
+    explain_execution,
     index_path,
+    kind_catalog,
     load_policy,
     policy_path,
     read_index,
@@ -91,12 +95,17 @@ def secret_list(
     total = len(rows)
     page = rows[start:] if size is None else rows[start:start + size]
     next_offset = start + size if size is not None and start + size < total else None
+    context = ctx or PermissionContext.from_env()
+    actor = str(getattr(context, "agent_id", "") or "")
     for row in page:
-        row["actions"] = ["request", "reveal_cli"]
+        row["actions"] = available_actions(
+            root, actor, str(row.get("name") or ""),
+            disabled=bool(row.get("disabled")),
+        )
     return CortexOUT.work(
         f"secret.list ok entries={len(page)}",
-        schema_version=2,
-        compatible_schema_versions=[1, 2],
+        schema_version=SCHEMA_VERSION,
+        compatible_schema_versions=[1, 2, SCHEMA_VERSION],
         project=root.name,
         total=total,
         returned=len(page),
@@ -132,6 +141,9 @@ def secret_verify(
         warnings.append(f"policy: {exc.code}")
     if not usage_cortex_path(root).exists():
         warnings.append("usage integrity file missing")
+    index_schema = int(index.get("schema_version") or 0)
+    if index_schema < SCHEMA_VERSION:
+        warnings.append(f"legacy index schema {index_schema}; run 'arqux vault migrate'")
     integrity = "unknown"
     try:
         from ..integrity import check_integrity
@@ -144,13 +156,14 @@ def secret_verify(
         integrity = "unavailable"
     return CortexOUT.work(
         "secret.verify ok",
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         ok=True,
         source="index",
         crypto_verified=False,
         requires_cli=True,
         project=root.name,
         entries=len(index.get("entries", [])),
+        index_schema=index_schema,
         malformed=[],
         policy_present=policy_present,
         integrity=integrity,
@@ -215,10 +228,18 @@ def exec_env(
             f"$env:ARQUX_AGENT_ID={_ps_quote(agent)}; "
             f"$env:ARQUX_EXECUTION_KEY={_ps_quote(execution)}"
         )
+        ready_invocation = (
+            f"{shell}; arqux vault exec --path {_ps_quote(str(root))} "
+            f"--bind <NAME> -- <command>"
+        )
     else:
         shell = (
             f"export ARQUX_AGENT_ID={shlex.quote(agent)} "
             f"ARQUX_EXECUTION_KEY={shlex.quote(execution)}"
+        )
+        ready_invocation = (
+            f"{shell} && arqux vault exec --path {shlex.quote(str(root))} "
+            f"--bind <NAME> -- <command>"
         )
     return CortexOUT.work(
         "vault.exec_env ok",
@@ -229,8 +250,94 @@ def exec_env(
         session=attrs.get("ses"),
         execution=execution,
         shell=shell,
-        warning="The shell binding only proves this execution; the vault policy still decides keys and binaries.",
+        ready_invocation=ready_invocation,
+        warning=(
+            "The shell binding only proves this execution; vault policy still decides "
+            "keys and binaries. Do not persist the execution capability in history, logs or PULSE."
+        ),
     )
+
+
+def secret_kinds(
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Return the extensible credential kind catalog (metadata only)."""
+    root = _root(path)
+    if root is None:
+        return CortexOUT.error("no governed project found", code="VAULT_PROJECT_MISMATCH")
+    try:
+        catalog = kind_catalog()
+    except VaultError as exc:
+        return CortexOUT.error(exc.message, code=exc.code)
+    kinds = catalog.get("kinds", [])
+    return CortexOUT.work(
+        f"secret.kinds ok kinds={len(kinds)}",
+        schema_version=1,
+        project=root.name,
+        kinds=kinds,
+        count=len(kinds),
+    )
+
+
+def secret_use_plan(
+    path: str | None = None,
+    credential: str | None = None,
+    binding: str | None = None,
+    command: list[str] | str | None = None,
+    binary: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """Explain how a credential/binding would be bound to a command (no values)."""
+    root = _root(path)
+    if root is None:
+        return CortexOUT.error("no governed project found", code="VAULT_PROJECT_MISMATCH")
+    if not _metadata_allowed(root, ctx):
+        return CortexOUT.error(
+            "read_metadata is required for this identity",
+            code="VAULT_METADATA_DENIED",
+        )
+    if not credential and not binding:
+        return CortexOUT.error(
+            "provide credential or binding to plan",
+            code="INVALID_ARGS",
+            missing_step="credential_or_binding",
+        )
+    if command is None and binary:
+        cmd = [str(binary)]
+    elif isinstance(command, str):
+        cmd = shlex.split(command)
+    elif isinstance(command, (list, tuple)) and command and all(isinstance(x, str) for x in command):
+        cmd = list(command)
+    else:
+        return CortexOUT.error(
+            "command (list or string) or binary is required",
+            code="INVALID_ARGS",
+            missing_step="command",
+        )
+    context = ctx or PermissionContext.from_env()
+    actor = str(getattr(context, "agent_id", "") or "").strip()
+    if not actor:
+        return CortexOUT.error(
+            "authenticated agent identity required for use_plan",
+            code="VAULT_IDENTITY_REQUIRED",
+        )
+    try:
+        plan = explain_execution(
+            root,
+            cmd,
+            keys=[credential] if credential else None,
+            binding=binding,
+            actor=actor,
+        )
+    except VaultError as exc:
+        fields: dict = {"code": exc.code}
+        for attr in ("missing_step", "next_command", "manual_ref"):
+            value = getattr(exc, attr, "")
+            if value:
+                fields[attr] = value
+        return CortexOUT.error(exc.message, **fields)
+    return CortexOUT.work("secret.use_plan ok", **plan)
 
 
 def secret_policy(
@@ -420,6 +527,45 @@ handler_schemas = [
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+            },
+        },
+    },
+    {
+        "name": "secret.kinds",
+        "fn": secret_kinds,
+        "description": (
+            "Return the extensible credential kind catalog (fields, required/optional, "
+            "secret/multiline flags and env_map defaults). Read-only, metadata only, never values."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+            },
+        },
+    },
+    {
+        "name": "secret.use_plan",
+        "fn": secret_use_plan,
+        "description": (
+            "Explain how a credential or named binding would be bound to a command: "
+            "decision, rule/grant and variable names. Never decrypts, executes or returns values. "
+            "MCP-only read surface (not exposed through the portal READ_ALLOWLIST)."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+                "credential": {"type": "string", "description": "Credential name to plan."},
+                "binding": {"type": "string", "description": "Binding profile id to plan."},
+                "command": {
+                    "oneOf": [
+                        {"type": "array", "items": {"type": "string"}},
+                        {"type": "string"},
+                    ],
+                    "description": "Command (list or string) whose binary gates exec.",
+                },
+                "binary": {"type": "string", "description": "Binary when no full command is given."},
             },
         },
     },

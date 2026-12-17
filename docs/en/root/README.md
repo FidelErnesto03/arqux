@@ -15,14 +15,14 @@ Your agents change. Your projects evolve. Your judgment remains.
 
 ArqUX is an open-source framework for governing your projects with AI agents. Set limits, preserve decisions and review the evidence.
 
-[![Version](https://img.shields.io/badge/version-1.0.0.post2-167A55?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.0.post3-167A55?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](../../../src/arqux/ui/static/UI-VERSION.json)
-[![Status](https://img.shields.io/badge/status-1.0.0.post2-2EC98D?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-1.0.0.post3-2EC98D?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2EC98D?style=flat-square\&labelColor=050807)](../../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-governance%20layer-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux)
 [![Getting Started](https://img.shields.io/badge/Getting%20Started-guide-2EC98D?style=flat-square&labelColor=050807)](../tutorial/inicio-rapido.md)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-141-purple)](../../../HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-143-purple)](../../../HANDLERS.md)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux)
 [![CORTEX](https://img.shields.io/badge/CORTEX-persistent%20memory-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/codec-cortex)
@@ -177,5 +177,5 @@ Your data stays on your ground.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0.post2 · UI v0.7 · PyPI 1.0.0 line · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0.post3 · UI v0.7 · PyPI 1.0.0 line · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

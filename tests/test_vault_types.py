@@ -69,7 +69,7 @@ def test_legacy_value_normalizes_to_token() -> None:
     entry = vault._normalize_entry("OLD", {"value": "legacy"})
     assert entry["kind"] == "token"
     assert entry["fields"] == {"token": "leg" + "acy"}
-    assert entry["version"] == 2
+    assert entry["version"] == 3
 
 
 def test_env_map_defaults_and_primary_value(env) -> None:

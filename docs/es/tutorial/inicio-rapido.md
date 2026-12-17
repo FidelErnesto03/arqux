@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-12-12
 ---
 
@@ -23,7 +23,7 @@ Construirás un workspace ArqUX desde cero: instalarás el paquete, inicializar�
 
 - Python 3.10+ y ~10 minutos.
 - Un cliente MCP (Claude Desktop en el ejemplo; cualquier cliente stdio sirve).
-- Linux, macOS o Windows — Linux verificado con la suite completa; Windows y macOS con smoke de CI (`arqux init` + tests de portabilidad). ArqUX 1.0.0.post2 se instala desde PyPI; para trabajar sobre el código fuente, instala desde un clon.
+- Linux, macOS o Windows — Linux verificado con la suite completa; Windows y macOS con smoke de CI (`arqux init` + tests de portabilidad). ArqUX 1.0.0.post3 se instala desde PyPI; para trabajar sobre el código fuente, instala desde un clon.
 
 ## Paso 1 — Instala ArqUX
 

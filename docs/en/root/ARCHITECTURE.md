@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-15
 ---
 
@@ -54,7 +54,7 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
 │  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8 · indicators 5   │
-│  governance 3 · secret 6                                 │
+│  governance 3 · secret 8                                 │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼

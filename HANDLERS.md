@@ -1,8 +1,8 @@
 ---
 doc_type: reference
 status: informative
-version: 1.0.0.post2
-verified: 2026-12-13
+version: 1.0.0.post3
+verified: 2026-12-17
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-13
 
 # Referencia de handlers MCP
 
-Total: **141** handlers en 21 dominios.
+Total: **143** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -36,7 +36,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
-- [Secret](#secret) — 6 handlers
+- [Secret](#secret) — 8 handlers
 - [Sesiones](#sesiones) — 10 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
@@ -1849,6 +1849,20 @@ Return the authenticated agent/execution binding for the agent's shell, so a ter
 
 ---
 
+### `secret.kinds`
+
+Return the extensible credential kind catalog (fields, required/optional, secret/multiline flags and env_map defaults). Read-only, metadata only, never values.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `secret.list`
 
 List project credential metadata from the plaintext index: names, timestamps, tags, expiry/disabled state and counts. Never returns values or value hashes and never loads the master key. Read-only portal surface.
@@ -1908,6 +1922,26 @@ List active vault policy rules with count and revision. Read-only, metadata only
 | `path` | `string` | no | — | Project root. Defaults to cwd. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.use_plan`
+
+Explain how a credential or named binding would be bound to a command: decision, rule/grant and variable names. Never decrypts, executes or returns values. MCP-only read surface (not exposed through the portal READ_ALLOWLIST).
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `binary` | `string` | no | — | Binary when no full command is given. |
+| `binding` | `string` | no | — | Binding profile id to plan. |
+| `command` | `?` | no | — | Command (list or string) whose binary gates exec. |
+| `credential` | `string` | no | — | Credential name to plan. |
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -2681,6 +2715,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-13 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-17 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

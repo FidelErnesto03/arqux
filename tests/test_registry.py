@@ -32,8 +32,9 @@ def test_handler_count_is_135() -> None:
     governance.integrity.check). Issue 2026-12-06 added task.reopen.
     BLP-009 added secret.list and secret.verify (read-only vault metadata).
     The vault execution-channel issue added secret.exec_env; the policy-diagnostic
-    issue added secret.policy."""
-    assert handler_count() == 141
+    issue added secret.policy.
+    BLP-001 CYCLE-24 added secret.kinds and secret.use_plan."""
+    assert handler_count() == 143
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -204,7 +205,7 @@ def test_module_handler_counts() -> None:
         "task": 9,  # +1: task.run; +1: task.reopen (issue 2026-12-06)
         "workspace": 4,  # +1: workspace.hygiene
         "governance": 3,  # +1: governance.preflight (BLP-007)
-        "secret": 6,  # BLP-009/010: list, verify, exec_env, policy, policy.get, policy.list
+        "secret": 8,  # BLP-009/010 + BLP-001 CYCLE-24: list, verify, exec_env, policy, policy.get, policy.list, kinds, use_plan
     }
     counts: dict[str, int] = {}
     for name in list_handlers():

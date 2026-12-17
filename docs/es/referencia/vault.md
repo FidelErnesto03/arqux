@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-12-10
 ---
 
@@ -28,11 +28,15 @@ cd <proyecto>
 arqux vault init
 ```
 
-Crea o reutiliza la clave maestra `~/.config/arqux/vault.key` (32 bytes, 0600),
-crea el vault y el índice vacíos, una política deny-all y registra la integridad
-de la política y del uso. Re-ejecutar sobre un vault con entradas se rechaza
-salvo `--reinit-empty` confirmado en TTY. `arqux vault verify` debe devolver
-`ok`, `entries=0` y `key_mode=0600`.
+Crea o reutiliza la clave maestra `~/.config/arqux/vault.key` (32 bytes, 0600,
+`O_CREAT|O_EXCL|O_NOFOLLOW`), crea el vault y el índice vacíos (`schema_version=3`),
+una política deny-all si falta y registra la integridad. Re-ejecutar sobre un
+vault con entradas se rechaza salvo `--reinit-empty` confirmado en TTY. Si existe
+`vault.enc` sin clave maestra, la inicialización **falla cerrado** con
+`VAULT_KEY_MISSING` y nunca regenera la clave. El portal ofrece el mismo
+onboarding desde la UI humana same-site (`POST /api/vault_init` con confirmación);
+la clave nunca cruza HTTP. `arqux vault verify` debe devolver `ok`, `entries=0` y
+`key_mode=0600`.
 
 ## Alta y uso
 
@@ -51,8 +55,37 @@ arqux vault request JIRA_TOKEN --reason "consulta LAB-311"
 arqux vault fulfill VRQ-...
 ```
 
-`--only`/`--keys` son obligatorios. Las shells y binarios no autorizados se
-rechazan. `get --reveal` es humano-solo y exige TTY.
+`--only`/`--keys`, `--bind` o `--binding` seleccionan credenciales. El ejecutor
+inyecta **todos** los campos según `kind` y `env_map`, valida nombres de variable
+contra la denylist (`VAULT_ENV_FORBIDDEN`), colisiones (`VAULT_ENV_COLLISION`) y
+autoriza por política/grant **antes de descifrar**. Las shells y binarios no
+autorizados se rechazan. `get --reveal [--field F]` es humano-solo y exige TTY.
+
+### Bindings y ergonomía agéntica
+
+Un binding declara qué credenciales y variables necesita una ejecución; nunca
+contiene valores ni identidad:
+
+```bash
+# Kind-driven: inyecta los campos con su env_map efectivo
+arqux vault exec --bind JIRA -- python deploy.py
+
+# Alias explícito por campo (repetible)
+arqux vault exec --bind JIRA:username=JU,password=JP -- python deploy.py
+
+# Perfil persistido (bindings.cortex, sigilo BND) creado por CLI TTY o portal
+arqux vault binding add JIRA_DEPLOY --credential TEST_JIRA=username:JU,password:JP
+arqux vault exec --binding JIRA_DEPLOY -- python deploy.py
+
+# Plan sin descifrar ni ejecutar (decisión, regla/grant y nombres de variable)
+arqux vault exec --binding JIRA_DEPLOY --explain -- python deploy.py
+```
+
+`secret.use_plan({credential|binding, command})` devuelve el mismo plan por MCP
+(solo lectura, metadata-only, fuera de `READ_ALLOWLIST`); `secret.exec_env`
+añade `ready_invocation` a la línea de binding. La capability de ejecución no se
+persiste en historial, logs ni PULSE. `secret.kinds` / `GET /api/secret_kinds`
+publican el catálogo de tipos (campos, secreto/multilínea y `env_map` defaults).
 
 ### Identidad del canal de ejecución
 
@@ -64,8 +97,9 @@ fuera del proceso del servidor, esa terminal no hereda `ARQUX_AGENT_ID` ni
 secret.exec_env({path:"EXPERTA"})
 ```
 
-Devuelve `agent`, `project`, `scope`, `session`, `execution` y una línea
-`shell`; nunca devuelve valores ni ejecuta comandos. Luego, en la terminal:
+Devuelve `agent`, `project`, `scope`, `session`, `execution`, `shell` y
+`ready_invocation`; nunca devuelve valores ni ejecuta comandos. Luego, en la
+terminal (o copiando `ready_invocation` sin guardarlo en historial):
 
 ```bash
 export ARQUX_AGENT_ID=... ARQUX_EXECUTION_KEY=exec-...
@@ -93,8 +127,11 @@ POL:agente{name:"agente", agent:"jarvis", project:"EXPERTA",
 ```
 
 Controles: claves/prefijos por agente y proyecto, binarios absolutos con
-`realpath`, cuota diaria, vigencia, `reveal` humano-solo, kill switch
-(`disable`) y auditoría PULSE por nombre de clave.
+`realpath`, cuota diaria, vigencia efectiva (`expires_at`), `reveal` humano-solo,
+kill switch (`disable`) y auditoría PULSE por nombre de clave. Se evalúan
+**todas** las reglas aplicables: una regla con binario no permitido no corta la
+evaluación antes de probar otras reglas o el grant. `--explain` y `secret.policy`
+incluyen el grant usado (`grant_id`).
 
 El nombre del agente se compara sin distinguir mayúsculas (`Alfred` coincide
 con `agent:"alfred"`); el proyecto se compara exacto. Una regla solo de
@@ -128,16 +165,22 @@ arqux vault policy check --path . --explain --agent Alfred \
 
 ## Portal
 
-`secret.list` y `secret.verify` están en `READ_ALLOWLIST`: la gestión de
-proyecto los consume por el bridge del portal con `schema_version:1`,
-paginación, conteos y sin valores. La pestaña **Credenciales** permite alta,
-edición y baja humanas mediante `POST` same-origin con el token del portal; el
-valor viaja solo en el body, nunca se devuelve, no se registra y no se guarda
-en el estado de la UI. Es la superficie del Arquitecto, no un canal de agente:
-la política y `vault exec` siguen igual. Las escrituras del portal no piden TTY
-porque el navegador es la interfaz humana local; el riesgo residual sigue siendo
-el mismo usuario del SO. El portal lee metadatos con contexto auditor; los
-agentes MCP siguen necesitando una regla `read_metadata` para listar.
+`secret.list` (v3), `secret.verify` y `secret.kinds` están en `READ_ALLOWLIST`:
+la gestión de proyecto los consume por el bridge del portal con `schema_version`
+actual, paginación, conteos y sin valores. Si el vault no está inicializado, la
+pestaña **Credenciales** muestra onboarding accionable (`POST /api/vault_init`,
+humano same-site con confirmación) y reintento; nunca queda bloqueada sin "+ Nueva".
+La UI elige tipo desde `secret.kinds`, arma el formulario dinámico por campos
+(secretos y multilínea), edita `env_map` y muestra `kind`/campos/variables sin
+valores; la edición hace merge sin degradar el tipo y `clear_fields` limpia solo
+campos opcionales. `POST /api/secret_set`, `POST /api/secret_remove` y
+`POST /api/secret_bindings` son escrituras humanas same-origin con token; el
+valor viaja solo en el body, nunca se devuelve, no se registra ni queda en estado
+de la UI. Es la superficie del Arquitecto, no un canal de agente: la política y
+`vault exec` siguen igual. Las escrituras del portal no piden TTY porque el
+navegador es la interfaz humana local; el riesgo residual sigue siendo el mismo
+usuario del SO. El portal lee metadatos con contexto auditor; los agentes MCP
+siguen necesitando una regla `read_metadata` para listar o planificar.
 
 ## Límites
 
@@ -146,7 +189,7 @@ usuario puede leer la clave; la política es cooperativa. No hay aislamiento
 por usuario/contenedor en este alcance. La rotación es local: no revoca el
 secreto en el sistema externo.
 
-## Credenciales tipadas (v2)
+## Credenciales tipadas (v3)
 
 Cada credencial declara su forma y guarda todos sus campos cifrados en la misma entrada:
 
@@ -155,10 +198,24 @@ Cada credencial declara su forma y guarda todos sus campos cifrados en la misma 
 | `token` | `token` |
 | `user_password` | `username`, `password` |
 | `client_secret` | `client_id`, `client_secret` |
-| `private_key` | `private_key`, `passphrase?` |
+| `private_key` | `private_key` (multilínea), `passphrase?` |
+| `certificate` | `certificate` (multilínea), `private_key?` (multilínea), `chain?` (multilínea), `passphrase?` |
 | `connection_string` | `dsn` |
 
-El índice (`vault.index`, `schema_version=2`) expone `kind` y **nombres** de campos; nunca valores. `secret.list` mantiene compatibilidad de lectura con v1 (`compatible_schema_versions=[1,2]`).
+Los tipos declaran por campo `secret` y `multilínea` (LF canónico, tolera CRLF).
+`register_kind(kind_id, fields=[...], env_map_default=...)` extiende el catálogo y
+la UI lo consume dinámicamente (`secret.kinds`). Los campos multilínea preservan LF.
+El índice (`vault.index`, `schema_version=3`) expone `kind`, **nombres** de campos y
+`env_map` (solo nombres de variables); nunca valores. `secret.list` mantiene lectura
+v1/v2 (`compatible_schema_versions=[1,2,3]`).
+
+`env_map` y los bindings validan nombres (`^[A-Z_][A-Z0-9_]*$`) y rechazan la
+denylist: `ARQUX_*` (identidad/seguridad), `DYLD_*`, `PATH`, `LD_PRELOAD`,
+`LD_LIBRARY_PATH`, `PYTHONPATH`, `NODE_OPTIONS`, `HOME`, `SHELL`, `BASH_ENV`,
+`ENV`, `CDPATH` (`VAULT_ENV_FORBIDDEN`), además de colisiones
+(`VAULT_ENV_COLLISION`). El tipo de una credencial existente es inmutable
+(`VAULT_KIND_IMMUTABLE`); rotar solo reemplaza campos secretos y preserva los
+demás. `import` de dotenv plano solo crea `token` (no infiere bundles).
 
 ```bash
 # Campos por stdin JSON (los valores no viajan por argv)
@@ -195,7 +252,7 @@ Precedencia: **invariantes > grant > guardarraíles de política > deny**. El gr
 
 ## Migración
 
-`arqux vault migrate` convierte entradas legacy (`value`) a `kind=token`/`fields.token` de forma idempotente, rota `.bak` y deja el índice en `schema_version=2`. La versión del sobre cifrado y su AAD no cambian (compatibilidad BLP-009).
+`arqux vault migrate` convierte entradas legacy (`value`) a `kind=token`/`fields.token` y entradas v2 a v3 de forma idempotente, rota `.bak` y deja el índice en `schema_version=3`. El sobre cifrado (`VAULT_VERSION=1`) y su AAD (`project:<nombre>|v:1`) no cambian (compatibilidad hacia atrás); v3 solo agrega versión de entrada/índice, `env_map` en índice, catálogo/validación por tipo y normalización LF.
 
 <!-- DOC-FOOT -->
 <hr>

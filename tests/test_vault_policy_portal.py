@@ -86,8 +86,10 @@ def test_secret_list_schema_v2_compatible(env) -> None:
     auditor = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR)
     out = secret_list(path=str(env.proj_root), ctx=auditor)
     assert out.profile != OUT_ERROR, out.to_text()
-    assert out.fields["schema_version"] == 2
+    assert out.fields["schema_version"] == 3
     assert 1 in out.fields["compatible_schema_versions"]
+    assert 2 in out.fields["compatible_schema_versions"]
+    assert 3 in out.fields["compatible_schema_versions"]
     row = out.fields["entries"][0]
     assert row["kind"] == "token"
     assert row["fields"] == ["token"]

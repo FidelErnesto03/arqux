@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-23
 ---
 
@@ -118,10 +118,12 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `protocol.release` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `protocol.resume` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `secret.exec_env` | secret | FULL | todos (lectura) |
+| `secret.kinds` | secret | FULL | todos (lectura) |
 | `secret.list` | secret | FULL | todos (lectura) |
 | `secret.policy` | secret | FULL | todos (lectura) |
 | `secret.policy.get` | secret | FULL | todos (lectura) |
 | `secret.policy.list` | secret | FULL | todos (lectura) |
+| `secret.use_plan` | secret | FULL | todos (lectura) |
 | `secret.verify` | secret | FULL | todos (lectura) |
 | `session.bootstrap` | session | NANO | governor+executor (auditor: solo lectura/dry-run) |
 | `session.close` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |

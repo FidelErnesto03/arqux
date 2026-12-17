@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-23
 ---
 
@@ -118,10 +118,12 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `protocol.release` | FULL | pausa_reanudacion |
 | `protocol.resume` | FULL | pausa_reanudacion |
 | `secret.exec_env` | FULL | credenciales_vault |
-| `secret.list` | FULL | credenciales_vault |
+| `secret.kinds` | FULL | credenciales_vault |
+| `secret.list` | FULL | credenciales_vault, vault |
 | `secret.policy` | FULL | credenciales_vault |
 | `secret.policy.get` | FULL | credenciales_vault |
 | `secret.policy.list` | FULL | credenciales_vault |
+| `secret.use_plan` | FULL | credenciales_vault |
 | `secret.verify` | FULL | credenciales_vault |
 | `session.bootstrap` | NANO | sesion_boot, lecciones |
 | `session.close` | FULL | cerrar_sesion |

@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post2
+version: 1.0.0.post3
 verified: 2026-11-15
 ---
 
@@ -99,6 +99,9 @@ Declarado, no implícito. Estas amenazas son reales pero **no las cubre ArqUX**:
 | Ventana de replay de 5 minutos | Una invocación capturada es rejugable dentro del skew | Reducir `MAX_CLOCK_SKEW_SECONDS`; NTP en agentes |
 | Lock obligatorio por rango de bytes en Windows | Lock nativo Windows vía `msvcrt.locking` sobre 1 byte del sidecar (obligatorio, a diferencia de `flock` advisory); solo afecta a quien abra el `.lock` | Tratar `*.lock` como interno de ArqUX; no abrirlos desde herramientas externas con procesos ArqUX activos |
 | Sin bits de permisos POSIX en Windows | `vault.py` omite el chequeo de modo 0600 y de UID/ownership en Windows (no existe ese modelo); `_load_agent_secret` tampoco puede detectar un modo abierto | Restringir ACL de `.arqux/` y `%USERPROFILE%` a la cuenta del operador |
+| Inicialización del vault desde portal | `POST /api/vault_init` exige token+cookie same-site y confirmación; crea la clave 0600 fuera del workspace con `O_CREAT\|O_EXCL\|O_NOFOLLOW` y falla cerrado si `vault.enc` existe sin clave; la clave nunca cruza HTTP | Misma frontera de usuario del SO; usar CLI TTY si no se confía en el navegador local |
+| Bindings y `env_map` | `bindings.cortex` solo contiene nombres (0600, integridad); la denylist rechaza `ARQUX_*`, `DYLD_*`, `PATH`, `LD_PRELOAD`, `PYTHONPATH`, etc. y las colisiones | Revisar los bindings como metadatos gobernados; política/grant siguen decidiendo cada uso |
+| Capability de ejecución en `ready_invocation` | `secret.exec_env` expone la clave de ejecución efímera y no se persiste en logs/PULSE; copiarla al historial la filtraría | Evitar historial; resolver desde contexto autenticado o archivo 0600; expirar/rotar ejecución |
 | Dependencias transitivas opacas | `pip-audit` limpio sobre directas; el grafo transitivo no está congelado | Auditar periódicamente; fijar lockfile en despliegues |
 | Secreto legible por mismo UID/root | 0600 no protege contra el propio usuario ni privilegiados | Cifrado de disco a nivel OS, shells restringidos |
 

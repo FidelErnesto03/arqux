@@ -2,10 +2,53 @@
 
 All notable changes to ArqUX are documented here.
 
-## [Unreleased]
+## [1.0.0.post3] — 2026-12-17
+
+> Post-release de **lectura remota tipada y vault de credenciales v3**: incorpora
+> la frontera pública `arqux.remote`/`arqux remote` de CYCLE-23 (ADR-005 entrega 1)
+> y la evolución de credenciales de CYCLE-24/BLP-001 (vault tipado v3, portal
+> operable por tipo, bindings de consumo agéntico y autorización endurecida).
+> **143 handlers MCP** (+2: `secret.kinds`, `secret.use_plan`).
 
 ### Added
 
+- **Vault de credenciales tipado v3 (CYCLE-24 / BLP-001)**:
+  - `KindRegistry` extensible (`register_kind`) con tipos `token`, `user_password`,
+    `client_secret`, `private_key`, `certificate` (nuevo) y `connection_string`;
+    metadatos por campo (secreto/multilínea), `env_map` defaults y catálogo
+    read-only `secret.kinds` / `GET /api/secret_kinds`.
+  - Índice `schema_version=3` con `kind`, nombres de campos y `env_map` (solo
+    nombres, nunca valores); migración idempotente v1/v2→v3 con backup; sobre
+    `VAULT_VERSION=1`/AAD `project|v:1` intactos; multilínea LF canónico con
+    tolerancia CRLF.
+  - `LifecycleGuard` en `set`/`rotate`/`fulfill`/`import`/portal: preserva
+    `kind`/campos/`env_map`, tipo inmutable (`VAULT_KIND_IMMUTABLE`), `clear_fields`
+    solo para campos opcionales, rotación solo de campos secretos y fulfill TTY
+    multi-campo; `import_dotenv` solo token.
+  - **Consumo agéntico ergonómico**: `exec` inyecta todos los campos por
+    `kind`/`env_map`, valida denylist (`ARQUX_*`, `DYLD_*`, `PATH`, `LD_PRELOAD`,
+    `PYTHONPATH`, etc.) y colisiones, autoriza sobre el índice antes de descifrar
+    y audita `grant_id`; bindings declarativos `--bind NAME[:FIELD=ENV,...]` y
+    perfiles `--binding` en `bindings.cortex` (BND); `--explain` y
+    `secret.use_plan` (MCP-only) devuelven plan/decisión/variables sin valores ni
+    descifrado; `secret.exec_env` añade `ready_invocation`.
+  - **Portal operable por tipo**: `POST /api/vault_init` fail-closed (rechaza
+    `VAULT_KEY_MISSING` si existe `vault.enc` sin clave; la clave nunca cruza
+    HTTP), UI dinámica por campos de `secret.kinds`, editor `env_map`, ficha con
+    `kind`/campos/variables, alta/edición/rotación/baja y onboarding cuando el
+    vault no existe; `POST /api/secret_set` con `clear_fields` y
+    `POST /api/secret_bindings`.
+  - **Autorización completa**: `expires_at` de reglas efectivo, evaluación de
+    todas las reglas sin corte prematuro por binario, grant con ejecución
+    vinculada y `--explain`/`secret.policy` incluyen `grant_id`; `secret.list` v3
+    con `actions` reales (`exec`, `request`, `needs_grant`, `disabled`).
+  - **Blueprint frontmatter update**: guarda cross-cycle (`target_cycle`
+    obligatorio ante ambigüedad; `BLUEPRINT_IMMUTABLE` al cambiar `cycle` en BLP
+    no-draft).
+  - Tests nuevos: `test_vault_kinds.py`, `test_vault_init_portal.py`,
+    `test_vault_lifecycle.py`, `test_vault_exec_typed.py`,
+    `test_vault_binding.py`, `test_vault_lf_roundtrip.py`,
+    `test_vault_cli_v3.py`, `test_blueprint_frontmatter_cycles.py`.
 - **Remote read boundary (CYCLE-23 / ADR-005)**: new public package
   `arqux.remote` — `target` (immutable `Destination`), `port` (`ReadPort`
   typed IPC-1 session + `StdioTransport` JSONL transport), `catalog`
@@ -20,6 +63,15 @@ All notable changes to ArqUX are documented here.
 - Public test suite `tests/remote/` — 48 cases with local doubles only
   (in-memory `scripted_exchange`, `RevocableLink`, real-stdio
   `fake_connector.py`); zero private material.
+
+### Changed
+
+- **Superficies homologadas**: versión `1.0.0.post3` en pyproject, `uv.lock`,
+  `UI-VERSION.json`, front-matter de docs, badges README y CHANGELOG;
+  `HANDLERS.md`/`PERMISSIONS.md` regenerados para 143 handlers.
+- **Documentación del vault**: referencia ES/EN de vault v3, THREAT_MODEL ES/EN
+  (portal init, bindings/env_map, capability `ready_invocation`), tiers,
+  handler-guides y `guides.cortex` (`credenciales_vault`).
 
 ### Docs
 
