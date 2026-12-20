@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 import { formatDuration } from './sessions.mjs';
 import { rawText } from './redact.mjs';
 
@@ -43,23 +44,23 @@ export function blockRows(blocks) {
     const flags = (block.flags || []).map(flag => `<span class="pill ${flag === 'open' ? 'warn' : ''}">${sdEsc(flag)}</span>`).join(' ');
     return `<div class="bp-item session-block ${open ? 'open' : 'done'}">
       <span class="bp-item-main"><b>${sdEsc(block.block_id)}</b><span>${sdEsc(sdDate(block.start))} → ${sdEsc(block.end ? sdDate(block.end) : 'abierto')} · ${sdEsc(duration)}</span></span>
-      <span class="session-block-flags">${flags}${open ? '<span class="status-ico warn" role="img" aria-label="Bloque abierto">●</span>' : '<span class="status-ico ok" role="img" aria-label="Bloque cerrado">✓</span>'}</span>
+      <span class="session-block-flags">${flags}${open ? `<span class="status-ico warn" role="img" aria-label="${uiText("Bloque abierto")}">●</span>` : `<span class="status-ico ok" role="img" aria-label="${uiText("Bloque cerrado")}">✓</span>`}</span>
     </div>`;
   }).join('');
 }
 
 export function renderSessionFicha(status = {}, timelog = {}, opts = {}) {
   const v = sessionView(status, timelog);
-  const blocks = v.blocks.length ? `<div class="bp-list">${blockRows(v.blocks)}</div>` : `<div class="notice neutral">La lectura no devolvió bloques para esta sesión.</div>`;
+  const blocks = v.blocks.length ? `<div class="bp-list">${blockRows(v.blocks)}</div>` : `<div class="notice neutral">${uiText("La lectura no devolvió bloques para esta sesión.")}</div>`;
   const raw = rawText({ status, timelog });
   return `<section class="panel gcard session-detail" aria-labelledby="session-title">
-    <div class="gatehead"><div><div class="eyebrow">Sesión</div><h2 id="session-title">${sdEsc(v.ref)} ${v.open ? '<span class="pill warn">Abierta</span>' : '<span class="pill ok">Cerrada</span>'}</h2><p class="muted" style="margin:6px 0 0;max-width:70ch">${sdEsc(v.agent || 'agente no suministrado')} · ${sdEsc(v.project || opts.project || 'proyecto')}${v.scope ? ' / ' + sdEsc(v.scope) : ''}</p></div><div class="gateverdict ${v.open ? 'pend' : 'ok'}"><b>${v.open ? 'Ventana abierta' : 'Cerrada'}</b><span>${v.open ? 'no es tiempo productivo' : 'intervalos cerrados'}</span></div></div>
-    <div class="gateconds">${sdChip(v.blocks.length, 'bloques', '')}${sdChip(formatDuration(v.closedSeconds), 'tiempo cerrado', 'ok')}${sdChip(v.openSeconds ? formatDuration(v.openSeconds) : '—', 'ventana abierta', v.open ? 'pend' : '')}${sdChip(v.revision ?? '—', 'revisión', '')}</div>
-    <div class="gmeta">${sdMeta('Agente', v.agent)}${sdMeta('Proyecto', v.project || opts.project)}${sdMeta('Ámbito', v.scope)}${sdMeta('Apertura', sdDate(v.opened))}${sdMeta('Cierre', v.closed ? sdDate(v.closed) : 'abierta')}${sdMeta('Timelog', v.timelog)}${sdMeta('Fuente', v.source)}</div>
-    <p class="small muted">${v.openBlocks} bloque${v.openBlocks === 1 ? '' : 's'} abierto${v.openBlocks === 1 ? '' : 's'} · el tiempo cerrado es unión de intervalos; la ventana abierta no se cuenta como tiempo productivo.</p>
-    <div class="sectionhead" style="margin-top:12px"><h3>Bloques de la sesión</h3><span class="tiny muted">${v.blocks.length} incluidos</span></div>
+    <div class="gatehead"><div><div class="eyebrow">${uiText("Sesión")}</div><h2 id="session-title">${sdEsc(v.ref)} ${v.open ? `<span class="pill warn">${uiText("Abierta")}</span>` : `<span class="pill ok">${uiText("Cerrada")}</span>`}</h2><p class="muted" style="margin:6px 0 0;max-width:70ch">${sdEsc(v.agent || uiText("agente no suministrado"))} · ${sdEsc(v.project || opts.project || 'proyecto')}${v.scope ? ' / ' + sdEsc(v.scope) : ''}</p></div><div class="gateverdict ${v.open ? 'pend' : 'ok'}"><b>${v.open ? uiText("Ventana abierta") : uiText("Cerrada")}</b><span>${v.open ? uiText("no es tiempo productivo") : uiText("intervalos cerrados")}</span></div></div>
+    <div class="gateconds">${sdChip(v.blocks.length, 'bloques', '')}${sdChip(formatDuration(v.closedSeconds), uiText("tiempo cerrado"), 'ok')}${sdChip(v.openSeconds ? formatDuration(v.openSeconds) : '—', uiText("ventana abierta"), v.open ? 'pend' : '')}${sdChip(v.revision ?? '—', uiText("revisión"), '')}</div>
+    <div class="gmeta">${sdMeta(uiText("Agente"), v.agent)}${sdMeta(uiText("Proyecto"), v.project || opts.project)}${sdMeta(uiText("Ámbito"), v.scope)}${sdMeta(uiText("Apertura"), sdDate(v.opened))}${sdMeta(uiText("Cierre"), v.closed ? sdDate(v.closed) : 'abierta')}${sdMeta('Timelog', v.timelog)}${sdMeta(uiText("Fuente"), v.source)}</div>
+    <p class="small muted">${v.openBlocks} bloque${v.openBlocks === 1 ? '' : 's'} abierto${v.openBlocks === 1 ? '' : 's'} ${uiText("· el tiempo cerrado es unión de intervalos; la ventana abierta no se cuenta como tiempo productivo.")}</p>
+    <div class="sectionhead" style="margin-top:12px"><h3>${uiText("Bloques de la sesión")}</h3><span class="tiny muted">${v.blocks.length} ${uiText("incluidos")}</span></div>
     ${blocks}
-    <details class="session-raw"><summary>Ver registro original</summary><pre class="raw">${sdEsc(raw)}</pre></details>
-    <p class="tiny muted">Fuente: session.status + timelog.query · solo lectura${opts.at ? ' · ' + sdEsc(opts.at) : ''}.</p>
+    <details class="session-raw"><summary>${uiText("Ver registro original")}</summary><pre class="raw">${sdEsc(raw)}</pre></details>
+    <p class="tiny muted">${uiText("Fuente: session.status + timelog.query · solo lectura")}${opts.at ? ' · ' + sdEsc(opts.at) : ''}.</p>
   </section>`;
 }

@@ -21,7 +21,8 @@ function rows(v, name, id, normalize = x=>x) {
 const numeric = (v,keys) => ({...v,...Object.fromEntries(keys.map(k=>[k,count(v[k])]))});
 const flag = v => typeof v === 'boolean' ? v : null;
 const label = (v,fallback) => ID(v)?v:fallback;
-const scope = x => x.project===undefined || x.project===null || x.project==='ARQUX';
+let unauthorized=()=>{}
+export function watchAuthorization(fn){unauthorized=fn}
 export function normalizeSnapshot(data) {
   if(!obj(data)||!obj(data.workspace)||!obj(data.arqUX)||!obj(data.knowledge)||!obj(data.governance)||!obj(data.intervention)) fail('invalid snapshot envelope');
   if(typeof data.generated_at!=='string'||!Number.isFinite(Date.parse(data.generated_at))) fail('invalid snapshot timestamp');
@@ -30,8 +31,8 @@ export function normalizeSnapshot(data) {
   const a=numeric(data.arqUX,['cycles','cycles_open','cycles_closed','events','issues_open','lessons','skills','loops','agents']);
   a.blps=counts(a.blps,BLP);a.tasks=counts(a.tasks,TASK);
   const projects=rows(data.projects,'projects',p=>ID(p.id)&&p.id,p=>({...numeric(p,['cycles','cycles_open','agents','events','issues_open']),name:label(p.name,p.id),parent:ID(p.parent)?p.parent:null,registered:flag(p.registered),present:flag(p.present),nested:flag(p.nested),sandbox:flag(p.sandbox),blps:counts(p.blps,BLP),tasks:counts(p.tasks,TASK)}));
-  // C1B's detail collections are scoped to ARQUX, not to every project.
-  // Reject an explicit different scope instead of attributing it to ARQUX.
+  const base=data.project?.id||(projects.length===1?projects[0].id:'ARQUX')
+  const scope=x=>x.project==null||x.project===base
   for(const k of ['cycles','blps','tasks','events']) {
     if(!Array.isArray(data[k])||data[k].some(x=>!obj(x)||!scope(x))) fail(`${k}: unexpected project scope`);
   }
@@ -67,6 +68,7 @@ export function normalizeSnapshot(data) {
 export async function readSnapshot(token, fetcher=globalThis.fetch) {
   if(!token) fail('401');
   const res=await fetcher('/api/snapshot',{method:'GET',headers:{'X-Arqux-Token':token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+  if(res.status===401||res.status===403)unauthorized()
   if(!res.ok)throw new Error(String(res.status));
   const payload=await res.json();
   if(payload?.ok!==true||payload.data?.live!==true)fail('invalid live response');
@@ -78,6 +80,7 @@ export async function readSnapshot(token, fetcher=globalThis.fetch) {
 export async function readDrill(token, scope, fetcher=globalThis.fetch) {
   if(!token) fail('401');
   const res=await fetcher('/api/snapshot?scope='+encodeURIComponent(scope),{method:'GET',headers:{'X-Arqux-Token':token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+  if(res.status===401||res.status===403)unauthorized()
   if(!res.ok)throw new Error(String(res.status));
   const payload=await res.json();
   if(payload?.ok!==true||payload.data?.live!==true)fail('invalid drill response');
@@ -89,6 +92,7 @@ export async function apiCall(token, tool, qs={}, fetcher=globalThis.fetch) {
   if(!token) fail('401');
   const q=new URLSearchParams(qs).toString();
   const res=await fetcher('/api/'+tool+(q?'?'+q:''),{method:'GET',headers:{'X-Arqux-Token':token},credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+  if(res.status===401||res.status===403&&tool==="rev")unauthorized()
   if(!res.ok){
     let code='';
     try{const p=await res.json();code=p?.error||''}catch{}
@@ -102,6 +106,7 @@ export async function apiCall(token, tool, qs={}, fetcher=globalThis.fetch) {
 export async function apiPost(token, tool, body={}, fetcher=globalThis.fetch) {
   if(!token) fail('401');
   const res=await fetcher('/api/'+tool,{method:'POST',headers:{'Content-Type':'application/json','X-Arqux-Token':token},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
+  if(res.status===401)unauthorized()
   if(!res.ok){
     let detail='';
     try{const p=await res.json();detail=p?.detail||p?.error||''}catch{}

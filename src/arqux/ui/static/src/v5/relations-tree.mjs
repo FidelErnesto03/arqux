@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 /* Relations tree — jerarquía de contención navegable (BLP-004 · WP-B).
  * Solo representa contención documentada (padre/hijo) y accesos ya cargados.
  * No infiere dependencias de ejecución.
@@ -5,12 +6,12 @@
 
 export const LEVEL_LABEL = Object.freeze({
   workspace: 'Workspace',
-  project: 'Proyecto',
-  cycle: 'Ciclo',
+  get project(){return uiText("Proyecto")},
+  get cycle(){return uiText("Ciclo")},
   blueprint: 'Blueprint',
-  task: 'Tarea',
-  evidence: 'Evidencia',
-  other: 'Entidad'
+  get task(){return uiText("Tarea")},
+  get evidence(){return uiText("Evidencia")},
+  get other(){return uiText("Entidad")}
 });
 
 const WORKSPACE_IDS = new Set(['home', 'attention', 'agents', 'knowledge', 'trace', 'governance', 'sources', 'cycles', 'blueprints', 'tasks', 'issues', 'compare', 'ajustes']);
@@ -71,17 +72,17 @@ export function renderHierarchy(nodes, { expanded, currentId, get, icon, esc, lo
     const hasKids = n.total > 0;
     const load = loadable(n.id);
     const more = n.total - n.kids.length;
-    return `<div class="relnode" role="treeitem"${hasKids ? ` aria-expanded="${open}"` : ''}>`
+    return `<div class="relnode" role="listitem">`
       + `<div class="relrow${n.id === currentId ? ' current' : ''}"${n.id === currentId ? ' aria-current="page"' : ''}>`
       + (hasKids
-        ? `<button class="reltoggle" data-rel-toggle="${esc(n.id)}" aria-expanded="${open}" aria-label="${open ? 'Contraer' : 'Expandir'} ${esc(e.name || n.id)}">${open ? '▾' : '▸'}</button>`
+        ? `<button class="reltoggle" data-rel-toggle="${esc(n.id)}" aria-expanded="${open}" aria-label="${open ? uiText("Contraer") : uiText("Expandir")} ${esc(e.name || n.id)}">${open ? '▾' : '▸'}</button>`
         : '<span class="relspacer" aria-hidden="true"></span>')
       + `<button class="rellink" data-go="${esc(n.id)}">${icon(e.type || 'file')}<b>${esc(e.name || n.id)}</b><span class="tiny muted">${label(n.id)}</span></button>`
-      + (more > 0 ? `<span class="tiny muted relmore" title="Más entidades de este nivel">+${more}</span>` : '')
-      + (load ? `<button class="button" data-drill="${esc(load)}" data-then="${esc(n.id)}">Cargar</button>` : '')
+      + (more > 0 ? `<span class="tiny muted relmore" title="${uiText("Más entidades de este nivel")}">+${more}</span>` : '')
+      + (load ? `<button class="button" data-drill="${esc(load)}" data-then="${esc(n.id)}">${uiText("Cargar")}</button>` : '')
       + '</div>'
       + (open && hasKids
-        ? `<div class="relgroup" role="group">${n.kids.map(row).join('') || '<p class="tiny muted">Sin entidades cargadas.</p>'}</div>`
+        ? `<div class="relgroup" role="list">${n.kids.map(row).join('') || `<p class="tiny muted">${uiText("Sin entidades cargadas.")}</p>`}</div>`
         : '')
       + '</div>';
   };

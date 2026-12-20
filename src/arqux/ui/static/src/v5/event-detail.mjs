@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 import { rawText, redactText } from './redact.mjs';
 
 const edEsc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -26,16 +27,16 @@ export function renderEventFicha(event = {}, opts = {}) {
   const f = eventFields(event);
   const links = opts.linksHtml || '';
   const evidence = opts.evidenceHtml || '';
-  const payload = f.payload ? `<p class="brain-text">${edEsc(redactText(f.payload))}</p>` : `<div class="notice neutral">La fuente no suministra payload para este evento.</div>`;
-  const inner = `<div class="gatehead"><div><div class="eyebrow">Evento</div><h2 id="event-title">${edEsc(f.id)} ${f.kind ? `<span class="pill">${edEsc(f.kind)}</span>` : ''}</h2><p class="muted" style="margin:6px 0 0;max-width:70ch">${edEsc(f.agent || 'actor no registrado')}${f.sesRef ? ' · ' + edEsc(f.sesRef) : ''}</p></div><div class="gateverdict ${f.agent ? 'ok' : 'pend'}"><b>${f.agent ? 'Actor registrado' : 'Actor no registrado'}</b><span>${f.task ? 'ref ' + edEsc(f.task) : 'sin referencia declarada'}</span></div></div>
-    <div class="gateconds">${edChip(f.kind || '—', 'tipo')}${edChip(f.cycle || '—', 'ciclo')}${edChip(f.task || '—', 'referencia')}${edChip(f.sesRef || '—', 'sesión')}</div>
-    <div class="gmeta">${edMeta('ID', f.id)}${edMeta('Tipo', f.kind)}${edMeta('Actor', f.agent || 'no registrado')}${edMeta('Referencia', f.task)}${edMeta('Ciclo', f.cycle)}${edMeta('Instante', edDate(f.ts))}${edMeta('Sesión', f.sesRef)}</div>
-    <div class="sectionhead" style="margin-top:12px"><h3 id="event-payload">Payload</h3><span class="tiny muted">texto de la fuente</span></div>
+  const payload = f.payload ? `<p class="brain-text">${edEsc(redactText(f.payload))}</p>` : `<div class="notice neutral">${uiText("La fuente no suministra payload para este evento.")}</div>`;
+  const inner = `<div class="gatehead"><div><div class="eyebrow">${uiText("Evento")}</div><h2 id="event-title">${edEsc(f.id)} ${f.kind ? `<span class="pill">${edEsc(f.kind)}</span>` : ''}</h2><p class="muted" style="margin:6px 0 0;max-width:70ch">${edEsc(f.agent || uiText("actor no registrado"))}${f.sesRef ? ' · ' + edEsc(f.sesRef) : ''}</p></div><div class="gateverdict ${f.agent ? 'ok' : 'pend'}"><b>${f.agent ? uiText("Actor registrado") : uiText("Actor no registrado")}</b><span>${f.task ? 'ref ' + edEsc(f.task) : uiText("sin referencia declarada")}</span></div></div>
+    <div class="gateconds">${edChip(f.kind || '—', 'tipo')}${edChip(f.cycle || '—', 'ciclo')}${edChip(f.task || '—', 'referencia')}${edChip(f.sesRef || '—', uiText("sesión"))}</div>
+    <div class="gmeta">${edMeta('ID', f.id)}${edMeta(uiText("Tipo"), f.kind)}${edMeta('Actor', f.agent || uiText("no registrado"))}${edMeta(uiText("Referencia"), f.task)}${edMeta(uiText("Ciclo"), f.cycle)}${edMeta(uiText("Instante"), edDate(f.ts))}${edMeta(uiText("Sesión"), f.sesRef)}</div>
+    <div class="sectionhead" style="margin-top:12px"><h3 id="event-payload">Payload</h3><span class="tiny muted">${uiText("texto de la fuente")}</span></div>
     ${payload}
-    ${links ? `<div class="sectionhead" style="margin-top:12px"><h3 id="event-contexto">Contexto declarado</h3></div><div class="row">${links}</div>` : ''}
+    ${links ? `<div class="sectionhead" style="margin-top:12px"><h3 id="event-contexto">${uiText("Contexto declarado")}</h3></div><div class="row">${links}</div>` : ''}
     ${evidence}
-    <details class="event-raw"><summary>Ver registro original</summary><pre class="raw">${edEsc(rawText(event))}</pre></details>
-    <p class="tiny muted">Fuente: evidence.read / snapshot · solo lectura. Vinculaciones solo desde campos declarados.</p>`;
+    <details class="event-raw"><summary>${uiText("Ver registro original")}</summary><pre class="raw">${edEsc(rawText(event))}</pre></details>
+    <p class="tiny muted">${uiText("Fuente: evidence.read / snapshot · solo lectura. Vinculaciones solo desde campos declarados.")}</p>`;
   // bare: contenido plano para embeber dentro de otro panel/lector (evita panel anidado).
   if (opts.bare) return `<div class="gcard event-detail">${inner}</div>`;
   return `<section class="panel gcard event-detail" aria-labelledby="event-title">${inner}

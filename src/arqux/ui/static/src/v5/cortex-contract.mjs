@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 /**
  * BLP-005 — Visor/editor único de contratos CORTEX para toda la app.
  *
@@ -13,14 +14,14 @@
  */
 
 const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = v => (v == null ? '—' : typeof v === 'number' ? v.toLocaleString('es-AR') : esc(v));
+const fmt = v => (v == null ? '—' : typeof v === 'number' ? v.toLocaleString(uiLocale()) : esc(v));
 
-const RISK_LABEL = {H:'Alto', M:'Medio', B:'Bajo'};
+const RISK_LABEL = {get H(){return uiText("Alto")}, get M(){return uiText("Medio")}, get B(){return uiText("Bajo")}};
 const STATE_LABEL = {
-  done:'Finalizado', closed:'Cerrado', open:'Abierto', draft:'Borrador', ready:'Listo',
-  in_progress:'En curso', blocked:'Bloqueado', cancelled:'Cancelado', current:'Vigente',
-  complete:'Completo', partial:'Parcial', missing:'Ausente', applied:'Aplicado',
-  deprecated:'Obsoleto', planned:'Planeado',
+  get done(){return uiText("Finalizado")}, get closed(){return uiText("Cerrado")}, get open(){return uiText("Abierto")}, get draft(){return uiText("Borrador")}, get ready(){return uiText("Listo")},
+  get in_progress(){return uiText("En curso")}, get blocked(){return uiText("Bloqueado")}, get cancelled(){return uiText("Cancelado")}, get current(){return uiText("Vigente")},
+  get complete(){return uiText("Completo")}, get partial(){return uiText("Parcial")}, get missing(){return uiText("Ausente")}, get applied(){return uiText("Aplicado")},
+  get deprecated(){return uiText("Obsoleto")}, get planned(){return uiText("Planeado")},
 };
 const STATE_CLASS = s =>
   ['done','closed','pass','current','complete','applied'].includes(s) ? 'ok'
@@ -160,7 +161,7 @@ export function summarize(text, limit = 300) {
  * entre dos vistas, no un panel que se abre).
  */
 export function modeToggle(attr, mode, options = [['hcortex', 'HCORTEX'], ['cortex', 'CORTEX']]) {
-  return `<div class="seg" role="group" aria-label="Vista del contrato">${options
+  return `<div class="seg" role="group" aria-label="${uiText("Vista del contrato")}">${options
     .map(([v, l]) => `<button data-${attr}="${v}" class="${mode === v ? 'active' : ''}" aria-pressed="${mode === v}">${l}</button>`)
     .join('')}</div>`;
 }
@@ -169,7 +170,7 @@ export function modeToggle(attr, mode, options = [['hcortex', 'HCORTEX'], ['cort
 export function filtersToggle(open, count) {
   return `<button type="button" class="button tinybtn btn-filter" data-act="contract-filters-toggle"`
     + ` aria-expanded="${open ? 'true' : 'false'}" aria-controls="contractFilters"`
-    + ` title="Mostrar u ocultar filtros">Filtros${count ? ` · ${count}` : ''}</button>`;
+    + ` title="${uiText("Mostrar u ocultar filtros")}">${uiText("Filtros")}${count ? ` · ${count}` : ''}</button>`;
 }
 
 /**
@@ -203,19 +204,19 @@ export function contractBody(o) {
     && (!q || JSON.stringify(e).toLowerCase().includes(q)));
   const options = pick => [...new Set(all.map(pick).filter(Boolean))].sort();
   const sel = (key, label, values, map = v => v) => `<label>${esc(label)}<select ${filterAttrs.select || `data-contract-filter="${key}"`}>`
-    + `<option value="">Todos</option>${values.map(v => `<option value="${esc(v)}" ${filters[key] === v ? 'selected' : ''}>${esc(map(v))}</option>`).join('')}`
+    + `<option value="">${uiText("Todos")}</option>${values.map(v => `<option value="${esc(v)}" ${filters[key] === v ? 'selected' : ''}>${esc(map(v))}</option>`).join('')}`
     + '</select></label>';
   const active = ['sigil', 'status', 'risk', 'layer'].filter(k => filters[k]).length + (q ? 1 : 0);
 
   const panel = `<div class="contract-filters-panel" id="contractFilters" ${filtersOpen ? '' : 'hidden'}>`
     + '<div class="filters contract-filters">'
-    + sel('sigil', 'Sigilo', options(e => e.sigil))
-    + sel('status', 'Estado', options(statusOf))
-    + (options(e => e.risk).length ? sel('risk', 'Riesgo', options(e => e.risk), v => RISK_LABEL[v] || v) : '')
-    + (options(e => e.layer).length ? sel('layer', 'Capa', options(e => e.layer)) : '')
-    + `<label>Texto<input type="search" id="contractQ" value="${esc(filters.q || '')}" placeholder="Nombre, cuerpo o atributo…" aria-label="Filtrar entradas del contrato"></label>`
-    + `<button class="button" data-contract-reset="1">Limpiar</button>`
-    + `<span class="tiny muted">${kept.length} visibles / ${all.length} declaradas</span>`
+    + sel('sigil', uiText("Sigilo"), options(e => e.sigil))
+    + sel('status', uiText("Estado"), options(statusOf))
+    + (options(e => e.risk).length ? sel('risk', uiText("Riesgo"), options(e => e.risk), v => RISK_LABEL[v] || v) : '')
+    + (options(e => e.layer).length ? sel('layer', uiText("Capa"), options(e => e.layer)) : '')
+    + `<label>${uiText("Texto")}<input type="search" id="contractQ" value="${esc(filters.q || '')}" placeholder="${uiText("Nombre, cuerpo o atributo…")}" aria-label="${uiText("Filtrar entradas del contrato")}"></label>`
+    + `<button class="button" data-contract-reset="1">${uiText("Limpiar")}</button>`
+    + `<span class="tiny muted">${kept.length} ${uiText("visibles /")} ${all.length} declaradas</span>`
     + '</div></div>';
 
   const blocks = sections.map(sec => {
@@ -237,7 +238,7 @@ export function contractBody(o) {
   return {
     hidden: filtersOpen ? '' : 'hidden',
     active,
-    html: panel + (blocks || '<div class="notice neutral">Ninguna entrada coincide con los filtros actuales; no equivale a ausencia de entradas.</div>') + footer,
+    html: panel + (blocks || `<div class="notice neutral">${uiText("Ninguna entrada coincide con los filtros actuales; no equivale a ausencia de entradas.")}</div>`) + footer,
   };
 }
 
@@ -247,11 +248,11 @@ export function entryCard(entry, opts = {}) {
   const pills = [
     entry.fields?.status ? glow.pill(entry.fields.status) : '',
     entry.type ? `<span class="pill">${esc(entry.type)}</span>` : '',
-    entry.risk ? `<span class="pill">Riesgo ${esc(RISK_LABEL[entry.risk] || entry.risk)}</span>` : '',
+    entry.risk ? `<span class="pill">${uiText("Riesgo")} ${esc(RISK_LABEL[entry.risk] || entry.risk)}</span>` : '',
     entry.layer ? `<span class="pill">${esc(entry.layer)}</span>` : '',
   ].join('');
   const meta = [entry.desc, entry.fields?.severity ? `severidad ${entry.fields.severity}` : '',
-    entry.fields?.scope ? `ámbito ${entry.fields.scope}` : ''].filter(Boolean).map(esc).join(' · ');
+    entry.fields?.scope ? `${uiText("ámbito")} ${entry.fields.scope}` : ''].filter(Boolean).map(esc).join(' · ');
   const body = render ? render(entry) : (entry.text
     ? `<div class="brainview contract-entry-body md-reader">${bodyAs === 'md' ? entry.text : esc(entry.text)}</div>`
     : '');
@@ -262,7 +263,7 @@ export function entryCard(entry, opts = {}) {
     ? `<div class="contract-entry-attrs">${attrPairs.slice(0, 8).map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(String(v))}</span></div>`).join('')}${attrPairs.length > 8 ? `<div class="tiny muted">+${attrPairs.length - 8} attrs</div>` : ''}</div>`
     : '';
   const raw = entry.value && Object.keys(entry.value).length
-    ? `<details class="kentry-raw"><summary>Atributos declarados</summary><pre class="raw">${esc(JSON.stringify(entry.value, null, 2))}</pre></details>`
+    ? `<details class="kentry-raw"><summary>${uiText("Atributos declarados")}</summary><pre class="raw">${esc(JSON.stringify(entry.value, null, 2))}</pre></details>`
     : '';
   return `<article class="contract-entry"><div class="contract-entry-head">`
     + `<span class="sigil-badge">${esc(entry.sigil || '—')}</span>`

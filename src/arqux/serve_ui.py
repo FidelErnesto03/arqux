@@ -1,8 +1,7 @@
-"""C1-B: embedded read-only HTTP portal for the Workspace UI.
+"""Local Workbench UI 0.8.0. Reads plus dedicated authenticated state, vault and contract routes.
 
 Spec v0.31 §12.1-12.2 + ADR-002: a single process exposes the workbench UI
-and a *read-only* dispatcher equivalent to the MCP stdio path. No mutations
-are exposed — the allowlist below admits only read handlers, and every
+and a *read-only* dispatcher equivalent to the MCP stdio path. The allowlist below admits only read handlers, and every
 request goes through the same REGISTRY + PermissionContext the stdio
 transport uses, so HTTP and stdio return identical payloads.
 
@@ -20,9 +19,8 @@ Non-negotiables (§7 of BLP-007):
   - No external traffic: loopback only; static assets carry the same CSP as
     the C1-A demo (connect-src 'none', script-src 'self').
   - stdout stays clean: every log line goes to stderr (RNF-01).
-  - Read-only by default: /api/* outside the allowlist -> 403; any non-GET
-    -> 403. Exactly two narrow, token+same-site, confirmed and audited writes
-    are exposed (BLP-005):
+  - Read-only by default: /api/* outside the allowlist -> 403; mutation routes are explicit.
+    In addition to personal state and vault routes, contract edits include:
       * /api/identity_entry_update — one identity main-text field.
       * /api/cortex_entry_update   — one entry of an editable CORTEX artifact
         (identity, skill, project brain). The artifact path is DERIVED on the
@@ -44,7 +42,6 @@ import secrets
 import signal
 import socketserver
 import sys
-import tempfile
 import threading
 import time
 from dataclasses import replace
@@ -58,6 +55,7 @@ from .cortex_out import _out_fields
 from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
 from .indicators import collect_project, collect_workspace
 from .permissions import PermissionContext, PermissionDenied
+from .portal_preferences import portal_state
 
 
 def _call(ctx: PermissionContext, name: str, **kwargs: Any) -> dict[str, Any]:
@@ -83,23 +81,23 @@ def _live_snapshot(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
     that have no live read handler are returned honest — empty lists or
     explicit 'No suministrado' markers — never invented.
     """
-    return _cached_workspace(workspace, ctx)["snapshot"]
+    bundle = _cached_workspace(workspace, ctx)
+    snap = bundle["snapshot"]
+    key = str(workspace.resolve())
+    with _SNAPSHOT_LOCK:
+        slot = _SNAPSHOT_CACHE.get(key)
+        updating = key in _SNAPSHOT_REFRESHING or (slot is not None and slot[1] is not bundle)
+    return {**snap, "_portal": {"generation": bundle.get("_generation"),
+                                "revision": bundle.get("_revision"), "refreshing": updating}}
 
 
 # --- Read-only allowlist -----------------------------------------------------
 # HTTP tool name (underscores) -> REGISTRY handler name (dots).
 # Only read handlers are admitted; writes are unreachable through /api.
 # G-12: generic cortex readers may not reach these governance subtrees.
-_DENIED_READ_PARTS = frozenset(
-    {
-        "identities",
-        "timelog",
-        "handoffs",
-        "issues",
-        "keys",
-        "serve-clients",
-    }
-)
+_DENIED_READ_PARTS = frozenset({
+    "identities", "timelog", "handoffs", "issues", "keys", "serve-clients",
+})
 
 READ_ALLOWLIST: dict[str, str] = {
     "workspace_status": "workspace.status",
@@ -165,7 +163,7 @@ READ_ALLOWLIST: dict[str, str] = {
 CSP = (
     "default-src 'self'; script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-    "connect-src 'self'; font-src 'self'; object-src 'none'; "
+    "connect-src 'self'; font-src 'self' data:; object-src 'none'; "
     "base-uri 'none'; frame-ancestors 'none'"
 )
 
@@ -178,6 +176,15 @@ _SNAPSHOT_TTL = 10.0
 _SNAPSHOT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _SNAPSHOT_LOCK = threading.Lock()
 _SNAPSHOT_REFRESHING: set[str] = set()
+
+
+def _portal_collect(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
+    # Never attribute changes during collection to the previous generation.
+    before = _revision_payload(workspace)["rev"]
+    data = collect_workspace(workspace, ctx)
+    after = _revision_payload(workspace)["rev"]
+    return {**data, "_generation": secrets.token_hex(12),
+            "_revision": before if before == after else None}
 
 
 def _cached_workspace(
@@ -204,7 +211,7 @@ def _cached_workspace(
                 def _refresh() -> None:
                     data: dict[str, Any] | None = None
                     try:
-                        data = collect_workspace(workspace, ctx)
+                        data = _portal_collect(workspace, ctx)
                     except Exception:  # noqa: BLE001 — keep serving the last good snapshot
                         data = None
                     with _SNAPSHOT_LOCK:
@@ -218,7 +225,7 @@ def _cached_workspace(
                     name="arqux-snapshot-refresh",
                 ).start()
             return hit[1]
-        data = collect_workspace(workspace, ctx)
+        data = _portal_collect(workspace, ctx)
         _SNAPSHOT_CACHE[key] = (time.time(), data)
         return data
 
@@ -403,14 +410,12 @@ class ClientLease:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.started = time.time()
         self._beat()
-
         def loop() -> None:
             while not self._stop.wait(self.heartbeat):
                 try:
                     self._beat()
                 except OSError:
                     return
-
         self._thread = threading.Thread(target=loop, daemon=True, name="arqux-ui-client-hb")
         self._thread.start()
         return self
@@ -421,9 +426,7 @@ class ClientLease:
             self.path.unlink(missing_ok=True)
 
 
-def live_clients(
-    workspace: Path, now: float | None = None, stale: float = CLIENT_STALE, prune: bool = False
-) -> list[dict[str, Any]]:
+def live_clients(workspace: Path, now: float | None = None, stale: float = CLIENT_STALE, prune: bool = False) -> list[dict[str, Any]]:
     """Clients with a live pid and a fresh heartbeat; optionally prune stale files."""
     moment = time.time() if now is None else now
     out: list[dict[str, Any]] = []
@@ -544,12 +547,7 @@ def stop_portal(workspace: Path, timeout: float = 5.0) -> bool:
     return portal_is_live(workspace) is None
 
 
-def ensure_ui_portal(
-    path: str | None = None,
-    port: int | None = None,
-    static: str | None = None,
-    supervised: bool = True,
-) -> dict[str, Any]:
+def ensure_ui_portal(path: str | None = None, port: int | None = None, static: str | None = None, supervised: bool = True) -> dict[str, Any]:
     """Register this stdio client and start the detached portal if none is live.
 
     Fire-and-forget: the child is session-detached, logs to .arqux/serve-ui.log
@@ -563,28 +561,14 @@ def ensure_ui_portal(
     lease = ClientLease(workspace).start()
     live = portal_is_live(workspace)
     if live is not None:
-        return {
-            "started": False,
-            "reason": "already-running",
-            "port": live.get("port"),
-            "lease": lease,
-        }
+        return {"started": False, "reason": "already-running", "port": live.get("port"), "lease": lease}
 
     static_root = _resolve_static(workspace, static)
     if not (static_root / "index.html").is_file():
         return {"started": False, "reason": "no-static", "static": str(static_root), "lease": lease}
 
     target_port = AUTOSTART_PORT if port is None else port
-    cmd = [
-        sys.executable,
-        "-m",
-        "arqux",
-        "serve-ui",
-        "--path",
-        str(workspace),
-        "--port",
-        str(target_port),
-    ]
+    cmd = [sys.executable, "-m", "arqux", "serve-ui", "--path", str(workspace), "--port", str(target_port)]
     if supervised:
         cmd.append("--watch-clients")
     cmd += ["--static", str(static_root)]
@@ -601,8 +585,9 @@ def ensure_ui_portal(
         "close_fds": True,
     }
     if os.name == "nt":
-        popen_kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
-            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         )
     else:
         popen_kwargs["start_new_session"] = True
@@ -610,14 +595,7 @@ def ensure_ui_portal(
         proc = subprocess.Popen(cmd, cwd=str(workspace), **popen_kwargs)
     finally:
         log.close()
-    return {
-        "started": True,
-        "reason": "spawned",
-        "pid": proc.pid,
-        "port": target_port,
-        "log": str(log_path),
-        "lease": lease,
-    }
+    return {"started": True, "reason": "spawned", "pid": proc.pid, "port": target_port, "log": str(log_path), "lease": lease}
 
 
 def _drill_payload(workspace: Path, scope: str, ctx: PermissionContext) -> dict[str, Any]:
@@ -717,40 +695,34 @@ def _relations_payload(workspace: Path, scope: str, ctx: PermissionContext) -> d
         if not cid:
             continue
         add_node("cycle", cid)
-        edges.append(
-            {
-                "from": {"kind": "project", "id": canonical},
-                "type": "contains",
-                "to": {"kind": "cycle", "id": cid},
-                "source": "cycle.list",
-            }
-        )
+        edges.append({
+            "from": {"kind": "project", "id": canonical},
+            "type": "contains",
+            "to": {"kind": "cycle", "id": cid},
+            "source": "cycle.list",
+        })
     for blp in drill.get("blps") or []:
         bid, cid = str(blp.get("id") or ""), str(blp.get("cycle") or "")
         if not bid or not cid:
             continue
         add_node("blueprint", bid)
-        edges.append(
-            {
-                "from": {"kind": "cycle", "id": cid},
-                "type": "contains",
-                "to": {"kind": "blueprint", "id": bid},
-                "source": "blueprint.list",
-            }
-        )
+        edges.append({
+            "from": {"kind": "cycle", "id": cid},
+            "type": "contains",
+            "to": {"kind": "blueprint", "id": bid},
+            "source": "blueprint.list",
+        })
     for task in drill.get("tasks") or []:
         tid, cid = str(task.get("id") or ""), str(task.get("cycle") or "")
         if not tid or not cid:
             continue
         add_node("task", tid)
-        edges.append(
-            {
-                "from": {"kind": "cycle", "id": cid},
-                "type": "contains",
-                "to": {"kind": "task", "id": tid},
-                "source": "task.list",
-            }
-        )
+        edges.append({
+            "from": {"kind": "cycle", "id": cid},
+            "type": "contains",
+            "to": {"kind": "task", "id": tid},
+            "source": "task.list",
+        })
     return {
         "scope": canonical,
         "live": True,
@@ -901,15 +873,13 @@ def _hcortex_omissions(markdown: str) -> list[dict[str, str]]:
             continue
         if cells[0].lower() in {"section", "---"} or set(cells[0]) <= {"-", ":", " "}:
             continue
-        rows.append(
-            {
-                "section": cells[0],
-                "sigil": cells[1],
-                "name": cells[2],
-                "plevel": cells[3],
-                "reason": "|".join(cells[4:]).strip(),
-            }
-        )
+        rows.append({
+            "section": cells[0],
+            "sigil": cells[1],
+            "name": cells[2],
+            "plevel": cells[3],
+            "reason": "|".join(cells[4:]).strip(),
+        })
     return rows
 
 
@@ -941,8 +911,12 @@ def _identity_contract_payload(
         raise _LockError(f"identity not found or unreadable: {agent_id}")
 
     ctx.check("cortex.read", path=identity_path)
-    parsed = _out_fields(REGISTRY["cortex.read"].fn(path=identity_path, mode="cortex", ctx=ctx))
-    hcortex = _out_fields(REGISTRY["cortex.read"].fn(path=identity_path, mode="hcortex", ctx=ctx))
+    parsed = _out_fields(
+        REGISTRY["cortex.read"].fn(path=identity_path, mode="cortex", ctx=ctx)
+    )
+    hcortex = _out_fields(
+        REGISTRY["cortex.read"].fn(path=identity_path, mode="hcortex", ctx=ctx)
+    )
     glossary = _identity_glossary(content)
     sections: list[dict[str, Any]] = []
     flat: list[dict[str, Any]] = []
@@ -961,16 +935,12 @@ def _identity_contract_payload(
                 "description": meta.get("description"),
             }
             entries.append(entry)
-            flat.append(
-                {**entry, "section": section.get("id"), "section_title": section.get("title")}
-            )
-        sections.append(
-            {
-                "id": section.get("id"),
-                "title": section.get("title"),
-                "entries": entries,
-            }
-        )
+            flat.append({**entry, "section": section.get("id"), "section_title": section.get("title")})
+        sections.append({
+            "id": section.get("id"),
+            "title": section.get("title"),
+            "entries": entries,
+        })
 
     return {
         "agent_id": identity.get("agent_id") or agent_id,
@@ -1047,22 +1017,17 @@ def _identity_relations_payload(
                 "timelog": attrs.get("timelog") or "",
             }
 
-    rows = sorted(
-        sessions.values(), key=lambda s: (str(s.get("date") or ""), s["id"]), reverse=True
-    )
+    rows = sorted(sessions.values(), key=lambda s: (str(s.get("date") or ""), s["id"]), reverse=True)
     project_map: dict[str, dict[str, Any]] = {}
     for session in rows:
         pid = session["project"]
-        item = project_map.setdefault(
-            pid,
-            {
-                "id": pid,
-                "sessions": 0,
-                "open": 0,
-                "latest": "",
-                "session_ids": [],
-            },
-        )
+        item = project_map.setdefault(pid, {
+            "id": pid,
+            "sessions": 0,
+            "open": 0,
+            "latest": "",
+            "session_ids": [],
+        })
         item["sessions"] += 1
         item["open"] += 1 if session.get("state") == "open" else 0
         item["session_ids"].append(session["id"])
@@ -1072,32 +1037,26 @@ def _identity_relations_payload(
 
     edges: list[dict[str, Any]] = []
     for project in projects:
-        edges.append(
-            {
-                "from": {"kind": "identity", "id": agent_id},
-                "type": "participates_in",
-                "to": {"kind": "project", "id": project["id"]},
-                "source": "brain.cortex SES",
-            }
-        )
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "participates_in",
+            "to": {"kind": "project", "id": project["id"]},
+            "source": "brain.cortex SES",
+        })
     for session in rows:
-        edges.append(
-            {
-                "from": {"kind": "identity", "id": agent_id},
-                "type": "opened",
-                "to": {"kind": "session", "id": session["id"]},
-                "source": "brain.cortex SES",
-            }
-        )
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "opened",
+            "to": {"kind": "session", "id": session["id"]},
+            "source": "brain.cortex SES",
+        })
     for section in contract.get("sections") or []:
-        edges.append(
-            {
-                "from": {"kind": "identity", "id": agent_id},
-                "type": "has_contract",
-                "to": {"kind": "section", "id": str(section.get("id") or "")},
-                "source": "identity_contract",
-            }
-        )
+        edges.append({
+            "from": {"kind": "identity", "id": agent_id},
+            "type": "has_contract",
+            "to": {"kind": "section", "id": str(section.get("id") or "")},
+            "source": "identity_contract",
+        })
 
     return {
         "agent_id": contract.get("agent_id") or agent_id,
@@ -1161,11 +1120,8 @@ def _identity_entry_update_payload(
     if before_contract.get("sha256") != expected:
         raise _LockError("identity changed since it was read; reload before editing")
     target = next(
-        (
-            entry
-            for entry in before_contract.get("entries") or []
-            if entry.get("sigil") == sigil and entry.get("name") == name
-        ),
+        (entry for entry in before_contract.get("entries") or []
+         if entry.get("sigil") == sigil and entry.get("name") == name),
         None,
     )
     if target is None:
@@ -1194,11 +1150,8 @@ def _identity_entry_update_payload(
 
     after_contract = _identity_contract_payload(workspace, {"agent_id": agent_id}, ctx)
     after_entry = next(
-        (
-            entry
-            for entry in after_contract.get("entries") or []
-            if entry.get("sigil") == sigil and entry.get("name") == name
-        ),
+        (entry for entry in after_contract.get("entries") or []
+         if entry.get("sigil") == sigil and entry.get("name") == name),
         None,
     )
     after_text = (after_entry.get("attrs") or {}).get(field) if after_entry else None
@@ -1206,24 +1159,21 @@ def _identity_entry_update_payload(
         rollback = _apply(before_text)
         raise _LockError(
             "post-write verification failed; change rolled back"
-            if not rollback.get("error")
-            else "post-write verification failed and rollback also failed"
+            if not rollback.get("error") else
+            "post-write verification failed and rollback also failed"
         )
 
-    audit_payload = json.dumps(
-        {
-            "agent_id": agent_id,
-            "sigil": sigil,
-            "name": name,
-            "field": field,
-            "before": before_text,
-            "after": text,
-            "sha256_before": before_contract.get("sha256"),
-            "sha256_after": after_contract.get("sha256"),
-            "reason": str(data.get("reason") or "")[:500],
-        },
-        ensure_ascii=False,
-    )
+    audit_payload = json.dumps({
+        "agent_id": agent_id,
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_contract.get("sha256"),
+        "sha256_after": after_contract.get("sha256"),
+        "reason": str(data.get("reason") or "")[:500],
+    }, ensure_ascii=False)
     try:
         audit = _out_fields(
             REGISTRY["evidence.record"].fn(
@@ -1241,8 +1191,8 @@ def _identity_entry_update_payload(
         rollback = _apply(before_text)
         raise _LockError(
             "audit failed; change rolled back"
-            if not rollback.get("error")
-            else "audit failed and rollback also failed"
+            if not rollback.get("error") else
+            "audit failed and rollback also failed"
         )
 
     return {
@@ -1269,22 +1219,12 @@ def _identity_entry_update_payload(
 _EDITABLE_FIELDS: dict[str, dict[str, str]] = {
     "identity": {"AXM": "body", "LIM": "limit", "IDN": "purpose", "DESC": "body"},
     "skill": {
-        "IDN": "body",
-        "AXM": "body",
-        "SKL": "body",
-        "OUT": "body",
-        "FMT": "body",
-        "HDL": "body",
-        "DESC": "body",
-        "ADA": "body",
+        "IDN": "body", "AXM": "body", "SKL": "body", "OUT": "body",
+        "FMT": "body", "HDL": "body", "DESC": "body", "ADA": "body",
     },
     "brain": {
-        "AXM": "body",
-        "KNW": "content",
-        "LNG": "lesson",
-        "DESC": "body",
-        "HND": "note",
-        "LOOP": "checkpoint",
+        "AXM": "body", "KNW": "content", "LNG": "lesson",
+        "DESC": "body", "HND": "note", "LOOP": "checkpoint",
     },
 }
 _ARTIFACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-/]{0,127}$")
@@ -1388,8 +1328,12 @@ def _cortex_entry_update_payload(
         raise _LockError("artifact changed since it was read; reload before editing")
 
     # La entrada debe existir y declarar ese campo como texto.
-    parsed = _out_fields(REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx))
-    entries = [e for sec in (parsed.get("sections") or []) for e in (sec.get("entries") or [])]
+    parsed = _out_fields(
+        REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx)
+    )
+    entries = [
+        e for sec in (parsed.get("sections") or []) for e in (sec.get("entries") or [])
+    ]
     target_entry = next(
         (e for e in entries if e.get("sigil") == sigil and e.get("name") == name), None
     )
@@ -1419,8 +1363,12 @@ def _cortex_entry_update_payload(
 
     after_bytes = target_path.read_bytes()
     after_sha = _hashlib.sha256(after_bytes).hexdigest()
-    after = _out_fields(REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx))
-    after_entries = [e for sec in (after.get("sections") or []) for e in (sec.get("entries") or [])]
+    after = _out_fields(
+        REGISTRY["cortex.read"].fn(path=str(target_path), mode="cortex", ctx=ctx)
+    )
+    after_entries = [
+        e for sec in (after.get("sections") or []) for e in (sec.get("entries") or [])
+    ]
     after_entry = next(
         (e for e in after_entries if e.get("sigil") == sigil and e.get("name") == name), None
     )
@@ -1430,21 +1378,18 @@ def _cortex_entry_update_payload(
         _apply(before_text)
         raise _LockError("post-write verification failed; change rolled back")
 
-    audit_payload = json.dumps(
-        {
-            "artifact_kind": kind,
-            "artifact_id": ident,
-            "sigil": sigil,
-            "name": name,
-            "field": field,
-            "before": before_text,
-            "after": text,
-            "sha256_before": before_sha,
-            "sha256_after": after_sha,
-            "reason": str(data.get("reason") or "")[:500],
-        },
-        ensure_ascii=False,
-    )
+    audit_payload = json.dumps({
+        "artifact_kind": kind,
+        "artifact_id": ident,
+        "sigil": sigil,
+        "name": name,
+        "field": field,
+        "before": before_text,
+        "after": text,
+        "sha256_before": before_sha,
+        "sha256_after": after_sha,
+        "reason": str(data.get("reason") or "")[:500],
+    }, ensure_ascii=False)
     audit_project = ident if kind == "brain" else "ARQUX"
     # ``evidence.record`` exige que la tarea exista en algún ciclo del proyecto.
     # El cliente no puede elegirla: se toma de la allowlist de auditoría y, si no
@@ -1483,7 +1428,9 @@ def _cortex_entry_update_payload(
     }
 
 
-def _secret_write_payload(workspace: Path, data: dict[str, Any], action: str) -> dict[str, Any]:
+def _secret_write_payload(
+    workspace: Path, data: dict[str, Any], action: str
+) -> dict[str, Any]:
     """Portal-only credential write. Values travel in the POST body, never out.
 
     This is the Architect's local human surface (token + same-site), so it does
@@ -1616,7 +1563,9 @@ def _secret_bindings_payload(workspace: Path, data: dict[str, Any]) -> dict[str,
             result = remove_binding(root, binding_id, require_tty=False, actor="portal")
         else:
             credentials = data.get("credentials")
-            result = set_binding(root, binding_id, credentials, require_tty=False, actor="portal")
+            result = set_binding(
+                root, binding_id, credentials, require_tty=False, actor="portal"
+            )
     except VaultError as exc:
         raise _LockError(f"{exc.code}: {exc.message}") from exc
     return {
@@ -1641,11 +1590,8 @@ def _secret_policy_update_payload(workspace: Path, data: dict[str, Any]) -> dict
     current = current_path.read_text(encoding="utf-8") if current_path.exists() else ""
     diff = list(
         difflib.unified_diff(
-            current.splitlines(),
-            content.splitlines(),
-            fromfile="vault-policy.cortex",
-            tofile="candidate",
-            lineterm="",
+            current.splitlines(), content.splitlines(),
+            fromfile="vault-policy.cortex", tofile="candidate", lineterm="",
         )
     )[:200]
     try:
@@ -1836,9 +1782,7 @@ def _tour_payload(
     return payload
 
 
-def _dispatch(
-    tool: str, params: dict[str, Any], path: str, ctx: PermissionContext
-) -> dict[str, Any]:
+def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionContext) -> dict[str, Any]:
     """Route an /api/<tool> call through the same REGISTRY as MCP stdio."""
     from .handlers import REGISTRY
 
@@ -1888,7 +1832,9 @@ def _dispatch(
         target = Path(str(kwargs.get("path") or ""))
         suffix = target.suffix.lower()
         if suffix not in allowed:
-            raise _LockError(f"{name} only reads {', '.join(sorted(allowed))} files")
+            raise _LockError(
+                f"{name} only reads {', '.join(sorted(allowed))} files"
+            )
         # G-12 (Option 2 reinforced): the workspace boundary stays, but the
         # generic cortex readers may not reach sensitive governance subtrees.
         parts = set(target.parts)
@@ -1945,12 +1891,13 @@ class _LocalThreadingHTTPServer(ThreadingHTTPServer):
 
 def _make_handler(state: _PortalState, ctx: PermissionContext):
     class PortalHandler(BaseHTTPRequestHandler):
-        server_version = f"{PRODUCT_NAME_TITLE}UI/1.0"
+        server_version = f"{PRODUCT_NAME_TITLE}UI/0.8.0"
         protocol_version = "HTTP/1.1"
 
         # Silence default logging -> stderr only (stdout stays clean).
         def log_message(self, fmt: str, *args: Any) -> None:
-            sys.stderr.write(f"[ui] {self.address_string()} {fmt % args}\n")
+            # Request targets can carry a local document query. Never log their contents.
+            sys.stderr.write(f"[ui] {self.address_string()} {getattr(self, 'command', '')}\n")
 
         def _send(
             self,
@@ -1958,6 +1905,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             body: bytes,
             ctype: str = "application/json",
             set_cookie: bool = False,
+            etag: str = "",
         ) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -1965,6 +1913,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            if etag:
+                self.send_header("ETag", etag)
             if set_cookie:
                 # Ambient session ticket. SameSite=Strict blocks cross-site
                 # rides; HttpOnly keeps the token out of JavaScript. The SPA
@@ -1977,9 +1927,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self.wfile.write(body)
 
         def _json(self, code: int, obj: Any, set_cookie: bool = False) -> None:
-            self._send(
-                code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), set_cookie=set_cookie
-            )
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), set_cookie=set_cookie)
 
         def _reject_too_large(self, message: str, length: int) -> None:
             # Drain a bounded portion of the request body so HTTP/1.1 clients
@@ -2047,14 +1995,13 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             return state.workspace / ARQUX_DIR / "portal-state.json"
 
         def _read_portal_state(self) -> None:
-            f = self._portal_state_file()
-            if not f.is_file():
-                return self._json(200, {"ok": True, "state": None})
-            try:
-                data = json.loads(f.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                return self._json(200, {"ok": True, "state": None})
-            self._json(200, {"ok": True, "state": data})
+            self._state_response()
+
+        def _state_response(self, body: bytes | None = None) -> None:
+            code, result, tag = portal_state(
+                self._portal_state_file(), body, self.headers.get("If-Match")
+            )
+            self._send(code, json.dumps(result, ensure_ascii=False).encode(), etag=tag)
 
         def _write_portal_state(self) -> None:
             if not self._authed():
@@ -2068,56 +2015,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 262144:
                 return self._reject_too_large("state too large or empty", length)
-            body = self.rfile.read(length)
-            try:
-                data = json.loads(body)
-            except json.JSONDecodeError:
-                return self._json(400, {"error": "invalid json"})
-            if not isinstance(data, dict):
-                return self._json(400, {"error": "state must be a json object"})
-            # G-10: versioned, closed schema for the UI-state surface.
-            allowed = {
-                "schema_version",
-                "tabs",
-                "active",
-                "next",
-                "favorites",
-                "recent",
-                "compare",
-                "showHidden",
-                "prefs",
-                "saved_at",
-            }
-            unknown = set(data) - allowed
-            if unknown:
-                return self._json(400, {"error": "unknown state keys", "keys": sorted(unknown)})
-            version = data.get("schema_version", 1)
-            if version != 1:
-                return self._json(
-                    400, {"error": "unsupported schema_version", "schema_version": version}
-                )
-            data["schema_version"] = 1
-            f = self._portal_state_file()
-            tmp_path = ""
-            try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                fd, tmp_path = tempfile.mkstemp(
-                    prefix=".portal-state.", suffix=".tmp", dir=str(f.parent)
-                )
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(json.dumps(data, ensure_ascii=False))
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                os.chmod(tmp_path, 0o600)
-                os.replace(tmp_path, f)
-                tmp_path = ""
-            except OSError as exc:
-                return self._json(500, {"error": "state-write-failed", "detail": str(exc)})
-            finally:
-                if tmp_path:
-                    with contextlib.suppress(OSError):
-                        os.unlink(tmp_path)
-            self._json(200, {"ok": True, "saved": True})
+            self._state_response(self.rfile.read(length))
 
         def _identity_entry_update(self) -> None:
             """Narrow governed write: one confirmed identity main-text edit."""
@@ -2292,7 +2190,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             if route.startswith("/api/"):
                 if not self._authed():
                     return self._reject()
-                return self._api(route[len("/api/") :], parse_qs(parsed.query))
+                return self._api(route[len("/api/"):], parse_qs(parsed.query))
             return self._static(route)
 
         @staticmethod
@@ -2307,12 +2205,9 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _plantuml_render(self, source: str, fmt: str) -> None:
             fmt = (fmt or "svg").lower()
             if fmt not in ("svg", "png"):
-                return self._json(
-                    400, {"error": "bad-request", "detail": "format must be svg or png"}
-                )
+                return self._json(400, {"error": "bad-request", "detail": "format must be svg or png"})
             try:
                 from .plantuml import render_puml
-
                 ok, result = render_puml(self._plantuml_normalize(source), format=fmt)
             except Exception as exc:
                 return self._json(500, {"error": "plantuml-error", "detail": str(exc)})
@@ -2335,21 +2230,16 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _plantuml(self, route: str) -> None:
             """Read-only local PlantUML render: /api/plantuml/<fmt>/<encoded>."""
             import base64 as _b64
-
             parts = route.strip("/").split("/")
             if len(parts) < 4:
-                return self._json(
-                    400, {"error": "bad-request", "detail": "use /api/plantuml/<svg|png>/<encoded>"}
-                )
+                return self._json(400, {"error": "bad-request", "detail": "use /api/plantuml/<svg|png>/<encoded>"})
             fmt = parts[2].lower()
             encoded = "/".join(parts[3:])
             try:
                 padded = encoded + "=" * (-len(encoded) % 4)
                 source = _b64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
             except Exception:
-                return self._json(
-                    400, {"error": "bad-request", "detail": "invalid plantuml encoding"}
-                )
+                return self._json(400, {"error": "bad-request", "detail": "invalid plantuml encoding"})
             return self._plantuml_render(source, fmt)
 
         def _plantuml_post(self, fmt: str) -> None:
@@ -2402,7 +2292,9 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             # portal the page is same-origin with /api, so lift the meta CSP
             # to allow same-origin reads (still no external traffic).
             if target.name == "index.html":
-                body = body.replace(b"connect-src 'none'", b"connect-src 'self'", 1)
+                body = body.replace(
+                    b"connect-src 'none'", b"connect-src 'self'", 1
+                )
             ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
             # Ambient auth ticket on the app shell so the SPA can bootstrap a
             # live read on ANY open (new tab / reload / bookmark) — no URL token
@@ -2461,21 +2353,15 @@ def run_ui_server(
     """Start the embedded read-only UI portal. Returns exit code."""
     workspace = _find_workspace(path)
     if workspace is None:
-        sys.stderr.write(
-            f"[{PRODUCT_NAME_TITLE}] serve-ui: no governed workspace (.arqux/) found\n"
-        )
+        sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: no governed workspace (.arqux/) found\n")
         return 1
 
     static_root = _resolve_static(workspace, static)
     if not (static_root / "index.html").is_file():
-        sys.stderr.write(
-            f"[{PRODUCT_NAME_TITLE}] serve-ui: frontend dist not found at {static_root}\n"
-        )
+        sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: frontend dist not found at {static_root}\n")
         return 1
 
-    token = token or (
-        rotate_workspace_token(workspace) if rotate_token else _workspace_token(workspace)
-    )
+    token = token or (rotate_workspace_token(workspace) if rotate_token else _workspace_token(workspace))
     ctx = _portal_context(workspace)
     state = _PortalState(workspace, static_root, token)
     handler = _make_handler(state, ctx)
@@ -2486,9 +2372,7 @@ def run_ui_server(
         if port == 0:
             sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: cannot bind: {exc}\n")
             return 1
-        sys.stderr.write(
-            f"[{PRODUCT_NAME_TITLE}] serve-ui: port {port} busy ({exc}); using an ephemeral port\n"
-        )
+        sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: port {port} busy ({exc}); using an ephemeral port\n")
         httpd = _LocalThreadingHTTPServer(("127.0.0.1", 0), handler)
     actual_port = httpd.server_address[1]
     lock = ServeLock(workspace)
@@ -2512,7 +2396,6 @@ def run_ui_server(
     grace = CLIENT_GRACE if client_grace is None else client_grace
 
     if watch_clients:
-
         def _watch() -> None:
             empty_since: float | None = None
             while not stop.wait(2.0):
@@ -2529,9 +2412,10 @@ def run_ui_server(
                     stop.set()
                     threading.Thread(target=httpd.shutdown, daemon=True).start()
                     return
-
         threading.Thread(target=_watch, daemon=True, name="arqux-ui-watchdog").start()
-        sys.stderr.write(f"  clients : supervised (exit after {grace:.0f}s with no live stdio)\n")
+        sys.stderr.write(
+            f"  clients : supervised (exit after {grace:.0f}s with no live stdio)\n"
+        )
 
     def _sig(_sig: int, _frm: Any) -> None:
         stop.set()

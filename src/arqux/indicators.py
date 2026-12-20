@@ -78,6 +78,17 @@ def _confidence_signal(
     }
 
 
+def _complete(block: dict[str, Any], field: str) -> bool:
+    """We can infer sparse zeros only from a full inventory of known states."""
+    rows = block.get(field)
+    return (
+        isinstance(rows, list)
+        and block.get("total", len(rows)) == len(rows)
+        and not any(block.get(k) for k in ("partial", "truncated", "has_more", "next_cursor"))
+        and all(isinstance(r, dict) and r.get("status") not in (None, "", "?") for r in rows)
+    )
+
+
 def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
     """Collect the live workspace snapshot AND the shared indicator block.
 
@@ -100,7 +111,7 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
 
     cl = _call(ctx, "cycle.list", path=proj_root)
     cycles = [
-        {"id": cid, "status": "open" if cid in open_ids else "closed"}
+        {"id": cid, "status": ("open" if cid in open_ids else "closed") if cur.get("open_cycles") is not None else "unknown"}
         for cid in (cl.get("cycles") or [])
     ]
 
@@ -108,9 +119,11 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
     # blueprint.list(cycle=X) may bleed rows from the active cycle (row.cycle
     # is authoritative, not the queried one) — deduplicate on (cycle,id).
     blps: list[dict[str, Any]] = []
+    blps_known = isinstance(cl.get("cycles"), list)
     seen_blp: set[tuple[str, str]] = set()
     for c in cycles:
         out = _call(ctx, "blueprint.list", path=proj_root, cycle=c["id"])
+        blps_known = blps_known and _complete(out, "blueprints")
         for b in out.get("blueprints") or []:
             key = (str(b.get("cycle") or c["id"]), str(b.get("id")))
             if key in seen_blp:
@@ -185,7 +198,9 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         sc = _call(ctx, "cycle.list", path=str(gov))
         if sc.get("cycles") is None:
             return None, None
-        open_list = _call(ctx, "cycle.current", path=str(gov)).get("open_cycles") or []
+        open_list = _call(ctx, "cycle.current", path=str(gov)).get("open_cycles")
+        if open_list is None:
+            return len(sc.get("cycles") or []), None
         return len(sc.get("cycles") or []), len(open_list)
 
     def _counts_for(gov: Path) -> dict[str, Any]:
@@ -193,19 +208,27 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         counts: dict[str, Any] = {}
         out = _call(ctx, "blueprint.list", path=str(gov))
         rows = out.get("blueprints")
-        if rows is not None:
-            per: dict[str, int] = {}
+        if _complete(out, "blueprints"):
+            per: dict[str, int] = dict.fromkeys(
+                ("blocked", "draft", "ready", "done", "in_progress", "cancelled"), 0
+            )
             for b in rows:
                 st = str(b.get("status") or "?")
                 per[st] = per.get(st, 0) + 1
             per["total"] = len(rows)
             counts["blps"] = per
         iout = _call(ctx, "issue.list", path=str(gov))
-        if iout.get("issues") is not None:
+        if _complete(iout, "issues"):
             counts["issues_open"] = len([
                 i for i in (iout.get("issues") or [])
                 if str(i.get("status", "")).lower() in ("open", "new", "active")
             ])
+        # Reuse the active task list. Do not fan out task.list across every project.
+        if proj_dir is not None and gov.parent.resolve() == proj_dir.resolve() and _complete(tasks_out, "tasks"):
+            counts["tasks"] = {
+                **{key: sum(t["status"] == key for t in tasks) for key in ("done", "open", "blocked", "draft")},
+                "total": len(tasks),
+            }
         return counts
 
     def _record(entry: Path, parent_name: str | None) -> None:
@@ -402,23 +425,23 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         "cycles_open": len(open_cycles),
         "cycles_closed": len(cycles) - len(open_cycles),
         "blps": {
-            "total": len(blps),
-            "done": per_state.get("done", 0),
-            "ready": per_state.get("ready", 0),
-            "in_progress": per_state.get("in_progress", 0),
-            "draft": per_state.get("draft", 0),
-            "blocked": per_state.get("blocked", 0),
-            "cancelled": per_state.get("cancelled", 0),
+            "total": len(blps) if blps_known else None,
+            "done": per_state.get("done", 0) if blps_known else None,
+            "ready": per_state.get("ready", 0) if blps_known else None,
+            "in_progress": per_state.get("in_progress", 0) if blps_known else None,
+            "draft": per_state.get("draft", 0) if blps_known else None,
+            "blocked": per_state.get("blocked", 0) if blps_known else None,
+            "cancelled": per_state.get("cancelled", 0) if blps_known else None,
         },
         "tasks": {
-            "total": int(tasks_out.get("total") or len(tasks)),
-            "done": task_state.get("done", 0),
-            "open": task_state.get("open", 0),
-            "draft": task_state.get("draft", 0),
-            "blocked": task_state.get("blocked", 0),
+            "total": tasks_out.get("total", len(tasks) if _complete(tasks_out, "tasks") else None),
+            "done": task_state.get("done", 0) if _complete(tasks_out, "tasks") else None,
+            "open": task_state.get("open", 0) if _complete(tasks_out, "tasks") else None,
+            "draft": task_state.get("draft", 0) if _complete(tasks_out, "tasks") else None,
+            "blocked": task_state.get("blocked", 0) if _complete(tasks_out, "tasks") else None,
         },
         "events": int(events_total),
-        "issues_open": len(open_issues),
+        "issues_open": len(open_issues) if _complete(issues_out, "issues") else None,
         "lessons": lessons_count,
         "skills": len(skill_names),
         "loops": len(loops),
@@ -426,7 +449,7 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
         "blocked_blp": (blocked[0]["id"] if blocked else None),
     }
     intervention_block = {
-        "blocked_blps": len(blocked),
+        "blocked_blps": len(blocked) if blps_known else None,
         # A plan in progress is not a human decision. Keep the count as its
         # own signal and make the absence of an explicit-request source
         # visible instead of deriving authorization from a state counter.
@@ -436,6 +459,7 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
             "available": False,
             "count": None,
             "scope": proj_dir.name if proj_dir is not None else None,
+            "reason_code": "no_request_source",
             "source": "No explicit-request handler in this read path",
             "reason": "In-progress plans are not human requests; a request must be located in its source.",
         },
@@ -570,16 +594,18 @@ def collect_project(
     cur = _call(ctx, "cycle.current", path=str(gov))
     open_ids = set(cur.get("open_cycles") or [])
     cycles = [
-        {"id": cid, "status": "open" if cid in open_ids else "closed"}
+        {"id": cid, "status": ("open" if cid in open_ids else "closed") if cur.get("open_cycles") is not None else "unknown"}
         for cid in (cl.get("cycles") or [])
     ]
 
     # Per-cycle lists deduplicated on (cycle,id) — row.cycle is authoritative,
     # blueprint.list(cycle=X) may bleed rows from the active cycle.
     blps: list[dict[str, Any]] = []
+    blps_known = isinstance(cl.get("cycles"), list)
     seen_blp: set[tuple[str, str]] = set()
     for c in cycles:
         out = _call(ctx, "blueprint.list", path=str(gov), cycle=c["id"])
+        blps_known = blps_known and _complete(out, "blueprints")
         for b in out.get("blueprints") or []:
             key = (str(b.get("cycle") or c["id"]), str(b.get("id")))
             if key in seen_blp:
@@ -736,30 +762,32 @@ def collect_project(
             "source": "cycle.list + cycle.current",
         },
         "blueprints": {
-            "total": len(blps),
-            "done": per_state.get("done", 0),
-            "ready": per_state.get("ready", 0),
-            "in_progress": per_state.get("in_progress", 0),
-            "draft": per_state.get("draft", 0),
-            "blocked": per_state.get("blocked", 0),
-            "cancelled": per_state.get("cancelled", 0),
+            "total": len(blps) if blps_known else None,
+            "done": per_state.get("done", 0) if blps_known else None,
+            "ready": per_state.get("ready", 0) if blps_known else None,
+            "in_progress": per_state.get("in_progress", 0) if blps_known else None,
+            "draft": per_state.get("draft", 0) if blps_known else None,
+            "blocked": per_state.get("blocked", 0) if blps_known else None,
+            "cancelled": per_state.get("cancelled", 0) if blps_known else None,
             "source": "blueprint.list",
         },
         "tasks": {
-            "total": int(tasks_out.get("total") or len(tasks)),
-            "done": task_state.get("done", 0),
-            "open": task_state.get("open", 0),
-            "draft": task_state.get("draft", 0),
-            "blocked": task_state.get("blocked", 0),
+            "total": tasks_out.get("total", len(tasks) if _complete(tasks_out, "tasks") else None),
+            "done": task_state.get("done", 0) if _complete(tasks_out, "tasks") else None,
+            "open": task_state.get("open", 0) if _complete(tasks_out, "tasks") else None,
+            "draft": task_state.get("draft", 0) if _complete(tasks_out, "tasks") else None,
+            "blocked": task_state.get("blocked", 0) if _complete(tasks_out, "tasks") else None,
             "returned": len(tasks),
             "source": "task.list",
         },
         "attention": {
-            "blocked_blps": len(blocked),
+            "blocked_blps": len(blocked) if blps_known else None,
             "blocked_list": blocked_list,
+            "blocked_included": len(blocked_list),
+            "blocked_partial": len(blocked_list) < len(blocked),
             "inconsistent_cycles": inconsistent,
-            "issues_open": len(open_issues),
-            "in_progress": per_state.get("in_progress", 0),
+            "issues_open": len(open_issues) if _complete(issues_out, "issues") else None,
+            "in_progress": per_state.get("in_progress", 0) if blps_known else None,
             "source": "blueprint.list + task.list + issue.list",
         },
         "knowledge": {
