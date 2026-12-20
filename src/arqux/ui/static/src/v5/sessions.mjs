@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 const sessEsc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export function formatDuration(seconds) {
@@ -96,31 +97,31 @@ const sortRows = rows => [...rows].sort((a, b) => (Date.parse(b.opened) || 0) - 
 
 export function renderSessionsPanel(stats, opts = {}) {
   const level = opts.level === 'workspace' ? 'workspace' : 'project';
-  const title = level === 'workspace' ? 'Actividad de sesiones del workspace' : 'Actividad de sesiones';
-  const scope = level === 'workspace' ? 'Todos los proyectos con timelog' : String(opts.project || 'Proyecto');
+  const title = level === 'workspace' ? uiText("Actividad de sesiones del workspace") : uiText("Actividad de sesiones");
+  const scope = level === 'workspace' ? uiText("Todos los proyectos con timelog") : String(opts.project || uiText("Proyecto"));
   const rows = Array.isArray(opts.rows) ? opts.rows : [];
   if (!stats || stats.count === 0) {
-    return `<section class="panel sessions section" aria-labelledby="sessions-title"><div class="sectionhead"><h2 id="sessions-title">${sessEsc(title)}</h2><span class="tiny muted">${sessEsc(scope)} · timelog.summary</span></div><div class="notice neutral">No se suministraron sesiones con timelog para este ámbito.</div></section>`;
+    return `<section class="panel sessions section" aria-labelledby="sessions-title"><div class="sectionhead"><h2 id="sessions-title">${sessEsc(title)}</h2><span class="tiny muted">${sessEsc(scope)} · timelog.summary</span></div><div class="notice neutral">${uiText("No se suministraron sesiones con timelog para este ámbito.")}</div></section>`;
   }
   const totalClosed = stats.closedForBuckets || 1;
   const bar = stats.buckets.filter(b => b.count > 0).map(b =>
     `<i class="${b.id}" style="width:${(b.count / totalClosed * 100).toFixed(2)}%" title="${sessEsc(b.label)} · ${b.count}"></i>`).join('');
   const legend = stats.buckets.map(b => `<span><i class="${b.id}"></i>${sessEsc(b.label)} <b>${b.count}</b></span>`).join('');
-  const partial = opts.failed ? `<div class="notice neutral">Agregado parcial: ${opts.failed} proyecto${opts.failed === 1 ? '' : 's'} con timelog no se pudo leer.</div>` : '';
-  const openNote = stats.openCount ? `${stats.openCount} abierta${stats.openCount === 1 ? '' : 's'} · ventanas no productivas` : 'sin sesiones abiertas';
+  const partial = opts.failed ? `<div class="notice neutral">${uiText("Agregado parcial:")} ${opts.failed} proyecto${opts.failed === 1 ? '' : 's'} ${uiText("con timelog no se pudo leer.")}</div>` : '';
+  const openNote = stats.openCount ? `${stats.openCount} abierta${stats.openCount === 1 ? '' : 's'} ${uiText("· ventanas no productivas")}` : uiText("sin sesiones abiertas");
   const head = `<div class="sessionref">
-    <div class="sref"><b>${stats.count}</b><span>sesiones · ${stats.closedCount} cerradas · ${stats.openCount} abiertas</span></div>
-    <div class="sref"><b>${formatDuration(stats.closedSeconds)}</b><span>tiempo cerrado</span></div>
-    <div class="sref"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>mediana por sesión</span></div>
-    <div class="sref"><b>${stats.last ? shortDate(stats.last) : '—'}</b><span>última sesión</span></div>
+    <div class="sref"><b>${stats.count}</b><span>${uiText("sesiones ·")} ${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas</span></div>
+    <div class="sref"><b>${formatDuration(stats.closedSeconds)}</b><span>${uiText("tiempo cerrado")}</span></div>
+    <div class="sref"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>${uiText("mediana por sesión")}</span></div>
+    <div class="sref"><b>${stats.last ? shortDate(stats.last) : '—'}</b><span>${uiText("última sesión")}</span></div>
   </div>`;
-  const dist = stats.closedForBuckets ? `<div class="sessiondist"><div class="sbar" role="img" aria-label="Distribución de ${stats.closedForBuckets} sesiones cerradas por duración">${bar}</div><div class="slegend">${legend}</div></div>` : '';
-  const thProject = level === 'workspace' ? '<th>Proyecto</th>' : '';
+  const dist = stats.closedForBuckets ? `<div class="sessiondist"><div class="sbar" role="img" aria-label="${uiText("Distribución de")} ${stats.closedForBuckets} sesiones cerradas por duración">${bar}</div><div class="slegend">${legend}</div></div>` : '';
+  const thProject = level === 'workspace' ? `<th>${uiText("Proyecto")}</th>` : '';
   const tdProject = row => level === 'workspace' ? `<td>${sessEsc(row.project)}</td>` : '';
-  const body = sortRows(rows).map(row => `<tr data-sesref="${sessEsc(row.ref)}" data-sesproject="${sessEsc(row.project)}" class="sesrow" tabindex="0" aria-label="Abrir sesión ${sessEsc(row.ref)} de ${sessEsc(row.project)}">
+  const body = sortRows(rows).map(row => `<tr data-sesref="${sessEsc(row.ref)}" data-sesproject="${sessEsc(row.project)}" class="sesrow" tabindex="0" aria-label="${uiText("Abrir sesión")} ${sessEsc(row.ref)} ${uiText("de")} ${sessEsc(row.project)}">
     ${tdProject(row)}
     <td><b>${sessEsc(row.ref)}</b><span class="sub">${sessEsc(shortDate(row.opened))}</span></td>
-    <td>${row.open ? '<span class="pill warn">Abierta</span>' : '<span class="pill ok">Cerrada</span>'}</td>
+    <td>${row.open ? `<span class="pill warn">${uiText("Abierta")}</span>` : `<span class="pill ok">${uiText("Cerrada")}</span>`}</td>
     <td class="numcell">${row.blocks}</td>
     <td class="numcell">${row.closedSeconds ? formatDuration(row.closedSeconds) : row.open ? '—' : '0 s'}</td>
     <td class="numcell">${row.openSeconds ? formatDuration(row.openSeconds) : '—'}</td>
@@ -129,11 +130,11 @@ export function renderSessionsPanel(stats, opts = {}) {
     <div class="sectionhead"><h2 id="sessions-title">${sessEsc(title)}</h2><span class="tiny muted">${sessEsc(scope)} · timelog.summary</span></div>
     ${head}${dist}
     <p class="small muted">${openNote} · ${stats.blocks} bloques${level === 'workspace' ? ` · ${stats.projects} proyectos` : ''}. Tiempo cerrado = unión de intervalos; las ventanas abiertas no se cuentan como tiempo productivo.</p>
-    <p class="tiny muted">Sesiones sin timelog: no suministrado — <span class="mono">timelog.summary</span> enumera solo sesiones con archivo.</p>
+    <p class="tiny muted">${uiText("Sesiones sin timelog: no suministrado —")} <span class="mono">timelog.summary</span> ${uiText("enumera solo sesiones con archivo.")}</p>
     ${partial}
-    <details class="sessiondetail"><summary><span>Ver detalle</span><b>${stats.count} sesiones</b></summary>
-      <div class="tablewrap"><table><thead><tr>${thProject}<th>Sesión</th><th>Estado</th><th>Bloques</th><th>Cerrado</th><th>Ventana</th></tr></thead><tbody>${body}</tbody></table></div>
+    <details class="sessiondetail"><summary><span>${uiText("Ver detalle")}</span><b>${stats.count} sesiones</b></summary>
+      <div class="tablewrap"><table><thead><tr>${thProject}<th>${uiText("Sesión")}</th><th>${uiText("Estado")}</th><th>${uiText("Bloques")}</th><th>${uiText("Cerrado")}</th><th>${uiText("Ventana")}</th></tr></thead><tbody>${body}</tbody></table></div>
     </details>
-    <p class="tiny muted">Fuente: timelog.summary · lectura ${sessEsc(opts.at ? shortDate(opts.at) : 'sin hora')}. No es una medición de productividad.</p>
+    <p class="tiny muted">${uiText("Fuente: timelog.summary · lectura")} ${sessEsc(opts.at ? shortDate(opts.at) : uiText("sin hora"))}. No es una medición de productividad.</p>
   </section>`;
 }

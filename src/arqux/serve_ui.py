@@ -1,8 +1,7 @@
-"""C1-B: embedded read-only HTTP portal for the Workspace UI.
+"""Local Workbench UI 0.8.0. Reads plus dedicated authenticated state, vault and contract routes.
 
 Spec v0.31 §12.1-12.2 + ADR-002: a single process exposes the workbench UI
-and a *read-only* dispatcher equivalent to the MCP stdio path. No mutations
-are exposed — the allowlist below admits only read handlers, and every
+and a *read-only* dispatcher equivalent to the MCP stdio path. The allowlist below admits only read handlers, and every
 request goes through the same REGISTRY + PermissionContext the stdio
 transport uses, so HTTP and stdio return identical payloads.
 
@@ -20,9 +19,8 @@ Non-negotiables (§7 of BLP-007):
   - No external traffic: loopback only; static assets carry the same CSP as
     the C1-A demo (connect-src 'none', script-src 'self').
   - stdout stays clean: every log line goes to stderr (RNF-01).
-  - Read-only by default: /api/* outside the allowlist -> 403; any non-GET
-    -> 403. Exactly two narrow, token+same-site, confirmed and audited writes
-    are exposed (BLP-005):
+  - Read-only by default: /api/* outside the allowlist -> 403; mutation routes are explicit.
+    In addition to personal state and vault routes, contract edits include:
       * /api/identity_entry_update — one identity main-text field.
       * /api/cortex_entry_update   — one entry of an editable CORTEX artifact
         (identity, skill, project brain). The artifact path is DERIVED on the
@@ -44,7 +42,6 @@ import secrets
 import signal
 import socketserver
 import sys
-import tempfile
 import threading
 import time
 from dataclasses import replace
@@ -58,6 +55,7 @@ from .cortex_out import _out_fields
 from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
 from .indicators import collect_project, collect_workspace
 from .permissions import PermissionContext, PermissionDenied
+from .portal_preferences import portal_state
 
 
 def _call(ctx: PermissionContext, name: str, **kwargs: Any) -> dict[str, Any]:
@@ -83,7 +81,14 @@ def _live_snapshot(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
     that have no live read handler are returned honest — empty lists or
     explicit 'No suministrado' markers — never invented.
     """
-    return _cached_workspace(workspace, ctx)["snapshot"]
+    bundle = _cached_workspace(workspace, ctx)
+    snap = bundle["snapshot"]
+    key = str(workspace.resolve())
+    with _SNAPSHOT_LOCK:
+        slot = _SNAPSHOT_CACHE.get(key)
+        updating = key in _SNAPSHOT_REFRESHING or (slot is not None and slot[1] is not bundle)
+    return {**snap, "_portal": {"generation": bundle.get("_generation"),
+                                "revision": bundle.get("_revision"), "refreshing": updating}}
 
 
 # --- Read-only allowlist -----------------------------------------------------
@@ -157,7 +162,7 @@ READ_ALLOWLIST: dict[str, str] = {
 CSP = (
     "default-src 'self'; script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-    "connect-src 'self'; font-src 'self'; object-src 'none'; "
+    "connect-src 'self'; font-src 'self' data:; object-src 'none'; "
     "base-uri 'none'; frame-ancestors 'none'"
 )
 
@@ -170,6 +175,15 @@ _SNAPSHOT_TTL = 10.0
 _SNAPSHOT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _SNAPSHOT_LOCK = threading.Lock()
 _SNAPSHOT_REFRESHING: set[str] = set()
+
+
+def _portal_collect(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
+    # Never attribute changes during collection to the previous generation.
+    before = _revision_payload(workspace)["rev"]
+    data = collect_workspace(workspace, ctx)
+    after = _revision_payload(workspace)["rev"]
+    return {**data, "_generation": secrets.token_hex(12),
+            "_revision": before if before == after else None}
 
 
 def _cached_workspace(
@@ -196,7 +210,7 @@ def _cached_workspace(
                 def _refresh() -> None:
                     data: dict[str, Any] | None = None
                     try:
-                        data = collect_workspace(workspace, ctx)
+                        data = _portal_collect(workspace, ctx)
                     except Exception:  # noqa: BLE001 — keep serving the last good snapshot
                         data = None
                     with _SNAPSHOT_LOCK:
@@ -210,7 +224,7 @@ def _cached_workspace(
                     name="arqux-snapshot-refresh",
                 ).start()
             return hit[1]
-        data = collect_workspace(workspace, ctx)
+        data = _portal_collect(workspace, ctx)
         _SNAPSHOT_CACHE[key] = (time.time(), data)
         return data
 
@@ -1769,12 +1783,13 @@ class _LocalThreadingHTTPServer(ThreadingHTTPServer):
 
 def _make_handler(state: _PortalState, ctx: PermissionContext):
     class PortalHandler(BaseHTTPRequestHandler):
-        server_version = f"{PRODUCT_NAME_TITLE}UI/1.0"
+        server_version = f"{PRODUCT_NAME_TITLE}UI/0.8.0"
         protocol_version = "HTTP/1.1"
 
         # Silence default logging -> stderr only (stdout stays clean).
         def log_message(self, fmt: str, *args: Any) -> None:
-            sys.stderr.write(f"[ui] {self.address_string()} {fmt % args}\n")
+            # Request targets can carry a local document query. Never log their contents.
+            sys.stderr.write(f"[ui] {self.address_string()} {getattr(self, 'command', '')}\n")
 
         def _send(
             self,
@@ -1782,6 +1797,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             body: bytes,
             ctype: str = "application/json",
             set_cookie: bool = False,
+            etag: str = "",
         ) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -1789,6 +1805,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            if etag:
+                self.send_header("ETag", etag)
             if set_cookie:
                 # Ambient session ticket. SameSite=Strict blocks cross-site
                 # rides; HttpOnly keeps the token out of JavaScript. The SPA
@@ -1869,14 +1887,13 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
             return state.workspace / ARQUX_DIR / "portal-state.json"
 
         def _read_portal_state(self) -> None:
-            f = self._portal_state_file()
-            if not f.is_file():
-                return self._json(200, {"ok": True, "state": None})
-            try:
-                data = json.loads(f.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                return self._json(200, {"ok": True, "state": None})
-            self._json(200, {"ok": True, "state": data})
+            self._state_response()
+
+        def _state_response(self, body: bytes | None = None) -> None:
+            code, result, tag = portal_state(
+                self._portal_state_file(), body, self.headers.get("If-Match")
+            )
+            self._send(code, json.dumps(result, ensure_ascii=False).encode(), etag=tag)
 
         def _write_portal_state(self) -> None:
             if not self._authed():
@@ -1890,46 +1907,7 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(400, {"error": "invalid content-length"})
             if length <= 0 or length > 262144:
                 return self._reject_too_large("state too large or empty", length)
-            body = self.rfile.read(length)
-            try:
-                data = json.loads(body)
-            except json.JSONDecodeError:
-                return self._json(400, {"error": "invalid json"})
-            if not isinstance(data, dict):
-                return self._json(400, {"error": "state must be a json object"})
-            # G-10: versioned, closed schema for the UI-state surface.
-            allowed = {
-                "schema_version", "tabs", "active", "next", "favorites",
-                "recent", "compare", "showHidden", "prefs", "saved_at",
-            }
-            unknown = set(data) - allowed
-            if unknown:
-                return self._json(400, {"error": "unknown state keys", "keys": sorted(unknown)})
-            version = data.get("schema_version", 1)
-            if version != 1:
-                return self._json(400, {"error": "unsupported schema_version", "schema_version": version})
-            data["schema_version"] = 1
-            f = self._portal_state_file()
-            tmp_path = ""
-            try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                fd, tmp_path = tempfile.mkstemp(
-                    prefix=".portal-state.", suffix=".tmp", dir=str(f.parent)
-                )
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(json.dumps(data, ensure_ascii=False))
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                os.chmod(tmp_path, 0o600)
-                os.replace(tmp_path, f)
-                tmp_path = ""
-            except OSError as exc:
-                return self._json(500, {"error": "state-write-failed", "detail": str(exc)})
-            finally:
-                if tmp_path:
-                    with contextlib.suppress(OSError):
-                        os.unlink(tmp_path)
-            self._json(200, {"ok": True, "saved": True})
+            self._state_response(self.rfile.read(length))
 
         def _identity_entry_update(self) -> None:
             """Narrow governed write: one confirmed identity main-text edit."""

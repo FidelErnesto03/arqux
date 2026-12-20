@@ -1,3 +1,4 @@
+import {uiText,locale as uiLocale} from './locale.mjs'
 /* Brain View — presentación curada del brain desde datos estructurados
  * (cortex.read: sections/entries). Usa la semántica de los sigilos propios de
  * ArqUX; no parsea markdown ni inventa entradas. Solo produce HTML seguro.
@@ -11,29 +12,29 @@ const bvShort = (s, n = 280) => (String(s).length > n ? String(s).slice(0, n - 1
 const bvTitle = s => String(s ?? '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
 export const SIGIL_META = Object.freeze({
-  AXM: { label: 'Axioma', layer: 'Prefrontal', cls: 'axm' },
-  LIM: { label: 'Límite', layer: 'Prefrontal', cls: 'lim' },
-  CNST: { label: 'Restricción', layer: 'Prefrontal', cls: 'lim' },
-  RSK: { label: 'Riesgo', layer: 'Prefrontal', cls: 'risk' },
-  CLAIM: { label: 'Criterio', layer: 'Prefrontal', cls: 'claim' },
-  BLK: { label: 'Bloqueo', layer: 'Prefrontal', cls: 'risk' },
-  FCS: { label: 'Foco', layer: 'Working', cls: 'focus' },
-  OBJ: { label: 'Objetivo', layer: 'Working', cls: 'focus' },
-  WRK: { label: 'Trabajo', layer: 'Working', cls: 'work' },
-  STP: { label: 'Paso', layer: 'Working', cls: 'work' },
+  AXM: { get label(){return uiText("Axioma")}, layer: 'Prefrontal', cls: 'axm' },
+  LIM: { get label(){return uiText("Límite")}, layer: 'Prefrontal', cls: 'lim' },
+  CNST: { get label(){return uiText("Restricción")}, layer: 'Prefrontal', cls: 'lim' },
+  RSK: { get label(){return uiText("Riesgo")}, layer: 'Prefrontal', cls: 'risk' },
+  CLAIM: { get label(){return uiText("Criterio")}, layer: 'Prefrontal', cls: 'claim' },
+  BLK: { get label(){return uiText("Bloqueo")}, layer: 'Prefrontal', cls: 'risk' },
+  FCS: { get label(){return uiText("Foco")}, layer: 'Working', cls: 'focus' },
+  OBJ: { get label(){return uiText("Objetivo")}, layer: 'Working', cls: 'focus' },
+  WRK: { get label(){return uiText("Trabajo")}, layer: 'Working', cls: 'work' },
+  STP: { get label(){return uiText("Paso")}, layer: 'Working', cls: 'work' },
   LOOP: { label: 'Loop', layer: 'Working', cls: 'work' },
-  KNW: { label: 'Conocimiento', layer: 'Semantic', cls: 'know' },
-  IDN: { label: 'Identidad', layer: 'Semantic', cls: 'know' },
-  ARQX: { label: 'Artefacto', layer: 'Semantic', cls: 'know' },
-  DOM: { label: 'Dominio', layer: 'Semantic', cls: 'know' },
-  DESC: { label: 'Descripción', layer: 'Semantic', cls: 'know' },
+  KNW: { get label(){return uiText("Conocimiento")}, layer: 'Semantic', cls: 'know' },
+  IDN: { get label(){return uiText("Identidad")}, layer: 'Semantic', cls: 'know' },
+  ARQX: { get label(){return uiText("Artefacto")}, layer: 'Semantic', cls: 'know' },
+  DOM: { get label(){return uiText("Dominio")}, layer: 'Semantic', cls: 'know' },
+  DESC: { get label(){return uiText("Descripción")}, layer: 'Semantic', cls: 'know' },
   HDL: { label: 'Handler', layer: 'Semantic', cls: 'know' },
-  LNG: { label: 'Lección', layer: 'Episodic', cls: 'lesson' },
-  SES: { label: 'Sesión', layer: 'Episodic', cls: 'session' },
-  DEC: { label: 'Decisión', layer: 'Episodic', cls: 'session' },
+  LNG: { get label(){return uiText("Lección")}, layer: 'Episodic', cls: 'lesson' },
+  SES: { get label(){return uiText("Sesión")}, layer: 'Episodic', cls: 'session' },
+  DEC: { get label(){return uiText("Decisión")}, layer: 'Episodic', cls: 'session' },
   HND: { label: 'Handoff', layer: 'Episodic', cls: 'session' },
-  ISS: { label: 'Incidencia', layer: 'Episodic', cls: 'risk' },
-  AUD: { label: 'Auditoría', layer: 'Prefrontal', cls: 'audit' }
+  ISS: { get label(){return uiText("Incidencia")}, layer: 'Episodic', cls: 'risk' },
+  AUD: { get label(){return uiText("Auditoría")}, layer: 'Prefrontal', cls: 'audit' }
 });
 
 const BV_PRIMARY = Object.freeze({
@@ -67,7 +68,7 @@ function bvLong(v) {
   const t = bvText(v);
   if (!t) return '';
   if (t.length <= 280) return `<p class="brain-text">${bvEsc(t)}</p>`;
-  return `<p class="brain-text">${bvEsc(bvShort(t))}</p><details class="brain-details"><summary>Ver texto completo (${t.length.toLocaleString('es-AR')} car.)</summary><p class="brain-text">${bvEsc(t)}</p></details>`;
+  return `<p class="brain-text">${bvEsc(bvShort(t))}</p><details class="brain-details"><summary>${uiText("Ver texto completo (")}${t.length.toLocaleString(uiLocale())} car.)</summary><p class="brain-text">${bvEsc(t)}</p></details>`;
 }
 
 function bvField(v) {
@@ -76,14 +77,14 @@ function bvField(v) {
   if (Array.isArray(v)) return `<span class="brain-chip">${bvEsc(v.map(x => bvText(x)).join(' · '))}</span>`;
   if (bvObj(v)) {
     const pairs = Object.entries(v).filter(([, x]) => x == null || typeof x !== 'object');
-    if (!pairs.length) return `<details class="brain-details"><summary>Ver objeto</summary><pre class="brain-pre">${bvEsc(JSON.stringify(v, null, 2))}</pre></details>`;
+    if (!pairs.length) return `<details class="brain-details"><summary>${uiText("Ver objeto")}</summary><pre class="brain-pre">${bvEsc(JSON.stringify(v, null, 2))}</pre></details>`;
     return `<div class="brain-pairs">${pairs.map(([k, x]) => `<span class="brain-chip"><b>${bvEsc(k)}</b> ${bvEsc(bvText(x))}</span>`).join('')}</div>`;
   }
   return bvEsc(v);
 }
 
 function bvEntry(entry) {
-  const meta = SIGIL_META[entry.sigil] || { label: entry.sigil || 'Entrada', layer: 'Otra', cls: 'gen' };
+  const meta = SIGIL_META[entry.sigil] || { label: entry.sigil || uiText("Entrada"), get layer(){return uiText("Otra")}, cls: 'gen' };
   const v = bvObj(entry.value) ? entry.value : {};
   const primary = BV_PRIMARY[entry.sigil] || [];
   const badges = Object.entries(v).filter(([k, x]) => BV_BADGE_KEYS.has(k) && x != null && typeof x !== 'object').map(([k, x]) => bvBadge(k, x)).join('');
@@ -116,14 +117,14 @@ function bvMatches(entry, q, active) {
 export function renderBrainView(artifact, { filter = {}, q = '', expanded = {}, limit = 30 } = {}) {
   const sections = Array.isArray(artifact?.sections) ? artifact.sections : [];
   const entriesAll = sections.flatMap(s => (s.entries || []).map(e => ({ ...e, section: s })));
-  if (!entriesAll.length) return '<div class="brain-empty">El brain no devolvió entradas para mostrar.</div>';
+  if (!entriesAll.length) return `<div class="brain-empty">${uiText("El brain no devolvió entradas para mostrar.")}</div>`;
 
   const active = new Set(Object.entries(filter).filter(([, v]) => v).map(([k]) => k));
   const counts = {};
   const layers = {};
   for (const e of entriesAll) {
     counts[e.sigil] = (counts[e.sigil] || 0) + 1;
-    const layer = SIGIL_META[e.sigil]?.layer || 'Otra';
+    const layer = SIGIL_META[e.sigil]?.layer || uiText("Otra");
     layers[layer] = (layers[layer] || 0) + 1;
   }
   const ql = String(q).trim().toLowerCase();
@@ -132,7 +133,7 @@ export function renderBrainView(artifact, { filter = {}, q = '', expanded = {}, 
 
   const chips = sigils.map(([sig, n]) => `<button class="brain-chip-btn${active.has(sig) ? ' active' : ''}" data-brain-filter="${bvEsc(sig)}" aria-pressed="${active.has(sig)}"><b>${bvEsc(sig)}</b> ${n}</button>`).join('');
   const layerText = Object.entries(layers).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${bvEsc(k)} ${n}`).join(' · ');
-  const clear = (active.size || ql) ? '<button class="button" data-brain-clear="1">Limpiar filtros</button>' : '';
+  const clear = (active.size || ql) ? `<button class="button" data-brain-clear="1">${uiText("Limpiar filtros")}</button>` : '';
 
   const toc = sections.filter(s => (s.entries || []).length).map(s => {
     const n = (s.entries || []).filter(e => bvMatches(e, ql, active)).length;
@@ -147,15 +148,15 @@ export function renderBrainView(artifact, { filter = {}, q = '', expanded = {}, 
     const more = list.length - shown.length;
     return `<section class="brain-sec" id="brain-sec-${bvEsc(s.id)}"><div class="brain-sec-head"><h2>${bvEsc(s.title || s.id)}</h2><span class="brain-count">${list.length} entrada${list.length === 1 ? '' : 's'}</span></div>`
       + `<div class="brain-entries">${shown.map(bvEntry).join('')}</div>`
-      + (more > 0 ? `<button class="button brain-more" data-brain-expand="${bvEsc(s.id)}">Ver ${more} más de ${bvEsc(s.title || s.id)}</button>` : '')
+      + (more > 0 ? `<button class="button brain-more" data-brain-expand="${bvEsc(s.id)}">${uiText("Ver")} ${more} ${uiText("más de")} ${bvEsc(s.title || s.id)}</button>` : '')
       + `</section>`;
   }).join('');
 
-  const empty = visible.length ? '' : '<div class="brain-empty">Sin entradas que coincidan con la búsqueda o los filtros activos.</div>';
+  const empty = visible.length ? '' : `<div class="brain-empty">${uiText("Sin entradas que coincidan con la búsqueda o los filtros activos.")}</div>`;
   return `<div class="brain-curado">`
     + `<div class="brain-summary"><span class="brain-total">${entriesAll.length} entradas</span><span class="brain-layers">${layerText}</span></div>`
-    + `<div class="brain-toolbar"><input type="search" id="brainQ" value="${bvEsc(q)}" placeholder="Buscar en el brain…" aria-label="Buscar en el brain"><div class="brain-chips">${chips}</div>${clear}</div>`
-    + `<nav class="brain-toc" aria-label="Secciones del brain">${toc}</nav>`
+    + `<div class="brain-toolbar"><input type="search" id="brainQ" value="${bvEsc(q)}" placeholder="${uiText("Buscar en el brain…")}" aria-label="${uiText("Buscar en el brain")}"><div class="brain-chips">${chips}</div>${clear}</div>`
+    + `<nav class="brain-toc" aria-label="${uiText("Secciones del brain")}">${toc}</nav>`
     + empty
     + sectionsHtml
     + `</div>`;
