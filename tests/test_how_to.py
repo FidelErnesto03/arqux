@@ -13,6 +13,7 @@ _TOPICS = {
     "pausa_reanudacion", "recuperar_blueprint", "buscar_corpus",
     "registrar_issue", "sincronizar", "pares_handlers", "indicadores",
     "credenciales_vault", "blueprint_lifecycle",
+    "que_es_arqux", "primer_proyecto", "what_is_arqux", "first_project",
 }
 
 

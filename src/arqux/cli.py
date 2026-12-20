@@ -120,7 +120,9 @@ def _call_handler(name: str, raw_args: list[str]) -> str:
     try:
         result = spec.fn(**kwargs, ctx=ctx)
     except TypeError as e:
-        return f"ERROR: {e}. Expected params: {list(spec.input_schema.get('properties', {}).keys())}"
+        return (
+            f"ERROR: {e}. Expected params: {list(spec.input_schema.get('properties', {}).keys())}"
+        )
 
     if hasattr(result, "to_text"):
         return result.to_text()
@@ -132,20 +134,40 @@ def _call_handler(name: str, raw_args: list[str]) -> str:
 # REQ-017: `arqux --help` groups commands by intent instead of alphabetical.
 _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
     "Bootstrap & status (lectura)": (
-        "init", "status", "project", "cycle", "context", "lessons",
+        "init",
+        "status",
+        "project",
+        "cycle",
+        "context",
+        "lessons",
     ),
     "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call", "remote"),
     "Governed writes (escritura)": (
-        "blueprint", "migrate", "cortex-migrate", "cortex-seal", "migrate-dialect",
+        "blueprint",
+        "migrate",
+        "cortex-migrate",
+        "cortex-seal",
+        "migrate-dialect",
         "skill",
     ),
     "Autonomy (autonomía)": ("loop", "loop-watch", "protocol"),
     "Sessions & runtime (sesiones)": (
-        "serve", "serve-ui", "ui", "session-bridge", "comms-serve", "comms-doctor",
-        "voice-serve", "voice-doctor", "voice-daemon",
+        "serve",
+        "serve-ui",
+        "ui",
+        "session-bridge",
+        "comms-serve",
+        "comms-doctor",
+        "voice-serve",
+        "voice-doctor",
+        "voice-daemon",
     ),
     "Diagnosis & maintenance (diagnóstico)": (
-        "validate", "render-diagram", "setup-plantuml", "viewer", "doctor",
+        "validate",
+        "render-diagram",
+        "setup-plantuml",
+        "viewer",
+        "doctor",
     ),
 }
 
@@ -186,17 +208,21 @@ class _IntentGroup(click.Group):
                 continue
             grouped.update(cmd.name for cmd in rows)
             with formatter.section(title):
-                formatter.write_dl([
-                    (cmd.name, cmd.get_short_help_str(limit=formatter.width) or "")
-                    for cmd in sorted(rows, key=lambda c: c.name)
-                ])
+                formatter.write_dl(
+                    [
+                        (cmd.name, cmd.get_short_help_str(limit=formatter.width) or "")
+                        for cmd in sorted(rows, key=lambda c: c.name)
+                    ]
+                )
         rest = [(n, c) for n, c in commands if n not in grouped]
         if rest:
             with formatter.section("Other"):
-                formatter.write_dl([
-                    (n, c.get_short_help_str(limit=formatter.width) or "")
-                    for n, c in sorted(rest)
-                ])
+                formatter.write_dl(
+                    [
+                        (n, c.get_short_help_str(limit=formatter.width) or "")
+                        for n, c in sorted(rest)
+                    ]
+                )
 
 
 @click.group(cls=_IntentGroup)
@@ -204,6 +230,7 @@ class _IntentGroup(click.Group):
 def main():
     """ArqUX — governance framework for projects run by AI agents."""
     pass
+
 
 @main.command("init")
 @click.option("--path", default=None, help="Path to initialize.")
@@ -229,6 +256,7 @@ def cmd_init(path: str | None, verbose: bool, force: bool):
     if getattr(result, "profile", "") == "OUT-ERROR":
         raise SystemExit(1)
 
+
 @main.command("status")
 @click.option("--path", default=None, help="Path to check.")
 @click.option("--verbose", is_flag=True, help="Verbose output.")
@@ -242,6 +270,7 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
 
     if dashboard:
         from .dashboard import build_dashboard
+
         result = build_dashboard(path=path, fmt="rich")
         click.echo(result.to_text())
         return
@@ -279,6 +308,7 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
 def cmd_serve(verbose: bool):
     """Start the MCP server on stdio."""
     from .server import run_server
+
     run_server(verbose=verbose)
 
 
@@ -287,10 +317,29 @@ def cmd_serve(verbose: bool):
 @click.option("--static", default=None, help="Override frontend dist/ directory.")
 @click.option("--port", default=0, type=int, help="Port (0 = ephemeral).")
 @click.option("--token", default=None, help="Bootstrap token (generated if omitted).")
-@click.option("--rotate-token", is_flag=True, help="Regenerate the workspace portal token before serving.")
-@click.option("--watch-clients/--no-watch-clients", default=False, help="Exit after a grace period with no live stdio clients.")
-@click.option("--client-grace", default=None, type=float, help="Seconds without clients before exit (default 15).")
-def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | None, rotate_token: bool, watch_clients: bool, client_grace: float | None):
+@click.option(
+    "--rotate-token", is_flag=True, help="Regenerate the workspace portal token before serving."
+)
+@click.option(
+    "--watch-clients/--no-watch-clients",
+    default=False,
+    help="Exit after a grace period with no live stdio clients.",
+)
+@click.option(
+    "--client-grace",
+    default=None,
+    type=float,
+    help="Seconds without clients before exit (default 15).",
+)
+def cmd_serve_ui(
+    path: str | None,
+    static: str | None,
+    port: int,
+    token: str | None,
+    rotate_token: bool,
+    watch_clients: bool,
+    client_grace: float | None,
+):
     """Start the embedded read-only UI portal (C1-B).
 
     Serves the workbench frontend and a read-only dispatcher equivalent to
@@ -315,14 +364,34 @@ def cmd_serve_ui(path: str | None, static: str | None, port: int, token: str | N
 
 @main.command("ui")
 @click.option("--path", default=None, help="Workspace root (defaults to cwd).")
-@click.option("--port", default=None, type=int, help="Preferred port (defaults to ARQUX_UI_PORT or 43100).")
+@click.option(
+    "--port", default=None, type=int, help="Preferred port (defaults to ARQUX_UI_PORT or 43100)."
+)
 @click.option("--open/--no-open", "open_browser", default=True, help="Open the default browser.")
-@click.option("--print-only", is_flag=True, help="Print the resolved URL and do not open a browser.")
-@click.option("--stop", "stop_portal", is_flag=True, help="Stop the live portal for this workspace.")
-@click.option("--install", "install_scheme", is_flag=True, help="Register arqux:// and write portal shortcuts.")
+@click.option(
+    "--print-only", is_flag=True, help="Print the resolved URL and do not open a browser."
+)
+@click.option(
+    "--stop", "stop_portal", is_flag=True, help="Stop the live portal for this workspace."
+)
+@click.option(
+    "--install",
+    "install_scheme",
+    is_flag=True,
+    help="Register arqux:// and write portal shortcuts.",
+)
 @click.option("--uninstall", "uninstall_scheme", is_flag=True, help="Remove the arqux:// handler.")
 @click.argument("target", required=False)
-def cmd_ui(path: str | None, port: int | None, open_browser: bool, print_only: bool, stop_portal: bool, install_scheme: bool, uninstall_scheme: bool, target: str | None):
+def cmd_ui(
+    path: str | None,
+    port: int | None,
+    open_browser: bool,
+    print_only: bool,
+    stop_portal: bool,
+    install_scheme: bool,
+    uninstall_scheme: bool,
+    target: str | None,
+):
     """Open the local portal without knowing its IP or port.
 
     Resolves the live URL from .arqux/serve.url (or the lock), starts the portal
@@ -349,12 +418,16 @@ def cmd_ui(path: str | None, port: int | None, open_browser: bool, print_only: b
 
     if uninstall_scheme:
         result = remove_scheme()
-        click.echo(f"arqux:// {'desregistrado' if result.get('ok') else 'no modificado'} ({result.get('platform')}).")
+        click.echo(
+            f"arqux:// {'desregistrado' if result.get('ok') else 'no modificado'} ({result.get('platform')})."
+        )
         return
 
     result = ensure_ui_portal(path=str(workspace), port=port, supervised=False)
     if result.get("reason") in {"no-workspace", "no-static"}:
-        click.echo(f"arqux ui: {result.get('reason')} {result.get('static') or ''}".strip(), err=True)
+        click.echo(
+            f"arqux ui: {result.get('reason')} {result.get('static') or ''}".strip(), err=True
+        )
         sys.exit(1)
     url = wait_portal_url(workspace)
     if not url:
@@ -364,7 +437,9 @@ def cmd_ui(path: str | None, port: int | None, open_browser: bool, print_only: b
     if install_scheme:
         scheme = register_scheme()
         files = write_shortcuts(workspace, url)
-        click.echo(f"Entrada {SCHEME_URL}: {scheme.get('handler')} (registrada={scheme.get('registered')})")
+        click.echo(
+            f"Entrada {SCHEME_URL}: {scheme.get('handler')} (registrada={scheme.get('registered')})"
+        )
         for item in files:
             click.echo(f"  atajo: {item}")
 
@@ -380,6 +455,7 @@ def cmd_ui(path: str | None, port: int | None, open_browser: bool, print_only: b
 def cmd_loop_watch(path: str, interval: float, once: bool):
     """Watch autonomous loops: detect stalls, queue WAKEs, mark stalled."""
     from .loop_watch import run
+
     sys.exit(run(path, interval=interval, once=once))
 
 
@@ -390,8 +466,8 @@ def cmd_voice_serve():
         from .voice.server import run
     except ImportError as exc:
         click.echo(
-            f"ERROR: voice extra not installed ({exc}). "
-            "Run: pip install 'arqux[voice]'", err=True)
+            f"ERROR: voice extra not installed ({exc}). Run: pip install 'arqux[voice]'", err=True
+        )
         sys.exit(1)
     run()
 
@@ -403,8 +479,8 @@ def cmd_voice_doctor():
         from .voice.doctor import run
     except ImportError as exc:
         click.echo(
-            f"ERROR: voice extra not installed ({exc}). "
-            "Run: pip install 'arqux[voice]'", err=True)
+            f"ERROR: voice extra not installed ({exc}). Run: pip install 'arqux[voice]'", err=True
+        )
         sys.exit(1)
     run()
 
@@ -415,26 +491,27 @@ def cmd_voice_daemon():
 
 
 @cmd_voice_daemon.command("start")
-@click.option("--foreground", is_flag=True,
-              help="Keep the daemon attached to this terminal.")
+@click.option("--foreground", is_flag=True, help="Keep the daemon attached to this terminal.")
 @click.option("--name", default="arqux-voice-daemon", show_default=True)
-@click.option("--mode", type=click.Choice(["solo", "meet"]), default="solo",
-              show_default=True)
+@click.option("--mode", type=click.Choice(["solo", "meet"]), default="solo", show_default=True)
 @click.option("--agent", default="alfred", show_default=True)
 @click.option("--lang", default="es", show_default=True)
 @click.option("--mic", default=None, help="PipeWire input selector.")
-def cmd_voice_daemon_start(foreground: bool, name: str, mode: str,
-                           agent: str, lang: str, mic: str | None):
+def cmd_voice_daemon_start(
+    foreground: bool, name: str, mode: str, agent: str, lang: str, mic: str | None
+):
     """Start listening independently from MCP/agent processes."""
     try:
         from .voice.daemon import start_daemon
-        result = start_daemon(name=name, mode=mode, agent=agent, lang=lang,
-                              mic=mic, foreground=foreground)
+
+        result = start_daemon(
+            name=name, mode=mode, agent=agent, lang=lang, mic=mic, foreground=foreground
+        )
         click.echo(json.dumps(result, ensure_ascii=False, default=str))
     except ImportError as exc:
         click.echo(
-            f"ERROR: voice extra not installed ({exc}). "
-            "Run: pip install 'arqux[voice]'", err=True)
+            f"ERROR: voice extra not installed ({exc}). Run: pip install 'arqux[voice]'", err=True
+        )
         raise click.exceptions.Exit(1) from exc
     except Exception as exc:  # noqa: BLE001
         click.echo(f"ERROR: {exc}", err=True)
@@ -446,6 +523,7 @@ def cmd_voice_daemon_status():
     """Show daemon and persistent meeting status."""
     try:
         from .voice.daemon import daemon_status
+
         click.echo(json.dumps(daemon_status(), ensure_ascii=False, default=str))
     except ImportError as exc:
         click.echo(f"ERROR: voice extra not installed ({exc})", err=True)
@@ -457,6 +535,7 @@ def cmd_voice_daemon_stop():
     """Stop the daemon and release audio devices."""
     try:
         from .voice.daemon import stop_daemon
+
         click.echo(json.dumps(stop_daemon(), ensure_ascii=False, default=str))
     except ImportError as exc:
         click.echo(f"ERROR: voice extra not installed ({exc})", err=True)
@@ -465,19 +544,17 @@ def cmd_voice_daemon_stop():
 
 @cmd_voice_daemon.command("restart")
 @click.option("--name", default="arqux-voice-daemon", show_default=True)
-@click.option("--mode", type=click.Choice(["solo", "meet"]), default="solo",
-              show_default=True)
+@click.option("--mode", type=click.Choice(["solo", "meet"]), default="solo", show_default=True)
 @click.option("--agent", default="alfred", show_default=True)
 @click.option("--lang", default="es", show_default=True)
 @click.option("--mic", default=None, help="PipeWire input selector.")
-def cmd_voice_daemon_restart(name: str, mode: str, agent: str, lang: str,
-                             mic: str | None):
+def cmd_voice_daemon_restart(name: str, mode: str, agent: str, lang: str, mic: str | None):
     """Restart the persistent daemon with a fresh voice session."""
     try:
         from .voice.daemon import start_daemon, stop_daemon
+
         stop_daemon()
-        result = start_daemon(name=name, mode=mode, agent=agent, lang=lang,
-                              mic=mic)
+        result = start_daemon(name=name, mode=mode, agent=agent, lang=lang, mic=mic)
         click.echo(json.dumps(result, ensure_ascii=False, default=str))
     except ImportError as exc:
         click.echo(f"ERROR: voice extra not installed ({exc})", err=True)
@@ -490,13 +567,18 @@ def cmd_session_bridge():
 
 
 @cmd_session_bridge.command("serve")
-@click.option("--socket", "socket_path", default=None,
-              help="Unix socket path; defaults to ARQUX_HOST_BRIDGE_SOCKET or XDG_RUNTIME_DIR.")
+@click.option(
+    "--socket",
+    "socket_path",
+    default=None,
+    help="Unix socket path; defaults to ARQUX_HOST_BRIDGE_SOCKET or XDG_RUNTIME_DIR.",
+)
 @click.option("--request-timeout", default=90.0, type=float, show_default=True)
 def cmd_session_bridge_serve(socket_path: str | None, request_timeout: float):
     """Run the host bridge broker in the foreground."""
     try:
         from .host_bridge import HostSessionBridge, host_bridge_socket_path, serve_host_bridge
+
         path = socket_path or str(host_bridge_socket_path())
         serve_host_bridge(path, HostSessionBridge(request_timeout_s=request_timeout))
     except Exception as exc:  # noqa: BLE001
@@ -511,8 +593,8 @@ def cmd_comms_serve():
         from .comms.server import run
     except ImportError as exc:
         click.echo(
-            f"ERROR: comms extra not installed ({exc}). "
-            "Run: pip install 'arqux[comms]'", err=True)
+            f"ERROR: comms extra not installed ({exc}). Run: pip install 'arqux[comms]'", err=True
+        )
         sys.exit(1)
     run()
 
@@ -524,8 +606,8 @@ def cmd_comms_doctor():
         from .comms.doctor import run
     except ImportError as exc:
         click.echo(
-            f"ERROR: comms extra not installed ({exc}). "
-            "Run: pip install 'arqux[comms]'", err=True)
+            f"ERROR: comms extra not installed ({exc}). Run: pip install 'arqux[comms]'", err=True
+        )
         sys.exit(1)
     run()
 
@@ -568,9 +650,16 @@ def cmd_remote():
 @click.option("--cycle", "cycle_id", default=None, help="Task's cycle (task only).")
 @click.option("--blueprint", "blueprint_id", default=None, help="Task's blueprint (task only).")
 @click.option("--task", "task_id", default=None, help="Task id (task only).")
-def cmd_remote_read(operation: str, profile: str, space: str | None,
-                    project: str | None, agent: str | None, cycle_id: str | None,
-                    blueprint_id: str | None, task_id: str | None):
+def cmd_remote_read(
+    operation: str,
+    profile: str,
+    space: str | None,
+    project: str | None,
+    agent: str | None,
+    cycle_id: str | None,
+    blueprint_id: str | None,
+    task_id: str | None,
+):
     """Read one remote view (context or a qualified task) and exit.
 
     Example:
@@ -605,8 +694,7 @@ def cmd_remote_read(operation: str, profile: str, space: str | None,
 @click.option("--space", default=None, help="Remote space id (overrides profile default).")
 @click.option("--project", default=None, help="Remote project id (overrides profile default).")
 @click.option("--agent", default=None, help="Acting agent id (overrides profile default).")
-def cmd_remote_serve(profile: str, space: str | None, project: str | None,
-                     agent: str | None):
+def cmd_remote_serve(profile: str, space: str | None, project: str | None, agent: str | None):
     """Serve the remote read catalog over MCP stdio."""
     from .remote.cli import serve
 
@@ -630,9 +718,9 @@ def _group_dispatch(prefix: str, sub: str, args: tuple[str, ...]) -> None:
         sys.exit(1)
 
 
-@main.command("project",
-              context_settings={"ignore_unknown_options": True,
-                                "allow_extra_args": True})
+@main.command(
+    "project", context_settings={"ignore_unknown_options": True, "allow_extra_args": True}
+)
 @click.argument("sub")
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def cmd_project(sub: str, args: tuple[str, ...]):
@@ -646,9 +734,9 @@ def cmd_project(sub: str, args: tuple[str, ...]):
     _group_dispatch("project", sub, args)
 
 
-@main.command("blueprint",
-              context_settings={"ignore_unknown_options": True,
-                                "allow_extra_args": True})
+@main.command(
+    "blueprint", context_settings={"ignore_unknown_options": True, "allow_extra_args": True}
+)
 @click.argument("sub")
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def cmd_blueprint(sub: str, args: tuple[str, ...]):
@@ -663,9 +751,7 @@ def cmd_blueprint(sub: str, args: tuple[str, ...]):
     _group_dispatch("blueprint", sub, args)
 
 
-@main.command("cycle",
-              context_settings={"ignore_unknown_options": True,
-                                "allow_extra_args": True})
+@main.command("cycle", context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
 @click.argument("sub")
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def cmd_cycle(sub: str, args: tuple[str, ...]):
@@ -680,12 +766,13 @@ def cmd_cycle(sub: str, args: tuple[str, ...]):
 
 
 @main.command("sync-harnesses")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root. Defaults to cwd.")
-@click.option("--force", is_flag=True,
-              help="Overwrite drifted/foreign projections after backing them up.")
-@click.option("--dry-run", is_flag=True,
-              help="Report what would change without writing.")
+@click.option(
+    "--path", type=click.Path(exists=True), default=None, help="Project root. Defaults to cwd."
+)
+@click.option(
+    "--force", is_flag=True, help="Overwrite drifted/foreign projections after backing them up."
+)
+@click.option("--dry-run", is_flag=True, help="Report what would change without writing.")
 def cmd_sync_harnesses(path: str | None, force: bool, dry_run: bool):
     """Render the governance kernel into AGENTS.md, CLAUDE.md, GEMINI.md and
     .opencode/instructions.md with a shared source_hash header (REQ-07).
@@ -694,6 +781,7 @@ def cmd_sync_harnesses(path: str | None, force: bool, dry_run: bool):
     the previous content is preserved under .arqux/backups/harnesses/.
     """
     from .adapters.harness import sync_harnesses
+
     root = Path(path) if path else Path.cwd()
     result = sync_harnesses(root, force=force, dry_run=dry_run)
     click.echo(f"source {result['source']}")
@@ -713,8 +801,9 @@ def cmd_sync_harnesses(path: str | None, force: bool, dry_run: bool):
 
 
 @main.command("drift-check")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root. Defaults to cwd.")
+@click.option(
+    "--path", type=click.Path(exists=True), default=None, help="Project root. Defaults to cwd."
+)
 def cmd_drift_check(path: str | None):
     """Detect manual edits to harness projections (REQ-07).
 
@@ -723,6 +812,7 @@ def cmd_drift_check(path: str | None):
         1 — DRIFT_DETECTED (missing or modified), diff printed
     """
     from .adapters.harness import drift_report
+
     root = Path(path) if path else Path.cwd()
     dirty = False
     for d in drift_report(root):
@@ -740,10 +830,12 @@ def cmd_drift_check(path: str | None):
 
 
 @main.command("wake")
-@click.option("--identity", required=True,
-              help="Agent identity/role (see .arqux/identities/*.cortex).")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root. Defaults to cwd.")
+@click.option(
+    "--identity", required=True, help="Agent identity/role (see .arqux/identities/*.cortex)."
+)
+@click.option(
+    "--path", type=click.Path(exists=True), default=None, help="Project root. Defaults to cwd."
+)
 def cmd_wake(identity: str, path: str | None):
     """Ultra-dense boot payload for LLM agents (REQ-08): valid cortex:1.0
     with registry state, enforce rules and the in-progress task."""
@@ -771,11 +863,13 @@ def cmd_wake(identity: str, path: str | None):
 
 @main.command("review")
 @click.option("--cycle", "cycle_id", required=True, help="Cycle id (e.g. CYCLE-01).")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root. Defaults to cwd.")
+@click.option(
+    "--path", type=click.Path(exists=True), default=None, help="Project root. Defaults to cwd."
+)
 def cmd_review(cycle_id: str, path: str | None):
     """Render a cycle to HCORTEX Markdown for human review / PR (REQ-09)."""
     from .review import review_report
+
     root = Path(path) if path else Path.cwd()
     try:
         click.echo(review_report(root, cycle_id))
@@ -785,14 +879,16 @@ def cmd_review(cycle_id: str, path: str | None):
 
 @main.command("from-hcortex")
 @click.argument("md_path", type=click.Path(exists=True))
-@click.option("--out", type=click.Path(), default=None,
-              help="Output .cortex path. Defaults to <name>.cortex.")
+@click.option(
+    "--out", type=click.Path(), default=None, help="Output .cortex path. Defaults to <name>.cortex."
+)
 def cmd_from_hcortex(md_path: str, out: str | None):
     """Recompile an HCORTEX report back to .cortex (REQ-09).
 
     Exit codes: 0 — recompiled with loss_count == 0; 1 — errors or loss > 0.
     """
     from .review import from_hcortex
+
     result = from_hcortex(Path(md_path))
     if result["errors"]:
         click.echo(f"FAIL: {'; '.join(result['errors'])}", err=True)
@@ -801,8 +897,9 @@ def cmd_from_hcortex(md_path: str, out: str | None):
     from .newlines import write_text_lf
 
     write_text_lf(out_path, result["text"])
-    click.echo(f"recompiled {out_path} entries={result['entries']} "
-               f"loss_count={result['loss_count']}")
+    click.echo(
+        f"recompiled {out_path} entries={result['entries']} loss_count={result['loss_count']}"
+    )
     if result["loss_count"]:
         sys.exit(1)
 
@@ -817,35 +914,50 @@ def cmd_policy():
 def cmd_policy_keygen(key_path: str):
     """Generate an Ed25519 keypair file (seed+public hex, mode 0600)."""
     from .signing import generate_keypair
+
     result = generate_keypair(Path(key_path))
     click.echo(f"key_id:{result['key_id']} created {key_path}")
 
 
 @cmd_policy.command("sign")
 @click.argument("doc", type=click.Path(exists=True))
-@click.option("--key", "key_path", required=True, type=click.Path(exists=True),
-              help="Keypair file produced by `arqux policy keygen`.")
+@click.option(
+    "--key",
+    "key_path",
+    required=True,
+    type=click.Path(exists=True),
+    help="Keypair file produced by `arqux policy keygen`.",
+)
 def cmd_policy_sign(doc: str, key_path: str):
     """Append an Ed25519 SIG:signature entry to a .cortex document."""
     from .signing import sign_document
+
     result = sign_document(Path(doc), Path(key_path))
-    click.echo(f"signed {doc} key_id:{result['key_id']} "
-               f"payload_sha256:{result['payload_sha256'][:16]}")
+    click.echo(
+        f"signed {doc} key_id:{result['key_id']} payload_sha256:{result['payload_sha256'][:16]}"
+    )
 
 
 @cmd_policy.command("verify")
 @click.argument("doc", type=click.Path(exists=True))
-@click.option("--key", "key_path", default=None, type=click.Path(exists=True),
-              help="Keypair file; defaults to lookup in .arqux/keys/.")
+@click.option(
+    "--key",
+    "key_path",
+    default=None,
+    type=click.Path(exists=True),
+    help="Keypair file; defaults to lookup in .arqux/keys/.",
+)
 def cmd_policy_verify(doc: str, key_path: str | None):
     """Verify a document's SIG:signature entry (REQ-12).
 
     Exit codes: 0 — SIGNATURE_VALID; 1 — ERR_INVALID_SIGNATURE / no sig.
     """
     from .signing import verify_document
+
     public_hex = None
     if key_path:
         from .signing import load_keypair
+
         _, pub = load_keypair(Path(key_path))
         public_hex = pub.hex()
     result = verify_document(Path(doc), public_hex)
@@ -857,8 +969,14 @@ def cmd_policy_verify(doc: str, key_path: str | None):
 
 
 @main.group("evidence")
-@click.option("--path", "ev_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Project root (defaults to cwd).")
+@click.option(
+    "--path",
+    "ev_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Project root (defaults to cwd).",
+)
 @click.pass_context
 def cmd_evidence(ctx: click.Context, ev_path: str):
     """Evidence operations: export, show and list."""
@@ -867,67 +985,100 @@ def cmd_evidence(ctx: click.Context, ev_path: str):
 
 
 @cmd_evidence.command("export")
-@click.option("--out", "out_path", required=True, type=click.Path(),
-              help="Output bundle path (e.g. bundle.cortex).")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Project root override; defaults to the group --path.")
-@click.option("--redact-private", is_flag=True,
-              help="Strip visibility:private entries from the bundle.")
-@click.option("--allow-raw", is_flag=True,
-              help="Include private-marked entries verbatim (audit use).")
+@click.option(
+    "--out",
+    "out_path",
+    required=True,
+    type=click.Path(),
+    help="Output bundle path (e.g. bundle.cortex).",
+)
+@click.option(
+    "--path",
+    type=click.Path(exists=True),
+    default=None,
+    help="Project root override; defaults to the group --path.",
+)
+@click.option(
+    "--redact-private", is_flag=True, help="Strip visibility:private entries from the bundle."
+)
+@click.option(
+    "--allow-raw", is_flag=True, help="Include private-marked entries verbatim (audit use)."
+)
 @click.pass_context
-def cmd_evidence_export(ctx: click.Context, out_path: str, path: str | None,
-                        redact_private: bool, allow_raw: bool):
+def cmd_evidence_export(
+    ctx: click.Context, out_path: str, path: str | None, redact_private: bool, allow_raw: bool
+):
     """Pack execution spans (identity, files, timestamps, sha256) into a
     bundle.cortex. Blocks when private-marked fields exist and neither
     --redact-private nor --allow-raw is given."""
     from .evidence_export import export_bundle
+
     root = Path(path) if path else Path(ctx.obj.get("path") or ".")
     if allow_raw and redact_private:
         raise click.ClickException("--allow-raw and --redact-private are exclusive")
     try:
         result = export_bundle(
-            root, Path(out_path),
-            allow_raw=allow_raw, redact_private=redact_private,
+            root,
+            Path(out_path),
+            allow_raw=allow_raw,
+            redact_private=redact_private,
         )
     except PermissionError as e:
         click.echo(f"EXPORT_BLOCKED: {e}", err=True)
         sys.exit(1)
-    click.echo(f"bundle {result['path']} spans={result['spans']} "
-               f"events={result['events']} redacted={result['redacted']}")
+    click.echo(
+        f"bundle {result['path']} spans={result['spans']} "
+        f"events={result['events']} redacted={result['redacted']}"
+    )
 
 
 @main.command("push-delta")
 @click.option("--workspace", "ws_id", required=True, help="Pushing workspace id.")
-@click.option("--delta", "delta_path", required=True, type=click.Path(exists=True),
-              help=".cortex file with the rule delta to apply.")
-@click.option("--base", type=int, required=True,
-              help="Journal version the delta is based on (optimistic lock).")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Workspace root holding the journal. Defaults to cwd.")
+@click.option(
+    "--delta",
+    "delta_path",
+    required=True,
+    type=click.Path(exists=True),
+    help=".cortex file with the rule delta to apply.",
+)
+@click.option(
+    "--base",
+    type=int,
+    required=True,
+    help="Journal version the delta is based on (optimistic lock).",
+)
+@click.option(
+    "--path",
+    type=click.Path(exists=True),
+    default=None,
+    help="Workspace root holding the journal. Defaults to cwd.",
+)
 def cmd_push_delta(ws_id: str, delta_path: str, base: int, path: str | None):
     """Apply a .cortex policy delta to the authoritative journal (REQ-13).
 
     Exit codes: 0 — applied; 1 — ERR_CONFLICT_VERSION or empty delta.
     """
     from .journal import push_delta
+
     root = Path(path) if path else Path.cwd()
-    result = push_delta(
-        root, ws_id, Path(delta_path).read_text(encoding="utf-8"), base
-    )
+    result = push_delta(root, ws_id, Path(delta_path).read_text(encoding="utf-8"), base)
     if not result["applied"]:
         click.echo(f"{result['error']}: {result['detail']}", err=True)
         sys.exit(1)
-    click.echo(f"applied delta from {ws_id}: version={result['version']} "
-               f"rules={result['rules']}")
+    click.echo(f"applied delta from {ws_id}: version={result['version']} rules={result['rules']}")
 
 
 @main.command("pull-policy")
-@click.option("--path", type=click.Path(exists=True), default=None,
-              help="Workspace root holding the journal. Defaults to cwd.")
+@click.option(
+    "--path",
+    type=click.Path(exists=True),
+    default=None,
+    help="Workspace root holding the journal. Defaults to cwd.",
+)
 def cmd_pull_policy(path: str | None):
     """Print the authoritative journal policy section (REQ-13)."""
     from .journal import pull_policy
+
     root = Path(path) if path else Path.cwd()
     click.echo(pull_policy(root))
 
@@ -942,12 +1093,14 @@ def cmd_cortex_verify(path: str):
         1 — tamper detected or no $INTEGRITY header
     """
     from .security import TamperError, verify_cortex
+
     try:
         verify_cortex(path)
         # REQ-03: seal.cortex additionally recomputes each artifact hash;
         # drift is a tamper failure (ERR_HASH_MISMATCH, exit != 0).
         if path.endswith("seal.cortex"):
             from .core.state._crud import _seal_hash_errors
+
             mismatches = _seal_hash_errors(Path(path))
             if mismatches:
                 click.echo(f"FAIL: {'; '.join(mismatches)}", err=True)
@@ -998,12 +1151,187 @@ def cmd_doctor(fix: bool):
 
 @main.command("quickstart")
 @click.option("--path", default=None, help="Directory to bootstrap (default: cwd)")
-def cmd_quickstart(path: str | None):
-    """Interactive workspace onboarding for new agents (BLP-008)."""
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]), help="Guide language.")
+def cmd_quickstart(path: str | None, lang: str | None):
+    """Interactive workspace onboarding for new agents (BLP-008/BLP-004)."""
     from .quickstart import quickstart as qs
 
-    result = qs(path=path)
+    result = qs(path=path, lang=lang)
     click.echo(result.to_text())
+
+
+@main.command("preflight")
+@click.option("--json", "as_json", is_flag=True, help="Emit the stable JSON contract.")
+@click.option("--path", default=None, help="Workspace path (default: cwd).")
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]))
+def cmd_preflight(as_json: bool, path: str | None, lang: str | None):
+    """Read-only machine/product preflight with a remediation plan (BLP-004)."""
+    import json
+
+    from .onboarding_i18n import resolve_lang
+    from .preflight import format_human, run_preflight
+
+    lang = resolve_lang(lang)
+    try:
+        report = run_preflight(path=path, lang=lang)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary reports actionable error
+        click.echo(f"preflight error: {exc}", err=True)
+        sys.exit(3)
+
+    if as_json:
+        click.echo(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        click.echo(format_human(report, lang))
+    sys.exit(2 if report.get("missing") else 0)
+
+
+@main.command("connect")
+@click.option("--json", "as_json", is_flag=True, help="Emit the neutral JSON contract.")
+@click.option("--path", default=None, help="Workspace path (default: cwd).")
+@click.option("--agent-id", default=None, help="Agent id for --bind.")
+@click.option("--role", default=None, help="Role for --bind (governor|executor|auditor).")
+@click.option("--verify", "do_verify", is_flag=True, help="Verify the ArqUX side.")
+@click.option("--bind", "do_bind", is_flag=True, help="Persist runtime identity in the workspace.")
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]))
+def cmd_connect(
+    as_json: bool,
+    path: str | None,
+    agent_id: str | None,
+    role: str | None,
+    do_verify: bool,
+    do_bind: bool,
+    lang: str | None,
+):
+    """Neutral connection contract, ArqUX verification and runtime identity (BLP-004)."""
+    import json
+
+    from .connect import (
+        bind_identity,
+        build_contract,
+        resolve_identity,
+        resolve_workspace,
+        verify_contract,
+    )
+    from .onboarding_i18n import resolve_lang
+
+    lang = resolve_lang(lang)
+
+    if do_bind:
+        if not agent_id:
+            _, arqux_dir = resolve_workspace(path)
+            existing = resolve_identity(None, arqux_dir)
+            if existing:
+                agent_id = existing.get("agent_id")
+                role = role or existing.get("role")
+        result = bind_identity(agent_id or "", role or "governor", path=path, lang=lang)
+        if as_json:
+            click.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            click.echo(result.get("message") or result.get("status"))
+        sys.exit(0 if result.get("status") in ("bound", "unchanged") else 1)
+
+    if do_verify:
+        result = verify_contract(path=path, lang=lang)
+        if as_json:
+            click.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            click.echo(
+                ("OK " if result.get("ok") else "FAIL ") + str(result.get("next_action", ""))
+            )
+            for check in result.get("checks", []):
+                mark = "x" if check.get("ok") else " "
+                click.echo(f"  [{mark}] {check.get('id')}: {check.get('detail')}")
+        sys.exit(0 if result.get("ok") else 1)
+
+    contract = build_contract(path=path, lang=lang)
+    if as_json:
+        click.echo(json.dumps(contract, ensure_ascii=False, indent=2))
+    else:
+        identity = contract.get("identity", {}).get("resolved") or {}
+        click.echo("Contrato neutral de conexión / Neutral connection contract")
+        click.echo(f"launcher: {contract.get('launcher', {}).get('path')}")
+        click.echo(f"workspace: {contract.get('workspace', {}).get('path')}")
+        click.echo(
+            f"identity: {identity.get('agent_id', 'NO_IDENTITY')} ({identity.get('source', 'none')})"
+        )
+        click.echo(contract.get("next_action", ""))
+    sys.exit(0)
+
+
+def _tour_echo(result: dict, as_json: bool, lang: str) -> None:
+    import json
+
+    if as_json:
+        click.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        return
+    current = result.get("current") or {}
+    speaker = result.get("speaker") or "Alfred"
+    total = result.get("steps_total") or len(result.get("completed", [])) + 1 or 11
+    index = int(result.get("step_index") or 0)
+    click.echo(f"{speaker} — Tour {min(index + 1, total)}/{total}: {current.get('id', '')}")
+    if result.get("message"):
+        click.echo(str(result["message"]))
+    if current.get("do"):
+        click.echo(str(current["do"]))
+    if result.get("fallback"):
+        click.echo(str(result["fallback"]))
+    if result.get("mcp_evidence"):
+        click.echo("mcp_evidence: " + json.dumps(result["mcp_evidence"], ensure_ascii=False))
+
+
+@main.group("tour", invoke_without_command=True)
+@click.pass_context
+def tour_group(ctx: click.Context):
+    """Resumable guided tour (BLP-004)."""
+    if ctx.invoked_subcommand is None:
+        from .onboarding_i18n import resolve_lang
+        from .tour import Tour
+
+        lang = resolve_lang(None)
+        _tour_echo(Tour(lang=lang).status(), False, lang)
+
+
+@tour_group.command("next")
+@click.option("--json", "as_json", is_flag=True)
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]))
+def tour_next(as_json: bool, lang: str | None):
+    from .onboarding_i18n import resolve_lang
+    from .tour import Tour
+
+    lang = resolve_lang(lang)
+    result = Tour(lang=lang).advance()
+    _tour_echo(result, as_json, lang)
+    sys.exit(1 if result.get("status") == "blocked" else 0)
+
+
+@tour_group.command("status")
+@click.option("--json", "as_json", is_flag=True)
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]))
+def tour_status(as_json: bool, lang: str | None):
+    from .onboarding_i18n import resolve_lang
+    from .tour import Tour
+
+    lang = resolve_lang(lang)
+    _tour_echo(Tour(lang=lang).status(), as_json, lang)
+    sys.exit(0)
+
+
+@tour_group.command("reset")
+@click.option("--json", "as_json", is_flag=True)
+@click.option("--lang", default=None, type=click.Choice(["es", "en"]))
+def tour_reset(as_json: bool, lang: str | None):
+    from .onboarding_i18n import resolve_lang
+    from .tour import Tour
+
+    lang = resolve_lang(lang)
+    result = Tour(lang=lang).reset()
+    if as_json:
+        import json
+
+        click.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        click.echo(result.get("status", "reset"))
+    sys.exit(0)
 
 
 @main.command("setup-plantuml")
@@ -1061,6 +1389,7 @@ def cmd_handlers():
 
 # === BLP-011: backup / restore =============================================
 
+
 @main.command("backup")
 def cmd_backup():
     """Create a timestamped .tar.gz backup of .arqux/ with sha256 (BLP-011)."""
@@ -1082,6 +1411,7 @@ def cmd_restore(backup_file: str):
 
 # === BLP-035: migrate ======================================================
 
+
 @main.command("migrate")
 @click.argument("path", type=click.Path(exists=True))
 @click.option("--level", type=int, required=True, help="0=PACKAGE, 1=BEHAVIORAL, 2=SKILL, 3=BRAIN")
@@ -1092,15 +1422,27 @@ def cmd_restore(backup_file: str):
 @click.option("--source", default=None, help="Optional upstream source URL")
 @click.option("--upstream-version", default=None, help="Optional upstream version")
 def cmd_migrate(
-    path: str, level: int, name: str, usage: str, kind: str,
-    agent: str | None, source: str | None, upstream_version: str | None,
+    path: str,
+    level: int,
+    name: str,
+    usage: str,
+    kind: str,
+    agent: str | None,
+    source: str | None,
+    upstream_version: str | None,
 ):
     """Inject ARQX:artifact into a .cortex file (BLP-041). Idempotent."""
     from .migrator import migrate_file
 
     migrated = migrate_file(
-        path, level=level, name=name, usage=usage, kind=kind,
-        agent=agent, source=source, upstream_version=upstream_version,
+        path,
+        level=level,
+        name=name,
+        usage=usage,
+        kind=kind,
+        agent=agent,
+        source=source,
+        upstream_version=upstream_version,
     )
     click.echo(f"{'MIGRATED' if migrated else 'ALREADY_HAS_METADATA'}: {path}")
 
@@ -1121,10 +1463,13 @@ def cmd_cortex_migrate(path: str, apply: bool, no_backup: bool):
 
     target = Path(path)
     kwargs = {"dry_run": not apply, "keep_backup": not no_backup}
-    results = migrate_tree(target, **kwargs) if target.is_dir() else [migrate_file(target, **kwargs)]
+    results = (
+        migrate_tree(target, **kwargs) if target.is_dir() else [migrate_file(target, **kwargs)]
+    )
     click.echo(json.dumps(results, ensure_ascii=False, indent=2, default=str))
     failed = [
-        r for r in results
+        r
+        for r in results
         if r.get("status") in {"unparseable", "unreadable", "error"}
         or r.get("codec", {}).get("target_valid") is False
     ]
@@ -1223,6 +1568,7 @@ def cmd_migrate_dialect(root: str, apply: bool):
 
 # === BLP-035: validate =====================================================
 
+
 @main.command("validate")
 @click.argument("path", type=click.Path(exists=True))
 @click.option("--strict", is_flag=True, help="Fail on warnings too")
@@ -1253,19 +1599,30 @@ def cmd_validate(path: str, strict: bool):
 
 # === BLP-038: elevate ======================================================
 
+
 @main.command("elevate")
 @click.option("--source", required=True, help="Source container path")
 @click.option("--target", required=True, help="Target container path/section")
-@click.option("--type", "contract_type", required=True,
-              help="AXIOM|LIMIT (behavioral), CNST|CLAIM (procedural), KNW (contextual)")
+@click.option(
+    "--type",
+    "contract_type",
+    required=True,
+    help="AXIOM|LIMIT (behavioral), CNST|CLAIM (procedural), KNW (contextual)",
+)
 @click.option("--lesson-id", required=True, help="Lesson sigil name to elevate")
-@click.option("--line", default="behavioral",
-              type=click.Choice(["behavioral", "procedural", "contextual"]))
+@click.option(
+    "--line", default="behavioral", type=click.Choice(["behavioral", "procedural", "contextual"])
+)
 @click.option("--agent", default=None, help="Agent name (required for behavioral)")
 @click.option("--apply", is_flag=True, help="Apply the elevation (default is dry-run)")
 def cmd_elevate(
-    source: str, target: str, contract_type: str, lesson_id: str,
-    line: str, agent: str | None, apply: bool,
+    source: str,
+    target: str,
+    contract_type: str,
+    lesson_id: str,
+    line: str,
+    agent: str | None,
+    apply: bool,
 ):
     """Elevate a lesson via the unified motor (BLP-038).
 
@@ -1275,9 +1632,14 @@ def cmd_elevate(
 
     try:
         result = elevate(
-            source=source, target=target, contract_type=contract_type,
-            lesson_id=lesson_id, line=line, agent=agent,
-            dry_run=not apply, apply=apply,
+            source=source,
+            target=target,
+            contract_type=contract_type,
+            lesson_id=lesson_id,
+            line=line,
+            agent=agent,
+            dry_run=not apply,
+            apply=apply,
         )
         click.echo(json.dumps(result, indent=2, default=str))
     except Exception as exc:
@@ -1286,6 +1648,7 @@ def cmd_elevate(
 
 
 # === BLP-039: identity =====================================================
+
 
 @main.group("identity")
 def cmd_identity_group():
@@ -1322,14 +1685,17 @@ def cmd_identity_resolve(name: str, identities_dir: str | None):
 @cmd_identity_group.command("elevate")
 @click.option("--agent", required=True, help="Agent name (e.g. jarvis)")
 @click.option("--lesson-id", required=True, help="Lesson sigil name (e.g. lsn-042)")
-@click.option("--type", "contract_type", required=True,
-              type=click.Choice(["AXIOM", "LIMIT"]))
+@click.option("--type", "contract_type", required=True, type=click.Choice(["AXIOM", "LIMIT"]))
 @click.option("--pattern", default="", help="Lesson pattern (becomes AXM/LIM body)")
 @click.option("--evidence-ref", default="", help="Optional evidence reference")
 @click.option("--identities-dir", default=None, help="Override identities directory")
 def cmd_identity_elevate(
-    agent: str, lesson_id: str, contract_type: str,
-    pattern: str, evidence_ref: str, identities_dir: str | None,
+    agent: str,
+    lesson_id: str,
+    contract_type: str,
+    pattern: str,
+    evidence_ref: str,
+    identities_dir: str | None,
 ):
     """Inject an AXM/LIM into an agent's identity (BLP-039 / BLP-038)."""
     from .identity import IdentityManager
@@ -1337,8 +1703,11 @@ def cmd_identity_elevate(
     im = IdentityManager(identities_dir=identities_dir) if identities_dir else IdentityManager()
     try:
         result = im.elevate_to_identity(
-            agent=agent, lesson_id=lesson_id, contract_type=contract_type,
-            pattern=pattern, evidence_ref=evidence_ref,
+            agent=agent,
+            lesson_id=lesson_id,
+            contract_type=contract_type,
+            pattern=pattern,
+            evidence_ref=evidence_ref,
         )
         click.echo(json.dumps(result, indent=2))
     except Exception as exc:
@@ -1359,6 +1728,7 @@ def cmd_identity_list(identities_dir: str | None):
 
 # === BLP-040: skill ========================================================
 
+
 @main.group("skill")
 def cmd_skill_group():
     """Manage skills with provenance (BLP-040)."""
@@ -1373,8 +1743,12 @@ def cmd_skill_group():
 @click.option("--upstream-version", default=None, help="Upstream version tag")
 @click.option("--arqux-root", default=None, help="Override .arqux/ root path")
 def cmd_skill_import(
-    name: str, source: str, content: str | None, from_file: str | None,
-    upstream_version: str | None, arqux_root: str | None,
+    name: str,
+    source: str,
+    content: str | None,
+    from_file: str | None,
+    upstream_version: str | None,
+    arqux_root: str | None,
 ):
     """Import a third-party skill (BLP-040)."""
     from .skill_store import SkillRepository
@@ -1388,7 +1762,9 @@ def cmd_skill_import(
     root = Path(arqux_root) if arqux_root else Path.cwd() / ".arqux"
     repo = SkillRepository(root)
     result = repo.import_skill(
-        source=source, name=name, content=content,
+        source=source,
+        name=name,
+        content=content,
         upstream_version=upstream_version,
     )
     click.echo(json.dumps(result, indent=2))
@@ -1429,8 +1805,7 @@ def cmd_skill_evolve(name: str, adaptation_id: str, apply: bool, arqux_root: str
     """Apply an approved ADA to a skill (dry-run shows the proposed change)."""
     from .handlers.skill import evolve_skill
 
-    _loop_out(evolve_skill(name=name, adaptation_id=adaptation_id,
-                           path=arqux_root, apply=apply))
+    _loop_out(evolve_skill(name=name, adaptation_id=adaptation_id, path=arqux_root, apply=apply))
 
 
 @cmd_skill_group.command("record")
@@ -1439,13 +1814,15 @@ def cmd_skill_evolve(name: str, adaptation_id: str, apply: bool, arqux_root: str
 @click.option("--actual", required=True, help="What was actually done.")
 @click.option("--reason", required=True, help="Why the deviation occurred.")
 @click.option("--arqux-root", default=None, help="Override .arqux/ root path")
-def cmd_skill_record(name: str, expected: str, actual: str, reason: str,
-                     arqux_root: str | None):
+def cmd_skill_record(name: str, expected: str, actual: str, reason: str, arqux_root: str | None):
     """Record a deviation (ADA) when a skill does not match the real context."""
     from .handlers.skill import record_adaptation
 
-    _loop_out(record_adaptation(name=name, expected=expected, actual=actual,
-                                reason=reason, path=arqux_root))
+    _loop_out(
+        record_adaptation(
+            name=name, expected=expected, actual=actual, reason=reason, path=arqux_root
+        )
+    )
 
 
 @cmd_skill_group.command("resolve")
@@ -1473,9 +1850,16 @@ def cmd_skill_resolve(name: str, arqux_root: str | None):
 
 # === REQ-005: loop ==========================================================
 
+
 @main.group("loop")
-@click.option("--path", "loop_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Project root (defaults to cwd).")
+@click.option(
+    "--path",
+    "loop_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Project root (defaults to cwd).",
+)
 @click.pass_context
 def cmd_loop(ctx: click.Context, loop_path: str):
     """Autonomous loop lifecycle against the brain §LOOPS registry."""
@@ -1502,24 +1886,43 @@ def cmd_loop_list(ctx: click.Context):
 @cmd_loop.command("register")
 @click.argument("name")
 @click.option("--phases", default="", help="Comma-separated phase names.")
-@click.option("--recurrence", default="on_bootstrap", show_default=True,
-              help="on_bootstrap|every_bootstrap|cooldown:<n>h|on_heartbeat.")
+@click.option(
+    "--recurrence",
+    default="on_bootstrap",
+    show_default=True,
+    help="on_bootstrap|every_bootstrap|cooldown:<n>h|on_heartbeat.",
+)
 @click.option("--max-stall", default="60", show_default=True, help="Stall budget in minutes.")
 @click.option("--expected-duration", default="", help="Expected per-phase duration.")
 @click.option("--owner", default="", help="Owner agent id.")
 @click.option("--session", default="", help="Owning session ref.")
 @click.pass_context
-def cmd_loop_register(ctx: click.Context, name: str, phases: str, recurrence: str,
-                      max_stall: str, expected_duration: str, owner: str, session: str):
+def cmd_loop_register(
+    ctx: click.Context,
+    name: str,
+    phases: str,
+    recurrence: str,
+    max_stall: str,
+    expected_duration: str,
+    owner: str,
+    session: str,
+):
     """Register a loop (state armed)."""
     from .handlers import loops as loops_handlers
 
     phase_list = [p.strip() for p in phases.split(",") if p.strip()]
-    _loop_out(loops_handlers.loop_register(
-        path=ctx.obj["path"], name=name, phases=phase_list,
-        recurrence=recurrence, max_stall=max_stall,
-        expected_duration=expected_duration, owner=owner, session=session,
-    ))
+    _loop_out(
+        loops_handlers.loop_register(
+            path=ctx.obj["path"],
+            name=name,
+            phases=phase_list,
+            recurrence=recurrence,
+            max_stall=max_stall,
+            expected_duration=expected_duration,
+            owner=owner,
+            session=session,
+        )
+    )
 
 
 def _loop_transition(ctx: click.Context, fn_name: str, name: str, **kwargs: Any) -> None:
@@ -1555,8 +1958,9 @@ def cmd_loop_deactivate(ctx: click.Context, name: str, claimant: str):
 @click.pass_context
 def cmd_loop_advance(ctx: click.Context, name: str, checkpoint: str, next_: str, claimant: str):
     """Advance the loop to the next phase (index+1, checkpoint persisted)."""
-    _loop_transition(ctx, "loop_advance", name, checkpoint=checkpoint,
-                     next_=next_, claimant=claimant)
+    _loop_transition(
+        ctx, "loop_advance", name, checkpoint=checkpoint, next_=next_, claimant=claimant
+    )
 
 
 @cmd_loop.command("complete")
@@ -1586,8 +1990,7 @@ def cmd_loop_wake(ctx: click.Context, name: str, checkpoint: str):
     """Manually queue a WAKE — the next governed call surfaces pending_loop."""
     from .handlers import loops as loops_handlers
 
-    _loop_out(loops_handlers.loop_wake(path=ctx.obj["path"], name=name,
-                                       checkpoint=checkpoint))
+    _loop_out(loops_handlers.loop_wake(path=ctx.obj["path"], name=name, checkpoint=checkpoint))
 
 
 @cmd_loop.command("suggest")
@@ -1601,6 +2004,7 @@ def cmd_loop_suggest(ctx: click.Context, name: str | None):
 
 
 # === REQ-006: read paths (evidence / task / issue / context) =================
+
 
 @cmd_evidence.command("show")
 @click.argument("event_id")
@@ -1619,18 +2023,38 @@ def cmd_evidence_show(ctx: click.Context, event_id: str):
 @click.option("--limit", default=100, show_default=True, type=int)
 @click.option("--offset", default=0, show_default=True, type=int)
 @click.pass_context
-def cmd_evidence_list(ctx: click.Context, task_id: str | None, cycle: str | None,
-                      since: str | None, limit: int, offset: int):
+def cmd_evidence_list(
+    ctx: click.Context,
+    task_id: str | None,
+    cycle: str | None,
+    since: str | None,
+    limit: int,
+    offset: int,
+):
     """List evidence events (paginated)."""
     from .handlers.evidence import list_evidence
 
-    _loop_out(list_evidence(path=ctx.obj["path"], task_id=task_id, cycle=cycle,
-                            since=since, limit=limit, offset=offset))
+    _loop_out(
+        list_evidence(
+            path=ctx.obj["path"],
+            task_id=task_id,
+            cycle=cycle,
+            since=since,
+            limit=limit,
+            offset=offset,
+        )
+    )
 
 
 @main.group("task")
-@click.option("--path", "task_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Project root (defaults to cwd).")
+@click.option(
+    "--path",
+    "task_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Project root (defaults to cwd).",
+)
 @click.pass_context
 def cmd_task(ctx: click.Context, task_path: str):
     """Read governed tasks."""
@@ -1640,8 +2064,9 @@ def cmd_task(ctx: click.Context, task_path: str):
 
 @cmd_task.command("show")
 @click.argument("task_id")
-@click.option("--format", "fmt", type=click.Choice(["cortex", "hcortex"]),
-              default="cortex", show_default=True)
+@click.option(
+    "--format", "fmt", type=click.Choice(["cortex", "hcortex"]), default="cortex", show_default=True
+)
 @click.pass_context
 def cmd_task_show(ctx: click.Context, task_id: str, fmt: str):
     """Read a task artifact (CORTEX or HCORTEX)."""
@@ -1651,8 +2076,14 @@ def cmd_task_show(ctx: click.Context, task_id: str, fmt: str):
 
 
 @main.group("issue")
-@click.option("--path", "issue_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Project root (defaults to cwd).")
+@click.option(
+    "--path",
+    "issue_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Project root (defaults to cwd).",
+)
 @click.pass_context
 def cmd_issue(ctx: click.Context, issue_path: str):
     """Read tracked issues."""
@@ -1662,8 +2093,9 @@ def cmd_issue(ctx: click.Context, issue_path: str):
 
 @cmd_issue.command("show")
 @click.argument("issue_id")
-@click.option("--channel", type=click.Choice(["local", "github"]), default="local",
-              show_default=True)
+@click.option(
+    "--channel", type=click.Choice(["local", "github"]), default="local", show_default=True
+)
 @click.pass_context
 def cmd_issue_show(ctx: click.Context, issue_id: str, channel: str):
     """Read one issue verbatim (local registry or the GitHub mirror)."""
@@ -1673,8 +2105,14 @@ def cmd_issue_show(ctx: click.Context, issue_id: str, channel: str):
 
 
 @main.group("context")
-@click.option("--path", "ctx_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Workspace root (defaults to cwd).")
+@click.option(
+    "--path",
+    "ctx_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Workspace root (defaults to cwd).",
+)
 @click.pass_context
 def cmd_context(ctx: click.Context, ctx_path: str):
     """Session context pointer operations."""
@@ -1693,13 +2131,25 @@ def cmd_context_get(ctx: click.Context):
 
 # === REQ-007: lessons ========================================================
 
+
 @main.command("lessons")
-@click.option("--workspace", "scope", flag_value="workspace", default=False,
-              help="List lessons elevated to the meta-brain.")
-@click.option("--project", "scope", flag_value="project", default=True,
-              help="List lessons local to the project (default).")
-@click.option("--project-filter", default=None,
-              help="Workspace scope: filter lessons by source project.")
+@click.option(
+    "--workspace",
+    "scope",
+    flag_value="workspace",
+    default=False,
+    help="List lessons elevated to the meta-brain.",
+)
+@click.option(
+    "--project",
+    "scope",
+    flag_value="project",
+    default=True,
+    help="List lessons local to the project (default).",
+)
+@click.option(
+    "--project-filter", default=None, help="Workspace scope: filter lessons by source project."
+)
 @click.option("--path", default=None, help="Workspace/project root (defaults to cwd).")
 def cmd_lessons(scope: str, project_filter: str | None, path: str | None):
     """List learned lessons: --project (brain §LESSONS) or --workspace (meta-brain)."""
@@ -1714,6 +2164,7 @@ def cmd_lessons(scope: str, project_filter: str | None, path: str | None):
 
 
 # === REQ-009: protocol pause / resume =======================================
+
 
 @main.group("protocol")
 def cmd_protocol():
@@ -1738,8 +2189,7 @@ def cmd_protocol_resume():
 
 @cmd_protocol.command("adopt")
 @click.argument("agent_id")
-@click.option("--role", type=click.Choice(["governor", "executor", "auditor"]),
-              required=True)
+@click.option("--role", type=click.Choice(["governor", "executor", "auditor"]), required=True)
 @click.option("--path", default=None, help="Workspace root (defaults to cwd).")
 def cmd_protocol_adopt(agent_id: str, role: str, path: str | None):
     """Onboard an agent with a role."""
@@ -1770,9 +2220,16 @@ def cmd_protocol_unbind(agent_id: str, path: str | None):
 
 # === REQ-011: corpus query and diagram rendering ============================
 
+
 @main.group("corpus")
-@click.option("--path", "corpus_path", type=click.Path(exists=True), default=".",
-              show_default=True, help="Root to scan (defaults to cwd).")
+@click.option(
+    "--path",
+    "corpus_path",
+    type=click.Path(exists=True),
+    default=".",
+    show_default=True,
+    help="Root to scan (defaults to cwd).",
+)
 @click.pass_context
 def cmd_corpus(ctx: click.Context, corpus_path: str):
     """Cross-project .cortex corpus queries."""
@@ -1801,6 +2258,7 @@ def cmd_corpus_query(ctx: click.Context, pattern: str):
 
 # === REQ-013: local handler telemetry =======================================
 
+
 @main.group("metrics")
 @click.option("--path", "metrics_path", default=None, help="Project root for the telemetry dir.")
 @click.pass_context
@@ -1811,10 +2269,10 @@ def cmd_metrics(ctx: click.Context, metrics_path: str | None):
 
 
 @cmd_metrics.command("handlers")
-@click.option("--limit", default=20, show_default=True, type=int,
-              help="Top handlers to show.")
-@click.option("--export", "export_file", default=None,
-              help="Write the full report as JSON to this file.")
+@click.option("--limit", default=20, show_default=True, type=int, help="Top handlers to show.")
+@click.option(
+    "--export", "export_file", default=None, help="Write the full report as JSON to this file."
+)
 @click.pass_context
 def cmd_metrics_handlers(ctx: click.Context, limit: int, export_file: str | None):
     """Top handlers, error counts and latencies from handlers.jsonl."""
@@ -1885,18 +2343,44 @@ def vault_migrate(path: str | None):
 @vault.command("set")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--kind", default=None, help="Credential kind (token, user_password, client_secret, private_key, certificate, connection_string, or registered).")
+@click.option(
+    "--kind",
+    default=None,
+    help="Credential kind (token, user_password, client_secret, private_key, certificate, connection_string, or registered).",
+)
 @click.option("--stdin", "from_stdin", is_flag=True, help="Read the token value from stdin.")
-@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read typed fields as a JSON object from stdin (requires --kind).")
+@click.option(
+    "--stdin-json",
+    "from_stdin_json",
+    is_flag=True,
+    help="Read typed fields as a JSON object from stdin (requires --kind).",
+)
 @click.option("--from-env", "env_var", default=None, help="Read the token value from this env var.")
 @click.option("--env-map", "env_maps", multiple=True, help="FIELD=ENV_VAR mapping (repeatable).")
-@click.option("--clear-field", "clear_fields", multiple=True, help="Optional field to remove on edit (repeatable).")
+@click.option(
+    "--clear-field",
+    "clear_fields",
+    multiple=True,
+    help="Optional field to remove on edit (repeatable).",
+)
 @click.option("--note", default="", help="Non-secret note.")
 @click.option("--tag", "tags", multiple=True, help="Non-secret tag (repeatable).")
 @click.option("--rotation-days", default=None, type=int, help="Rotation hint in days.")
 @click.option("--expires-at", default="", help="Expiry date YYYY-MM-DD.")
-def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_maps,
-              clear_fields, note, tags, rotation_days, expires_at):
+def vault_set(
+    key: str,
+    path,
+    kind,
+    from_stdin,
+    from_stdin_json,
+    env_var,
+    env_maps,
+    clear_fields,
+    note,
+    tags,
+    rotation_days,
+    expires_at,
+):
     """Add or update a credential (TTY; values never in argv)."""
     import getpass
     import json as _json
@@ -1936,10 +2420,20 @@ def vault_set(key: str, path, kind, from_stdin, from_stdin_json, env_var, env_ma
         field, sep, env_name = item.partition("=")
         if sep and field and env_name:
             env_map[field.strip()] = env_name.strip()
-    _vault_call(_vault_set, root, key, value, kind=kind, fields=fields,
-                env_map=env_map or None, clear_fields=list(clear_fields) or None,
-                note=note, tags=list(tags),
-                rotation_days=rotation_days, expires_at=expires_at)
+    _vault_call(
+        _vault_set,
+        root,
+        key,
+        value,
+        kind=kind,
+        fields=fields,
+        env_map=env_map or None,
+        clear_fields=list(clear_fields) or None,
+        note=note,
+        tags=list(tags),
+        rotation_days=rotation_days,
+        expires_at=expires_at,
+    )
     click.echo(f"secret.set ok name={key} kind={kind or 'preserved/token'}")
 
 
@@ -1998,8 +2492,15 @@ def vault_remove(key: str, path: str | None):
 @vault.command("rotate")
 @click.argument("key")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--stdin-json", "from_stdin_json", is_flag=True, help="Read secret fields as a JSON object from stdin.")
-@click.option("--generate/--no-generate", default=True, help="Generate a random token (token kind only).")
+@click.option(
+    "--stdin-json",
+    "from_stdin_json",
+    is_flag=True,
+    help="Read secret fields as a JSON object from stdin.",
+)
+@click.option(
+    "--generate/--no-generate", default=True, help="Generate a random token (token kind only)."
+)
 def vault_rotate(key: str, path: str | None, from_stdin_json: bool, generate: bool):
     """Rotate secret material preserving kind and non-secret fields (TTY)."""
     import getpass
@@ -2014,7 +2515,9 @@ def vault_rotate(key: str, path: str | None, from_stdin_json: bool, generate: bo
         except ValueError as exc:
             raise click.ClickException(f"invalid JSON fields: {exc}") from exc
         if not isinstance(payload, dict) or not payload:
-            raise click.ClickException("--stdin-json expects a non-empty JSON object of secret fields")
+            raise click.ClickException(
+                "--stdin-json expects a non-empty JSON object of secret fields"
+            )
         _vault_call(_vault_rotate, root, key, fields=payload)
         click.echo(f"secret.rotate ok name={key} fields={','.join(sorted(payload))}")
         return
@@ -2055,13 +2558,21 @@ def vault_rotate(key: str, path: str | None, from_stdin_json: bool, generate: bo
 @click.option("--kind", default=None, help="Only 'token' is supported for flat dotenv imports.")
 @click.option("--keep-original", is_flag=True, help="Keep the plaintext source.")
 @click.option("--overwrite", is_flag=True, help="Overwrite existing entries.")
-def vault_import(source: str, path: str | None, kind: str | None, keep_original: bool, overwrite: bool):
+def vault_import(
+    source: str, path: str | None, kind: str | None, keep_original: bool, overwrite: bool
+):
     """Import a KEY=VALUE file, encrypt the original and remove plaintext (TTY)."""
     import json as _json
 
     root = _vault_root(path)
-    result = _vault_call(_vault_import, root, Path(source), kind=kind,
-                         keep_original=keep_original, overwrite=overwrite)
+    result = _vault_call(
+        _vault_import,
+        root,
+        Path(source),
+        kind=kind,
+        keep_original=keep_original,
+        overwrite=overwrite,
+    )
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -2069,13 +2580,28 @@ def vault_import(source: str, path: str | None, kind: str | None, keep_original:
 @click.option("--path", default=None, help="Project root.")
 @click.option("--only", default=None, help="Comma-separated name prefixes.")
 @click.option("--keys", default=None, help="Comma-separated exact names.")
-@click.option("--bind", "bind_specs", multiple=True, help="Bind spec: NAME or NAME:FIELD=ENV,FIELD2=ENV2 (repeatable).")
+@click.option(
+    "--bind",
+    "bind_specs",
+    multiple=True,
+    help="Bind spec: NAME or NAME:FIELD=ENV,FIELD2=ENV2 (repeatable).",
+)
 @click.option("--binding", default=None, help="Named binding profile from bindings.cortex.")
-@click.option("--explain", is_flag=True, help="Show the plan (decision and variable names) without decrypting or executing.")
+@click.option(
+    "--explain",
+    is_flag=True,
+    help="Show the plan (decision and variable names) without decrypting or executing.",
+)
 @click.argument("cmd", nargs=-1, type=click.UNPROCESSED)
-def vault_exec(path: str | None, only: str | None, keys: str | None,
-               bind_specs: tuple[str, ...], binding: str | None,
-               explain: bool, cmd: tuple[str, ...]):
+def vault_exec(
+    path: str | None,
+    only: str | None,
+    keys: str | None,
+    bind_specs: tuple[str, ...],
+    binding: str | None,
+    explain: bool,
+    cmd: tuple[str, ...],
+):
     """Run a command with selected credentials in its environment."""
     import json as _json
 
@@ -2087,16 +2613,24 @@ def vault_exec(path: str | None, only: str | None, keys: str | None,
         from .vault import explain_execution
 
         plan = _vault_call(
-            explain_execution, root, list(cmd), keys=selection or None,
-            bind_specs=list(bind_specs) or None, binding=binding,
+            explain_execution,
+            root,
+            list(cmd),
+            keys=selection or None,
+            bind_specs=list(bind_specs) or None,
+            binding=binding,
         )
         click.echo(_json.dumps(plan, ensure_ascii=False, indent=2))
         if plan.get("decision") != "allowed":
             raise SystemExit(1)
         return
     code = _vault_call(
-        _vault_exec, root, selection, list(cmd),
-        bind_specs=list(bind_specs) or None, binding=binding,
+        _vault_exec,
+        root,
+        selection,
+        list(cmd),
+        bind_specs=list(bind_specs) or None,
+        binding=binding,
     )
     raise SystemExit(code)
 
@@ -2109,8 +2643,13 @@ def vault_binding():
 @vault_binding.command("add")
 @click.argument("binding_id")
 @click.option("--path", default=None, help="Project root.")
-@click.option("--credential", "credentials", multiple=True, required=True,
-              help="CREDENTIAL or CREDENTIAL=FIELD:ENV[,FIELD2:ENV2] (repeatable).")
+@click.option(
+    "--credential",
+    "credentials",
+    multiple=True,
+    required=True,
+    help="CREDENTIAL or CREDENTIAL=FIELD:ENV[,FIELD2:ENV2] (repeatable).",
+)
 def vault_binding_add(binding_id: str, path: str | None, credentials: tuple[str, ...]):
     """Create/replace a binding profile (TTY)."""
     import json as _json
@@ -2129,14 +2668,10 @@ def vault_binding_add(binding_id: str, path: str | None, credentials: tuple[str,
         for item in raw_map.split(","):
             field, colon, env_name = item.partition(":")
             if not colon or not field or not env_name:
-                raise click.ClickException(
-                    f"invalid field mapping {item!r}; expected FIELD:ENV"
-                )
+                raise click.ClickException(f"invalid field mapping {item!r}; expected FIELD:ENV")
             field_map[field.strip()] = env_name.strip()
         specs.append({"credential": name.strip(), "fields": field_map})
-    result = _vault_call(
-        set_binding, root, binding_id, specs, require_tty=True, actor="architect"
-    )
+    result = _vault_call(set_binding, root, binding_id, specs, require_tty=True, actor="architect")
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -2233,8 +2768,16 @@ def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, bi
     import json as _json
 
     root = _vault_root(path)
-    result = _vault_call(_vault_add_grant, root, credential, agent, purpose=purpose,
-                         ttl_minutes=ttl_minutes, execution=execution, binary=binary)
+    result = _vault_call(
+        _vault_add_grant,
+        root,
+        credential,
+        agent,
+        purpose=purpose,
+        ttl_minutes=ttl_minutes,
+        execution=execution,
+        binary=binary,
+    )
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -2290,8 +2833,9 @@ def vault_policy_diff(path: str | None, file_path: str):
 
     current = policy_path(root).read_text(encoding="utf-8") if policy_path(root).exists() else ""
     candidate = Path(file_path).read_text(encoding="utf-8")
-    diff = difflib.unified_diff(current.splitlines(), candidate.splitlines(),
-                                fromfile="live", tofile=file_path, lineterm="")
+    diff = difflib.unified_diff(
+        current.splitlines(), candidate.splitlines(), fromfile="live", tofile=file_path, lineterm=""
+    )
     click.echo("\n".join(diff))
 
 
@@ -2305,8 +2849,7 @@ def vault_policy_edit(path: str | None, file_path: str | None, expected_revision
 
     root = _vault_root(path)
     content = Path(file_path).read_text(encoding="utf-8") if file_path else sys.stdin.read()
-    result = _vault_call(_vault_update_policy, root, content,
-                         expected_revision=expected_revision)
+    result = _vault_call(_vault_update_policy, root, content, expected_revision=expected_revision)
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -2339,9 +2882,7 @@ def vault_policy_check(
     if not actor:
         click.echo("error: --agent or ARQUX_AGENT_ID is required with --explain", err=True)
         raise SystemExit(2)
-    result = _vault_call(
-        explain_authorization, root, actor, key, action, binary=binary
-    )
+    result = _vault_call(explain_authorization, root, actor, key, action, binary=binary)
     click.echo(
         json.dumps(
             {
@@ -2369,7 +2910,9 @@ def vault_policy_check(
 @click.option("--allow", required=True, help="Comma-separated actions: exec,request,reveal,...")
 @click.option("--keys", default="", help="Comma-separated key names or prefixes.")
 @click.option("--binaries", default="", help="Comma-separated absolute binaries for exec.")
-@click.option("--max-per-day", default=0, type=int, show_default=True, help="Daily quota (0 = none).")
+@click.option(
+    "--max-per-day", default=0, type=int, show_default=True, help="Daily quota (0 = none)."
+)
 @click.option("--expires-at", default="", help="Rule expiry YYYY-MM-DD.")
 @click.option("--human-only", is_flag=True, help="Allow reveal only for a human TTY.")
 @click.option("--read-metadata", is_flag=True, help="Allow read_metadata for this actor.")
@@ -2529,4 +3072,3 @@ def _vault_load_policy(*args, **kwargs):
     from .vault import load_policy
 
     return load_policy(*args, **kwargs)
-

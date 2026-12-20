@@ -63,6 +63,9 @@ JARGON_EXCEPTIONS = {
     # EN twin of the wake guide: the captured WRK output shows scope CYCLE-01 —
     # real output content, not session jargon.
     "docs/en/guias/arranque-agente.md": r"CYCLE-0[01]",
+    # Onboarding getting-started guide: CYCLE-01 is the reader's canonical
+    # first cycle created by the quickstart/tour commands, not a session id.
+    "docs/en/guias/primeros-pasos.md": r"CYCLE-0[01]",
     # EN twins of the reference/explanation docs carry the same captured
     # command output and spec examples the ES canon carries (CYCLE-16 review
     # output, SES999 demo session, BLP-016 event target, CYCLE-99 seal example,

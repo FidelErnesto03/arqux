@@ -145,6 +145,20 @@ uv run pytest tests/test_security.py tests/test_security_hmac.py \
 - `PERMISSIONS.md` — modelo de permisos y tiers de enforcement
 - `docs/es/especificacion/` — canon CORTEX normativo
 
+## Superficies de onboarding (BLP-004)
+
+### `<workspace>/.arqux/onboarding.identity.json`
+
+Archivo runtime neutral escrito solo por `arqux connect --bind`. Guarda `agent_id`, `role`, `updated_at` y `source`; no guarda secretos ni tokens. En POSIX se escribe de forma atómica con permisos `0600`; en Windows el equivalente es una ACL de usuario con herencia restringida. La identidad resuelve con precedencia `env del proceso > archivo runtime > NO_IDENTITY`. El archivo se declara en `.gitignore` mediante `arqux quickstart` y el doctor no lo reporta como residuo.
+
+### `GET /api/tour`
+
+Endpoint de solo lectura del portal local. Expone la guía del workspace con procedencia (`seeded_by_kit` o `preexisting_unverified`), `sha256`, estado del tour y evidencia declarada del paso MCP. El cuerpo de la guía se sanea y escapa antes de servirse (sin HTML/script ejecutable, longitud acotada y truncado con marca); no ejecuta contenido del archivo ni expone credenciales. El bloque de video se omite si no hay URL configurada.
+
+### Archivos runtime y `.gitignore`
+
+`.arqux/tour.state.json` y `.arqux/onboarding.identity.json` son estado local de la sesión/onboarding, no gobernanza ni código. `arqux quickstart` añade sus patrones a `<workspace>/.gitignore` de forma idempotente; el estado atómico del tour se escribe con permisos de usuario y no siembra ni modifica `EMPIEZA-AQUI.md`.
+
 <!-- DOC-FOOT -->
 <hr>
 <p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>

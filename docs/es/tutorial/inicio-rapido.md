@@ -221,6 +221,8 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 | Especificación del formato CORTEX | [`../especificacion/`](../especificacion/) |
 | Arquitectura y decisiones | [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) · [`../explicacion/`](../explicacion/) |
 
+¿Primera instalación o incorporación de un usuario nuevo? Sigue la [guía de primeros pasos](../guias/primeros-pasos.md) (preflight autónomo, autorización única, tour, contrato neutral de conexión y portal).
+
 <!-- DOC-FOOT -->
 <hr>
 <p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>

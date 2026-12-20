@@ -76,3 +76,5 @@ RSK:handler_signature_change{ name:"handler_signature_change", risk:"A handler a
 $8: LESSONS
 
 LNG:identities_evolve_separately{ name:"identities_evolve_separately", type:"process", cause:"Package templates vs workspace copies diverge over time", prevention:"Always diff before overwriting; preserve evolved behavioral lessons", lesson:"Identity files in .arqux/identities/ are the LIVE behavioral memory. Package templates are SEED data. Never overwrite evolved identities. New identities from the package should be offered, not imposed.", status:"current" }
+
+# BLP-004 post-upgrade onboarding check: run `arqux connect --verify`; if EMPIEZA-AQUI.md is missing or the workspace guide was never seeded, run `arqux quickstart` once to re-seed it idempotently and refresh the runtime .gitignore patterns.

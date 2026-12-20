@@ -1,14 +1,21 @@
-"""arqux quickstart — interactive workspace onboarding (BLP-008)."""
+"""arqux quickstart — interactive workspace onboarding (BLP-008/BLP-004)."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 from pathlib import Path
 
-from .constants import ARQUX_DIR
+from .constants import ARQUX_DIR, TEMPLATES_DIR
 from .cortex_out import CortexOUT
+from .onboarding_i18n import msg, resolve_lang
 from .state import find_workspace_root
+
+RUNTIME_GITIGNORE_PATTERNS = (
+    ".arqux/tour.state.json",
+    ".arqux/onboarding.identity.json",
+)
 
 
 def _copy_agents_md(ws_root: Path) -> str:
@@ -17,7 +24,6 @@ def _copy_agents_md(ws_root: Path) -> str:
     if dst.exists():
         return "AGENTS.md already present in workspace"
 
-    # Look for AGENTS.md in package
     src = Path(__file__).resolve().parent.parent.parent / "AGENTS.md"
     if not src.exists():
         src = Path(__file__).resolve().parent.parent / "AGENTS.md"
@@ -33,14 +39,103 @@ def _env_hint(name: str, value: str) -> str:
     return f"export {name}={value}"
 
 
-def quickstart(path: str | None = None) -> CortexOUT:
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def seed_workspace_guide(ws_dir: Path, lang: str = "es", force: bool = False) -> dict:
+    """Seed EMPIEZA-AQUI.md only from quickstart. Never overwrite without force."""
+
+    lang = resolve_lang(lang)
+    template = TEMPLATES_DIR / f"EMPIEZA-AQUI.{lang}.md"
+    dst = Path(ws_dir) / "EMPIEZA-AQUI.md"
+
+    if not template.is_file():
+        return {
+            "status": "template_missing",
+            "path": str(dst),
+            "template": str(template),
+            "provenance": "template_missing",
+        }
+
+    template_bytes = template.read_bytes()
+    template_sha = _sha256_bytes(template_bytes)
+
+    if dst.exists() and not force:
+        existing_bytes = dst.read_bytes()
+        existing_sha = _sha256_bytes(existing_bytes)
+        matches = existing_sha == template_sha
+        return {
+            "status": "already_present",
+            "path": str(dst),
+            "provenance": "preexisting_unverified",
+            "sha256": existing_sha,
+            "template_sha256": template_sha,
+            "matches_kit_template": matches,
+            "verified": matches,
+            "message": msg("guide_present" if matches else "guide_unverified", lang),
+        }
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(template_bytes)
+    return {
+        "status": "seeded",
+        "path": str(dst),
+        "provenance": "seeded_by_kit",
+        "sha256": template_sha,
+        "template_sha256": template_sha,
+        "matches_kit_template": True,
+        "verified": True,
+        "message": msg("guide_seeded", lang),
+    }
+
+
+def seed_runtime_gitignore(ws_dir: Path) -> dict:
+    """Idempotently declare kit runtime files in the workspace .gitignore."""
+
+    ws_dir = Path(ws_dir)
+    gitignore = ws_dir / ".gitignore"
+    existing: set[str] = set()
+    if gitignore.is_file():
+        existing = {
+            line.strip()
+            for line in gitignore.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+
+    missing = [pattern for pattern in RUNTIME_GITIGNORE_PATTERNS if pattern not in existing]
+    if not missing:
+        return {
+            "status": "unchanged",
+            "path": str(gitignore),
+            "patterns": list(RUNTIME_GITIGNORE_PATTERNS),
+        }
+
+    with gitignore.open("a", encoding="utf-8") as handle:
+        handle.write("\n# ArqUX onboarding runtime (local state, never committed)\n")
+        for pattern in missing:
+            handle.write(pattern + "\n")
+
+    return {
+        "status": "updated",
+        "path": str(gitignore),
+        "added": missing,
+        "patterns": list(RUNTIME_GITIGNORE_PATTERNS),
+        "message": msg("gitignore_updated", resolve_lang(None)),
+    }
+
+
+def quickstart(
+    path: str | None = None, lang: str | None = None, seed_guide: bool = True
+) -> CortexOUT:
     """Interactive workspace onboarding.
 
-    Detects current state and guides the user through:
-    1. Workspace initialization (if needed)
-    2. AGENTS.md setup
-    3. Identity configuration
+    Initializes governance if needed, places AGENTS.md, seeds the persistent
+    user guide (quickstart is the only seeder), declares runtime files and
+    points to tour/connect/portal. The return type stays CortexOUT.
     """
+
+    lang = resolve_lang(lang)
     target = Path(path or os.getcwd()).resolve()
     target / ARQUX_DIR
     ws_root = find_workspace_root(start=path)
@@ -57,16 +152,43 @@ def quickstart(path: str | None = None) -> CortexOUT:
     else:
         steps.append(f"✅ Workspace already governed at {ws_root.parent}")
 
-    # Copy AGENTS.md
     agents_result = _copy_agents_md(ws_root)
     steps.append(f"✅ {agents_result}")
 
-    # Suggest next steps
+    workspace_dir = ws_root.parent
+
+    if seed_guide:
+        guide = seed_workspace_guide(workspace_dir, lang=lang)
+        steps.append(f"✅ {guide.get('message', guide['status'])}")
+        gitignore = seed_runtime_gitignore(workspace_dir)
+        if gitignore.get("status") == "updated":
+            steps.append(f"✅ {gitignore.get('message', '.gitignore updated')}")
+
+    try:
+        from .preflight import run_preflight
+
+        report = run_preflight(str(workspace_dir), lang=lang)
+        missing = report.get("missing", [])
+        if missing:
+            steps.append(
+                f"⚠️ Preflight: {len(missing)} pending check(s); read-only plan, "
+                "the bootstrap agent can prepare the machine with one authorization."
+            )
+        else:
+            steps.append("✅ Preflight: all checks ok")
+    except Exception:  # noqa: BLE001 - quickstart must not fail on optional summary
+        pass
+
     steps.append("")
     steps.append("📋 Next steps:")
     steps.append(f"  1. Set your identity:     {_env_hint('ARQUX_AGENT_ID', '<name>')}")
-    steps.append(f"  2. Set your role:          {_env_hint('ARQUX_AGENT_ROLE', 'governor')}  # executor|auditor")
-    steps.append("  3. Register a project:     arqux call project.init path=<project-dir>")
-    steps.append("  4. Create a cycle:         arqux call cycle.create name=CYCLE-01")
+    steps.append(
+        f"  2. Set your role:          {_env_hint('ARQUX_AGENT_ROLE', 'governor')}  # executor|auditor"
+    )
+    steps.append("  3. Guided tour:            arqux tour")
+    steps.append("  4. Connection contract:    arqux connect --json")
+    steps.append("  5. Local portal:           arqux ui --print-only --no-open")
+    steps.append("  6. Register a project:     arqux project init name=mi-primer-proyecto")
+    steps.append("  7. Create the first cycle: arqux cycle create name=CYCLE-01")
 
     return CortexOUT.full("\n".join(steps))

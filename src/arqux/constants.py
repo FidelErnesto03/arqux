@@ -111,6 +111,18 @@ PORTAL_RUNTIME_FILES: frozenset[str] = frozenset({
     "portal-state.json",
 })
 
+#: Onboarding kit runtime files (tour state and neutral runtime identity).
+#: They live under .arqux/ and are declared in the workspace .gitignore by
+#: ``arqux quickstart``; doctor must never report them as residue.
+ONBOARDING_RUNTIME_FILES: frozenset[str] = frozenset({
+    "tour.state.json",
+    "onboarding.identity.json",
+})
+
+#: Optional onboarding video URL. Empty by default: the portal omits the block
+#: instead of rendering a broken link. LANDING-PAGE/Arquitecto fixes the URL.
+ONBOARDING_VIDEO_URL: str = ""
+
 #: Runtime/infra lock files with no governed target artifact (project hygiene).
 PORTAL_INFRA_LOCKS: frozenset[str] = frozenset({"serve.lock"})
 

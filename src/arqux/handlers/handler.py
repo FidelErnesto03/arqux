@@ -124,9 +124,7 @@ def list_handlers(
     elif tier_upper in _TIER_SETS:
         allowed = _TIER_SETS[tier_upper]
     else:
-        raise ValueError(
-            f"Unknown tier: {tier!r}. Valid tiers: NANO, LITE, FULL"
-        )
+        raise ValueError(f"Unknown tier: {tier!r}. Valid tiers: NANO, LITE, FULL")
 
     try:
         limit_i = DEFAULT_HANDLER_LIMIT if limit is None else int(limit)
@@ -149,13 +147,15 @@ def list_handlers(
         if compact:
             by_module[module]["handlers"].append(name)
         else:
-            by_module[module]["handlers"].append({
-                "name": name,
-                "description": REGISTRY[name].description,
-                # REQ-012: the tier matrix inline — an agent can see what a
-                # smaller tier would see without a second call.
-                "tier": _tier_of(name),
-            })
+            by_module[module]["handlers"].append(
+                {
+                    "name": name,
+                    "description": REGISTRY[name].description,
+                    # REQ-012: the tier matrix inline — an agent can see what a
+                    # smaller tier would see without a second call.
+                    "tier": _tier_of(name),
+                }
+            )
         by_module[module]["count"] += 1
 
     result: dict[str, Any] = {
@@ -190,23 +190,21 @@ def _load_guides(include_domains: bool = False) -> list[dict[str, Any]]:
 
     from arqux.handlers.cortex import handler_schemas as cortex_schemas
 
-    entry_list = next(
-        h for h in cortex_schemas if h["name"] == "cortex.entry.list"
-    )["fn"]
+    entry_list = next(h for h in cortex_schemas if h["name"] == "cortex.entry.list")["fn"]
     out = entry_list(str(guides_path), section="$1")
     fields = out.fields if hasattr(out, "fields") else {}
     entries = fields.get("entries") or []
     guides = [
-        {"topic": e["name"], **(e.get("value") or {})}
-        for e in entries
-        if e.get("sigil") == "GDE"
+        {"topic": e["name"], **(e.get("value") or {})} for e in entries if e.get("sigil") == "GDE"
     ]
     if include_domains:
         return guides
     return [g for g in guides if g.get("kind") != "domain"]
 
 
-def _match_guide(guides: list[dict[str, Any]], intent: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+def _match_guide(
+    guides: list[dict[str, Any]], intent: str
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """Match intent: exact alias > longest substring. Returns (guide, candidates).
 
     Exact matching over ALL terms runs first per guide, so a long term
@@ -223,8 +221,7 @@ def _match_guide(guides: list[dict[str, Any]], intent: str) -> tuple[dict[str, A
             exact.append(guide)
             continue
         score = max(
-            [len(term) for term in terms
-             if term.casefold() in needle or needle in term.casefold()],
+            [len(term) for term in terms if term.casefold() in needle or needle in term.casefold()],
             default=0,
         )
         if score:
@@ -243,6 +240,7 @@ def how_to(
     intent: str | None = None,
     *,
     content: str | None = None,
+    lang: str | None = None,
     path: str | None = None,
     ctx: Any = None,
 ) -> Any:
@@ -263,9 +261,11 @@ def how_to(
 
     if content:
         from ..cortex.parse_content import parse_content_entry
+
         parsed = parse_content_entry(content)
         if parsed:
             intent = parsed.get("intent", intent)
+            lang = parsed.get("lang", lang)
 
     guides = _load_guides()
     if not guides:
@@ -275,6 +275,11 @@ def how_to(
             hint="Reinstall the package; guides.cortex travels with the wheel.",
         )
 
+    requested_lang = str(lang or "es").strip().lower()
+    english = requested_lang.startswith("en")
+    en_guides = [g for g in guides if str(g.get("lang", "es")).lower().startswith("en")]
+    es_guides = [g for g in guides if not str(g.get("lang", "es")).lower().startswith("en")]
+    language_guides = en_guides if english else es_guides
     topics = [g.get("topic") for g in guides]
 
     if not intent:
@@ -287,10 +292,12 @@ def how_to(
                 "handler.how_to(intent='cambiar de identidad')."
             ),
             hint="Use handler.list(tier=...) for capability discovery or "
-                 "skill.get(<name>) to read a full skill.",
+            "skill.get(<name>) to read a full skill.",
         )
 
-    guide, candidates = _match_guide(guides, intent)
+    guide, candidates = _match_guide(language_guides or guides, intent)
+    if guide is None and english:
+        guide, candidates = _match_guide(guides, intent)
 
     if guide is None:
         return CortexOUT.error(
@@ -299,7 +306,7 @@ def how_to(
             available_topics=topics,
             candidates=[c.get("topic") for c in candidates] or None,
             hint="Use handler.list(tier=...) for capability discovery or "
-                 "skill.get(<name>) to read a full skill.",
+            "skill.get(<name>) to read a full skill.",
         )
 
     return CortexOUT.work(
@@ -335,9 +342,21 @@ handler_schemas: list[dict[str, Any]] = [
                     "enum": ["NANO", "LITE", "FULL"],
                     "description": "Tier to filter handlers by.",
                 },
-                "limit": {"type": "integer", "default": 50, "description": "Max handlers per page."},
-                "offset": {"type": "integer", "default": 0, "description": "Handlers to skip before the page."},
-                "compact": {"type": "boolean", "default": False, "description": "Return handler names only (no descriptions)."},
+                "limit": {
+                    "type": "integer",
+                    "default": 50,
+                    "description": "Max handlers per page.",
+                },
+                "offset": {
+                    "type": "integer",
+                    "default": 0,
+                    "description": "Handlers to skip before the page.",
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Return handler names only (no descriptions).",
+                },
             },
             "required": ["tier"],
         },
@@ -360,7 +379,15 @@ handler_schemas: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Optional: omit for the topic list + usage.",
                 },
-                "content": {"type": "string", "description": "CORTEX content with key intent (BLP-010)."},
+                "content": {
+                    "type": "string",
+                    "description": "CORTEX content with key intent (BLP-010).",
+                },
+                "lang": {
+                    "type": "string",
+                    "enum": ["es", "en"],
+                    "description": "Preferred guide language; defaults to es and falls back to Spanish.",
+                },
                 "path": {"type": "string"},
             },
         },

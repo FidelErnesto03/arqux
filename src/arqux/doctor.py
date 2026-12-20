@@ -59,6 +59,7 @@ def _handler_count() -> int:
     """Return the number of registered handlers."""
     try:
         from .handlers import REGISTRY
+
         return len(REGISTRY)
     except Exception:
         return 0
@@ -186,7 +187,9 @@ def check_bak_files(arqux_dir: Path) -> CheckResult:
     try:
         result = subprocess.run(
             ["git", "ls-files"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
             cwd=arqux_dir.parent,
         )
         bak_files = [f for f in result.stdout.splitlines() if ".bak" in f]
@@ -286,10 +289,7 @@ def check_pulse_density(arqux_dir: Path) -> CheckResult:
         return CheckResult(
             name="pulse density",
             status="warn",
-            message=(
-                f"PULSE dense: {aud_count} AUD entries "
-                f"(hot window is {PULSE_SWEEP_AT})"
-            ),
+            message=(f"PULSE dense: {aud_count} AUD entries (hot window is {PULSE_SWEEP_AT})"),
             detail="Residual brain-PULSE entries only — canonical timelog events are append-only. Run session.pulse.gc to sweep the legacy residue.",
             fixable=True,
             context="project",
@@ -370,9 +370,8 @@ def check_nested_arqux(arqux_dir: Path) -> CheckResult:
     if nested.is_symlink():
         resolved = nested.resolve()
         circular = resolved in (arqux_dir, *arqux_dir.parents)
-        detail = (
-            f"{nested} is a symlink -> {resolved}"
-            + (" (circular: resolves to an ancestor — infinite recursion)" if circular else "")
+        detail = f"{nested} is a symlink -> {resolved}" + (
+            " (circular: resolves to an ancestor — infinite recursion)" if circular else ""
         )
     else:
         detail = f"{nested} is a real directory — duplicated governance tree"
@@ -392,9 +391,23 @@ def check_nested_arqux(arqux_dir: Path) -> CheckResult:
 # issues/backups that had no business at workspace level.
 _WS_DIRS = {"archive", "contexts", "identities", "issues", "packages", "skills", "templates"}
 _PROJ_DIRS = {
-    "archive", "audits", "backups", "blueprints", "contexts", "cycles",
-    "handoffs", "identities", "issues", "loops", "packages", "reports",
-    "scripts", "skills", "templates", "timelog", "vault",
+    "archive",
+    "audits",
+    "backups",
+    "blueprints",
+    "contexts",
+    "cycles",
+    "handoffs",
+    "identities",
+    "issues",
+    "loops",
+    "packages",
+    "reports",
+    "scripts",
+    "skills",
+    "templates",
+    "timelog",
+    "vault",
 }
 _RESIDUE_ALWAYS = (".bck", ".pre-")
 _RESIDUE_ORPHAN = (".bak", ".lock")  # residue only when the target is gone
@@ -406,10 +419,17 @@ _RESIDUE_CHAIN = re.compile(r"\.bak(?:\.\d+|\.pre-restore)?$")
 
 def check_orphan_dirs(arqux_dir: Path, ctx: str = "both") -> CheckResult:
     """Directories inside .arqux/ that no handler writes at this level."""
-    allowed = _WS_DIRS if ctx == "workspace" else _PROJ_DIRS if ctx == "project" else _WS_DIRS | _PROJ_DIRS
+    allowed = (
+        _WS_DIRS
+        if ctx == "workspace"
+        else _PROJ_DIRS
+        if ctx == "project"
+        else _WS_DIRS | _PROJ_DIRS
+    )
     allowed = allowed | PORTAL_RUNTIME_DIRS
     orphans = [
-        d.name for d in sorted(arqux_dir.iterdir())
+        d.name
+        for d in sorted(arqux_dir.iterdir())
         if d.is_dir() and not d.is_symlink() and d.name not in allowed
     ]
     if orphans:
@@ -453,8 +473,10 @@ def check_residue(arqux_dir: Path) -> CheckResult:
             leftovers.append(str(f.relative_to(arqux_dir)))
             continue
         chain = _RESIDUE_CHAIN.search(name)
-        suffix = chain.group(0) if chain else next(
-            (s for s in _RESIDUE_ORPHAN if name.endswith(s)), None
+        suffix = (
+            chain.group(0)
+            if chain
+            else next((s for s in _RESIDUE_ORPHAN if name.endswith(s)), None)
         )
         if suffix:
             # Hidden sidecar locks (``.<name>.lock``) are concurrency
@@ -528,10 +550,7 @@ def check_gitignore(arqux_dir: Path) -> CheckResult:
             fixable=True,
             context="both",
         )
-    lines = {
-        ln.strip()
-        for ln in gitignore.read_text(encoding="utf-8").splitlines()
-    }
+    lines = {ln.strip() for ln in gitignore.read_text(encoding="utf-8").splitlines()}
     missing = [p for p in _GITIGNORE_RESIDUE_PATTERNS if p not in lines]
     if missing:
         return CheckResult(
@@ -591,7 +610,9 @@ def fix_bak_files(arqux_dir: Path) -> str:
     try:
         result = subprocess.run(
             ["git", "ls-files"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
             cwd=arqux_dir.parent,
         )
         bak_files = [f for f in result.stdout.splitlines() if ".bak" in f]
@@ -615,10 +636,7 @@ def fix_gitignore(arqux_dir: Path) -> str:
     gitignore = arqux_dir.parent / ".gitignore"
     lines: set[str] = set()
     if gitignore.exists():
-        lines = {
-            ln.strip()
-            for ln in gitignore.read_text(encoding="utf-8").splitlines()
-        }
+        lines = {ln.strip() for ln in gitignore.read_text(encoding="utf-8").splitlines()}
     missing = [p for p in _GITIGNORE_RESIDUE_PATTERNS if p not in lines]
     if not missing:
         return ".gitignore already covers governance residue"
@@ -683,34 +701,47 @@ def check_vault(arqux_dir: Path) -> CheckResult:
                 )
         if not index_path(project_root).exists():
             return CheckResult(
-                name="vault", status="warn", message="vault index missing",
-                detail="run 'arqux vault verify'", context="project",
+                name="vault",
+                status="warn",
+                message="vault index missing",
+                detail="run 'arqux vault verify'",
+                context="project",
             )
         if not policy_path(project_root).exists():
             return CheckResult(
-                name="vault", status="warn", message="vault policy missing",
-                detail="run 'arqux vault init'", context="project",
+                name="vault",
+                status="warn",
+                message="vault policy missing",
+                detail="run 'arqux vault init'",
+                context="project",
             )
         result = verify_vault(project_root)
         if not result.get("ok"):
             return CheckResult(
-                name="vault", status="fail",
+                name="vault",
+                status="fail",
                 message=f"vault verification failed: {result.get('error')}",
-                detail=result.get("message", ""), context="project",
+                detail=result.get("message", ""),
+                context="project",
             )
         return CheckResult(
-            name="vault", status="pass",
+            name="vault",
+            status="pass",
             message=f"vault ok ({result.get('entries', 0)} entries)",
             context="project",
         )
     except VaultError as exc:
         return CheckResult(
-            name="vault", status="warn", message=f"vault check unavailable: {exc.code}",
+            name="vault",
+            status="warn",
+            message=f"vault check unavailable: {exc.code}",
             context="project",
         )
     except Exception as exc:  # noqa: BLE001
         return CheckResult(
-            name="vault", status="warn", message=f"vault check failed: {exc}",
+            name="vault",
+            status="warn",
+            message=f"vault check failed: {exc}",
             context="project",
         )
 
@@ -720,6 +751,27 @@ def check_vault(arqux_dir: Path) -> CheckResult:
 # ---------------------------------------------------------------------------
 
 FixMap = dict[str, Callable[[Path], str]]
+
+
+def check_onboarding_surface(workspace_root: Path) -> CheckResult:
+    """Persistent workspace guide seeded by ``arqux quickstart`` (BLP-004)."""
+
+    guide = workspace_root / "EMPIEZA-AQUI.md"
+    if guide.is_file():
+        return CheckResult(
+            name="onboarding guide",
+            status="pass",
+            message="EMPIEZA-AQUI.md present",
+            context="workspace",
+        )
+    return CheckResult(
+        name="onboarding guide",
+        status="warn",
+        message="EMPIEZA-AQUI.md missing",
+        detail="run arqux quickstart to seed the persistent workspace guide",
+        fixable=False,
+        context="workspace",
+    )
 
 
 def run_all(path: str | None = None, fix: bool = False) -> CortexOUT:
@@ -763,6 +815,7 @@ def run_all(path: str | None = None, fix: bool = False) -> CortexOUT:
 
     if ctx == "workspace":
         checks.append(check_meta_brain_integrity(arqux_dir))
+        checks.append(check_onboarding_surface(arqux_dir.parent))
         checks.append(check_bak_files(arqux_dir))
         fixes["fix_bak_files"] = fix_bak_files
     elif ctx == "project":
@@ -792,6 +845,21 @@ def run_all(path: str | None = None, fix: bool = False) -> CortexOUT:
         "failed": failed,
         "warned": warned,
     }
+    try:
+        from .preflight import run_preflight
+
+        preflight = run_preflight(path=path)
+        fields["preflight_summary"] = {
+            "ok": not preflight.get("missing"),
+            "missing": preflight.get("missing", []),
+            "authorization_required": preflight.get("authorization_required", False),
+        }
+    except Exception:  # noqa: BLE001 - additive summary must never break doctor
+        fields["preflight_summary"] = {
+            "ok": False,
+            "missing": [],
+            "authorization_required": False,
+        }
     if fix_results:
         fields["fixes"] = fix_results
 
