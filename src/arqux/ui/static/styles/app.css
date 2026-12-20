@@ -11,3 +11,10 @@
 body{font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
 .badge-build{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:4px 7px}
 @media(max-width:800px){.top{gap:4px}.crumb{max-width:42vw}}
+
+/* Ergonomia: cuadro Procedencia legible y sin recorte de texto. */
+.detailbox{max-width:100%;padding:16px;border-radius:11px;border:1px solid var(--line);background:var(--panel);overflow:visible}
+.detailbox h2{margin-bottom:10px}
+.detailbox p{color:var(--muted);line-height:1.7;margin:0 0 10px}
+.detailbox .source{display:block;max-width:100%;width:100%;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:8px;max-height:400px;overflow:auto}
+.section{min-width:0}

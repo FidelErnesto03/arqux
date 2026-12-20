@@ -733,3 +733,31 @@ h3{font-size:1.05rem;font-weight:650;line-height:1.22;letter-spacing:-.02em}
 .eyebrow{font:650 13px/1.3 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--slate)}
 .note,.tiny,.small,.muted,.fact,.metric .note{max-width:34em}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 6px var(--amber)}
+
+/* BLP-005 · edición directa de widgets por layout */
+.wg-tabs{display:flex;gap:6px;margin:0 0 10px}
+.wg-tab{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:600 12px/1.2 var(--sans);padding:8px 10px;min-height:36px;cursor:pointer}
+.wg-tab.active{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+body.wb-direct-editing .wb-unit{position:relative;padding-top:52px!important;overflow-wrap:anywhere}
+.wb-direct-unit{outline:1px dashed var(--line);outline-offset:-1px}
+.wb-direct-wrap{position:relative;min-width:0;display:block}
+.wb-direct-wrap>.metric,.wb-direct-wrap>button:not(.wb-drag-handle){width:100%}
+.wb-direct-wrap>.wb-drag-handle{width:44px}
+.wb-drag-handle{position:absolute;top:5px;left:5px;z-index:7;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--action);font:700 22px/1 var(--sans);display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 2px 8px #101e3214}
+.wb-drag-handle:hover,.wb-drag-handle.wb-armed{border-color:var(--action);color:var(--ink);background:var(--soft)}
+.wb-drag-handle:active{cursor:grabbing}
+body.wb-dragging{user-select:none;-webkit-user-select:none}
+body.wb-dragging .wb-drag-handle{cursor:grabbing}
+.wb-direct-unit.wb-drag-source{opacity:.55}
+.wb-direct-unit.wb-drop-before{box-shadow:inset 0 4px 0 var(--action)}
+.wb-direct-unit.wb-drop-after{box-shadow:inset 0 -4px 0 var(--action)}
+.wb-direct-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:1200;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;max-width:min(980px,calc(100vw - 24px));padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 10px 30px #101e3226;color:var(--ink);font-size:13px}
+.wb-direct-bar .wb-direct-info{font-weight:650;color:var(--ink)}
+.wb-direct-bar .wb-direct-msg{color:var(--muted);min-width:180px;max-width:420px;overflow-wrap:anywhere}
+.wb-direct-bar .button,.wb-direct-bar .link{min-height:44px;display:inline-flex;align-items:center}
+.wb-direct-bar .button{padding:7px 12px}
+@media(max-width:600px){
+  body.wb-direct-editing .wb-unit{padding-top:50px!important}
+  .wb-direct-bar{left:8px;right:8px;bottom:8px;transform:none;justify-content:flex-start;gap:6px;padding:8px 10px;font-size:12px}
+  .wb-direct-bar .wb-direct-msg{flex-basis:100%;min-width:0;max-width:none}
+}

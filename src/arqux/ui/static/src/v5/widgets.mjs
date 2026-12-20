@@ -10,15 +10,24 @@ const labelSelector='.label,h2,h3,.eyebrow,.small,b,span'
 const fixed='.gcard,.blp-summary,.source-warning,.statusnow,.attnstrip,[data-fixed],.identity-edit,.credential-form,.cred-form'
 const nested='.metrics,.donuts,.knowledge-circuit,.sessionref,.facts,.gateconds,.blp-proglist,.identity-card-grid,[data-indicators]'
 const validMain=x=>!x.matches(fixed)&&!x.closest('form,.md-body,.raw,.contract-section-body,pre,.credential-form')
+const stableHash=text=>{
+  let h=2166136261
+  const s=String(text||'')
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+  return (h>>>0).toString(36).slice(0,9)||'x'
+}
 export function layoutName(st,e){
   const type=e?.scope?.kind==='inventory'?'inventory-'+e.scope.collection:
     st.id.startsWith('p:')?'project':st.id.startsWith('blp:')?'blueprint':st.id.split(':')[0]
   const view=type==='knowledge'?st.knowledgeTab||'circuito':type==='trace'?st.traceTab||'eventos':st.view
   return safe(type+'.'+(view||'overview')).slice(0,55)||'detail'
 }
-export function widgetController({preferences,onSave,refresh,speak}){
+export function widgetController({preferences,onSave,refresh,speak,onExit}){
   let originScroll=0,catalog=[],draft=null,original=null,origin=null,drag=null,layout='',selectedGroup=''
+  let mode='',directDrag=null,armed=null,directKeyHandler=null,dialogTab=null,pageTab=null
+  const legacyPrefs=Object.create(null)
   const editor=byId('arrange'),list=byId('widgetList'),trigger=byId('customize')
+
   function renderGroup(key,nodes,title,grid,kind){
     if(!nodes.length)return
     const seen=new Set(), items=new Map()
@@ -26,13 +35,29 @@ export function widgetController({preferences,onSave,refresh,speak}){
       const label=node.dataset.label||node.querySelector(labelSelector)?.textContent.trim().split(' · ')[0]||title
       const target=node.dataset.go||node.dataset.view
       const base=node.dataset.widget||node.dataset.unit||
-        (target&&/^[a-z][a-z-]{1,29}$/.test(target)?'route-'+target:'slot-'+i)
+        (target&&/^[a-z][a-z-]{1,29}$/.test(target)?'route-'+target:
+          'auto-'+stableHash((label||title||'widget')+'|'+(node.className||'')))
       let id=base
       for(let j=2;seen.has(id);j++)id=base+'-'+j
       seen.add(id)
       items.set(id,{node,label:label.slice(0,75)})
     })
-    const pref=group(preferences().groups[key],Array.from(items.keys()))
+    const offered=Array.from(items.keys())
+    const raw=preferences().groups[key]||{}
+    const mapLegacy=id=>{
+      if(items.has(id))return id
+      const m=/^slot-(\d+)$/.exec(String(id))
+      if(m){const j=Number(m[1]);return j>=0&&j<offered.length?offered[j]:id}
+      return id
+    }
+    const migrated={
+      order:(Array.isArray(raw.order)?raw.order:[]).map(mapLegacy),
+      hidden:(Array.isArray(raw.hidden)?raw.hidden:[]).map(mapLegacy),
+      wide:(Array.isArray(raw.wide)?raw.wide:[]).map(mapLegacy),
+      collapsed:(Array.isArray(raw.collapsed)?raw.collapsed:[]).map(mapLegacy),
+    }
+    const pref=group(migrated,offered)
+    legacyPrefs[key]=pref
     catalog.push({key,title,items,kind,grid})
     grid.classList.add('wb-grid','wb-'+kind)
     grid.dataset.group=key
@@ -42,6 +67,7 @@ export function widgetController({preferences,onSave,refresh,speak}){
       if(!row)continue
       const {node,label}=row
       node.dataset.unit=id
+      if(!node.dataset.widget)node.dataset.widget=id
       node.classList.add('wb-unit')
       node.classList.toggle('wb-wide',pref.wide.includes(id))
       node.hidden=pref.hidden.includes(id)
@@ -59,9 +85,8 @@ export function widgetController({preferences,onSave,refresh,speak}){
       recover.onclick=()=>open(key);grid.append(recover)
     }
   }
-  // Resolve one group per semantic region. Never use entity IDs or translated titles for storage.
   function mount(root,st,e){
-    catalog=[];layout=layoutName(st,e)
+    catalog=[];layout=layoutName(st,e);Object.keys(legacyPrefs).forEach(k=>delete legacyPrefs[k])
     trigger.hidden=true
     if(st.identityEdit||st.credForm||st.credConfirm)return
     const bases=[...root.querySelectorAll('[role=tabpanel]')].filter(n=>!root.contains(n.parentElement.closest('[role=tabpanel]')))
@@ -108,47 +133,277 @@ export function widgetController({preferences,onSave,refresh,speak}){
     const count=catalog.reduce((sum,c)=>sum+[...c.items.keys()].filter(id=>preferences().groups[c.key]?.hidden?.includes(id)).length,0)
     if(count)trigger.textContent+=' · '+count+' '+tr('ocultos','hidden')
   }
+  function setModeTabs(m){
+    if(dialogTab){dialogTab.classList.toggle('active',m==='modal');dialogTab.setAttribute('aria-selected',String(m==='modal'))}
+    if(pageTab){pageTab.classList.toggle('active',m==='direct');pageTab.setAttribute('aria-selected',String(m==='direct'))}
+  }
   function open(key){
     if(!catalog.length||draft)return
-    originScroll=byId('content').scrollTop;document.body.classList.add('arranging');origin=document.activeElement;original=copy(preferences());draft=copy(original)
+    originScroll=byId('content')?.scrollTop||0;document.body.classList.add('arranging');origin=document.activeElement
+    const source=copy(preferences())
+    original=source;draft=copy(original)
     selectedGroup=key||catalog[catalog.length-1].key
+    mode='modal';setModeTabs('modal')
     editor.hidden=false;document.querySelector('.app').inert=true
-    for(const c of catalog)draft.groups[c.key]=group(draft.groups[c.key],[...c.items.keys()])
+    for(const c of catalog)draft.groups[c.key]=group(legacyPrefs[c.key]||draft.groups[c.key],[...c.items.keys()])
     byId('wg-message').textContent=''
     paint();byId('wg-select').focus()
   }
+  function enterDirect(){
+    if(!draft||mode==='direct')return
+    mode='direct';setModeTabs('direct')
+    if(editor)editor.hidden=true
+    document.body.classList.remove('arranging');document.body.classList.add('wb-direct-editing')
+    const app=document.querySelector('.app');if(app)app.inert=false
+    preview('',null)
+    createDirectBar();decorateDirect()
+    directKeyHandler=ev=>directDocumentKeydown(ev)
+    document.addEventListener('keydown',directKeyHandler,true)
+    updateDirectMessage(tr('Edición directa: arrastra un asa o enfoca un asa y pulsa Enter/Espacio; flechas mueven, Escape cancela.','Direct edit: drag a handle or focus one and press Enter/Space; arrows move, Escape cancels.'))
+    const h=[...document.querySelectorAll('.wb-drag-handle')].find(x=>x.getClientRects().length)
+    h?.focus({preventScroll:true})
+  }
   function close(commit=false){
+    if(mode==='direct'){closeDirect(commit);return}
     const value=draft
-    document.body.classList.remove('arranging');editor.hidden=true;document.querySelector('.app').inert=false
-    draft=null;drag=null;list.replaceChildren()
+    document.body.classList.remove('arranging');if(editor)editor.hidden=true;document.querySelector('.app').inert=false
+    draft=null;drag=null;mode='';setModeTabs('modal');list.replaceChildren()
     if(commit)onSave(value,original)
     else refresh()
-    byId('content').scrollTop=originScroll
-    ;(origin?.isConnected?origin:trigger).focus({preventScroll:true})
+    const content=byId('content');if(content)content.scrollTop=originScroll
+    ;(origin?.isConnected?origin:trigger)?.focus({preventScroll:true})
+    if(typeof onExit==='function')onExit()
   }
-  function applyMove(id,op,target){
-    const c=catalog.find(c=>c.key===selectedGroup)
+  function closeDirect(commit){
+    if(mode!=='direct')return
+    const value=draft,old=original
+    cleanupDirectMode()
+    draft=null;drag=null;mode='';selectedGroup=''
+    if(commit)onSave(value,old)
+    else refresh()
+    const content=byId('content');if(content)content.scrollTop=originScroll
+    ;(origin?.isConnected?origin:trigger)?.focus({preventScroll:true})
+    if(typeof onExit==='function')onExit()
+  }
+  function cleanupDirectDrag(){
+    if(!directDrag)return
+    const {handle,pointerId,sourceNode,targetEl}=directDrag
+    try{
+      handle.removeEventListener('pointermove',onDirectPointerMove)
+      handle.removeEventListener('pointerup',onDirectPointerUp)
+      handle.removeEventListener('pointercancel',onDirectPointerCancel)
+      handle.removeEventListener('lostpointercapture',onDirectPointerCancel)
+      if(handle.hasPointerCapture?.(pointerId))handle.releasePointerCapture(pointerId)
+    }catch{}
+    if(sourceNode)sourceNode.classList.remove('wb-drag-source')
+    if(targetEl)targetEl.classList.remove('wb-drop-before','wb-drop-after')
+    directDrag=null;document.body.classList.remove('wb-dragging')
+  }
+  function cleanupDirectMode(){
+    cleanupDirectDrag()
+    if(directKeyHandler){document.removeEventListener('keydown',directKeyHandler,true);directKeyHandler=null}
+    document.querySelectorAll('.wb-drag-handle').forEach(x=>x.remove())
+    document.querySelectorAll('.wb-direct-unit').forEach(x=>x.classList.remove('wb-direct-unit','wb-drag-source','wb-drop-before','wb-drop-after','wb-selected'))
+    const bar=byId('wb-direct-bar');if(bar)bar.remove()
+    document.body.classList.remove('wb-direct-editing','wb-dragging','arranging')
+    armed=null;directDrag=null;setModeTabs('modal')
+    if(editor)editor.hidden=true
+    const app=document.querySelector('.app');if(app)app.inert=false
+    list.replaceChildren()
+  }
+  function directDocumentKeydown(ev){
+    if(mode!=='direct')return
+    if(ev.key!=='Escape')return
+    if(directDrag){
+      const id=directDrag.id
+      cleanupDirectDrag();focusDirectHandle(id)
+      updateDirectMessage(tr('Arrastre cancelado.','Drag cancelled.'))
+      ev.preventDefault();ev.stopImmediatePropagation();return
+    }
+    if(armed){clearArmed();ev.preventDefault();ev.stopImmediatePropagation();return}
+    closeDirect(false);ev.preventDefault();ev.stopImmediatePropagation()
+  }
+  function clearArmed(msg){
+    if(!armed)return
+    const {handle}=armed
+    handle.classList.remove('wb-armed');handle.setAttribute('aria-pressed','false')
+    armed=null
+    if(mode==='direct')updateDirectMessage(msg||tr('Movimiento cancelado.','Move cancelled.'))
+  }
+  function updateDirectMessage(text){
+    const m=byId('wb-direct-msg');if(m)m.textContent=text
+    const legacy=byId('wg-message');if(legacy)legacy.textContent=text
+  }
+  function createDirectBar(){
+    const old=byId('wb-direct-bar');if(old)old.remove()
+    const bar=el('div','wb-direct-bar');bar.id='wb-direct-bar'
+    bar.setAttribute('role','region');bar.setAttribute('aria-label',tr('Edición directa del layout','Direct layout editing'))
+    const info=txt('span',tr('Layout','Layout')+' · '+(layout||'detail'),'wb-direct-info')
+    const msg=txt('span','','wb-direct-msg');msg.id='wb-direct-msg';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite')
+    const help=txt('span',tr('Arrastra desde el asa o enfoca un asa y pulsa Enter/Espacio; usa flechas para mover y Escape para cancelar.','Drag from the handle or focus it and press Enter/Space; use arrows to move and Escape to cancel.'),'sr');help.id='wb-direct-help'
+    const reset=txt('button',tr('Restaurar vista','Reset view'),'link');reset.type='button';reset.id='wb-direct-reset'
+    reset.onclick=()=>{
+      for(const c of catalog)draft.groups[c.key]=group({},[...c.items.keys()])
+      preview('',null);updateDirectMessage(tr('Orden inicial restaurado. Guarda para aplicar.','Default order restored. Save to apply.'))
+    }
+    const cancel=txt('button',tr('Cancelar','Cancel'),'button');cancel.type='button';cancel.id='wb-direct-cancel';cancel.onclick=()=>close(false)
+    const save=txt('button',tr('Guardar','Save'),'button primary');save.type='button';save.id='wb-direct-save';save.onclick=()=>close(true)
+    bar.append(info,msg,help,reset,cancel,save)
+    document.body.append(bar)
+  }
+  function decorateDirect(){
+    for(const c of catalog){
+      for(const [id,item] of c.items){
+        const node=item.node
+        if(!node||node.querySelector(':scope > .wb-drag-handle'))continue
+        node.classList.add('wb-direct-unit')
+        let host=node
+        if(node.matches('button,a,[role="button"]')){
+          const wrap=el('div','wb-unit wb-direct-unit wb-direct-wrap')
+          wrap.dataset.unit=id
+          if(node.dataset.widget)wrap.dataset.widget=node.dataset.widget
+          if(node.classList.contains('wb-wide'))wrap.classList.add('wb-wide')
+          node.classList.remove('wb-unit','wb-direct-unit','wb-wide')
+          node.removeAttribute('data-unit')
+          node.before(wrap);wrap.append(node)
+          item.node=wrap;host=wrap
+        }
+        const h=el('button','wb-drag-handle');h.type='button';h.draggable=false
+        h.dataset.dragId=id;h.dataset.dragGroup=c.key
+        h.setAttribute('aria-label',tr('Mover ','Move ')+item.label)
+        h.setAttribute('aria-describedby','wb-direct-help')
+        h.title=tr('Arrastrar para mover','Drag to move');h.textContent='⠿'
+        h.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()})
+        h.addEventListener('pointerdown',e=>startDirectDrag(e,c.key,id,host))
+        h.addEventListener('keydown',e=>handleDirectKey(e,c.key,id))
+        host.prepend(h)
+      }
+    }
+  }
+  function directItem(key,id){
+    return catalog.find(c=>c.key===key)?.items.get(id)||null
+  }
+  function focusDirectHandle(id){
+    for(const c of catalog){
+      const item=c.items.get(id);if(!item)continue
+      const h=item.node.querySelector(':scope > .wb-drag-handle')
+      if(h&&h.getClientRects().length){h.focus({preventScroll:true});return}
+    }
+  }
+  function findDirectTarget(key,x,y,excludeId){
+    const c=catalog.find(v=>v.key===key);if(!c)return null
+    for(const [id,item] of c.items){
+      if(id===excludeId)continue
+      const n=item.node;if(!n||n.hidden)continue
+      const r=n.getBoundingClientRect();if(r.width<=0||r.height<=0)continue
+      if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return n
+    }
+    return null
+  }
+  function setDirectTarget(node,position){
+    if(!directDrag)return
+    if(directDrag.targetEl===node&&directDrag.position===position)return
+    if(directDrag.targetEl)directDrag.targetEl.classList.remove('wb-drop-before','wb-drop-after')
+    directDrag.targetEl=null;directDrag.targetId=null;directDrag.position=null
+    if(!node)return
+    node.classList.add(position==='after'?'wb-drop-after':'wb-drop-before')
+    directDrag.targetEl=node;directDrag.targetId=node.dataset.unit;directDrag.position=position
+  }
+  function onDirectPointerMove(ev){
+    if(!directDrag||ev.pointerId!==directDrag.pointerId)return
+    ev.preventDefault()
+    const t=findDirectTarget(directDrag.key,ev.clientX,ev.clientY,directDrag.id)
+    if(!t){setDirectTarget(null,null);return}
+    const r=t.getBoundingClientRect()
+    const before=r.height>0?ev.clientY<r.top+r.height/2:true
+    setDirectTarget(t,before?'before':'after')
+  }
+  function onDirectPointerUp(ev){
+    if(!directDrag||ev.pointerId!==directDrag.pointerId)return
+    ev.preventDefault()
+    const {key,id,targetId,position,label}=directDrag
+    const move=targetId&&targetId!==id&&(position==='before'||position==='after')
+    cleanupDirectDrag()
+    if(move)applyMove(id,'move',targetId,{position},key)
+    else{focusDirectHandle(id);updateDirectMessage((label||'')+' · '+tr('sin movimiento','no move'))}
+  }
+  function onDirectPointerCancel(ev){
+    if(!directDrag||(ev.pointerId!=null&&ev.pointerId!==directDrag.pointerId))return
+    const id=directDrag.id
+    cleanupDirectDrag();focusDirectHandle(id);updateDirectMessage(tr('Arrastre cancelado.','Drag cancelled.'))
+  }
+  function startDirectDrag(ev,key,id,node){
+    if(mode!=='direct'||directDrag)return
+    if(ev.pointerType==='mouse'&&ev.button!==0)return
+    ev.preventDefault();ev.stopPropagation()
+    const handle=ev.currentTarget
+    handle.focus({preventScroll:true})
+    try{handle.setPointerCapture(ev.pointerId)}catch{}
+    if(armed)clearArmed()
+    const item=directItem(key,id)
+    directDrag={key,id,pointerId:ev.pointerId,handle,sourceNode:node,label:item?.label||'',targetEl:null,targetId:null,position:null}
+    document.body.classList.add('wb-dragging');node.classList.add('wb-drag-source')
+    handle.addEventListener('pointermove',onDirectPointerMove)
+    handle.addEventListener('pointerup',onDirectPointerUp)
+    handle.addEventListener('pointercancel',onDirectPointerCancel)
+    handle.addEventListener('lostpointercapture',onDirectPointerCancel)
+    updateDirectMessage((item?.label||'')+' · '+tr('arrastrando','dragging'))
+  }
+  function handleDirectKey(ev,key,id){
+    if(mode!=='direct')return
+    const item=directItem(key,id);if(!item)return
+    if(ev.key==='Enter'||ev.key===' '){
+      ev.preventDefault();ev.stopPropagation()
+      const handle=ev.currentTarget
+      if(armed&&armed.id===id){clearArmed();return}
+      if(armed)clearArmed()
+      armed={key,id,handle};handle.classList.add('wb-armed');handle.setAttribute('aria-pressed','true')
+      updateDirectMessage(item.label+' · '+tr('mover: flechas arriba/abajo, Escape cancela','move: up/down arrows, Escape cancels'))
+      return
+    }
+    if(ev.key==='Escape'){
+      if(armed&&armed.id===id){ev.preventDefault();ev.stopPropagation();clearArmed()}
+      return
+    }
+    if((ev.key==='ArrowUp'||ev.key==='ArrowDown')&&armed&&armed.id===id){
+      ev.preventDefault();ev.stopPropagation()
+      applyMove(id,ev.key==='ArrowUp'?'up':'down',null,{},key)
+    }
+  }
+  function applyMove(id,op,target,opts={},groupKey=null){
+    const c=catalog.find(v=>v.key===groupKey)||catalog.find(v=>v.key===selectedGroup)||catalog.find(v=>v.items.has(id))
+    if(!c)return null
     const g=draft.groups[c.key],shown=g.order.filter(k=>c.items.has(k))
-    const i=shown.indexOf(id)
+    const i=shown.indexOf(id);if(i<0)return null
     const source=op
-    if(op==='up'||op==='down'){target=shown[i+(op==='up'?-1:1)];op='move'}
-    draft.groups[c.key]=modify(g,id,op,target)
-    const pos=draft.groups[c.key].order.filter(k=>c.items.has(k)).indexOf(id)+1
-    const key=op==='move'?'position':op
-    paint(id,['up','down'].includes(source)?source:key)
-    byId('wg-message').textContent=c.items.get(id).label+' · '+pos+' / '+shown.length
+    let position=opts.position
+    if(op==='up'||op==='down'){target=shown[i+(op==='up'?-1:1)];op='move';position=undefined}
+    const next=modify(g,id,op,target,position)
+    draft.groups[c.key]=next
+    const after=next.order.filter(k=>c.items.has(k))
+    const pos=after.indexOf(id)+1
+    const label=c.items.get(id)?.label||''
+    const msg=label+' · '+pos+' / '+after.length
+    if(mode==='direct'){
+      preview(c.key,id);focusDirectHandle(id);updateDirectMessage(msg)
+    }else{
+      const action=op==='move'&&position?position:['up','down'].includes(source)?source:'move'
+      paint(id,action);byId('wg-message').textContent=msg
+    }
+    return pos
   }
   function preview(current,id){
     for(const {key,items,grid,kind} of catalog){
       grid.querySelectorAll(':scope > .wb-resume,:scope > .wb-preview,:scope > button:not(.wb-unit)').forEach(e=>e.remove())
       const prefs=draft.groups[key]
+      if(!prefs)continue
       for(const unit of prefs.order){
         if(!items.has(unit))continue
         const {node,label}=items.get(unit)
         grid.append(node)
         node.hidden=prefs.hidden.includes(unit)
         node.classList.toggle('wb-wide',prefs.wide.includes(unit))
-        node.classList.toggle('wb-selected',current===key&&id===unit)
+        node.classList.toggle('wb-selected',!!current&&current===key&&id===unit)
         if(!node.hidden&&kind==='sections'&&prefs.collapsed.includes(unit)){
           grid.append(txt('div','▸ '+label,'wb-resume wb-preview'))
           node.hidden=true
@@ -160,7 +415,7 @@ export function widgetController({preferences,onSave,refresh,speak}){
   }
   function paint(id,action){
     preview(selectedGroup,id)
-    const c=catalog.find(c=>c.key===selectedGroup)
+    const c=catalog.find(c=>c.key===selectedGroup);if(!c)return
     const g=draft.groups[c.key],shown=g.order.filter(k=>c.items.has(k))
     const scroll=list.scrollTop
     const select=byId('wg-select')
@@ -205,11 +460,11 @@ export function widgetController({preferences,onSave,refresh,speak}){
     list.scrollTop=scroll
     if(id){
       const row=list.querySelector('[data-item="'+id+'"]')
-      row.classList.add('wb-flash')
-      const selected=row.querySelector('[data-cmd="'+action+'"]')
-      const next=selected?.disabled?row.querySelector('[data-cmd="'+(action==='up'?'down':'up')+'"]'):selected
+      row?.classList.add('wb-flash')
+      const selected=row?.querySelector('[data-cmd="'+action+'"]')
+      const next=selected?.disabled?row?.querySelector('[data-cmd="'+(action==='up'?'down':'up')+'"]'):selected
       next?.focus({preventScroll:true})
-      row.scrollIntoView({block:'nearest'})
+      row?.scrollIntoView({block:'nearest'})
     }
     byId('wg-title').textContent=tr('Organizar esta vista','Arrange this view')
     byId('wg-hint').textContent=tr('Mueve con el asa, las flechas o el número de posición. El orden se comparte entre vistas del mismo tipo.','Use the handle, arrows or position number. Views of the same type share this order.')
@@ -217,6 +472,13 @@ export function widgetController({preferences,onSave,refresh,speak}){
     byId('wg-cancel').textContent=tr('Cancelar','Cancel')
     byId('wg-reset').textContent=tr('Restaurar vista','Reset view')
     select.setAttribute('aria-label',tr('Grupo de elementos','Widget group'))
+  }
+  const top=editor?.querySelector('.wg-top'),select=byId('wg-select')
+  if(top&&select&&!top.querySelector('.wg-tabs')){
+    const tabs=el('div','wg-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',tr('Modo de organización','Organization mode'))
+    dialogTab=txt('button',tr('En el diálogo','In dialog'),'wg-tab active');dialogTab.type='button';dialogTab.setAttribute('role','tab');dialogTab.setAttribute('aria-selected','true');dialogTab.onclick=e=>{e.preventDefault();e.stopPropagation()}
+    pageTab=txt('button',tr('En la página','On page'),'wg-tab');pageTab.type='button';pageTab.setAttribute('role','tab');pageTab.setAttribute('aria-selected','false');pageTab.onclick=e=>{e.preventDefault();e.stopPropagation();enterDirect()}
+    tabs.append(dialogTab,pageTab);top.insertBefore(tabs,select)
   }
   byId('wg-select').onchange=e=>{selectedGroup=e.target.value;list.scrollTop=0;paint()}
   byId('wg-save').onclick=()=>close(true)
@@ -226,5 +488,5 @@ export function widgetController({preferences,onSave,refresh,speak}){
     paint();byId('wg-message').textContent=tr('Orden inicial restaurado. Guarda para aplicar.','Default order restored. Save to apply.')
   }
   trigger.onclick=()=>open()
-  return {mount,editing:()=>!!draft,cancel:()=>draft&&close(),clear:()=>{draft=original=origin=drag=null;catalog=[];list.replaceChildren();editor.hidden=true}}
+  return {mount,editing:()=>!!draft,directEditing:()=>mode==='direct',cancel:()=>draft&&close(),clear:()=>{if(mode==='direct')cleanupDirectMode();else{if(editor)editor.hidden=true;document.body.classList.remove('arranging');const app=document.querySelector('.app');if(app)app.inert=false}mode='';draft=original=origin=drag=null;catalog=[];list.replaceChildren()}}
 }

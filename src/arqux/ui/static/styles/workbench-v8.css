@@ -166,3 +166,13 @@ body.focus .top .mobilemenu{display:none}
 .wb-jumps .button{justify-content:center;min-height:42px}
 .wb-activity .projectbar span:first-child{overflow-wrap:anywhere}
 @media(max-width:495px){.projectbar{grid-template-columns:minmax(112px,43%) minmax(32px,1fr) auto}.app .viewbar button{padding-inline:10px}}
+/* Ergonomics: facts are definition rows, not auto-fit metric cells; provenance stacks label above value. */
+.app .facts.wb-grid{display:grid;grid-template-columns:1fr;gap:0}
+.app .facts .fact{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.app .facts .fact:last-child{border-bottom:0}
+.app .facts .fact>span{color:var(--muted);flex:0 0 auto;max-width:48%}
+.app .facts .fact>b{text-align:right;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.app [data-widget="provenance"] .facts .fact{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px 0}
+.app [data-widget="provenance"] .facts .fact>span{font-size:12px;font-weight:600;max-width:100%}
+.app [data-widget="provenance"] .facts .fact>b{font-size:14px;font-weight:600;text-align:left;color:var(--ink)}
+@media(max-width:495px){.app .facts .fact{flex-direction:column;align-items:flex-start;gap:2px}.app .facts .fact>span{max-width:100%}.app .facts .fact>b{text-align:left}}

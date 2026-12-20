@@ -10,11 +10,15 @@ export function group(g={}, offered=[]){
   const part=k=>ids(g?.[k]).filter(i=>order.includes(i))
   return {order,hidden:part('hidden'),wide:part('wide'),collapsed:part('collapsed')}
 }
-export function modify(g,id,action,to){
+export function modify(g,id,action,to,position){
   const x=group(g), i=x.order.indexOf(id)
   if(i<0)throw new RangeError('widget')
   if(['hidden','collapsed','wide'].includes(action)){
     x[action]=x[action].includes(id)?x[action].filter(k=>k!==id):[...x[action],id]
+  }else if(action==='move'&&(position==='before'||position==='after')){
+    const rest=x.order.filter(k=>k!==id)
+    const t=rest.indexOf(to)
+    if(t>=0){rest.splice(position==='after'?t+1:t,0,id);x.order=rest}
   }else{
     const j=action==='up'?i-1:action==='down'?i+1:action==='move'?x.order.indexOf(to):-1
     if(j>=0&&j<x.order.length)x.order.splice(j,0,...x.order.splice(i,1))

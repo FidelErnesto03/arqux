@@ -204,7 +204,7 @@ export function detail(id) {
   if (v === 'graph') return out + graph(id);
   if (v === 'source') {
     return out
-      + section('Procedencia', `<div class="detailbox"><p>${d.synthetic ? 'Datos generados para probar volumen. No provienen de los handlers.' : 'Información transcrita del snapshot documental, no consultada en vivo.'}</p><div class="source">${esc(d.source || 'No suministrada')}</div><p class="small muted">Fecha del snapshot: ${dateLabel}. Timestamp individual: no suministrado.</p></div>`)
+      + section('Procedencia', `<div class="detailbox"><p>${d.synthetic ? 'Datos generados para probar volumen. No provienen de los handlers.' : 'Información transcrita del snapshot documental, no consultada en vivo.'}</p><pre class="source">${esc(d.source || 'No suministrada')}</pre><p class="small muted">Fecha del snapshot: ${dateLabel}. Timestamp individual: no suministrado.</p></div>`)
       + section('Relaciones disponibles', unique2([...parents(id), ...(d.links || [])]).map((x) => item(x)).join('') || '<p class="empty">Sin relaciones documentadas.</p>');
   }
   if (id === 'arq') {

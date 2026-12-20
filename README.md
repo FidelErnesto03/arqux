@@ -208,6 +208,10 @@ arqux ui --print-only    # imprime la URL sin abrir
 El portal se levanta con el primer stdio del workspace, **sobrevive** si queda
 otro cliente activo y se apaga 15 s después del último.
 
+### Organización directa de widgets por layout
+
+En el Workbench, **Personalizar → En la página** activa la edición directa del layout activo. Cada sección y grupo anidado expone un asa de 44px; se puede arrastrar con ratón o táctil (Pointer Events) o mover con teclado (`Enter`/`Espacio`, flechas y `Escape`) dentro del mismo grupo. La edición es un borrador: **Guardar** persiste en `prefs.workbench.groups` vía `portal-state` con ETag, **Cancelar** descarta y **Restaurar vista** vuelve al orden por defecto. El orden se guarda por layout (`layoutName`, por ejemplo `home-overview`), los IDs posicionales heredados se migran a IDs estables y ningún refresco en vivo reconstruye el layout mientras hay una edición abierta.
+
 <details>
 <summary><b>Ciclo de vida y variables (detalle)</b></summary>
 

@@ -110,10 +110,10 @@ export function renderSessionsPanel(stats, opts = {}) {
   const partial = opts.failed ? `<div class="notice neutral">${uiText("Agregado parcial:")} ${opts.failed} proyecto${opts.failed === 1 ? '' : 's'} ${uiText("con timelog no se pudo leer.")}</div>` : '';
   const openNote = stats.openCount ? `${stats.openCount} abierta${stats.openCount === 1 ? '' : 's'} ${uiText("· ventanas no productivas")}` : uiText("sin sesiones abiertas");
   const head = `<div class="sessionref">
-    <div class="sref"><b>${stats.count}</b><span>${uiText("sesiones ·")} ${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas</span></div>
-    <div class="sref"><b>${formatDuration(stats.closedSeconds)}</b><span>${uiText("tiempo cerrado")}</span></div>
-    <div class="sref"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>${uiText("mediana por sesión")}</span></div>
-    <div class="sref"><b>${stats.last ? shortDate(stats.last) : '—'}</b><span>${uiText("última sesión")}</span></div>
+    <div class="sref" data-widget="sessions-count"><b>${stats.count}</b><span>${uiText("sesiones ·")} ${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas</span></div>
+    <div class="sref" data-widget="sessions-closed-time"><b>${formatDuration(stats.closedSeconds)}</b><span>${uiText("tiempo cerrado")}</span></div>
+    <div class="sref" data-widget="sessions-median"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>${uiText("mediana por sesión")}</span></div>
+    <div class="sref" data-widget="sessions-last"><b>${stats.last ? shortDate(stats.last) : '—'}</b><span>${uiText("última sesión")}</span></div>
   </div>`;
   const dist = stats.closedForBuckets ? `<div class="sessiondist"><div class="sbar" role="img" aria-label="${uiText("Distribución de")} ${stats.closedForBuckets} sesiones cerradas por duración">${bar}</div><div class="slegend">${legend}</div></div>` : '';
   const thProject = level === 'workspace' ? `<th>${uiText("Proyecto")}</th>` : '';
