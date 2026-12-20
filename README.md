@@ -11,6 +11,8 @@
 
 # ⬡ ArqUX
 
+<!-- mcp-name: io.github.fidelernesto03/arqux -->
+
 **Gobierno de proyectos con agentes de IA.**
 
 Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
@@ -43,13 +45,17 @@ pip install arqux
 arqux --version            # → arqux 1.0.0.post3
 ```
 
-**Pruébalo:** [el caso ilustrativo](https://arqux.ai/es/caso/) — un ejercicio
-de relevo entre dos sesiones, reproducible sin cuentas ni modelos de pago.
+**Evalúalo:** [ejecuta una prueba de relevo](examples/handoff-evaluation/README.md#español)
+con la CLI y un proyecto temporal, sin cuentas ni modelos de pago. El
+[caso ilustrativo de pedidos](https://arqux.ai/es/caso/) explica la decisión
+que se conserva entre sesiones. Para citar resultados, usa el
+[registro del proyecto](CITATION.cff) y el tag o commit evaluado.
 **Actualizas desde 0.9.x:** [guía de actualización](./docs/es/guias/actualizar-a-1-0.md).
 **Actualizas desde 1.0.0:** `pip install -U arqux`.
 
-**Límite honesto:** el portal de consulta es local y de solo lectura
-(loopback) — no es un servicio multi-usuario.
+**Alcance:** el portal funciona en loopback y prioriza la consulta y revisión.
+Algunas operaciones administrativas tienen rutas gobernadas según el build.
+La edición Personal está diseñada para un operador.
 
 ## El problema
 

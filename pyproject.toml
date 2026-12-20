@@ -13,7 +13,7 @@ authors = [
     { name = "arqux Maintainers" }
 ]
 requires-python = ">=3.10"
-keywords = ["ai-agents", "governance", "mcp", "agent-orchestration", "cortex", "llm"]
+keywords = ["ai-agents", "project-governance", "mcp", "local-first", "session-handoff", "evidence"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -88,6 +88,8 @@ arqux = "arqux.cli:main"
 
 [project.urls]
 Homepage = "https://arqux.ai/"
+Documentation = "https://arqux.ai/reference/"
+Changelog = "https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md"
 Repository = "https://github.com/FidelErnesto03/arqux"
 Issues = "https://github.com/FidelErnesto03/arqux/issues"
 

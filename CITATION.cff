@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use ArqUX, cite the exact release or commit you evaluated."
+type: software
+title: ArqUX
+authors:
+  - name: ArqUX Maintainers
+abstract: "Open-source framework for governing projects with AI agents. Scope, decisions, handoffs and reviewable evidence live in a local workspace."
+license: Apache-2.0
+repository-code: https://github.com/FidelErnesto03/arqux
+url: https://arqux.ai/
+keywords:
+  - AI agents
+  - project governance
+  - session handoff
+  - local-first
+  - evidence

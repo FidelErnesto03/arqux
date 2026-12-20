@@ -150,6 +150,7 @@ Codex, OpenCode, Gemini CLI, z.ai, Qwen, Devin: they share no runtime or model �
 
 | If you came to… | Start at |
 |---|---|
+| Evaluate a governed handoff | [Run the version-pinned CLI exercise](../../../examples/handoff-evaluation/README.md#english) · [Cite the tested release](../../../CITATION.cff) |
 | See the product | [arqux.ai](https://arqux.ai/) · [Walkthrough](https://arqux.ai/walkthrough/) · [Reference](https://arqux.ai/reference/) |
 | Evaluate the product | [`../README.md`](../README.md) — English documentation portal (canonical ES: [`../../es/README.md`](../../es/README.md)) |
 | Learn by doing | [`../tutorial/inicio-rapido.md`](../tutorial/inicio-rapido.md) |
