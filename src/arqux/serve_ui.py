@@ -422,6 +422,10 @@ class ClientLease:
 
     def stop(self) -> None:
         self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=max(1.0, self.heartbeat * 2))
+            self._thread = None
         with contextlib.suppress(OSError):
             self.path.unlink(missing_ok=True)
 

@@ -71,6 +71,7 @@ def test_client_lease_registers_heartbeat_and_unregisters(tmp_path):
         assert json.loads(second)["hb"] >= json.loads(first)["hb"]
     finally:
         lease.stop()
+    time.sleep(0.07)
     assert serve_ui.live_clients(ws) == []
 
 

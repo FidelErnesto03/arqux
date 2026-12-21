@@ -31,6 +31,12 @@ All notable changes to ArqUX are documented here.
 
 ### Fixed
 
+- **Lease de cliente UI (Windows)**: `ClientLease.stop()` espera al hilo de
+  heartbeat antes de borrar el JSON de registro, eliminando la carrera que
+  dejaba un cliente vivo tras cerrar el portal; test de regresión reforzado.
+- **Workflow de release**: el preflight espera hasta 15 min a que `ci.yml`
+  complete para el SHA del tag en vez de abortar si está `in_progress`; el
+  GitHub Release de `1.0.1` usa `RELEASE-NOTES-1.0.1.md`.
 - **Writer de sesiones sin placeholders (BLP-008)**: `session.close` y
   `session_identity.open_session` rechazan tokens `<...>` sin escapar con
   `SES_PLACEHOLDER_UNRESOLVED`, aceptan literales escapados `&lt;...&gt;`; I002

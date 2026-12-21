@@ -22,20 +22,39 @@ jobs:
         run: |
           set -euo pipefail
           SHA="${{ github.sha }}"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=5" > /tmp/ci-runs.json
-          python3 - "$SHA" <<'PYEOF'
+          for attempt in $(seq 1 90); do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=5" > /tmp/ci-runs.json
+            RESULT=$(python3 - "$SHA" <<'PYEOF'
           import json
           import sys
           runs = [r for r in json.load(open("/tmp/ci-runs.json"))["workflow_runs"]
                   if r["head_sha"] == sys.argv[1]]
           if not runs:
-              sys.exit(f"no ci.yml run found for {sys.argv[1]} — push the commit to a CI-covered branch first")
+              print("waiting|no ci.yml run yet")
+              raise SystemExit(0)
           latest = runs[0]
-          print(f"ci.yml run {latest['id']} status={latest['status']} conclusion={latest['conclusion']}")
-          if latest["status"] != "completed" or latest["conclusion"] != "success":
-              sys.exit(f"ci.yml on the tagged SHA is {latest['conclusion'] or latest['status']} — release aborted")
-          print("CI matrix green on tagged SHA")
+          print(f"run {latest['id']} status={latest['status']} conclusion={latest['conclusion']}", file=sys.stderr)
+          if latest["status"] != "completed":
+              print(f"waiting|{latest['status']}")
+          elif latest["conclusion"] == "success":
+              print("green|CI matrix green on tagged SHA")
+          else:
+              print(f"failed|ci.yml on the tagged SHA is {latest['conclusion']} — release aborted")
           PYEOF
+          )
+            STATE="${RESULT%%|*}"
+            DETAIL="${RESULT#*|}"
+            echo "attempt ${attempt}/90: ${STATE} — ${DETAIL}"
+            if [ "$STATE" = "green" ]; then
+              exit 0
+            fi
+            if [ "$STATE" = "failed" ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "ci.yml did not complete for ${SHA} within 15 minutes — release aborted" >&2
+          exit 1
 
   build-and-publish:
     name: Build and publish to PyPI
@@ -183,7 +202,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          body_path: RELEASE-NOTES-1.0.0.md
+          body_path: RELEASE-NOTES-1.0.1.md
           generate_release_notes: true
           files: |
             release-assets/SHA256SUMS.txt
