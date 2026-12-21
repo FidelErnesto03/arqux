@@ -3,7 +3,7 @@
 ## 1.0.0 — Primera versión estable (tren ArqUX V1.0.0)
 
 Consolidación del tren 0.x como primera versión estable, alineada con la
-salida de ArqUX 1.0.0 (CYCLE-21, BLP-010 — adenda del Arquitecto).
+salida de ArqUX 1.0.1 (CYCLE-21, BLP-010 — adenda del Arquitecto).
 
 - **Cobertura**: preview HCORTEX en vivo, diagnósticos en tiempo real,
   hash C14N visible, edición bidireccional segura con gate

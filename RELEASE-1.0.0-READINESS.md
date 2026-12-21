@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-14
 ---
 
@@ -86,5 +86,5 @@ No declarado. El Arquitecto conserva la decisión final de release.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · UI v0.8.0 · Edición personal · <a href="https://arqux.ai/">arqux.ai</a> · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

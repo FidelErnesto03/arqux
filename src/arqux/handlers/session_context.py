@@ -304,8 +304,8 @@ def _write_context_state(
     # ACTIVE_CONTEXT as WRK:current — context.cortex is retired. The
     # per-execution file above remains the multi-execution record.
     try:
-        from ..core.state._crud import crud_section_id_for_title
-        from ..state import _now_iso, crud_add, crud_read, crud_update
+        from ..core.state._crud import crud_replace_attrs, crud_section_id_for_title
+        from ..state import _now_iso, crud_add, crud_read
         meta_brain = ws_root / META_BRAIN_CORTEX
         if meta_brain.exists():
             ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
@@ -315,7 +315,7 @@ def _write_context_state(
                 "project_root": str(project_root), "updated": _now_iso(),
             }
             if crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries"):
-                crud_update(str(meta_brain), f"{ac}/WRK:current", set_=wrk_attrs, force=True)
+                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:current", wrk_attrs, force=True)
             else:
                 crud_add(str(meta_brain), ac, "WRK", "current", wrk_attrs,
                          create_section=True, force=True)

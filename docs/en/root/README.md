@@ -15,9 +15,9 @@ Your agents change. Your projects evolve. Your judgment remains.
 
 ArqUX is an open-source framework for governing your projects with AI agents. Set limits, preserve decisions and review the evidence.
 
-[![Version](https://img.shields.io/badge/version-1.0.0.post3-167A55?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
-[![UI](https://img.shields.io/badge/UI-v0.7-2E9C8B?style=flat-square&labelColor=050807)](../../../src/arqux/ui/static/UI-VERSION.json)
-[![Status](https://img.shields.io/badge/status-1.0.0.post3-2EC98D?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.1-167A55?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
+[![UI](https://img.shields.io/badge/UI-v0.8.0-2E9C8B?style=flat-square&labelColor=050807)](../../../src/arqux/ui/static/UI-VERSION.json)
+[![Status](https://img.shields.io/badge/status-1.0.1-2EC98D?style=flat-square&labelColor=050807)](../../../CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2EC98D?style=flat-square\&labelColor=050807)](../../../LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-governance%20layer-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux)
@@ -136,7 +136,7 @@ opencode --instructions "$(cat ../AGENTS.md)"
 ## Local portal
 
 `arqux ui` opens a local read/review surface over the same handler registry the MCP
-exposes. UI v0.7 ships in the package and is served by default; `ARQUX_UI_STATIC`
+exposes. UI v0.8.0 ships in the package and is served by default; `ARQUX_UI_STATIC`
 is only an override for a different build.
 
 ## Supported agents
@@ -178,5 +178,5 @@ Your data stays on your ground.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0.post3 · UI v0.7 · PyPI 1.0.0 line · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · UI v0.8.0 · PyPI 1.0.0 line · Personal edition · <a href="https://arqux.ai/">arqux.ai</a> · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

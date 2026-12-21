@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler → GDE guide map
@@ -165,7 +165,13 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `workspace.lessons` | FULL | lecciones |
 | `workspace.status` | NANO | leer_evidencia, pares_handlers |
 
+## `workspace.lessons` and `context.detect` latency budget
+
+`workspace.lessons(project=..., limit=..., offset=...)` is read-only: it returns total `count` (before pagination), `returned`, `entries`, and per-lesson metadata (`name`, `source="workspace"`, `source_project`, `type`, `date`, `status`, `scope`, `lesson`, `topic`, `cause`, `prevention`). It reads meta-brain `LNG` entries with a legacy bullet fallback; `project` filters by `source_project` case-insensitively.
+
+`context.detect` keeps its contract (`found`, `kind`, `path`, `start`). The wrapper caches context fields with file-signature invalidation (meta-brain/context files); local budget: warm p95 ≤ 500 ms and cold start ≤ 2 s.
+
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-14
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-12-14
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guía · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Guía · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Actualizar un workspace de 0.9.0 a 1.0.0
 
-ArqUX 1.0.0 endurece la lectura de archivos `.cortex`: cada archivo declara su dialecto en la primera línea (`$0:format`). Los workspaces creados por 0.9.0 contienen archivos escritos **antes** de esa regla, así que tras `pip install -U arqux` las lecturas responden con un error **accionable** — nunca una traza:
+ArqUX 1.0.1 endurece la lectura de archivos `.cortex`: cada archivo declara su dialecto en la primera línea (`$0:format`). Los workspaces creados por 0.9.0 contienen archivos escritos **antes** de esa regla, así que tras `pip install -U arqux` las lecturas responden con un error **accionable** — nunca una traza:
 
 ```text
 OUT-ERROR code=PARSE_ERROR kind=format_old \
@@ -112,5 +112,5 @@ arqux restore --from <backup>.tar.gz --path /ruta/al/workspace
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-12-14 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-12-14 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

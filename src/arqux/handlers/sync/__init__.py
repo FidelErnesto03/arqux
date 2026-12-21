@@ -146,6 +146,7 @@ def reconcile_handler(
                 project=str(project_root),
                 metrics=metrics,
                 meta_synced=result.get("meta_synced", False),
+                wrk_coherence=result.get("wrk_coherence"),
             )
         else:
             return CortexOUT.error(

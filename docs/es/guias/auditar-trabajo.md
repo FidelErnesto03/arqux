@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guía · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Guía · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Auditar el trabajo de un agente
@@ -65,6 +65,7 @@ OK: .arqux/brain.cortex integrity verified
 
 - Exit `0` = integridad verificada; exit `1` = alteración o cabecera ausente.
 - Los archivos `.cortex` escritos con cadena de integridad llevan `# $INTEGRITY: sha256:<hash>` en la primera línea — el verify rehashea el contenido y compara.
+- Para fingerprint de gobernanza sin `sha256sum`/`ls` nativos, usar MCP `governance.integrity.check(include_hashes=true, paths=["brain.cortex"])`: devuelve `sha256` actual/registrado, `size`, `revision` y `state` en sólo lectura. `baseline=true` no se combina con `include_hashes`.
 
 **Demostración real de la protección** (archivo con `$INTEGRITY`, un byte alterado):
 
@@ -127,5 +128,5 @@ En rutina (~2 min): los tres comandos + vistazo al checklist. La primera vez cue
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

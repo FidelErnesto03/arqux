@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Product artifact formats
 
 *English translation — canonical source: `docs/es/referencia/formatos.md`*
 
-Specification of the `.cortex` artifacts ArqUX 1.0.0 produces as output: cycle seal, evidence bundle, policy journal, signed document and HCORTEX report. Each format declares its producer, captured real structure, privacy policy and executable verification. The base CORTEX dialect (sigils, sections, types) belongs to `docs/en/especificacion/formato.md` — this document covers the concrete instances.
+Specification of the `.cortex` artifacts ArqUX 1.0.1 produces as output: cycle seal, evidence bundle, policy journal, signed document and HCORTEX report. Each format declares its producer, captured real structure, privacy policy and executable verification. The base CORTEX dialect (sigils, sections, types) belongs to `docs/en/especificacion/formato.md` — this document covers the concrete instances.
 
 ## Summary
 
@@ -174,9 +174,18 @@ ARQX:arqx_contract{...}
 
 **Privacy**: mirrors the cycle's content — the project's same publication rules apply.
 
+## WRK state by level
+
+`WRK:current` has two distinct contracts and must not be mixed:
+
+- **Project brain (`brain.cortex`)**: event state written by `sync_brain` (`name`, `phase`, `current`, `blocked`, `event`, `ses`, `blp`, `updated`).
+- **Workspace pointer (`meta-brain.cortex` ACTIVE_CONTEXT)**: complete pointer with `name:"workspace"`, `agent`, `project`, `scope`, `blp`, `ses`, `project_root`, `updated`. Changing context replaces the full value (stale keys from another project are never merged).
+
+`sync.reconcile` includes `wrk_coherence` as a read-only comparison of project/session/blp across both levels; `wake` projects only the canonical workspace pointer and the project FCS/OBJ anchors.
+
 ## What this specification does not cover
 
-Internal governance formats (brain, timelogs, blueprints, handoffs) belong to the canon in `docs/en/especificacion/`. Versions: this specification describes ArqUX 1.0.0 — an artifact from a different version may vary; the `ARQX:artifact` and `EVD:bundle` fields declare their own context.
+Internal governance formats (brain, timelogs, blueprints, handoffs) belong to the canon in `docs/en/especificacion/`. Versions: this specification describes ArqUX 1.0.1 — an artifact from a different version may vary; the `ARQX:artifact` and `EVD:bundle` fields declare their own context.
 
 ## References
 
@@ -186,5 +195,5 @@ Internal governance formats (brain, timelogs, blueprints, handoffs) belong to th
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

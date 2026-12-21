@@ -146,6 +146,12 @@ def portal_state(path: Path, body: bytes | None = None, match: str | None = None
             return 413, {"error": "state-size"}, tag
         try:
             new = json.loads(body.decode("utf-8"))
+            if isinstance(new, dict) and set(new) - _TOP:
+                return 400, {"error": "unknown state keys"}, tag
+            if isinstance(new, dict):
+                version = new.get("schema_version", 1)
+                if type(version) is not int or version != 1:
+                    return 400, {"error": "unsupported schema_version"}, tag
             if not _validate(new):
                 raise ValueError
             new["schema_version"] = 1

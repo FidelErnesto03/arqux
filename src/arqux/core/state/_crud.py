@@ -474,6 +474,48 @@ def _roundtrip_loss_count(text: str) -> int | None:
 #: ``<workspace-root>`` ...). Family I reports them aggregated, never per
 #: entry — the W001 signal-noise lesson applies to info codes too.
 _INFO_PLACEHOLDER_RE = re.compile(r"<[a-zA-Z][a-zA-Z0-9_-]*>")
+# BLP-008: known template tokens remain I002 even inside free-text fields;
+# arbitrary `<token>` in prose (e.g. runs/<run-id>/) is not structural noise.
+_KNOWN_TEMPLATE_PLACEHOLDERS = frozenset({
+    "timestamp", "workspace-root", "project", "project-name", "agent",
+    "agent-id", "date", "cycle", "blp", "task", "summary", "scope", "name",
+    "email", "url",
+})
+_FREE_TEXT_FIELDS = frozenset({
+    "summary", "output", "outcome", "input", "lesson", "content", "current",
+    "what", "description", "detail", "evidence", "cause", "prevention", "note",
+    "message",
+})
+
+
+def _text_has_placeholder(value: object, *, free_text: bool) -> bool:
+    text = str(value or "")
+    if not text:
+        return False
+    if _INFO_PLACEHOLDER_RE.fullmatch(text.strip()):
+        return True
+    for match in _INFO_PLACEHOLDER_RE.finditer(text):
+        token = match.group(0)[1:-1].lower()
+        if not free_text or token in _KNOWN_TEMPLATE_PLACEHOLDERS:
+            return True
+    return False
+
+
+def _entry_has_placeholder(value: object) -> bool:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            free_text = str(key).casefold() in _FREE_TEXT_FIELDS
+            values = item if isinstance(item, (list, tuple)) else [item]
+            for nested in values:
+                if isinstance(nested, dict):
+                    if _entry_has_placeholder(nested):
+                        return True
+                elif _text_has_placeholder(nested, free_text=free_text):
+                    return True
+        return False
+    if isinstance(value, (list, tuple)):
+        return any(_entry_has_placeholder(item) for item in value)
+    return _text_has_placeholder(value, free_text=False)
 
 
 def _info_diagnostics(doc: object) -> list[str]:
@@ -512,13 +554,7 @@ def _info_diagnostics(doc: object) -> list[str]:
             empty_sections.append(section_id)
         for entry in entries:
             value = getattr(entry, "value", "")
-            if isinstance(value, dict):
-                haystack = " ".join(str(v) for v in value.values())
-            elif isinstance(value, (list, tuple)):
-                haystack = " ".join(str(v) for v in value)
-            else:
-                haystack = str(value or "")
-            if _INFO_PLACEHOLDER_RE.search(haystack):
+            if _entry_has_placeholder(value):
                 sigil = getattr(entry, "sigil", "?")
                 name = getattr(entry, "name", "?")
                 placeholder_names.append(f"{sigil}:{name}")
@@ -1005,6 +1041,42 @@ def crud_update(
         return doc
 
     return _read_and_mutate(p, _update, force=force, dry_run=dry_run)
+
+
+def crud_replace_attrs(
+    path: str | Path,
+    selector: str,
+    value: dict,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Replace an attrs entry's full value in one locked read-modify-write.
+
+    BLP-009: ``crud_update`` merges ``set_`` (correct for incremental
+    updates); a workspace pointer that changes project must drop stale keys.
+    This helper deletes and re-adds the matched entry inside the same
+    document mutation and atomic write.
+    """
+    p = Path(path)
+    if not isinstance(value, dict):
+        raise ValueError(f"value must be dict, got {type(value).__name__}")
+    delta = ", ".join(f"{k}:{v}" for k, v in value.items())
+    blocked = _policy_gate(p, "cortex.entry.update", delta, force=force)
+    if blocked is not None:
+        return blocked
+
+    def _replace(doc):
+        resolved = _resolve_legacy_selector(doc, selector, allow_deprecated=force)
+        m = re.match(r"^(\$\d+)/([A-Za-z][A-Za-z0-9]*):([A-Za-z0-9_]+)$", resolved)
+        if not m:
+            raise ValueError(f"cannot replace attrs entry: {selector!r}")
+        section, sigil, name = m.groups()
+        _ax_delete_entry(doc, resolved, allow_deprecated=force)
+        _ax_add_entry(doc, section, sigil, name, dict(value), create_section=False)
+        return doc
+
+    return _read_and_mutate(p, _replace, force=force, dry_run=dry_run)
 
 
 def crud_delete(

@@ -191,6 +191,8 @@ const en=Object.freeze({
   "Intervención y diagnóstico": "Intervention and diagnosis",
   "Tu atención": "Needs attention",
   "Ordena por categoría: solicitudes de decisión explícitas, bloqueos reportados y confianza de datos. Cada fila muestra entidad, proyecto, causa u origen disponible; ocultar es local y no muta governance.": "Review requests, blockers and data quality. Hiding a row changes only your view.",
+  "Blueprints en progreso": "Blueprints in progress",
+  "Trabajo reportado en curso": "Reported work in progress",
   "Blueprints bloqueados reportados": "Reported blocked blueprints",
   "Señales de consistencia": "Consistency signals",
   "No equivalen a decisiones humanas": "Separate from human decisions",

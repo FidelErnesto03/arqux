@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-14
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-12-14
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Guide · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Upgrading a workspace from 0.9.0 to 1.0.0
 
 *English translation — canonical source: `docs/es/guias/actualizar-a-1-0.md`*
 
-ArqUX 1.0.0 hardens `.cortex` file reads: every file declares its dialect on the first line (`$0:format`). Workspaces created by 0.9.0 hold files written **before** that rule, so after `pip install -U arqux` reads answer with an **actionable** error — never a traceback:
+ArqUX 1.0.1 hardens `.cortex` file reads: every file declares its dialect on the first line (`$0:format`). Workspaces created by 0.9.0 hold files written **before** that rule, so after `pip install -U arqux` reads answer with an **actionable** error — never a traceback:
 
 ```text
 OUT-ERROR code=PARSE_ERROR kind=format_old \
@@ -114,5 +114,5 @@ arqux restore --from <backup>.tar.gz --path /path/to/workspace
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-12-14 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-12-14 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

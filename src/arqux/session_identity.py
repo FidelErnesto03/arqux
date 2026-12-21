@@ -200,6 +200,18 @@ def open_session(
     """
     path = brain_path(project_root)
 
+    from .handlers.session_ses import find_unresolved_placeholders
+
+    placeholders = find_unresolved_placeholders({
+        "agent": agent,
+        "project": project,
+        "execution": execution,
+        "scope": scope,
+        "blp": blp,
+    })
+    if placeholders:
+        raise ValueError("SES_PLACEHOLDER_UNRESOLVED")
+
     if intent == "resumed":
         if not session_ref:
             raise ValueError("SESSION_SELECTION_REQUIRED")

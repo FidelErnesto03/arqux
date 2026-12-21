@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX permissions model
@@ -228,7 +228,7 @@ Those governing authorization (defined in `constants.py` / `permissions.py`):
 
 | Variable | Effect |
 |---|---|
-| `ARQUX_AGENT_ID` | Transport identity (fallback; session context wins) |
+| `ARQUX_AGENT_ID` | Transport identity; if absent/unresolved, verified session/workspace context (project-scoped) can resolve the actor and record `identity_source` |
 | `ARQUX_AGENT_ROLE` | Agent role: `GOVERNOR`/`EXECUTOR`/`AUDITOR` (default `EXECUTOR`; `workspace.init` promotes the first actor to governor, `project.init` requires an explicit governor) |
 | `ARQUX_AGENT_SECRET` | Agent HMAC secret |
 | `ARQUX_AGENT_SIGNATURE` / `ARQUX_AGENT_TIMESTAMP` | Precomputed HMAC signature + timestamp |
@@ -262,5 +262,5 @@ The script imports `arqux.handlers.REGISTRY` and the sets from `arqux.permission
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

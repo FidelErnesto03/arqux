@@ -1,4 +1,4 @@
-"""Static contract for the bundled Workspace UI v0.7.
+"""Static contract for the bundled Workspace UI v0.8.
 
 The UI is plain ES modules served from ``arqux/ui/static``; these checks keep
 the version and the data-truth labels aligned with the framework contract.
@@ -15,8 +15,8 @@ UI = ROOT / "src" / "arqux" / "ui"
 
 def test_bundled_ui_is_v07() -> None:
     metadata = json.loads((UI / "static" / "UI-VERSION.json").read_text(encoding="utf-8"))
-    assert metadata["framework_version"] == "1.0.0.post3"
-    assert metadata["ui_version"] == "0.7"
+    assert metadata["framework_version"] == "1.0.1"
+    assert metadata["ui_version"] == "0.8.0"
     assert (UI / "static" / "index.html").is_file()
     shell = (UI / "static" / "index.html").read_text(encoding="utf-8")
     assert "connect-src 'self'" in shell
@@ -38,7 +38,7 @@ def test_bundled_ui_is_v07() -> None:
     assert "@font-face{font-family:\"IBM Plex Sans\"" in css
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
     assert "function renderSoft()" in app
-    assert "arqux:{label:'ArqUX — identidad del producto'" in app
+    assert 'arqux:{get label(){return uiText("ArqUX — identidad del producto")},pal:ARQUX_PAL}' in app
     assert "const PREFS_DEF={palette:'arqux'" in app
     for token in (
         "green600:'#167A55'",

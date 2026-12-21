@@ -172,8 +172,8 @@ def _publish_workspace_pointer(
     """
     try:
         from ..constants import META_BRAIN_CORTEX
-        from ..core.state._crud import crud_section_id_for_title
-        from ..state import _now_iso, crud_add, crud_read, crud_update
+        from ..core.state._crud import crud_replace_attrs, crud_section_id_for_title
+        from ..state import _now_iso, crud_add, crud_read
         meta_brain = ws_root / META_BRAIN_CORTEX
         if meta_brain.exists():
             ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
@@ -187,7 +187,7 @@ def _publish_workspace_pointer(
                 "updated": _now_iso(),
             }
             if crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries"):
-                crud_update(str(meta_brain), f"{ac}/WRK:current", set_=wrk_attrs, force=True)
+                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:current", wrk_attrs, force=True)
             else:
                 crud_add(str(meta_brain), ac, "WRK", "current", wrk_attrs,
                          create_section=True, force=True)

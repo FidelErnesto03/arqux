@@ -199,21 +199,54 @@ def status(verbose: bool = False, dashboard: bool = False, path: str | None = No
     )
 
 
-def lessons(project: str | None = None, path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
-    """List lessons elevated to the meta-brain."""
+def lessons(
+    project: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """List lessons elevated to the workspace meta-brain (read-only)."""
     root = find_workspace_root(start=path)
     if root is None:
         return CortexOUT.error("workspace not initialized", code="NOT_FOUND")
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 0):
+        return CortexOUT.error("limit must be a non-negative integer", code="INVALID_ARGS")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return CortexOUT.error("offset must be a non-negative integer", code="INVALID_ARGS")
 
     meta_brain_path = root / META_BRAIN_CORTEX
     if not meta_brain_path.exists():
-        return CortexOUT.work("no meta-brain yet", count=0)
+        return CortexOUT.work(
+            "no meta-brain yet", path=str(meta_brain_path),
+            count=0, total=0, entries=[], returned=0, offset=offset, limit=limit,
+            filter_project=project or "*",
+        )
 
-    # In a real impl, this would parse the CORTEX file via codec-cortex.
+    from ..lessons import lessons_from_brain
+
+    items = lessons_from_brain(
+        meta_brain_path, "workspace", max_chars=None, include_metadata=True
+    )
+    if project:
+        wanted = str(project).strip().casefold()
+        items = [
+            item for item in items
+            if str(item.get("source_project") or "").strip().casefold() == wanted
+        ]
+    total = len(items)
+    end = None if limit is None else offset + limit
+    page = items[offset:end]
     return CortexOUT.work(
-        "meta-brain present",
+        f"workspace.lessons ok count={total} returned={len(page)}",
         path=str(meta_brain_path),
         filter_project=project or "*",
+        count=total,
+        total=total,
+        entries=page,
+        returned=len(page),
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -309,6 +342,6 @@ def hygiene(
 handler_schemas = [
     {"name": "workspace.init", "fn": init_workspace, "description": "Initialize .arqux/ at the workspace root.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path to initialize as workspace root. Defaults to cwd."}}}},
     {"name": "workspace.status", "fn": status, "description": "Workspace status (OUT-MIN by default). Use --dashboard for rich output.", "input_schema": {"type": "object", "properties": {"verbose": {"type": "boolean", "default": False}, "dashboard": {"type": "boolean", "default": False, "description": "Show visual workspace dashboard."}, "path": {"type": "string", "description": "Path to workspace root. Defaults to cwd."}}}},
-    {"name": "workspace.lessons", "fn": lessons, "description": "List lessons elevated to the meta-brain.", "input_schema": {"type": "object", "properties": {"project": {"type": "string", "description": "Filter lessons by source project."}, "path": {"type": "string", "description": "Path to workspace root. Defaults to cwd."}}}},
+    {"name": "workspace.lessons", "fn": lessons, "description": "List lessons elevated to the meta-brain (LNG entries with source_project; legacy markdown fallback). Read-only with optional project filter and pagination.", "input_schema": {"type": "object", "properties": {"project": {"type": "string", "description": "Filter lessons by source project (case-insensitive)."}, "limit": {"type": "integer", "minimum": 0, "description": "Pagination limit (optional)."}, "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Pagination offset (default 0)."}, "path": {"type": "string", "description": "Path to workspace root. Defaults to cwd."}}}},
     {"name": "workspace.hygiene", "fn": hygiene, "description": "Scan/clean safe lock sidecar residue across governed projects in the workspace. dry_run=true by default; apply requires dry_run=false and force=true.", "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path inside workspace. Defaults to cwd."}, "dry_run": {"type": "boolean", "default": True}, "force": {"type": "boolean", "default": False}}, "required": []}},
 ]

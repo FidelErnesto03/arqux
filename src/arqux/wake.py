@@ -42,9 +42,15 @@ _COMPACT_KEEP = {"name", "status", "cycle_status", "last_event", "updated",
                  "blocked", "obj", "task_id", "priority", "assignee",
                  "phase", "survive", "goal", "success"}
 
+# BLP-009: the meta-brain WRK:current is a workspace pointer, never the
+# project event state; wake must not project stale phase/current/cycle/task.
+_POINTER_ATTRS = {
+    "name", "agent", "project", "scope", "blp", "ses", "project_root", "updated",
+}
 
-def _compact(line: str) -> str:
-    """Project an entry onto _COMPACT_KEEP attrs (quote-aware attr split)."""
+
+def _compact(line: str, keep: set[str] | None = None) -> str:
+    """Project an entry onto allowed attrs (quote-aware attr split)."""
     m = re.match(r"^([A-Z]{2,4}):(\w+)\{(.*)\}\s*$", line.strip())
     if not m:
         return line
@@ -59,8 +65,9 @@ def _compact(line: str) -> str:
         else:
             buf.append(ch)
     parts.append("".join(buf))
+    allowed = keep if keep is not None else _COMPACT_KEEP
     kept = [p.strip() for p in parts
-            if p.strip().split(":", 1)[0].strip() in _COMPACT_KEEP]
+            if p.strip().split(":", 1)[0].strip() in allowed]
     return f"{sigil}:{name}{{{', '.join(kept)}}}"
 
 
@@ -72,7 +79,13 @@ def available_identities(workspace_root: Path) -> list[str]:
     return sorted(p.stem for p in ident_dir.glob("*.cortex"))
 
 
-def _entry_lines(path: Path, sigils: tuple[str, ...], limit: int) -> list[str]:
+def _entry_lines(
+    path: Path,
+    sigils: tuple[str, ...],
+    limit: int,
+    *,
+    keep: set[str] | None = None,
+) -> list[str]:
     """Verbatim entry lines for the given sigils outside ``$0``."""
     if not path.exists():
         return []
@@ -87,7 +100,7 @@ def _entry_lines(path: Path, sigils: tuple[str, ...], limit: int) -> list[str]:
             continue
         m = _ENTRY_RX.match(line.strip())
         if m and m.group(1) in sigils:
-            out.append(_compact(line.strip()))
+            out.append(_compact(line.strip(), keep=keep))
             if len(out) >= limit:
                 break
     return out
@@ -129,7 +142,7 @@ def wake_payload(
     cycle = _current_cycle(project_root) if project_root else "none"
 
     dom = _entry_lines(meta, ("DOM",), limit=12)
-    wrk = _entry_lines(meta, ("WRK",), limit=3)
+    wrk = _entry_lines(meta, ("WRK",), limit=3, keep=_POINTER_ATTRS)
     rules_src = (project_root / ARQUX_DIR / "learn-policies.cortex"
                  if project_root else None)
     rules = _entry_lines(rules_src, ("RUL", "GTE", "POL"), limit=10) if rules_src else []

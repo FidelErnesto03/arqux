@@ -682,7 +682,7 @@ button.knowledge-stage:hover{border-color:var(--teal);background:var(--soft)}
 .contract-filters-panel[hidden]{display:none}
 
 
-/* ArqUX Workspace UI v0.7 — brand tokens from arqux.ai (ink, paper, amber). */
+/* ArqUX Workspace UI v0.8.0 — brand tokens from arqux.ai (ink, paper, amber). */
 :root{--bg:#f6f9fc;--panel:#fff;--side:#eff4f9;--ink:#0b1d31;--mid:#41596f;--muted:#41596f;--line:#dae3eb;--green:#17654e;--teal:#386484;--blue:#386484;--soft:#eff4f9;--cool:#e6f6ef;--amber:#a44d00;--orange:#a44d00;--warn:#fff1dd;--warm:#fff1dd;--red:#9a2938;--bad:#ffedf0;--rose:#ffedf0;--flow:#e28a09;--p:#fff;--on:#fff;--cta:#0b1d31;--focus:#2384ca;--shadow:0 8px 30px #132d4510}
 body.dark{--bg:#0b1625;--panel:#122237;--side:#0e1b2b;--ink:#f4f7fa;--mid:#b2c4d4;--muted:#b2c4d4;--line:#32455a;--green:#8bddbf;--teal:#a5ccec;--blue:#a5ccec;--soft:#17283a;--cool:#173b35;--amber:#ffc583;--warn:#492e16;--warm:#492e16;--red:#ffb2ba;--bad:#482435;--rose:#482435;--flow:#ffc583;--p:#122237;--on:#0b1d31;--cta:#edf3fa;--focus:#9ed2ff;--shadow:0 8px 30px #0005}
 body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.53}

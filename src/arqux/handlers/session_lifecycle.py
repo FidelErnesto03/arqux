@@ -25,7 +25,7 @@ from ..session_identity import close_session, get_session, list_sessions
 from ..state import find_project_root, find_project_root_with_source
 from .session_context import _authoritative_execution, timelog_hygiene_gate
 from .session_facade import facade_attr
-from .session_ses import _build_ses, _parse_csv, _parse_ses
+from .session_ses import _build_ses, _parse_csv, _parse_ses, find_unresolved_placeholders
 
 
 def close(
@@ -74,6 +74,21 @@ def close(
     tasks_list = _parse_csv(tasks)
     decisions_list = _parse_csv(decisions)
     gaps_list = _parse_csv(gaps)
+
+    placeholders = find_unresolved_placeholders({
+        "summary": summary,
+        "blps": blps,
+        "tasks": tasks,
+        "decisions": decisions,
+        "gaps": gaps,
+    })
+    if placeholders:
+        field, token = placeholders[0]
+        return CortexOUT.error(
+            f"session.close rejected: field {field} contains unresolved placeholder "
+            f"{token}; use a concrete value or escape literal angle brackets as &lt;...&gt;.",
+            code="SES_PLACEHOLDER_UNRESOLVED",
+        )
 
     ses_payload = _build_ses(
         summary=summary,

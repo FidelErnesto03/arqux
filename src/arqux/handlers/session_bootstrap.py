@@ -463,56 +463,10 @@ _LESSON_MIN_CHARS = 40
 
 
 def _lessons_from_brain(brain_path: Path, source: str) -> list[dict[str, str]]:
-    """Extract lessons from a brain artifact.
+    """Extract compact lessons from a brain artifact (BLP-011 shared helper)."""
+    from ..lessons import lessons_from_brain
 
-    Two shapes exist in the wild: proper ``LNG`` entries (attrs with a
-    ``lesson`` field) and legacy markdown bullet lists in the LESSONS
-    section (the ARQUX brain itself is one). Both are harvested; entries
-    whose text is empty or stub-length are skipped — surfacing ``la``/
-    ``los`` with no content is worse than surfacing nothing.
-    """
-    try:
-        text = brain_path.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    out: list[dict[str, str]] = []
-    try:
-        from ..cortex.reader import cortex_to_dict
-
-        doc = cortex_to_dict(text)
-        for sec in doc.get("sections") or []:
-            for entry in sec.get("entries") or []:
-                if entry.get("sigil") != "LNG":
-                    continue
-                value = entry.get("attrs") or entry.get("value") or {}
-                lesson = str(value.get("lesson") or value.get("content") or "").strip()
-                if len(lesson) < _LESSON_MIN_CHARS:
-                    continue
-                out.append({
-                    "source": source,
-                    "name": entry.get("name", ""),
-                    "lesson": lesson[:200],
-                })
-    except Exception:  # noqa: BLE001 — markdown fallback below still runs
-        pass
-    if out:
-        return out
-    # Legacy markdown bullets: "- - - - lesson text" lines in §LESSONS.
-    in_lessons = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("$") and ":" in stripped:
-            in_lessons = stripped.lower().lstrip("$0123456789.: ").startswith("lesson")
-            continue
-        if not in_lessons or not stripped.startswith("-"):
-            continue
-        lesson = stripped.lstrip("-").strip()
-        # Bullets may carry the "- - - - " serialization prefix.
-        lesson = lesson.lstrip("- ").strip()
-        if len(lesson) < _LESSON_MIN_CHARS:
-            continue
-        out.append({"source": source, "name": "", "lesson": lesson[:200]})
-    return out
+    return lessons_from_brain(brain_path, source, max_chars=200)
 
 
 def _top_lessons(project_arqux: Path, workspace_root: Path | None) -> list[dict[str, str]]:

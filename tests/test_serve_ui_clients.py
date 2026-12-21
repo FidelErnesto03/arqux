@@ -23,15 +23,15 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None) ->
 
 
 def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
-    """The Workbench UI v0.7 ships with the wheel and is the default static root."""
+    """The Workbench UI 0.8.0 ships with the wheel and is the default static root."""
     monkeypatch.delenv("ARQUX_UI_STATIC", raising=False)
 
     root = serve_ui._resolve_static(tmp_path, None)
 
     assert (root / "index.html").is_file()
     metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
-    assert metadata["ui_version"] == "0.7"
-    assert metadata["framework_version"] == "1.0.0.post3"
+    assert metadata["ui_version"] == "0.8.0"
+    assert metadata["framework_version"] == "1.0.1"
 
 
 def test_workspace_dist_is_not_served_by_default(tmp_path, monkeypatch):

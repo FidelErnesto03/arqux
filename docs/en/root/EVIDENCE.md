@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Report · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Report · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX evidence model
 
 English twin of the canonical [`EVIDENCE.md`](../../../EVIDENCE.md).
 
-What constitutes evidence in ArqUX 1.0.0, with which real fields, who writes it, who verifies it and what is explicitly out. Written for the auditor: every claim is verifiable against the code or a generatable artifact.
+What constitutes evidence in ArqUX 1.0.1, with which real fields, who writes it, who verifies it and what is explicitly out. Written for the auditor: every claim is verifiable against the code or a generatable artifact.
 
 ## What evidence is in ArqUX
 
@@ -104,5 +104,5 @@ Declared explicitly so the auditor does not over-infer:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Configuración de ArqUX
@@ -27,7 +27,7 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 
 | Variable | Valores | Default | Efecto | Consumida por |
 |---|---|---|---|---|
-| `ARQUX_AGENT_ID` | texto | `anonymous` | Identidad del agente para firma HMAC y resolución de rol | `security.py`, `permissions.py` |
+| `ARQUX_AGENT_ID` | texto | `anonymous` | Identidad del agente para firma HMAC y resolución de rol. Si falta o no resuelve, el transporte MCP puede resolver un actor verificado desde el contexto de sesión/workspace (sólo con `project_root` coincidente) y declarar `identity_source`; nunca autoriza mutaciones anónimas. | `security.py`, `permissions.py`, `server.py` |
 | `ARQUX_AGENT_SECRET` | secreto | vacío | Clave HMAC compartida — sin ella la autenticación falla cerrada (`IdentityVerificationError`) | `security.py` |
 | `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `executor` | Rol aplicado en modo legacy (sin sesión); en estricto el rol viene de la sesión. El bootstrap de `workspace.init` promueve al primer actor a gobernador; `project.init` exige el rol gobernador explícito. | `permissions.py` |
 | `ARQUX_AGENT_SIGNATURE` | hex HMAC | — | Firma de la invocación en modo legacy | `permissions.py` |
@@ -129,5 +129,5 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

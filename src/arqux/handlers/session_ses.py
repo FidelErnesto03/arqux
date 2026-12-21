@@ -16,6 +16,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+# BLP-008: unresolved angle-bracket template tokens in session fields. Escaped
+# HTML entities (&lt;...&gt;) are literals and do not match.
+_UNRESOLVED_PLACEHOLDER_RE = re.compile(r"<[A-Za-z][A-Za-z0-9_-]*>")
+
 # --- SES format helpers -----------------------------------------------------
 
 SES_TEMPLATE = (
@@ -27,6 +31,27 @@ SES_TEMPLATE = (
     "gaps=[{gaps}] "
     "lng_count={lng_count}"
 )
+
+
+def unresolved_placeholder(value: object) -> str | None:
+    """Return the first unresolved ``<token>`` in *value*, or ``None``."""
+    if value is None:
+        return None
+    m = _UNRESOLVED_PLACEHOLDER_RE.search(str(value))
+    return m.group(0) if m else None
+
+
+def find_unresolved_placeholders(fields: dict[str, object]) -> list[tuple[str, str]]:
+    """Return ``(field, token)`` pairs for unresolved placeholders in *fields*."""
+    found: list[tuple[str, str]] = []
+    for name, value in fields.items():
+        values = value if isinstance(value, (list, tuple)) else [value]
+        for item in values:
+            token = unresolved_placeholder(item)
+            if token:
+                found.append((name, token))
+                break
+    return found
 
 
 def _build_ses(

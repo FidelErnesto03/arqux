@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX threat model
 
 English twin of the canonical [`THREAT_MODEL.md`](../../../THREAT_MODEL.md).
 
-Current threat model of ArqUX 1.0.0. Contract with the security evaluator: every claimed control has an implemented mechanism behind it and a command that verifies it; every uncovered threat is declared out-of-scope or residual risk. If a row cannot be executed, the control does not exist — it lives in residuals.
+Current threat model of ArqUX 1.0.1. Contract with the security evaluator: every claimed control has an implemented mechanism behind it and a command that verifies it; every uncovered threat is declared out-of-scope or residual risk. If a row cannot be executed, the control does not exist — it lives in residuals.
 
 ## Scope, actors and assets
 
@@ -149,5 +149,5 @@ uv run pytest tests/test_security.py tests/test_security_hmac.py \
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

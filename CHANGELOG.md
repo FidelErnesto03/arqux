@@ -2,6 +2,55 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.0.1] — 2026-12-21
+
+> Release de **endurecimiento gobernado, coherencia de estado y observabilidad**:
+> cierra los seis frentes ejecutados en CYCLE-24 (BLP-006..011), homologa todas
+> las superficies a `1.0.1` (UI 0.8.0) y subsana los fallos preexistentes de la
+> suite v0.7→v0.8.0. **143 handlers MCP** (sin handlers nuevos).
+
+### Added
+
+- **Identidad contextual del transporte MCP (BLP-006)**: `resolve_effective_identity`
+  resuelve actor verificado desde el puntero de sesión cuando `ARQUX_AGENT_ID`
+  falta o no resuelve, exige `project_root` coincidente, registra `identity_source`
+  y mantiene RBAC/HMAC y el rechazo de mutaciones anónimas.
+- **Contrato de veredicto de auditoría independiente (BLP-007)**: nuevo
+  `src/arqux/audit_verdict.py` y CLI read-only `python -m arqux.audit_verdict validate`
+  con vocabulario cerrado, verificación de sesiones/identidades reales, separación
+  sujeto-auditor, scorecard/traza/evidencia dentro de `evidence_root` y exit 0/2.
+- **Fingerprint de gobernanza por MCP (BLP-010)**: `governance.integrity.check`
+  acepta `include_hashes=true` y `paths` para devolver sha256 actual/registrado,
+  `size`, `revision` y `state` sin mutar ni exponer contenido; combina
+  `baseline` + `include_hashes` se rechaza con `INVALID_ARGS`.
+- **Observabilidad de handlers (BLP-011)**: `workspace.lessons` devuelve
+  `count`/`entries` reales del meta-brain (LNG + fallback markdown, filtro
+  `source_project`, paginación); `context.detect` conserva su contrato y el
+  wrapper cachea el contexto invalidando por firma de archivos (benchmark local:
+  cold 0.08 ms, warm p95 0.07 ms, wrapper p95 1.65 ms).
+
+### Fixed
+
+- **Writer de sesiones sin placeholders (BLP-008)**: `session.close` y
+  `session_identity.open_session` rechazan tokens `<...>` sin escapar con
+  `SES_PLACEHOLDER_UNRESOLVED`, aceptan literales escapados `&lt;...&gt;`; I002
+  en `cortex.verify` queda reservado a placeholders estructurales/plantillas
+  conocidas y no a prosa libre (`runs/<run-id>/`).
+- **Coherencia brain↔meta-brain (BLP-009)**: nuevo `crud_replace_attrs` atómico;
+  el puntero `WRK:current` del meta-brain se reemplaza completo sin claves stale;
+  `wake` proyecta solo el puntero canónico; `sync.reconcile` reporta
+  `wrk_coherence` read-only; puntero real reparado por MCP.
+- **Portal/UI**: recarga y refresco de entidades de proyecto no-base rehidratan
+  el proyecto y muestran estado de carga en lugar de “No se ha confirmado que la
+  entidad haya sido eliminada”; error tipado de `portal-state`
+  (`unknown state keys`, `unsupported schema_version`); métrica de BLPs en
+  progreso separada de solicitudes de decisión; aviso no silencioso ante fallo
+  de refresco.
+- **Superficies y contratos**: versión `1.0.1` en pyproject, `uv.lock`,
+  `UI-VERSION.json`, runtime instalado, front-matter/pies de docs ES/EN, badges
+  README, evaluación de handoff, generador de HANDLERS y tag/release; contratos
+  v0.7 actualizados a UI 0.8.0; suite completa verde (3542 passed, 24 skipped).
+
 ## [1.0.0.post3] — 2026-12-17
 
 > Post-release de **lectura remota tipada y vault de credenciales v3**: incorpora

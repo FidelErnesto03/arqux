@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Tutorial · Informativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Tutorial · Informativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Inicio rápido — tu primer workspace gobernado en ~10 minutos
@@ -23,7 +23,7 @@ Construirás un workspace ArqUX desde cero: instalarás el paquete, inicializar�
 
 - Python 3.10+ y ~10 minutos.
 - Un cliente MCP (Claude Desktop en el ejemplo; cualquier cliente stdio sirve).
-- Linux, macOS o Windows — Linux verificado con la suite completa; Windows y macOS con smoke de CI (`arqux init` + tests de portabilidad). ArqUX 1.0.0.post3 se instala desde PyPI; para trabajar sobre el código fuente, instala desde un clon.
+- Linux, macOS o Windows — Linux verificado con la suite completa; Windows y macOS con smoke de CI (`arqux init` + tests de portabilidad). ArqUX 1.0.1 se instala desde PyPI; para trabajar sobre el código fuente, instala desde un clon.
 
 ## Paso 1 — Instala ArqUX
 
@@ -177,7 +177,7 @@ Sustituye las rutas por las absolutas de tu instalación y de `arqux-workspace`.
 En Windows el `command` es `C:\\ruta\\absoluta\\.venv\\Scripts\\arqux.exe` y
 `cwd` usa la ruta absoluta de Windows (recuerda duplicar las barras invertidas
 en JSON).
-La UI v0.7 se incluye en el paquete y el portal se sirve por defecto; añade
+La UI v0.8.0 se incluye en el paquete y el portal se sirve por defecto; añade
 `"ARQUX_UI_STATIC": "/ruta/absoluta/a/otro/build"` solo si quieres sustituirla.
 
 **Cualquier cliente stdio** debe arrancar `arqux serve` con `cwd` en
@@ -225,5 +225,5 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · UI v0.8.0 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

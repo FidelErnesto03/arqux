@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Tutorial · Informative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Tutorial · Informative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Quick start — your first governed workspace in ~10 minutes
@@ -25,7 +25,7 @@ You will build an ArqUX workspace from scratch: install the package, initialize 
 
 - Python 3.10+ and ~10 minutes.
 - An MCP client (Claude Desktop in the example; any stdio client works).
-- Linux, macOS or Windows — Linux verified with the full suite; Windows and macOS with CI smoke (`arqux init` + portability tests). ArqUX 1.0.0.post3 installs from PyPI; to work on the source code, install from a clone.
+- Linux, macOS or Windows — Linux verified with the full suite; Windows and macOS with CI smoke (`arqux init` + portability tests). ArqUX 1.0.1 installs from PyPI; to work on the source code, install from a clone.
 
 ## Step 1 — Install ArqUX
 
@@ -179,7 +179,7 @@ Replace both paths with the absolute paths of your installation and
 `arqux-workspace`. On Windows `command` is
 `C:\\path\\to\\.venv\\Scripts\\arqux.exe` and `cwd` uses the Windows absolute
 path (remember to double the backslashes in JSON).
-UI v0.7 ships in the package and is served by default; add
+UI v0.8.0 ships in the package and is served by default; add
 `"ARQUX_UI_STATIC": "/absolute/path/to/another/build"` only to replace it.
 
 **Any stdio client** must launch `arqux serve` with `cwd` set to
@@ -227,5 +227,5 @@ New installation or user onboarding? See the [getting started guide](../guias/pr
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · UI v0.7 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · UI v0.8.0 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

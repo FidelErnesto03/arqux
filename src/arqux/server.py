@@ -39,6 +39,7 @@ from .permissions import (
     PermissionContext,
     PermissionDenied,
     apply_active_identity_role,
+    resolve_effective_identity,
 )
 
 
@@ -113,9 +114,10 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 f"unknown={unknown} expected={expected}",
             ).to_text()
         # F6: the effective role follows the ACTIVE identity (context pointer),
-        # not the static transport default. Without it a server started as
-        # governor lets a switched-to auditor mutate state.
-        apply_active_identity_role(ctx, handler=name)
+        # not the static transport default. BLP-006: if the transport has no
+        # verified env actor, resolve the verified session-context actor first.
+        resolve_effective_identity(ctx, handler=name, path=kwargs.get("path"))
+        apply_active_identity_role(ctx, handler=name, path=kwargs.get("path"))
         from .security import verify_transport_hmac
 
         hmac_ok, hmac_reason = verify_transport_hmac(ctx, name, kwargs)

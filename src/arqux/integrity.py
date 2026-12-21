@@ -397,9 +397,98 @@ def check_integrity(path: str | Path, *, baseline: bool = False) -> dict[str, An
     }
 
 
+def collect_integrity_hashes(
+    path: str | Path,
+    paths: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return read-only hash/state records for tracked governance artifacts.
+
+    BLP-010: each record carries path, current sha256, registered sha256,
+    in_sync, size, revision, updated and state (tracked|changed|missing|
+    unregistered). ``paths`` filters relative paths inside .arqux and rejects
+    traversal or untracked files. No registry or file is written.
+    """
+    candidate = Path(path).expanduser().resolve()
+    if candidate.name == ARQUX_DIR:
+        arqux = candidate
+    elif (candidate / ARQUX_DIR).is_dir():
+        arqux = candidate / ARQUX_DIR
+    else:
+        arqux = find_arqux(candidate)
+    if arqux is None or not arqux.is_dir():
+        raise ValueError("no .arqux directory found")
+
+    registered = _entry_map(_load(arqux / INTEGRITY_NAME))
+    current = {
+        p.relative_to(arqux).as_posix(): p
+        for p in arqux.rglob("*")
+        if p.is_file() and should_track(p)
+    }
+    selected: list[str]
+    if paths is not None:
+        if not isinstance(paths, (list, tuple)):
+            raise ValueError("paths must be a list of relative paths")
+        selected = []
+        seen: set[str] = set()
+        for raw in paths:
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError(f"invalid path: {raw!r}")
+            norm = raw.replace("\\", "/").strip()
+            rel = Path(norm)
+            if rel.is_absolute() or any(
+                part in ("", ".", "..") for part in rel.parts
+            ):
+                raise ValueError(f"path escapes .arqux or is invalid: {raw!r}")
+            key = rel.as_posix()
+            if key not in current and key not in registered:
+                raise ValueError(
+                    f"path is not a tracked governance artifact: {raw!r}"
+                )
+            if key not in seen:
+                selected.append(key)
+                seen.add(key)
+    else:
+        selected = sorted(set(current) | set(registered))
+
+    records: list[dict[str, Any]] = []
+    for rel in selected:
+        file_path = current.get(rel)
+        attrs = registered.get(rel, {})
+        registered_sha = attrs.get("sha256")
+        if file_path is not None:
+            actual = _sha(file_path)
+            in_sync = bool(registered_sha and actual == registered_sha)
+            state = "unregistered" if not registered_sha else (
+                "tracked" if in_sync else "changed"
+            )
+            records.append({
+                "path": rel,
+                "sha256": actual,
+                "registered_sha256": registered_sha,
+                "in_sync": in_sync,
+                "size": file_path.stat().st_size,
+                "revision": attrs.get("revision"),
+                "updated": attrs.get("updated"),
+                "state": state,
+            })
+        else:
+            records.append({
+                "path": rel,
+                "sha256": None,
+                "registered_sha256": registered_sha,
+                "in_sync": False,
+                "size": None,
+                "revision": attrs.get("revision"),
+                "updated": attrs.get("updated"),
+                "state": "missing",
+            })
+    return records
+
+
 __all__ = [
     "INTEGRITY_NAME",
     "check_integrity",
+    "collect_integrity_hashes",
     "find_arqux",
     "record_governance_write",
     "registry_write_failures",

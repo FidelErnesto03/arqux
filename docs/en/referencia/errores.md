@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Failure contract catalog
 
 *English translation — canonical source: `docs/es/referencia/errores.md`*
 
-Every result code ArqUX 1.0.0 can emit — meaning, typical cause, actionable recovery and the test that covers it. Extracted from the source code (`src/arqux/`); no code was invented. If the code emits a result missing here, this document is stale — report it.
+Every result code ArqUX 1.0.1 can emit — meaning, typical cause, actionable recovery and the test that covers it. Extracted from the source code (`src/arqux/`); no code was invented. If the code emits a result missing here, this document is stale — report it.
 
 ## Output conventions
 
@@ -109,8 +109,10 @@ Every handler rejects with `OUT-ERROR code=<CODE>`; besides the domain codes abo
 | `W004_STALE_INHERITED_SKILL` | warning | Inherited skill stale vs upstream | Re-sync the skill | `constants.py` |
 | `W005_MISSING_ORIGINAL_REF` | warning | Adapted entry without `original_ref` | Add the source reference | `constants.py` |
 | `I001_CODEC_BACKEND_INFO` | info | Which codec backend produced the validation | — | `constants.py` |
-| `I002_PLACEHOLDER_VALUE` | info | Values with `<placeholder>` marker pending | Fill in the pending values | `constants.py` |
+| `I002_PLACEHOLDER_VALUE` | info | Structural values or known `<placeholder>` tokens pending | Fill in the pending values; arbitrary `<token>` in free prose is excluded | `constants.py`, `core/state/_crud.py` |
 | `I003_EMPTY_SECTION` | info | Section declared with zero entries | Populate or remove the section | `constants.py` |
+
+The session writer rejects unescaped `<...>` tokens in `summary`, `decisions`, `gaps`, and structural fields with `SES_PLACEHOLDER_UNRESOLVED`; escaped literals `&lt;...&gt;` are accepted. Cleaning a historical entry is done via `cortex.entry.update` over MCP, never by editing `.arqux` with a shell.
 
 ### Codec and policy diagnostics (`E0xx`/`W0xx` prefix)
 
@@ -141,5 +143,5 @@ Not every failure carries a symbolic code. Native exceptions (`FileNotFoundError
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

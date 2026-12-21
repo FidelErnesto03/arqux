@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Formatos de artefactos de producto
 
-Especificación de los artefactos `.cortex` que ArqUX 1.0.0 produce como salida: sello de ciclo, bundle de evidencia, journal de políticas, documento firmado y reporte HCORTEX. Cada formato declara su productor, estructura real capturada, política de privacidad y verificación ejecutable. El dialecto base CORTEX (sigilos, secciones, tipos) pertenece a `docs/es/especificacion/formato.md` — este documento cubre las instancias concretas.
+Especificación de los artefactos `.cortex` que ArqUX 1.0.1 produce como salida: sello de ciclo, bundle de evidencia, journal de políticas, documento firmado y reporte HCORTEX. Cada formato declara su productor, estructura real capturada, política de privacidad y verificación ejecutable. El dialecto base CORTEX (sigilos, secciones, tipos) pertenece a `docs/es/especificacion/formato.md` — este documento cubre las instancias concretas.
 
 ## Resumen
 
@@ -172,9 +172,18 @@ ARQX:arqx_contract{...}
 
 **Privacidad**: refleja el contenido del ciclo — las mismas reglas de publicación del proyecto aplican.
 
+## Estado WRK por nivel
+
+`WRK:current` tiene dos contratos distintos y no deben mezclarse:
+
+- **Brain de proyecto (`brain.cortex`)**: estado de evento escrito por `sync_brain` (`name`, `phase`, `current`, `blocked`, `event`, `ses`, `blp`, `updated`).
+- **Puntero de workspace (`meta-brain.cortex` ACTIVE_CONTEXT)**: puntero completo con `name:"workspace"`, `agent`, `project`, `scope`, `blp`, `ses`, `project_root`, `updated`. Al cambiar de contexto se reemplaza el valor completo (no se fusionan claves stale de otro proyecto).
+
+`sync.reconcile` incluye `wrk_coherence` como lectura de sólo lectura que compara proyecto/sesión/blp entre ambos niveles; `wake` proyecta sólo el puntero canónico del workspace y los anclajes FCS/OBJ del proyecto.
+
 ## Qué no cubre esta especificación
 
-Formatos internos de gobernanza (brain, timelogs, blueprints, handoffs) pertenecen al canon en `docs/es/especificacion/`. Versiones: esta especificación describe ArqUX 1.0.0 — un artefacto de versión distinta puede variar; el campo `ARQX:artifact` y `EVD:bundle` declaran su propio contexto.
+Formatos internos de gobernanza (brain, timelogs, blueprints, handoffs) pertenecen al canon en `docs/es/especificacion/`. Versiones: esta especificación describe ArqUX 1.0.1 — un artefacto de versión distinta puede variar; el campo `ARQX:artifact` y `EVD:bundle` declaran su propio contexto.
 
 ## Referencias
 
@@ -184,5 +193,5 @@ Formatos internos de gobernanza (brain, timelogs, blueprints, handoffs) pertenec
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

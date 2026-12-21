@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-12-12
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia CLI `arqux`
 
-Referencia exhaustiva de la CLI de ArqUX 1.0.0: cada comando, cada flag, cada exit code, un ejemplo real ejecutado. Fuente única de verdad: el árbol click de `src/arqux/cli.py` — si esta página difiere del código, la página miente.
+Referencia exhaustiva de la CLI de ArqUX 1.0.1: cada comando, cada flag, cada exit code, un ejemplo real ejecutado. Fuente única de verdad: el árbol click de `src/arqux/cli.py` — si esta página difiere del código, la página miente.
 
 ## Convenciones
 
@@ -575,6 +575,22 @@ ERROR: voice extra not installed (No module named 'numpy')   (exit 1)
 
 **Nota honesta**: `voice-doctor` sin el extra `arqux[voice]` termina en `ModuleNotFoundError: numpy` — un defecto de UX del producto (debería reportar como `voice-daemon`); para experimentar con el prototipo, instala `pip install arqux[voice]` (Linux + PipeWire). No es una capacidad soportada.
 
+### `python -m arqux.audit_verdict validate` — veredicto de auditoría read-only
+
+Valida un veredicto sin escribir archivos: vocabulario `PASS|FAIL|NO-CONCLUSIVO|INVALIDO`, identidades y rol auditor desde identity artifacts, sesiones reales y distintas en el brain del proyecto, `scorecard_cases > 0`, `trace_path` no vacío y referencias de evidencia dentro de `evidence_root` sin path traversal. Devuelve `OUT-WORK` con exit 0 si es válido y `OUT-ERROR` con exit 2 si no lo es.
+
+```bash
+# inválido: veredicto fuera de contrato o evidencia incompleta → exit 2
+$ python -m arqux.audit_verdict validate --artifact verdict.json --project-root . --evidence-root runs/run-01
+OUT-ERROR valid=false verdict="APPROVED" errors=[verdict 'APPROVED' invalid; allowed: ...]
+
+# válido: auditor independiente, sesiones distintas y traza/scorecard presentes → exit 0
+$ python -m arqux.audit_verdict validate --artifact verdict.json --project-root . --evidence-root runs/run-01
+OUT-WORK valid=true verdict=PASS subject=alfred auditor=heimdall
+```
+
+El validador es sólo lectura y no sustituye el validador de layout completo del subproyecto `BENCHMARK`: ArqUX valida el contrato portable del veredicto y la independencia del auditor.
+
 ---
 
 ## Referencias
@@ -585,5 +601,5 @@ ERROR: voice extra not installed (No module named 'numpy')   (exit 1)
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

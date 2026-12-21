@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Catálogo del contrato de fallos
 
-Todo código de resultado que ArqUX 1.0.0 puede emitir — significado, causa típica, recuperación accionable y test que lo cubre. Extraído del código fuente (`src/arqux/`); ningún código fue inventado. Si el código emite un resultado que aquí no aparece, este documento está desactualizado — repórtelo.
+Todo código de resultado que ArqUX 1.0.1 puede emitir — significado, causa típica, recuperación accionable y test que lo cubre. Extraído del código fuente (`src/arqux/`); ningún código fue inventado. Si el código emite un resultado que aquí no aparece, este documento está desactualizado — repórtelo.
 
 ## Convenciones de salida
 
@@ -107,8 +107,10 @@ Todo handler rechaza con `OUT-ERROR code=<CÓDIGO>`; además de los códigos de 
 | `W004_STALE_INHERITED_SKILL` | advertencia | Skill heredada desactualizada vs upstream | Re-sincronizar la skill | `constants.py` |
 | `W005_MISSING_ORIGINAL_REF` | advertencia | Entrada adaptada sin `original_ref` | Añadir la referencia de origen | `constants.py` |
 | `I001_CODEC_BACKEND_INFO` | informativo | Qué backend codec produjo la validación | — | `constants.py` |
-| `I002_PLACEHOLDER_VALUE` | informativo | Valores con marcador `<placeholder>` pendientes | Rellenar los valores pendientes | `constants.py` |
+| `I002_PLACEHOLDER_VALUE` | informativo | Valores estructurales o marcadores `<placeholder>` conocidos pendientes | Rellenar los valores pendientes; no aplica a prosa libre con `<token>` arbitrario | `constants.py`, `core/state/_crud.py` |
 | `I003_EMPTY_SECTION` | informativo | Sección declarada con cero entradas | Poblar o retirar la sección | `constants.py` |
+
+El writer de sesiones rechaza tokens `<...>` sin escapar en `summary`, `decisions`, `gaps` y campos estructurales con `SES_PLACEHOLDER_UNRESOLVED`; los literales escapados `&lt;...&gt;` se aceptan. La limpieza de una entrada histórica se hace mediante `cortex.entry.update` por MCP, nunca editando `.arqux` con shell.
 
 ### Diagnósticos del codec y política (prefijo `E0xx`/`W0xx`)
 
@@ -139,5 +141,5 @@ No todo fallo tiene código simbólico. Excepciones nativas (`FileNotFoundError`
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -438,6 +438,8 @@ class PermissionContext:
     # the authority and they are not gated.
     unverified: bool = False
     is_verified_identity: bool = True
+    # BLP-006: declared source of the effective actor (env / session_context).
+    identity_source: str | None = None
 
     @staticmethod
     def _normalize_project_root(root: str | Path) -> Path:
@@ -518,7 +520,9 @@ class PermissionContext:
     @classmethod
     def from_env(cls, project_root: str | Path | None = None) -> PermissionContext:
         prefix = f"{PRODUCT_NAME_UPPER}_"
-        agent_id = os.environ.get(f"{prefix}AGENT_ID", "anonymous")
+        raw_agent_id = os.environ.get(f"{prefix}AGENT_ID")
+        agent_id = raw_agent_id or "anonymous"
+        identity_source = "env" if raw_agent_id else None
         # An absent role defaults to EXECUTOR, not GOVERNOR: the privileged role
         # must be asked for explicitly, never inherited from a missing variable.
         role = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_EXECUTOR)
@@ -571,6 +575,7 @@ class PermissionContext:
             # resolves; an invented ARQUX_AGENT_ID no longer counts as an actor.
             unverified=True,
             is_verified_identity=resolved_identity,
+            identity_source=identity_source,
         )
 
     def check(self, handler_name: str, **call_kwargs: Any) -> None:
@@ -736,12 +741,47 @@ def deny(role: str, handler: str, reason: str = "not_allowed") -> PermissionDeni
 
 
 _CONTEXT_GETTER: Callable[..., Any] | None = None
+# BLP-011: cached context fields keyed by path/execution + file signature.
+_CONTEXT_FIELDS_CACHE: dict[
+    tuple[str, str], tuple[tuple[Any, ...], dict[str, str]]
+] = {}
 
 
 def register_context_getter(getter: Callable[..., Any]) -> None:
     """Inject the session context reader without importing handlers.session."""
     global _CONTEXT_GETTER
     _CONTEXT_GETTER = getter
+
+
+def _context_cache_signature(path: str | None) -> tuple[Any, ...]:
+    """Fingerprint of context sources for safe cache invalidation (BLP-011)."""
+    try:
+        from .constants import META_BRAIN_CORTEX
+        from .core.state._project import CONTEXT_CORTEX, CONTEXTS_DIR
+        from .state import find_workspace_root
+
+        ws = find_workspace_root(start=path)
+        if ws is None:
+            return ()
+        parts: list[Any] = [str(ws), authoritative_execution_key() or ""]
+        for name in (META_BRAIN_CORTEX, CONTEXT_CORTEX):
+            p = ws / name
+            try:
+                st = p.stat()
+                parts.append((name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                parts.append((name, None, None))
+        cdir = ws / CONTEXTS_DIR
+        if cdir.is_dir():
+            for p in sorted(cdir.glob("*.cortex")):
+                try:
+                    st = p.stat()
+                    parts.append((p.name, st.st_mtime_ns, st.st_size))
+                except OSError:
+                    continue
+        return tuple(parts)
+    except Exception:  # noqa: BLE001 — no cache when signature unavailable
+        return ()
 
 
 def resolve_active_role(path: str | None = None) -> str | None:
@@ -752,15 +792,7 @@ def resolve_active_role(path: str | None = None) -> str | None:
     agent named in the context pointer, or ``None`` when there is no pointer or
     the agent is unknown (the caller then keeps the env role).
     """
-    if _CONTEXT_GETTER is None:
-        return None
-    try:
-        out = _CONTEXT_GETTER(path=path)
-    except Exception:  # noqa: BLE001 — resolution is best-effort
-        return None
-    if getattr(out, "profile", "") == OUT_ERROR:
-        return None
-    fields = getattr(out, "fields", {}) or {}
+    fields = _context_fields_from_pointer(path=path)
     agent = str(fields.get("agent", "")).casefold()
     return _AGENT_ROLE_BY_NAME.get(agent)
 
@@ -780,6 +812,123 @@ def apply_active_identity_role(
     if handler in ROLE_CONTROL_HANDLERS:
         return ctx
     role = resolve_active_role(path)
+    if role:
+        ctx.role = role
+    return ctx
+
+
+def _context_fields_from_pointer(path: str | None = None) -> dict[str, str]:
+    """Read the active session-context fields without mutating state.
+
+    Uses the registered context getter (session.context.get) so permissions
+    never import handler modules at module load and never call a mutating
+    handler to discover the actor. BLP-011: cached against the file
+    signature of meta-brain/context sources so repeated reads (e.g.
+    context.detect) are cheap while any state change invalidates the cache.
+    """
+    key = (
+        str(Path(path).expanduser().resolve()) if path else "",
+        authoritative_execution_key() or "",
+    )
+    signature = _context_cache_signature(path)
+    if signature:
+        hit = _CONTEXT_FIELDS_CACHE.get(key)
+        if hit is not None and hit[0] == signature:
+            return dict(hit[1])
+
+    getter = _CONTEXT_GETTER
+    if getter is None:
+        try:
+            from .handlers.session_context import context_get as getter
+        except Exception:  # noqa: BLE001 — context module unavailable
+            return {}
+    if getter is None:
+        return {}
+    try:
+        out = getter(path=path)
+    except Exception:  # noqa: BLE001 — resolution is best-effort
+        return {}
+    if getattr(out, "profile", "") == OUT_ERROR:
+        return {}
+    fields = getattr(out, "fields", {}) or {}
+    normalized = {
+        str(k): str(v)
+        for k, v in fields.items()
+        if v is not None and str(v).strip()
+    }
+    if signature:
+        if len(_CONTEXT_FIELDS_CACHE) > 64:
+            _CONTEXT_FIELDS_CACHE.clear()
+        _CONTEXT_FIELDS_CACHE[key] = (signature, dict(normalized))
+    return normalized
+
+
+def resolve_effective_identity(
+    ctx: PermissionContext,
+    *,
+    handler: str | None = None,
+    path: str | None = None,
+) -> PermissionContext:
+    """Resolve a verified actor from the session context when env is absent.
+
+    BLP-006: an external MCP harness may not inject ARQUX_AGENT_ID. If the
+    environment identity is absent or does not resolve, this reads the active
+    context pointer, verifies that the pointer's agent resolves to a real
+    identity artifact, enforces project-root coherence with the requested
+    path, and records ``identity_source='session_context'``. Anonymous and
+    unverified actors remain blocked by PermissionContext.check().
+    """
+    if (
+        str(ctx.agent_id or "").strip().lower() not in ("", "anonymous")
+        and ctx.is_verified_identity
+    ):
+        return ctx
+
+    fields = _context_fields_from_pointer(path=path)
+    raw_agent = str(fields.get("agent") or "").strip()
+    if not raw_agent:
+        return ctx
+
+    # Never borrow another project's pointer (BLP-006 R-01).
+    requested: Path | None = None
+    pointer_root = str(fields.get("project_root") or "").strip()
+    if pointer_root:
+        try:
+            from .state import find_project_root
+
+            raw_root = (
+                find_project_root(start=path)
+                if path is not None
+                else find_project_root()
+            )
+            if raw_root is not None:
+                requested = PermissionContext._normalize_project_root(raw_root).resolve()
+            pointer = Path(pointer_root).expanduser().resolve()
+            if requested is not None and pointer != requested:
+                logger.warning(
+                    "resolve_effective_identity: ignoring context pointer from "
+                    "another project pointer_root=%s requested=%s handler=%s",
+                    pointer, requested, handler,
+                )
+                return ctx
+        except Exception:  # noqa: BLE001 — malformed pointer fails closed below
+            return ctx
+
+    try:
+        identity_root = fields.get("project_root") or (
+            str(requested) if requested is not None else path
+        )
+        resolved = PermissionContext._canonical_agent_id(raw_agent, identity_root)
+    except Exception:  # noqa: BLE001
+        resolved = None
+    if not resolved:
+        return ctx
+
+    ctx.agent_id = resolved
+    ctx.is_verified_identity = True
+    ctx.unverified = False
+    ctx.identity_source = "session_context"
+    role = role_for_identity(resolved)
     if role:
         ctx.role = role
     return ctx

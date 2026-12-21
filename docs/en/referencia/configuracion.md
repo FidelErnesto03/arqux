@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.0.post3
+version: 1.0.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.0.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX configuration
@@ -29,7 +29,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 
 | Variable | Values | Default | Effect | Consumed by |
 |---|---|---|---|---|
-| `ARQUX_AGENT_ID` | text | `anonymous` | Agent identity for HMAC signing and role resolution | `security.py`, `permissions.py` |
+| `ARQUX_AGENT_ID` | text | `anonymous` | Agent identity for HMAC signing and role resolution. If absent or unresolved, the MCP transport may resolve a verified actor from the session/workspace context (only with matching `project_root`) and declare `identity_source`; anonymous mutations are never allowed. | `security.py`, `permissions.py`, `server.py` |
 | `ARQUX_AGENT_SECRET` | secret | empty | Shared HMAC key — without it authentication fails closed (`IdentityVerificationError`) | `security.py` |
 | `ARQUX_AGENT_ROLE` | `governor`/`auditor`/`executor` | `executor` | Role applied in legacy mode (no session); in strict mode the role comes from the session. `workspace.init` promotes the first actor to governor; `project.init` requires the explicit governor role. | `permissions.py` |
 | `ARQUX_AGENT_SIGNATURE` | hex HMAC | — | Invocation signature in legacy mode | `permissions.py` |
@@ -131,5 +131,5 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

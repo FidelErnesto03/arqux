@@ -400,6 +400,81 @@ def _sync_meta_dom(
         result["reconciled"] = False
 
 
+def _wrk_coherence(
+    project_root: Path,
+    ws_root: Path,
+    is_workspace_root: bool,
+) -> dict[str, Any]:
+    """Read-only comparison of meta-brain pointer vs project WRK (BLP-009)."""
+    result: dict[str, Any] = {
+        "checked": False,
+        "in_sync": True,
+        "divergences": [],
+    }
+    try:
+        from .core.state._crud import crud_read, crud_section_id_for_title
+
+        meta_brain = ws_root / "meta-brain.cortex"
+        if not meta_brain.exists():
+            result.update(
+                checked=True, in_sync=False, divergences=["meta_brain_missing"]
+            )
+            return result
+        ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
+        p_entries = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
+        pointer = p_entries[0].get("value", {}) if p_entries else {}
+        if not pointer:
+            result.update(
+                checked=True, in_sync=False, divergences=["workspace_pointer_missing"]
+            )
+            return result
+        result["pointer"] = {
+            k: pointer.get(k)
+            for k in ("name", "agent", "project", "scope", "blp", "ses", "project_root", "updated")
+        }
+        result["checked"] = True
+        if is_workspace_root:
+            return result
+
+        proj = project_root.parent if project_root.name == ".arqux" else project_root
+        brain = proj / ".arqux" / "brain.cortex"
+        if not brain.exists():
+            result["divergences"].append("project_brain_missing")
+            result["in_sync"] = False
+            return result
+        acp = crud_section_id_for_title(brain, "ACTIVE_CONTEXT", fallback="$7")
+        w_entries = crud_read(str(brain), f"{acp}/WRK:current").get("entries", [])
+        wrk = w_entries[0].get("value", {}) if w_entries else {}
+        result["project_wrk"] = {
+            k: wrk.get(k)
+            for k in ("name", "phase", "current", "event", "ses", "blp", "updated")
+            if k in wrk
+        }
+        if not wrk:
+            result["divergences"].append("project_wrk_missing")
+            result["in_sync"] = False
+            return result
+
+        def _norm(value: object) -> str:
+            return re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
+
+        declared = _project_name(proj)
+        ptr_proj = pointer.get("project")
+        if ptr_proj and _norm(ptr_proj) != _norm(declared):
+            result["divergences"].append(f"project:{ptr_proj}!={declared}")
+        for field in ("ses", "blp"):
+            left = str(pointer.get(field) or "").strip()
+            right = str(wrk.get(field) or "").strip()
+            if left and right and left != right:
+                result["divergences"].append(f"{field}:{left}!={right}")
+        result["in_sync"] = not result["divergences"]
+    except Exception as exc:  # noqa: BLE001 — report, never mutate
+        result["checked"] = False
+        result["in_sync"] = False
+        result["errors"] = [str(exc)]
+    return result
+
+
 def reconcile_brain(project_root: Path) -> dict[str, Any]:
     """Reconcile brain.cortex persistent state with filesystem reality.
 
@@ -448,6 +523,11 @@ def reconcile_brain(project_root: Path) -> dict[str, Any]:
         # 4. Sync to meta-brain DOM:<project> (always)
         _sync_meta_dom(
             result, ws_root, project_root, is_workspace_root, snapshot, ts
+        )
+
+        # 5. Read-only coherence report between workspace pointer and project WRK
+        result["wrk_coherence"] = _wrk_coherence(
+            project_root, ws_root, is_workspace_root
         )
 
     except Exception as e:

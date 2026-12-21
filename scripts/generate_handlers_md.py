@@ -130,7 +130,7 @@ def main() -> None:
     lines.append("---")
     lines.append("doc_type: reference")
     lines.append("status: informative")
-    lines.append("version: 1.0.0")
+    lines.append("version: 1.0.1")
     lines.append(f"verified: {date.today().isoformat()}")
     lines.append("---")
     lines.append("")
@@ -143,7 +143,7 @@ def main() -> None:
     lines.append('    <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">')
     lines.append("  </picture>")
     lines.append("</p>")
-    lines.append('<p align="center"><sub>Referencia · Informativo · ArqUX 1.0.0</sub></p>')
+    lines.append('<p align="center"><sub>Referencia · Informativo · ArqUX 1.0.1</sub></p>')
     lines.append("<!-- /DOC-BRAND -->")
     lines.append("")
     lines.append("# Referencia de handlers MCP")
@@ -197,7 +197,7 @@ def main() -> None:
     lines.append("<!-- DOC-FOOT -->")
     lines.append("<hr>")
     lines.append(
-        f'<p align="center"><sub>ArqUX 1.0.0 · verificado {date.today().isoformat()} · '
+        f'<p align="center"><sub>ArqUX 1.0.1 · verificado {date.today().isoformat()} · '
         '<a href="./docs/es/README.md">índice de documentación</a></sub></p>'
     )
     lines.append("<!-- /DOC-FOOT -->")

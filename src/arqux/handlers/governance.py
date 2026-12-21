@@ -7,7 +7,7 @@ from typing import Any
 
 from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
 from ..cortex_out import CortexOUT
-from ..integrity import check_integrity
+from ..integrity import check_integrity, collect_integrity_hashes
 from ..permissions import PermissionContext
 from ..state import find_project_root
 
@@ -68,6 +68,8 @@ def _resolve_governance_root(path: str | None) -> Path | None:
 def integrity_check_handler(
     path: str | None = None,
     baseline: bool = False,
+    include_hashes: bool = False,
+    paths: list[str] | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Compare governance files with the integrity registry.
@@ -75,13 +77,34 @@ def integrity_check_handler(
     ``baseline=true`` (re)builds the registry from the current files; after
     that every governed write refreshes its entry automatically. A normal
     check reports files changed, missing or created outside the handlers.
+    ``include_hashes=true`` is a read-only view (BLP-010): it returns the
+    current/registered sha256, size, revision and state for tracked files,
+    optionally filtered by relative ``paths`` inside .arqux.
     """
+    if baseline and include_hashes:
+        return CortexOUT.error(
+            "baseline=true and include_hashes=true cannot be combined: baseline "
+            "rebuilds the registry (mutating) while include_hashes is read-only",
+            code="INVALID_ARGS",
+        )
     root = _resolve_governance_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
     result = check_integrity(root, baseline=baseline)
     if result.get("error"):
         return CortexOUT.error(str(result["error"]), code=result.get("code", "INTEGRITY_ERROR"))
+    if include_hashes:
+        try:
+            hashes = collect_integrity_hashes(root, paths)
+        except ValueError as exc:
+            return CortexOUT.error(str(exc), code="INVALID_ARGS")
+        result = {
+            **result,
+            "hashes": hashes,
+            "hash_count": len(hashes),
+            "root": str(root),
+            "read_only": True,
+        }
     return CortexOUT.work(
         f"governance.integrity.check ok mode={result['mode']} "
         f"checked={result.get('checked', result.get('tracked', 0))}",
@@ -325,6 +348,9 @@ handler_schemas = [
             "Compare governance files (.arqux cycles, blueprints, manifests, "
             "identities, skills, issues, brain) with the integrity registry and "
             "report files changed, missing or created outside the handlers. "
+            "include_hashes=true is a read-only fingerprint of tracked files "
+            "(sha256 actual/registrado, size, revision, state), optionally "
+            "filtered by relative paths inside .arqux. "
             "baseline=true (re)builds the registry; after that every governed "
             "write refreshes its entry automatically. Channel-agnostic: it "
             "detects native edits by any agent or tool."
@@ -337,6 +363,16 @@ handler_schemas = [
                     "type": "boolean",
                     "default": False,
                     "description": "Build/refresh the registry from current files (mutating).",
+                },
+                "include_hashes": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Read-only: include current/registered hashes and state of tracked files.",
+                },
+                "paths": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional relative paths inside .arqux to filter include_hashes.",
                 },
             },
         },
