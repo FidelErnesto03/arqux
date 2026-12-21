@@ -20,8 +20,9 @@ All notable changes to ArqUX are documented here.
   en el portal (listar/crear/revocar, tres modos de binario, advertencia y
   confirmación de uso abierto, datalist de agentes, aviso
   `VAULT_METADATA_DENIED`). El CLI advierte al crear un grant abierto, la
-  auditoría `vault_grant` registra `binary=*` y `_binary_real` exige existencia
-  para rutas absolutas. Docs ES/EN, THREAT_MODEL y HANDLERS actualizados.
+  auditoría `vault_grant` registra `binary=*` y un binario inexistente no
+  resoluble se rechaza con `VAULT_BINARY_DENIED`. Docs ES/EN, THREAT_MODEL y
+  HANDLERS actualizados.
 
 ## [1.0.1] — 2026-12-21
 

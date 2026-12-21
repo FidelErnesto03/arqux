@@ -1232,9 +1232,7 @@ def _binary_real(path: str) -> str:
     raw = str(path or "").strip()
     if not raw:
         return ""
-    found = (
-        (raw if os.path.exists(raw) else "") if os.path.isabs(raw) else shutil.which(raw)
-    )
+    found = shutil.which(raw) if not os.path.isabs(raw) else raw
     if not found:
         return ""
     return os.path.realpath(found)

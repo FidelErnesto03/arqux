@@ -51,7 +51,7 @@ def test_open_grant_still_blocks_shells_missing_binary_and_no_binary(env) -> Non
     assert exc.value.code == "VAULT_GRANT_SHELL_DENIED"
 
     with pytest.raises(vault.VaultError) as exc:
-        vault.authorize(root, "alfred", "TEST_A", "exec", binary="/no/such/binary")
+        vault.authorize(root, "alfred", "TEST_A", "exec", binary="no-such-binary-blp012")
     assert exc.value.code == "VAULT_BINARY_DENIED"
 
     with pytest.raises(vault.VaultError) as exc:
