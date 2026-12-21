@@ -1,7 +1,7 @@
 """Bundled ArqUX Workspace UI.
 
 The compiled Workbench is shipped with the framework so ``arqux ui`` works
-without an external ``ARQUX_UI_STATIC`` path. The framework version is 1.0.1;
+without an external ``ARQUX_UI_STATIC`` path. The framework version is 1.0.2;
 this UI build is the 0.8.0 line (V8).
 """
 

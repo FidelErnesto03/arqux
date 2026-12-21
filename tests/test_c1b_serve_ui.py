@@ -557,6 +557,158 @@ def test_secret_write_payload_adds_edits_and_removes(tmp_path, monkeypatch):
     assert "TEST_A" not in vault.load_vault(root)["entries"]
 
 
+def test_secret_grant_payload_open_requires_confirmation_and_revokes(tmp_path, monkeypatch):
+    import arqux.serve_ui as ui
+    from arqux import vault
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setenv("ARQUX_VAULT_KEY_FILE", str(tmp_path / "vault.key"))
+    monkeypatch.setattr(vault, "_is_tty", lambda: True)
+    root = ws / "P"
+    root.mkdir()
+    (root / ".arqux").mkdir()
+    (root / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    vault.init_vault(root)
+    vault.set_secret(root, "TEST_A", "value-a")
+
+    with pytest.raises(ui._LockError):
+        ui._secret_grant_payload(
+            ws, {"project": "P", "credential": "TEST" + "_A", "agent": "alfred",
+                 "purpose": "open", "binary": "*"},
+        )
+    with pytest.raises(ui._LockError):
+        ui._secret_grant_payload(
+            ws, {"project": "P", "credential": "TEST" + "_A", "agent": "alfred",
+                 "purpose": "open", "binary": " * "},
+        )
+
+    created = ui._secret_grant_payload(
+        ws, {"project": "P", "credential": "TEST" + "_A", "agent": "alfred",
+             "purpose": "open", "binary": " * ", "confirm_open": True, "ttl_minutes": 15},
+    )
+    assert created["binary"] == "*"
+    assert created["id"].startswith("GRT-")
+    grants = vault.load_grants(root)
+    assert grants[0]["binary"] == "*" and grants[0]["granted_by"] == "portal"
+
+    with pytest.raises(ui._LockError):
+        ui._secret_grant_revoke_payload(ws, {"project": "P", "grant_id": created["id"]})
+    revoked = ui._secret_grant_revoke_payload(
+        ws, {"project": "P", "grant_id": created["id"], "confirm": True}
+    )
+    assert revoked == {"project": "P", "grant_id": created["id"], "status": "revoked"}
+    with pytest.raises(ui._LockError):
+        ui._secret_grant_revoke_payload(
+            ws, {"project": "P", "grant_id": created["id"], "confirm": True}
+        )
+
+    specific = ui._secret_grant_payload(
+        ws, {"project": "P", "credential": "TEST" + "_A", "agent": "alfred",
+             "purpose": "specific", "binary": "/bin/echo"},
+    )
+    assert specific["binary"] == vault._binary_real("/bin/echo")
+
+
+def test_secret_grant_list_handler_is_metadata_only(tmp_path, monkeypatch):
+    from arqux import vault
+    from arqux.constants import ROLE_GOVERNOR
+    from arqux.handlers.vault import secret_grant_list
+    from arqux.permissions import PermissionContext
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setenv("ARQUX_VAULT_KEY_FILE", str(tmp_path / "vault.key"))
+    monkeypatch.setattr(vault, "_is_tty", lambda: True)
+    root = ws / "P"
+    root.mkdir()
+    (root / ".arqux").mkdir()
+    (root / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    vault.init_vault(root)
+    vault.set_secret(root, "TEST_A", "value-a")
+    grant = vault.add_grant(
+        root, "TEST_A", "alfred", purpose="open", binary="*",
+        execution="exec-deadbeefcafe1234",
+    )
+    ctx = PermissionContext(agent_id="test-governor", role=ROLE_GOVERNOR)
+    out = secret_grant_list(path=str(root), ctx=ctx)
+    data = out.fields
+    assert data["count"] == 1
+    row = data["grants"][0]
+    assert row["binary"] == "*"
+    assert row["status_effective"] == "active"
+    assert row["has_execution"] is True
+    assert row["execution_masked"] != "exec-deadbeefcafe1234"
+    assert row["execution_masked"].startswith("exec-") and row["execution_masked"].endswith("1234")
+    assert "execution" not in row
+    assert "value-a" not in json.dumps(data)
+
+    vault.revoke_grant(root, grant["id"])
+    out2 = secret_grant_list(path=str(root), ctx=ctx)
+    assert out2.fields["count"] == 0
+    out3 = secret_grant_list(path=str(root), include_revoked=True, ctx=ctx)
+    assert out3.fields["count"] == 1
+    assert out3.fields["grants"][0]["status_effective"] == "revoked"
+
+
+def test_secret_grant_routes_are_token_and_samesite_guarded(tmp_path, monkeypatch):
+    from arqux import vault
+
+    ws = _workspace(tmp_path, monkeypatch)
+    monkeypatch.setenv("ARQUX_VAULT_KEY_FILE", str(tmp_path / "vault.key"))
+    monkeypatch.setattr(vault, "_is_tty", lambda: True)
+    root = ws / "P"
+    root.mkdir()
+    (root / ".arqux").mkdir()
+    (root / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    vault.init_vault(root)
+    vault.set_secret(root, "TEST_A", "value-a")
+
+    _t, port, _ = _serve_in_thread(ws)
+    body = json.dumps(
+        {"project": "P", "credential": "TEST" + "_A", "agent": "alfred",
+         "purpose": "open", "binary": "*", "confirm_open": True}
+    ).encode()
+
+    code, _ = _request(port, "/api/secret_grant", method="POST", token=None, data=body)
+    assert code == 401
+    code, _ = _request(
+        port, "/api/secret_grant", method="POST", token="tok", data=body,
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert code == 403
+    code, payload = _request(
+        port, "/api/secret_grant", method="POST", token="tok", data=body,
+        headers={"Sec-Fetch-Site": "same-origin"},
+    )
+    assert code == 200 and payload["ok"] is True
+    assert payload["data"]["binary"] == "*"
+    grant_id = payload["data"]["id"]
+
+    code, listing = _request(
+        port, "/api/secret_grant_list?path=P", method="GET", token="tok",
+    )
+    assert code == 200 and listing["ok"] is True
+    assert listing["data"]["count"] == 1
+    assert "value-a" not in json.dumps(listing)
+
+    code, _ = _request(
+        port, "/api/secret_grant_revoke", method="POST", token="tok",
+        data=json.dumps({"project": "P", "grant_id": grant_id}).encode(),
+    )
+    assert code == 400
+    code, revoked = _request(
+        port, "/api/secret_grant_revoke", method="POST", token="tok",
+        data=json.dumps({"project": "P", "grant_id": grant_id, "confirm": True}).encode(),
+        headers={"Sec-Fetch-Site": "same-origin"},
+    )
+    assert code == 200 and revoked["data"]["status"] == "revoked"
+
+    code, listing2 = _request(
+        port, "/api/secret_grant_list?path=P&include_revoked=true", method="GET", token="tok",
+    )
+    assert code == 200 and listing2["data"]["count"] == 1
+    assert listing2["data"]["grants"][0]["status_effective"] == "revoked"
+
+
 def test_secret_write_route_is_token_guarded(tmp_path, monkeypatch):
     import arqux.serve_ui as ui
 

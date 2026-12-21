@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # System edge cases
@@ -65,5 +65,5 @@ Five scenarios where "correct" behavior is not obvious. Each case states the exp
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Normative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Guide · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Projecting governance to every agent
@@ -128,5 +128,5 @@ If the edit was disposable, `arqux sync-harnesses --force` replaces it and leave
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -19,8 +19,10 @@ from ..vault import (
     execution_binding,
     explain_authorization,
     explain_execution,
+    grant_status,
     index_path,
     kind_catalog,
+    load_grants,
     load_policy,
     policy_path,
     read_index,
@@ -436,6 +438,64 @@ def secret_policy_list(
     )
 
 
+def _mask_execution(execution: str) -> str:
+    if not execution:
+        return ""
+    if len(execution) <= 8:
+        return execution[0] + "…" + execution[-2:] if len(execution) > 3 else "…"
+    return execution[:5] + "…" + execution[-4:]
+
+
+def secret_grant_list(
+    path: str | None = None,
+    include_revoked: bool = False,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    """List explicit Architect grants as metadata only (never values)."""
+    root = _root(path)
+    if root is None:
+        return CortexOUT.error("no governed project found", code="VAULT_PROJECT_MISMATCH")
+    if not _metadata_allowed(root, ctx):
+        return CortexOUT.error(
+            "read_metadata is required for this identity",
+            code="VAULT_METADATA_DENIED",
+        )
+    try:
+        raw_grants = load_grants(root)
+    except VaultError as exc:
+        return CortexOUT.error(exc.message, code=exc.code)
+    rows: list[dict[str, object]] = []
+    for grant in raw_grants:
+        status_effective = grant_status(grant)
+        if not include_revoked and status_effective == "revoked":
+            continue
+        execution = str(grant.get("execution") or "")
+        rows.append({
+            "id": str(grant.get("id") or ""),
+            "project": str(grant.get("project") or root.name),
+            "credential": str(grant.get("credential") or ""),
+            "agent": str(grant.get("agent") or ""),
+            "has_execution": bool(execution),
+            "execution_masked": _mask_execution(execution),
+            "purpose": str(grant.get("purpose") or ""),
+            "binary": str(grant.get("binary") or ""),
+            "granted_by": str(grant.get("granted_by") or ""),
+            "granted_at": str(grant.get("granted_at") or ""),
+            "expires_at": str(grant.get("expires_at") or ""),
+            "status": str(grant.get("status") or "active"),
+            "status_effective": status_effective,
+        })
+    return CortexOUT.work(
+        f"secret.grant.list ok grants={len(rows)}",
+        schema_version=1,
+        project=root.name,
+        source="vault/grants.cortex",
+        grants=rows,
+        count=len(rows),
+        include_revoked=bool(include_revoked),
+    )
+
+
 handler_schemas = [
     {
         "name": "secret.list",
@@ -527,6 +587,27 @@ handler_schemas = [
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+            },
+        },
+    },
+    {
+        "name": "secret.grant.list",
+        "fn": secret_grant_list,
+        "description": (
+            "List explicit Architect grants as metadata only: credential, agent, purpose, "
+            "binary or wildcard, granted_by/at, expires_at, status and effective state "
+            "(active/expired/revoked), with execution masked (has_execution/execution_masked). "
+            "Read-only; never returns credential values."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Project root. Defaults to cwd."},
+                "include_revoked": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Include revoked grants in the listing.",
+                },
             },
         },
     },

@@ -2,6 +2,27 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.0.2] — 2026-12-21
+
+### Added
+
+- **Grant abierto de vault y autorizaciones en el portal (BLP-012, CYCLE-24)**:
+  los grants aceptan `binary:"*"` (uso abierto) para credenciales token/API cuyo
+  alcance lo define el token del proveedor; `exec` queda autorizado para
+  cualquier binario real no-shell sin exigir la allowlist de binarios de
+  política, conservando la prohibición de shells, binding
+  agente/credencial/ejecución, TTL, revocación, `disabled`/vigencia y auditoría.
+  Nuevo handler read-only `secret.grant.list` (metadatos con
+  `has_execution`/`execution_masked`, sin valores; 144 handlers MCP),
+  `GET /api/secret_grant_list`, `POST /api/secret_grant` (normaliza `binary`
+  con `strip`; `confirm_open:true` obligatorio para `"*"`) y
+  `POST /api/secret_grant_revoke` (`confirm:true`); pestaña **Autorizaciones**
+  en el portal (listar/crear/revocar, tres modos de binario, advertencia y
+  confirmación de uso abierto, datalist de agentes, aviso
+  `VAULT_METADATA_DENIED`). El CLI advierte al crear un grant abierto, la
+  auditoría `vault_grant` registra `binary=*` y `_binary_real` exige existencia
+  para rutas absolutas. Docs ES/EN, THREAT_MODEL y HANDLERS actualizados.
+
 ## [1.0.1] — 2026-12-21
 
 > Release de **endurecimiento gobernado, coherencia de estado y observabilidad**:

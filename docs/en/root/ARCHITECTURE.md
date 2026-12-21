@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX architecture
@@ -54,7 +54,7 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
 │  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  identity 4 · evidence 3 · workspace 4 · context 2 ·     │
 │  handler 2 · sync 2 · setup 1 · skill 8 · indicators 5   │
-│  governance 3 · secret 8                                 │
+│  governance 3 · secret 9                                 │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼
@@ -264,5 +264,5 @@ pull-policy — fetches consolidated policy in total order
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

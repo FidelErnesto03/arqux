@@ -15,7 +15,7 @@ From the repository root, using Python 3.10+:
 ```sh
 python -m venv .venv-handoff
 # Activate .venv-handoff for your shell, then:
-python -m pip install arqux==1.0.1
+python -m pip install arqux==1.0.2
 python examples/handoff-evaluation/run.py
 ```
 
@@ -30,8 +30,8 @@ It does not measure model behavior, different MCP clients, CSV import
 behavior, automation performance or the security of the operating system.
 
 [Illustrated scenario](https://arqux.ai/walkthrough/) ·
-[Pinned handoff tests](https://github.com/FidelErnesto03/arqux/blob/v1.0.1/tests/test_session_handoff.py) ·
-[Evidence model](https://github.com/FidelErnesto03/arqux/blob/v1.0.1/docs/en/root/EVIDENCE.md)
+[Pinned handoff tests](https://github.com/FidelErnesto03/arqux/blob/v1.0.2/tests/test_session_handoff.py) ·
+[Evidence model](https://github.com/FidelErnesto03/arqux/blob/v1.0.2/docs/en/root/EVIDENCE.md)
 
 ## Español
 
@@ -56,5 +56,5 @@ clientes MCP, importadores CSV, rendimientos y aislamiento del sistema
 operativo requiere pruebas propias.
 
 [Caso ilustrativo](https://arqux.ai/es/caso/) ·
-[Pruebas versionadas del relevo](https://github.com/FidelErnesto03/arqux/blob/v1.0.1/tests/test_session_handoff.py) ·
-[Modelo de evidencia](https://github.com/FidelErnesto03/arqux/blob/v1.0.1/EVIDENCE.md)
+[Pruebas versionadas del relevo](https://github.com/FidelErnesto03/arqux/blob/v1.0.2/tests/test_session_handoff.py) ·
+[Modelo de evidencia](https://github.com/FidelErnesto03/arqux/blob/v1.0.2/EVIDENCE.md)

@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-15
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-11-15
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Modelo de amenazas de ArqUX
 
-Modelo de amenazas vigente de ArqUX 1.0.1. Contrato con el evaluador de seguridad: cada control afirmado tiene un mecanismo implementado detrás y un comando que lo verifica; cada amenaza no cubierta se declara en fuera de alcance o riesgo residual. Si una fila no puede ejecutarse, el control no existe — está en residuales.
+Modelo de amenazas vigente de ArqUX 1.0.2. Contrato con el evaluador de seguridad: cada control afirmado tiene un mecanismo implementado detrás y un comando que lo verifica; cada amenaza no cubierta se declara en fuera de alcance o riesgo residual. Si una fila no puede ejecutarse, el control no existe — está en residuales.
 
 ## Ámbito, actores y activos
 
@@ -104,6 +104,8 @@ Declarado, no implícito. Estas amenazas son reales pero **no las cubre ArqUX**:
 | Capability de ejecución en `ready_invocation` | `secret.exec_env` expone la clave de ejecución efímera y no se persiste en logs/PULSE; copiarla al historial la filtraría | Evitar historial; resolver desde contexto autenticado o archivo 0600; expirar/rotar ejecución |
 | Dependencias transitivas opacas | `pip-audit` limpio sobre directas; el grafo transitivo no está congelado | Auditar periódicamente; fijar lockfile en despliegues |
 | Secreto legible por mismo UID/root | 0600 no protege contra el propio usuario ni privilegiados | Cifrado de disco a nivel OS, shells restringidos |
+| Grant abierto de vault (`binary:"*"`) | Autoriza `exec` para cualquier binario real no-shell sin allowlist de binarios de política; intérpretes (`python3`/`node`/`perl`, etc.) reciben el token en su entorno, por lo que la prohibición de shells es defensa en profundidad, no sandbox | Excepción ratificada por el Arquitecto (2026-12-21, BLP-012) acotada a grants `binary:"*"` creados en TTY o UI same-site con `confirm_open`; TTL corto, revocación, `disable` de la credencial, alcance mínimo del token del proveedor y audit `vault_access`/`vault_grant`; preferir binario específico o allowlist de política |
+| Superficie de autorizaciones del portal | `POST /api/secret_grant`/`secret_grant_revoke` añaden escrituras humanas same-site; un XSS/CSRF local podría crear o revocar grants | Gate `_authed()` + `_same_site()` (`Sec-Fetch-Site`), confirmaciones obligatorias (`confirm_open` para `"*"`, `confirm` para revocar), CSP local, respuestas sin valores; `secret.grant.list` expone `has_execution`/`execution_masked` y nunca el `execution` completo; el portal lee metadatos como auditor y los agentes MCP siguen necesitando `read_metadata` |
 
 ## Cómo verificar este documento
 
@@ -161,5 +163,5 @@ Endpoint de solo lectura del portal local. Expone la guía del workspace con pro
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

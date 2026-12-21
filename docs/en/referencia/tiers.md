@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler tier × role matrix
@@ -118,6 +118,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `protocol.release` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `protocol.resume` | protocol | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `secret.exec_env` | secret | FULL | todos (lectura) |
+| `secret.grant.list` | secret | FULL | todos (lectura) |
 | `secret.kinds` | secret | FULL | todos (lectura) |
 | `secret.list` | secret | FULL | todos (lectura) |
 | `secret.policy` | secret | FULL | todos (lectura) |
@@ -167,5 +168,5 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

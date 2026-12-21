@@ -166,3 +166,38 @@ def test_portal_ui_exposes_typed_credential_surface() -> None:
         "clear_fields",
     ):
         assert marker in text, f"missing UI credential surface marker: {marker}"
+
+
+def test_portal_ui_exposes_grant_surface() -> None:
+    from pathlib import Path
+
+    base = Path(__file__).resolve().parent.parent / "src/arqux/ui/static/src/v5"
+    text = (base / "app.mjs").read_text(encoding="utf-8")
+    for marker in (
+        "tabsFor",
+        "['grants'",
+        "projectGrants",
+        "grantFormHtml",
+        "saveGrant",
+        "revokeGrant",
+        "secret_grant_list",
+        "secret_grant_revoke",
+        "secret_policy_list",
+        "include_revoked:true",
+        "confirm_open",
+        "data-grant-new",
+        "data-grant-save",
+        "data-grant-cancel",
+        "data-grant-revoke",
+        "data-grant-revoke-confirm",
+        "data-grant-cancel-revoke",
+        "VAULT_METADATA_DENIED",
+        "grantAgentList",
+        "grantOpenConfirm",
+        "grantBinaryMode",
+        "Uso abierto",
+    ):
+        assert marker in text, f"missing UI grant surface marker: {marker}"
+    locale = (base / "locale.mjs").read_text(encoding="utf-8")
+    assert '"Autorizaciones": "Authorizations"' in locale
+    assert "Open use (any non-shell binary)" in locale

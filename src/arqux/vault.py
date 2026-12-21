@@ -79,6 +79,8 @@ def _current_uid() -> int:
 
 GRANTS_FILE = "grants.cortex"
 _GRANT_ID_RE = re.compile(r"^GRT-[0-9a-f]{12}$")
+#: Wildcard grant sentinel: authorizes exec for any non-shell binary.
+_OPEN_BINARY = "*"
 
 #: Environment variables that env_map/bindings may never inject or override.
 _FORBIDDEN_ENV_NAMES = frozenset({
@@ -438,12 +440,27 @@ def _grant_expired(grant: dict[str, Any]) -> bool:
     return bool(expires) and expires < _now()
 
 
+def grant_status(grant: dict[str, Any]) -> str:
+    """Effective grant state: revoked, expired or active (metadata only)."""
+    raw = str(grant.get("status") or "active")
+    if raw == "revoked":
+        return "revoked"
+    if raw != "active":
+        return raw
+    if _grant_expired(grant):
+        return "expired"
+    return "active"
+
+
 def _validate_grant_binary(binary: str) -> str:
-    if not binary:
+    raw = str(binary or "").strip()
+    if raw == _OPEN_BINARY:
+        return _OPEN_BINARY
+    if not raw:
         return ""
-    real = _binary_real(binary)
+    real = _binary_real(raw)
     if not real:
-        raise VaultError("VAULT_BINARY_DENIED", f"binary {binary!r} not found")
+        raise VaultError("VAULT_BINARY_DENIED", f"binary {raw!r} not found")
     if os.path.basename(real) in _FORBIDDEN_BINARIES:
         raise VaultError("VAULT_GRANT_SHELL_DENIED", "a grant cannot authorize a shell")
     return real
@@ -495,12 +512,17 @@ def add_grant(
     grants.append(grant)
     save_grants(project_root, grants)
     _audit(project_root, "vault_grant", actor,
-           f"grant={grant['id']} name={credential} agent={agent} ttl={ttl}m")
+           f"grant={grant['id']} name={credential} agent={agent} ttl={ttl}m "
+           f"binary={real_binary or '-'}")
     return grant
 
 
-def revoke_grant(project_root: Path, grant_id: str, *, actor: str = "architect") -> dict[str, Any]:
-    _require_tty("vault grant revoke")
+def revoke_grant(
+    project_root: Path, grant_id: str, *, actor: str = "architect",
+    require_tty: bool = True,
+) -> dict[str, Any]:
+    if require_tty:
+        _require_tty("vault grant revoke")
     grant_id = (grant_id or "").strip()
     if not _GRANT_ID_RE.match(grant_id):
         raise VaultError("VAULT_GRANT_INVALID", "invalid grant id")
@@ -545,7 +567,12 @@ def find_grant(
         if grant.get("execution") and str(grant.get("execution")) != str(execution or ""):
             continue
         grant_binary = str(grant.get("binary") or "")
-        if binary and grant_binary and _binary_real(binary) != grant_binary:
+        if (
+            binary
+            and grant_binary
+            and grant_binary != _OPEN_BINARY
+            and _binary_real(binary) != grant_binary
+        ):
             continue
         return grant
     return None
@@ -1202,7 +1229,12 @@ def _key_matches(patterns: str, key: str) -> bool:
 
 
 def _binary_real(path: str) -> str:
-    found = shutil.which(path) if not os.path.isabs(path) else path
+    raw = str(path or "").strip()
+    if not raw:
+        return ""
+    found = (
+        (raw if os.path.exists(raw) else "") if os.path.isabs(raw) else shutil.which(raw)
+    )
     if not found:
         return ""
     return os.path.realpath(found)
@@ -1304,10 +1336,11 @@ def authorize(
                 if os.path.basename(real) in _FORBIDDEN_BINARIES:
                     raise VaultError("VAULT_GRANT_SHELL_DENIED", "a grant cannot authorize a shell")
                 grant_binary = str(grant.get("binary") or "")
-                if grant_binary and grant_binary != real:
-                    raise VaultError("VAULT_GRANT_DENIED", "binary does not match the grant")
-                if not _binary_in_any_policy(project_root, real):
-                    raise VaultError("VAULT_BINARY_DENIED", f"binary {binary!r} is not allowed by policy")
+                if grant_binary != _OPEN_BINARY:
+                    if grant_binary and grant_binary != real:
+                        raise VaultError("VAULT_GRANT_DENIED", "binary does not match the grant")
+                    if not _binary_in_any_policy(project_root, real):
+                        raise VaultError("VAULT_BINARY_DENIED", f"binary {binary!r} is not allowed by policy")
             return {
                 "name": f"grant:{grant.get('id')}",
                 "grant_id": str(grant.get("id") or ""),
@@ -1397,6 +1430,17 @@ def explain_authorization(
                         reasons.append({"rule": f"grant:{grant_id}", "reason": f"binary {binary!r} not found"})
                     elif os.path.basename(real) in _FORBIDDEN_BINARIES:
                         reasons.append({"rule": f"grant:{grant_id}", "reason": "a grant cannot authorize a shell"})
+                    elif str(grant.get("binary") or "") == _OPEN_BINARY:
+                        return {
+                            "decision": "allow",
+                            "rule": {
+                                "name": f"grant:{grant_id}",
+                                "grant_id": grant_id,
+                                "effect": "allow",
+                            },
+                            "grant_id": grant_id,
+                            "reasons": reasons,
+                        }
                     elif not _binary_in_any_policy(project_root, real):
                         reasons.append({"rule": f"grant:{grant_id}", "reason": f"binary {binary!r} is not allowed by policy"})
                     else:

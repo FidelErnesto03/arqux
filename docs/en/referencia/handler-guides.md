@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler → GDE guide map
@@ -118,6 +118,7 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `protocol.release` | FULL | pausa_reanudacion |
 | `protocol.resume` | FULL | pausa_reanudacion |
 | `secret.exec_env` | FULL | credenciales_vault |
+| `secret.grant.list` | FULL | credenciales_vault |
 | `secret.kinds` | FULL | credenciales_vault |
 | `secret.list` | FULL | credenciales_vault, vault |
 | `secret.policy` | FULL | credenciales_vault |
@@ -173,5 +174,5 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

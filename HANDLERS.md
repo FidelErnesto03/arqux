@@ -1,8 +1,8 @@
 ---
 doc_type: reference
 status: informative
-version: 1.0.1
-verified: 2026-12-17
+version: 1.0.2
+verified: 2026-12-21
 ---
 
 <!-- DOC-BRAND -->
@@ -12,12 +12,12 @@ verified: 2026-12-17
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Informativo · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Referencia · Informativo · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia de handlers MCP
 
-Total: **143** handlers en 21 dominios.
+Total: **144** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -36,7 +36,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
-- [Secret](#secret) — 8 handlers
+- [Secret](#secret) — 9 handlers
 - [Sesiones](#sesiones) — 10 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
@@ -1165,16 +1165,18 @@ Append an evidence entry to the brain's PULSE section.
 
 ### `governance.integrity.check`
 
-Compare governance files (.arqux cycles, blueprints, manifests, identities, skills, issues, brain) with the integrity registry and report files changed, missing or created outside the handlers. baseline=true (re)builds the registry; after that every governed write refreshes its entry automatically. Channel-agnostic: it detects native edits by any agent or tool.
+Compare governance files (.arqux cycles, blueprints, manifests, identities, skills, issues, brain) with the integrity registry and report files changed, missing or created outside the handlers. include_hashes=true is a read-only fingerprint of tracked files (sha256 actual/registrado, size, revision, state), optionally filtered by relative paths inside .arqux. baseline=true (re)builds the registry; after that every governed write refreshes its entry automatically. Channel-agnostic: it detects native edits by any agent or tool.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `baseline` | `boolean` | no | False | Build/refresh the registry from current files (mutating). |
+| `include_hashes` | `boolean` | no | False | Read-only: include current/registered hashes and state of tracked files. |
 | `path` | `string` | no | — | Project root or .arqux directory. |
+| `paths` | `array` | no | — | Optional relative paths inside .arqux to filter include_hashes. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: mutante solo con `--baseline`; lectura permite auditor
 
@@ -1808,6 +1810,7 @@ Usage guide by intent (BLP-012): curated how-to from the packaged guides.cortex 
 |---|---|---|---|---|
 | `content` | `string` | no | — | CORTEX content with key intent (BLP-010). |
 | `intent` | `string` | no | — | What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Optional: omit for the topic list + usage. |
+| `lang` | `string` | no | — | Preferred guide language; defaults to es and falls back to Spanish. |
 | `path` | `string` | no | — |  |
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
@@ -1841,6 +1844,21 @@ Return the authenticated agent/execution binding for the agent's shell, so a ter
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `path` | `string` | no | — | Project root. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `secret.grant.list`
+
+List explicit Architect grants as metadata only: credential, agent, purpose, binary or wildcard, granted_by/at, expires_at, status and effective state (active/expired/revoked), with execution masked (has_execution/execution_masked). Read-only; never returns credential values.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `include_revoked` | `boolean` | no | False | Include revoked grants in the listing. |
 | `path` | `string` | no | — | Project root. Defaults to cwd. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
@@ -2676,16 +2694,18 @@ Initialize .arqux/ at the workspace root.
 
 ### `workspace.lessons`
 
-List lessons elevated to the meta-brain.
+List lessons elevated to the meta-brain (LNG entries with source_project; legacy markdown fallback). Read-only with optional project filter and pagination.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `limit` | `integer` | no | — | Pagination limit (optional). |
+| `offset` | `integer` | no | 0 | Pagination offset (default 0). |
 | `path` | `string` | no | — | Path to workspace root. Defaults to cwd. |
-| `project` | `string` | no | — | Filter lessons by source project. |
+| `project` | `string` | no | — | Filter lessons by source project (case-insensitive). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -2715,6 +2735,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-12-17 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-12-21 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

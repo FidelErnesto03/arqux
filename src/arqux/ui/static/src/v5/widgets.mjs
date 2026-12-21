@@ -7,7 +7,7 @@ const safe=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().re
 const byId=id=>document.getElementById(id)
 const cardSelector='.panel,.donutcard,.donut-card,.metric,.knowledge-stage,.blp-prog,.sref,.idfact,.fact,[data-widget],.gatchip,.summaryrow'
 const labelSelector='.label,h2,h3,.eyebrow,.small,b,span'
-const fixed='.gcard,.blp-summary,.source-warning,.statusnow,.attnstrip,[data-fixed],.identity-edit,.credential-form,.cred-form'
+const fixed='.gcard,.blp-summary,.source-warning,.statusnow,.attnstrip,[data-fixed],.identity-edit,.credential-form,.cred-form,.grant-form'
 const nested='.metrics,.donuts,.knowledge-circuit,.sessionref,.facts,.gateconds,.blp-proglist,.identity-card-grid,[data-indicators]'
 const validMain=x=>!x.matches(fixed)&&!x.closest('form,.md-body,.raw,.contract-section-body,pre,.credential-form')
 const stableHash=text=>{

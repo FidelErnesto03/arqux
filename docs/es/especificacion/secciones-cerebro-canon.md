@@ -1,9 +1,19 @@
 ---
 doc_type: canon
 status: informative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-15
 ---
+
+<!-- DOC-BRAND -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/assets/brand/arqux-logo-primary-dark.svg">
+    <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
+  </picture>
+</p>
+<p align="center"><sub>Canon · Informativo · ArqUX 1.0.2</sub></p>
+<!-- /DOC-BRAND -->
 
 # Canon de Secciones — `brain.cortex` (Nivel 3 / BRAIN)
 
@@ -19,3 +29,8 @@ dividido en la carpeta **`docs/es/especificacion/`**:
 
 Índice general: `docs/es/especificacion/README.md`.
 Este stub existe para no romper referencias históricas.
+
+<!-- DOC-FOOT -->
+<hr>
+<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<!-- /DOC-FOOT -->

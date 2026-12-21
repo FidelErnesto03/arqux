@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-12-10
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-10
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Per-project credential vault
@@ -228,15 +228,36 @@ arqux vault exec --only JIRA_ -- some-command
 
 ## Explicit grants
 
-An Architect grant authorizes use of a project credential and prevails over the agent/key/quota allowlist. It is bound to project+credential+agent+execution+purpose+TTL and, optionally, an absolute binary; it is audited without values.
+An Architect grant authorizes use of a project credential and prevails over the agent/key/quota allowlist. It is bound to project+credential+agent+execution+purpose+TTL and, optionally, to a specific binary or `"*"` (open use); it is audited without values.
 
 ```bash
 arqux vault grant add JIRA --agent alfred --purpose "log hours" --ttl-minutes 60
+arqux vault grant add CONQUISTADORES_WS --agent Alfred --purpose "HTTP API" --binary "*"
 arqux vault grant list
 arqux vault grant revoke GRT-...
 ```
 
-Precedence: **invariants > grant > policy guardrails > deny**. A grant never authorizes shells (`sh`, `bash`, `env`, `xargs`, `find -exec`), never bypasses the binary allowlist, and never re-enables `disabled`, extends `expires_at`, or skips audit/tamper/0600. From the app it is created via `POST /api/secret_grant` (human same-site).
+Precedence: **invariants > grant > policy guardrails > deny**. A grant with a specific binary or empty binary does not bypass the policy `binaries` allowlist. **Exception ratified by the Architect (2026-12-21):** an open-use grant (`binary:"*"`, created by the Architect on a TTY or from the same-site UI) authorizes `exec` for any real non-shell binary without requiring the binary allowlist. Still invariant: shell prohibition (`sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `env`, `xargs`, `find`, `busybox`), `disabled`, validity, agent/project/execution binding, TTL/revocation, audit/tamper/0600 and `exec requires a binary`. With an open grant, interpreters such as `python3`/`node`/`perl` can read the injected token from their environment: the effective control is the provider token scope, `disable`/revocation and TTL. The CLI warns when creating an open grant; the UI requires explicit confirmation (`confirm_open`).
+
+HTTP consumption with the token in the environment, no intermediate shell (curl 8.x variables):
+
+```bash
+arqux vault exec --path <project> --bind CONQUISTADORES_WS -- \
+  curl --variable %CONQUISTADORES_WS \
+       --expand-header 'Authorization: Bearer {{CONQUISTADORES_WS}}' \
+       -s https://api.render.com/v1/owners
+```
+
+The shell expands `$VAR` before calling `arqux` and curl does not expand environment variables inside `-H`; that is why `--variable`/`--expand-header` (single quotes) are used. Shells are prohibited inside `vault exec`.
+
+### Authorizations in the portal
+
+The **Authorizations** tab (project `grants` view) lets the Architect list, create and revoke grants from the same-site UI without the CLI:
+
+- Read: `GET /api/secret_grant_list?path=<project>` → `secret.grant.list` handler (metadata: credential, agent, purpose, binary/open use, expiry, effective state active/expired/revoked, `has_execution` and `execution_masked`; never values or the full `execution`). Requires a session token; the portal reads metadata with auditor context (same as `secret.list`); MCP agents need governor/auditor role or a `read_metadata` rule. On `VAULT_METADATA_DENIED` the UI shows an honest notice with Retry.
+- Create: `POST /api/secret_grant` (same-site + token) with `{project, credential, agent, purpose, ttl_minutes, execution?, binary?, confirm_open?}`. `binary` is `strip`-normalized; `"*"` requires `confirm_open:true` (otherwise 400 and nothing is created). The UI offers three modes: specific, per policy (`""`) and open use (`"*"` with warning and confirmation checkbox); TTL defaults to 60; the agent field suggests known identities via `<datalist>` and stays freely editable (casefold match).
+- Revoke: `POST /api/secret_grant_revoke` (same-site + token) with `{project, grant_id, confirm:true}`; two-step confirmation in the UI; the grant becomes `status:"revoked"` and stops authorizing.
+- Operational note: if the portal daemon is launched without a role (`ARQUX_AGENT_ROLE` fallback `executor`) and the identity is not governor/auditor, metadata reads will require a `read_metadata` rule. The UI does not edit `vault-policy.cortex`: a specific binary only authorizes if it appears in `binaries` of some `POL` rule (the view gives a preventive hint using `secret.policy.list`).
 
 ## Observable and editable policy
 
@@ -250,5 +271,5 @@ Precedence: **invariants > grant > policy guardrails > deny**. A grant never aut
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-12-10 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-12-10 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

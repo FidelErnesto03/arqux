@@ -48,7 +48,7 @@ find . -name '*.cortex' ! -name '*.bak*' -exec sha256sum {} + | sort > "$WORK/ha
 
 # --- 3. Upgrade in place to the candidate wheel ---------------------------
 "$WORK/venv/bin/pip" -q install "$WHEEL"
-"$ARQ" --version | grep -q "1.0.1" || fail "upgrade did not land 1.0.0"
+"$ARQ" --version | grep -q "1.0.2" || fail "upgrade did not land 1.0.2"
 "$WORK/venv/bin/pip" check >/dev/null || fail "pip check broken after upgrade"
 ok "candidate wheel installed"
 

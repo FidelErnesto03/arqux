@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Modelo de permisos de ArqUX
@@ -63,7 +63,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 143 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 144 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `blueprint.ac` | EXECUTOR | no | muta — auditor denegado |
@@ -163,6 +163,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `protocol.release` | EXECUTOR | no | muta — auditor denegado |
 | `protocol.resume` | EXECUTOR | no | muta — auditor denegado |
 | `secret.exec_env` | AUDITOR | no | lectura |
+| `secret.grant.list` | AUDITOR | no | lectura |
 | `secret.kinds` | AUDITOR | no | lectura |
 | `secret.list` | AUDITOR | no | lectura |
 | `secret.policy` | AUDITOR | no | lectura |
@@ -261,5 +262,5 @@ El script importa `arqux.handlers.REGISTRY` y los conjuntos de `arqux.permission
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

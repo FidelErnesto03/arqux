@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-12-14
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-14
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Normative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Guide · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Upgrading a workspace from 0.9.0 to 1.0.0
@@ -114,5 +114,5 @@ arqux restore --from <backup>.tar.gz --path /path/to/workspace
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-12-14 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-12-14 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

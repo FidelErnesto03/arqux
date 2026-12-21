@@ -31,7 +31,7 @@ def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
     assert (root / "index.html").is_file()
     metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
     assert metadata["ui_version"] == "0.8.0"
-    assert metadata["framework_version"] == "1.0.1"
+    assert metadata["framework_version"] == "1.0.2"
 
 
 def test_workspace_dist_is_not_served_by_default(tmp_path, monkeypatch):

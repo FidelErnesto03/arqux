@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.1
+version: 1.0.2
 verified: 2026-12-18
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-18
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Normative · ArqUX 1.0.1</sub></p>
+<p align="center"><sub>Guide · Normative · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Getting started with ArqUX
@@ -86,5 +86,5 @@ The local portal (`http://127.0.0.1:43100/`) is read-only. `/api/tour` exposes t
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verified 2026-12-18 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verified 2026-12-18 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

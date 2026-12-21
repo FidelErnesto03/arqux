@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 REASON = "Keep the CSV layout because the importer reads amount from column 3."
 
 

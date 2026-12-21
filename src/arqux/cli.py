@@ -2762,7 +2762,7 @@ def vault_grant():
 @click.option("--purpose", required=True, help="Why the grant exists.")
 @click.option("--ttl-minutes", default=60, type=int, help="Grant lifetime in minutes.")
 @click.option("--execution", default="", help="Bind to this execution key (optional).")
-@click.option("--binary", default="", help="Absolute binary this grant may use (optional).")
+@click.option("--binary", default="", help="Binary path/name this grant may use (optional); '*' = open grant (any non-shell binary).")
 def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, binary):
     """Create a grant for one project credential."""
     import json as _json
@@ -2779,6 +2779,13 @@ def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, bi
         binary=binary,
     )
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+    if result.get("binary") == "*":
+        click.echo(
+            "Warning: open grant (binary '*') authorizes any non-shell binary, "
+            "including interpreters that can read the injected token. Keep a short TTL "
+            "and revoke it when no longer needed; prefer a specific binary or policy allowlist.",
+            err=True,
+        )
 
 
 @vault_grant.command("revoke")

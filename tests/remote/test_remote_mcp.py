@@ -76,7 +76,7 @@ def test_tool_schemas_are_closed(execution_key):
 def test_local_registry_never_hosts_remote_tools():
     from arqux.handlers import REGISTRY
 
-    assert len(REGISTRY) == 143
+    assert len(REGISTRY) == 144
     assert not any(n.startswith(("remote_", "remote.")) for n in REGISTRY)
 
 

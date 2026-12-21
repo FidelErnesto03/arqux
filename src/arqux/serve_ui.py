@@ -150,6 +150,8 @@ READ_ALLOWLIST: dict[str, str] = {
     # BLP-010: policy metadata/read; editing uses a same-site POST, not here.
     "secret_policy_get": "secret.policy.get",
     "secret_policy_list": "secret.policy.list",
+    # BLP-012 CYCLE-24: grant metadata read (values never exposed).
+    "secret_grant_list": "secret.grant.list",
     "identity_contract": "__identity_contract__",  # curated contract: agent_id only
     "identity_relations": "__identity_relations__",  # participation + contract edges
     "loop_list": "loop.list",
@@ -1622,6 +1624,12 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
     from .vault import VaultError, add_grant
 
     root = _project_root_for_portal(workspace, data)
+    raw_binary = data.get("binary")
+    if raw_binary is not None and not isinstance(raw_binary, str):
+        raise _LockError("binary must be a string")
+    binary = str(raw_binary or "").strip()
+    if binary == "*" and data.get("confirm_open") is not True:
+        raise _LockError("confirm_open is required for a wildcard grant")
     try:
         grant = add_grant(
             root,
@@ -1630,7 +1638,7 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
             purpose=str(data.get("purpose") or ""),
             ttl_minutes=data.get("ttl_minutes") or 60,
             execution=str(data.get("execution") or ""),
-            binary=str(data.get("binary") or ""),
+            binary=binary,
             actor="portal",
             require_tty=False,
         )
@@ -1641,7 +1649,29 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
         "id": grant["id"],
         "credential": grant["credential"],
         "agent": grant["agent"],
+        "binary": grant["binary"],
         "expires_at": grant["expires_at"],
+    }
+
+
+def _secret_grant_revoke_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Human same-site grant revocation; explicit confirmation and audit."""
+    from .vault import VaultError, revoke_grant
+
+    root = _project_root_for_portal(workspace, data)
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    grant_id = str(data.get("grant_id") or "").strip()
+    if not grant_id:
+        raise _LockError("grant_id is required")
+    try:
+        grant = revoke_grant(root, grant_id, actor="portal", require_tty=False)
+    except VaultError as exc:
+        raise _LockError(f"{exc.code}: {exc.message}") from exc
+    return {
+        "project": root.name,
+        "grant_id": grant["id"],
+        "status": grant["status"],
     }
 
 
@@ -1849,7 +1879,7 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
     # allowed as auditor (names/status only, never values), independent of the
     # per-project MCP read_metadata rule. Writes use their own token+same-site
     # route and never pass through an agent policy.
-    if name in ("secret.list", "secret.verify") and getattr(ctx, "role", "") != ROLE_AUDITOR:
+    if name in ("secret.list", "secret.verify", "secret.grant.list") and getattr(ctx, "role", "") != ROLE_AUDITOR:
         ctx = replace(ctx, role=ROLE_AUDITOR)
     result = spec.fn(**kwargs, ctx=ctx)
     fields = _out_fields(result)
@@ -2137,6 +2167,9 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _secret_grant(self) -> None:
             return self._secret_governed_write(_secret_grant_payload)
 
+        def _secret_grant_revoke(self) -> None:
+            return self._secret_governed_write(_secret_grant_revoke_payload)
+
         def _vault_init_write(self) -> None:
             return self._secret_governed_write(_vault_init_payload)
 
@@ -2157,6 +2190,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._secret_policy_update()
             if route == "/api/secret_grant":
                 return self._secret_grant()
+            if route == "/api/secret_grant_revoke":
+                return self._secret_grant_revoke()
             if route == "/api/secret_bindings":
                 return self._secret_bindings_write()
             if route == "/api/identity_entry_update":
