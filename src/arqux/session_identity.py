@@ -118,6 +118,12 @@ def next_session_id(project_root: Path | str) -> str:
     highest = 0
     for session in list_sessions(project_root):
         highest = max(highest, int(SESSION_ID_RE.match(session["session_id"]).group(1)))
+    try:
+        from .session_retention import read_high_water
+
+        highest = max(highest, read_high_water(project_root))
+    except Exception:
+        pass
     return f"SES{highest + 1:03d}"
 
 

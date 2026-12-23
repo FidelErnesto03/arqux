@@ -238,6 +238,7 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "run.create", "run.activate", "run.heartbeat", "run.pause", "run.resume",
     "run.close", "run.release", "run.recover",
     "room.create", "room.set_mode", "room.close",
+    "session.retention",
     # project mutations
     "project.bind", "project.unbind", "project.init",
     # protocol mutations (T-020: onboard is an alias of adopt — writes

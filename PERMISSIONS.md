@@ -63,7 +63,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 172 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 174 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `adapter.list` | AUDITOR | no | lectura |
@@ -144,6 +144,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `identity.record` | EXECUTOR | sí | muta — auditor denegado |
 | `identity.switch` | EXECUTOR | no | muta — auditor denegado |
 | `indicators.blueprint` | AUDITOR | no | lectura |
+| `indicators.coordination` | AUDITOR | no | lectura |
 | `indicators.cycle` | AUDITOR | no | lectura |
 | `indicators.project` | AUDITOR | no | lectura |
 | `indicators.task` | AUDITOR | no | lectura |
@@ -208,6 +209,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `session.pulse.compact` | EXECUTOR | no | muta — auditor denegado |
 | `session.pulse.gc` | EXECUTOR* | no | sin flag — muta siempre; dry_run/preview permiten lectura |
 | `session.resume` | AUDITOR | no | lectura |
+| `session.retention` | EXECUTOR | no | muta — auditor denegado |
 | `session.status` | AUDITOR | no | lectura |
 | `setup.plantuml` | EXECUTOR | no | muta — auditor denegado |
 | `skill.convert` | EXECUTOR | no | muta — auditor denegado |

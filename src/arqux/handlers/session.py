@@ -53,6 +53,7 @@ from ..session_identity import (  # noqa: F401
     open_session,
     timelog_path,
 )
+from ..session_retention import retention as retention  # noqa: F401
 from ..state import (  # noqa: F401
     find_project_root,
     find_project_root_with_source,
@@ -123,4 +124,5 @@ handler_schemas = [
     {"name": "session.handoff", "fn": handoff, "description": "Serialize the current session context as CORTEX and write a handoff PULSE for the target agent (BLP-010 meta-handler). Supports dry_run mode.", "input_schema": {"type": "object", "properties": {"target_agent": {"type": "string", "description": "ID of the agent receiving the handoff."}, "content": {"type": "string", "description": "CORTEX content with keys target_agent, summary, blps, tasks."}, "dry_run": {"type": "boolean", "default": False}, "path": {"type": "string"}}, "required": ["target_agent"]}},
     {"name": "session.pulse.compact", "fn": pulse_compact, "description": "Compact pulse entries for a session. With ses_ref, selection is by membership: only that session's events are summarized and concurrent or legacy events are never reassigned by position. Writes a consolidated LNG lesson; canonical timelog events are append-only and are never pruned.", "input_schema": {"type": "object", "properties": {"session_id": {"type": "string"}, "ses_ref": {"type": "string", "description": "Select by session membership instead of position."}, "dry_run": {"type": "boolean", "default": False}, "path": {"type": "string"}}, "required": ["session_id"]}},
     {"name": "session.pulse.gc", "fn": pulse_gc, "description": "Explicit sweep of residual brain-PULSE entries (legacy compatibility only): prunes AUD entries outside the window — rank>PULSE_KEEP_COUNT(20) or age>PULSE_KEEP_DAYS(5) — into the rolling LNG:pulse_sweep archive. Canonical session-timelog $5 EVENTS are append-only and are never swept; the write path never sweeps.", "input_schema": {"type": "object", "properties": {"dry_run": {"type": "boolean", "default": False}, "path": {"type": "string"}}}},
+    {"name": "session.retention", "fn": retention, "description": "Preview/apply governed archival of closed SES entries preserving attrs/timelog and high-water monotonicity; blocks on non-terminal coordination refs and never deletes timelogs.", "input_schema": {"type": "object", "properties": {"older_than_days": {"type": "integer"}, "session_refs": {"type": "string"}, "dry_run": {"type": "boolean", "default": True}, "confirm_hash": {"type": "string"}, "authorization_ref": {"type": "string"}, "path": {"type": "string"}}}},
 ]

@@ -42,9 +42,9 @@ def test_neutral_contract_fields_and_live_handler_count(tmp_path: Path) -> None:
         "fallback_level1",
     ]
     assert (
-        contract["verification"]["handler_count"] == live_handler_count() == handler_count() == 172
+        contract["verification"]["handler_count"] == live_handler_count() == handler_count() == 174
     )
-    assert contract["verification"]["handler_count_baseline"] == HANDLER_COUNT_BASELINE == 172
+    assert contract["verification"]["handler_count_baseline"] == HANDLER_COUNT_BASELINE == 174
 
     serialized = json.dumps(contract, ensure_ascii=False).lower()
     assert "opencode.jsonc" not in serialized
@@ -116,4 +116,4 @@ def test_verify_no_identity_then_bound_ok(tmp_path: Path, monkeypatch: pytest.Mo
         "serve_ready",
         "identity_resolution",
     }
-    assert ok["handler_count"] == 172
+    assert ok["handler_count"] == 174

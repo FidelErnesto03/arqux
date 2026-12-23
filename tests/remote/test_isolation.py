@@ -28,7 +28,7 @@ def local_scope_smoke():
     from arqux.handlers import REGISTRY
     from arqux.remote.catalog import READ
 
-    assert len(REGISTRY) == 172
+    assert len(REGISTRY) == 174
     assert set(READ) == {"context", "task"}
 
 

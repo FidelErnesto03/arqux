@@ -30,6 +30,8 @@ diverge.
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..cortex_out import CortexOUT
 from ..indicators import (
     collect_blueprint,
@@ -182,6 +184,75 @@ def task(
     return CortexOUT.work("task indicators", **data)
 
 
+def coordination(path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
+    """Read-only coordination indicators: assignments/runs/rooms/adapters/attention."""
+    import calendar
+    import time
+
+    from ..coordination_adapter import list_adapters
+    from ..coordination_store import list_assignments, list_rooms, list_runs
+    from ..session_identity import list_sessions
+
+    gov = find_project_root(start=path)
+    if gov is None:
+        return CortexOUT.error("no project initialized", code="NOT_FOUND")
+    root = gov
+
+    def _expired(run: dict[str, Any]) -> bool:
+        if run.get("status") != "active":
+            return False
+        try:
+            until = calendar.timegm(time.strptime(str(run.get("lease_until") or ""), "%Y-%m-%dT%H:%M:%SZ"))
+        except (TypeError, ValueError):
+            return True
+        return time.time() > until
+
+    assignments = list_assignments(root)
+    runs = list_runs(root)
+    rooms = list_rooms(root)
+    sessions = list_sessions(root)
+    adapters = list_adapters()
+    a_counts: dict[str, int] = {}
+    r_counts: dict[str, int] = {}
+    for a in assignments:
+        s = str(a.get("status") or "unknown")
+        a_counts[s] = a_counts.get(s, 0) + 1
+    for r in runs:
+        s = str(r.get("status") or "unknown")
+        r_counts[s] = r_counts.get(s, 0) + 1
+    attention: list[dict[str, Any]] = []
+    for a in assignments:
+        if a.get("status") in ("requested", "open", "active", "blocked"):
+            attention.append({"kind": "assignment", "id": a.get("assignment_id"), "reason": "non_terminal", "status": a.get("status")})
+    expired_runs: list[str] = []
+    for r in runs:
+        if r.get("status") in ("stale", "lost") or _expired(r):
+            if _expired(r):
+                expired_runs.append(str(r.get("run_id")))
+            attention.append({"kind": "run", "id": r.get("run_id"), "reason": "stale_or_lease_expired", "effective_status": "stale" if _expired(r) else r.get("status")})
+    for room in rooms:
+        if room.get("state") == "open" and room.get("conversation_mode") == "mediated" and not str(room.get("mediator") or "").strip():
+            attention.append({"kind": "room", "id": room.get("room_id"), "reason": "mediated_without_mediator"})
+    restricted = [a.get("adapter") for a in adapters if a.get("restricted")]
+    for name in restricted:
+        attention.append({"kind": "adapter", "id": name, "reason": "restricted"})
+    open_rooms = sum(1 for r in rooms if r.get("state") == "open")
+    closed_rooms = sum(1 for r in rooms if r.get("state") == "closed")
+    by_mode = {}
+    for r in rooms:
+        m = str(r.get("conversation_mode") or "collaborative")
+        by_mode[m] = by_mode.get(m, 0) + 1
+    data = {
+        "assignments": {"total": len(assignments), "counts": a_counts},
+        "runs": {"total": len(runs), "counts": r_counts, "lease_expired": expired_runs},
+        "rooms": {"total": len(rooms), "open": open_rooms, "closed": closed_rooms, "by_mode": by_mode},
+        "adapters": {"total": len(adapters), "adapters": adapters, "restricted": restricted},
+        "sessions": {"total": len(sessions), "shared": sum(1 for s in sessions if s.get("kind") == "shared")},
+        "attention": attention,
+    }
+    return CortexOUT.work("coordination indicators", **data)
+
+
 handler_schemas = [
     {
         "name": "indicators.workspace",
@@ -230,6 +301,12 @@ handler_schemas = [
             },
             "required": ["blueprint"],
         },
+    },
+    {
+        "name": "indicators.coordination",
+        "fn": coordination,
+        "description": "Read-only coordination indicators: assignments, RUN/leases, ROOMs, adapters/restricted, shared sessions and deterministic attention.",
+        "input_schema": {"type": "object", "properties": {"path": {"type": "string", "description": "Path inside the project. Defaults to cwd."}}},
     },
     {
         "name": "indicators.task",

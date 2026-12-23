@@ -45,6 +45,8 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `room.list` | room | FULL | todos (lectura) |
 | `room.read` | room | FULL | todos (lectura) |
 | `room.set_mode` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `indicators.coordination` | indicators | FULL | todos (lectura) |
+| `session.retention` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.cancel` | blueprint | FULL | governor |

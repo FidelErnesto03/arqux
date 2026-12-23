@@ -45,6 +45,8 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `room.list` | FULL | room_canal |
 | `room.read` | FULL | room_canal |
 | `room.set_mode` | FULL | room_canal |
+| `indicators.coordination` | FULL | coordinacion_ui |
+| `session.retention` | FULL | coordinacion_ui |
 | `blueprint.ac` | LITE | ciclo_blueprint |
 | `blueprint.block_for_architect` | FULL | recuperar_blueprint |
 | `blueprint.cancel` | FULL | recuperar_blueprint |
@@ -113,11 +115,11 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `identity.get` | FULL | cambiar_identidad |
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |
-| `indicators.workspace` | NANO | indicadores |
-| `indicators.project` | NANO | indicadores |
-| `indicators.cycle` | NANO | indicadores |
-| `indicators.blueprint` | NANO | indicadores |
-| `indicators.task` | NANO | indicadores |
+| `indicators.workspace` | NANO | indicadores, coordinacion_ui |
+| `indicators.project` | NANO | indicadores, coordinacion_ui |
+| `indicators.cycle` | NANO | indicadores, coordinacion_ui |
+| `indicators.blueprint` | NANO | indicadores, coordinacion_ui |
+| `indicators.task` | NANO | indicadores, coordinacion_ui |
 | `issue.create` | FULL | registrar_issue |
 | `issue.list` | FULL | registrar_issue |
 | `issue.read` | FULL | leer_evidencia, registrar_issue |
@@ -151,19 +153,19 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `secret.policy.list` | FULL | credenciales_vault |
 | `secret.use_plan` | FULL | credenciales_vault |
 | `secret.verify` | FULL | credenciales_vault |
-| `session.bootstrap` | NANO | sesion_boot, lecciones, sesion_compartida |
-| `session.close` | FULL | cerrar_sesion, sesion_compartida |
-| `session.compact` | FULL | cerrar_sesion, sesion_compartida |
-| `session.context.get` | FULL | leer_evidencia, pares_handlers, sesion_compartida |
-| `session.context.set` | LITE | sesion_boot, sesion_compartida |
-| `session.handoff` | FULL | pausa_reanudacion, sesion_compartida |
-| `session.participant.add` | FULL | sesion_compartida |
-| `session.participant.list` | FULL | sesion_compartida |
-| `session.participant.remove` | FULL | sesion_compartida |
-| `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida |
-| `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida |
-| `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion, sesion_compartida |
-| `session.status` | LITE | cerrar_sesion, pares_handlers, sesion_compartida |
+| `session.bootstrap` | NANO | sesion_boot, lecciones, sesion_compartida, coordinacion_ui |
+| `session.close` | FULL | cerrar_sesion, sesion_compartida, coordinacion_ui |
+| `session.compact` | FULL | cerrar_sesion, sesion_compartida, coordinacion_ui |
+| `session.context.get` | FULL | leer_evidencia, pares_handlers, sesion_compartida, coordinacion_ui |
+| `session.context.set` | LITE | sesion_boot, sesion_compartida, coordinacion_ui |
+| `session.handoff` | FULL | pausa_reanudacion, sesion_compartida, coordinacion_ui |
+| `session.participant.add` | FULL | sesion_compartida, coordinacion_ui |
+| `session.participant.list` | FULL | sesion_compartida, coordinacion_ui |
+| `session.participant.remove` | FULL | sesion_compartida, coordinacion_ui |
+| `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida, coordinacion_ui |
+| `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida, coordinacion_ui |
+| `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion, sesion_compartida, coordinacion_ui |
+| `session.status` | LITE | cerrar_sesion, pares_handlers, sesion_compartida, coordinacion_ui |
 | `setup.plantuml` | FULL | buscar_corpus |
 | `skill.convert` | FULL | ciclo_skill |
 | `skill.edit` | FULL | editar_skill_local, ciclo_skill |

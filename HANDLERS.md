@@ -17,7 +17,7 @@ verified: 2026-12-23
 
 # Referencia de handlers MCP
 
-Total: **172** handlers en 25 dominios.
+Total: **174** handlers en 25 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -32,7 +32,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Evidencia](#evidencia) — 3 handlers
 - [Governance](#governance) — 3 handlers
 - [Identidades](#identidades) — 5 handlers
-- [Indicators](#indicators) — 5 handlers
+- [Indicators](#indicators) — 6 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
 - [Protocol](#protocol) — 5 handlers
@@ -41,7 +41,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Room](#room) — 5 handlers
 - [Run](#run) — 10 handlers
 - [Secret](#secret) — 9 handlers
-- [Sesiones](#sesiones) — 13 handlers
+- [Sesiones](#sesiones) — 14 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
 - [Skills](#skills) — 8 handlers
@@ -1511,6 +1511,22 @@ Blueprint-level indicators (contract gates, §14 execution, identity, evidence) 
 
 ---
 
+### `indicators.coordination`
+
+Read-only coordination indicators: assignments, RUN/leases, ROOMs, adapters/restricted, shared sessions and deterministic attention.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Path inside the project. Defaults to cwd. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
 ### `indicators.cycle`
 
 Cycle-level indicators (status, blueprints, tasks, closing gate, attention) — a slice of collect_project, the same computation the portal's cycle view renders.
@@ -2691,6 +2707,27 @@ Restore the context of a session. Read-only: selects by explicit session_ref, el
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `session.retention`
+
+Preview/apply governed archival of closed SES entries preserving attrs/timelog and high-water monotonicity; blocks on non-terminal coordination refs and never deletes timelogs.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `authorization_ref` | `string` | no | — |  |
+| `confirm_hash` | `string` | no | — |  |
+| `dry_run` | `boolean` | no | True |  |
+| `older_than_days` | `integer` | no | — |  |
+| `path` | `string` | no | — |  |
+| `session_refs` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 

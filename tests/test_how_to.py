@@ -14,7 +14,7 @@ _TOPICS = {
     "registrar_issue", "sincronizar", "pares_handlers", "indicadores",
     "credenciales_vault", "blueprint_lifecycle",
     "que_es_arqux", "primer_proyecto", "what_is_arqux", "first_project",
-    "sesion_compartida", "run_lease", "room_canal",
+    "sesion_compartida", "run_lease", "room_canal", "coordinacion_ui",
 }
 
 

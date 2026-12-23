@@ -415,6 +415,19 @@ def resume(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
+    if session_ref:
+        from ..session_retention import get_archived_session
+
+        archived = get_archived_session(root, session_ref)
+        if archived:
+            return CortexOUT.error(
+                f"session {session_ref!r} is archived; resume is not available",
+                code="SESSION_ARCHIVED",
+                session_ref=session_ref,
+                archived=True,
+                archive_file=archived.get("archive_file"),
+            )
+
     # T-017: session-start timelog hygiene gate (event-driven, no daemons).
     hygiene_blocked = timelog_hygiene_gate(root)
     if hygiene_blocked is not None:
@@ -484,6 +497,29 @@ def status(
     root, resolution = find_project_root_with_source(start=path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
+
+    if session_ref:
+        from ..session_retention import get_archived_session
+
+        archived = get_archived_session(root, session_ref)
+        if archived:
+            return CortexOUT.work(
+                "session.status ok",
+                project_resolution=resolution,
+                warnings=[],
+                archived=True,
+                archive_file=archived.get("archive_file"),
+                session_ref=session_ref,
+                state=archived.get("state", ""),
+                opened_at=archived.get("date", ""),
+                closed_at=archived.get("closed", ""),
+                timelog=archived.get("timelog", ""),
+                agent=archived.get("agent", ""),
+                project=archived.get("project", ""),
+                scope=archived.get("scope", ""),
+                summary=archived.get("summary", ""),
+                source="session_archive",
+            )
 
     # Issue 2026-11-18 (session resuelta contra el proyecto equivocado): a
     # project resolved through the SHARED workspace pointer may belong to a

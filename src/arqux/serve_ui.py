@@ -112,6 +112,8 @@ READ_ALLOWLIST: dict[str, str] = {
     "indicators_blueprint": "indicators.blueprint",
     # T-010: task level — the governed work order (T-NNN).
     "indicators_task": "indicators.task",
+    "indicators_coordination": "indicators.coordination",
+    "coordination_state": "__coordination_state__",
     "project_status": "project.status",
     "project_lessons": "project.lessons",
     "cycle_list": "cycle.list",
@@ -2005,6 +2007,111 @@ def _tour_payload(
     return payload
 
 
+_COORDINATION_ACTIONS: dict[str, str] = {
+    "participant.add": "session.participant.add",
+    "participant.remove": "session.participant.remove",
+    "assignment.create": "assignment.create",
+    "assignment.accept": "assignment.accept",
+    "assignment.reject": "assignment.reject",
+    "assignment.cancel": "assignment.cancel",
+    "assignment.transfer": "assignment.transfer",
+    "assignment.complete": "assignment.complete",
+    "run.activate": "run.activate",
+    "run.heartbeat": "run.heartbeat",
+    "run.pause": "run.pause",
+    "run.resume": "run.resume",
+    "run.close": "run.close",
+    "run.release": "run.release",
+    "run.recover": "run.recover",
+    "room.create": "room.create",
+    "room.set_mode": "room.set_mode",
+    "room.close": "room.close",
+    "adapter.list": "adapter.list",
+}
+
+
+def _coordination_target(workspace: Path, raw: Any) -> str:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return str(workspace)
+    target = _workspace_path(raw, workspace)
+    if target is None:
+        raise _LockError("coordination target is missing")
+    return target
+
+
+def _coordination_state_payload(workspace: Path, params: dict[str, Any], ctx: PermissionContext) -> dict[str, Any]:
+    """Read-only coordination snapshot for the portal (handlers only)."""
+    from .handlers import REGISTRY
+
+    target = _coordination_target(workspace, params.get("scope") or params.get("project"))
+    def _one(name: str) -> dict[str, Any]:
+        spec = REGISTRY[name]
+        result = spec.fn(path=target, ctx=ctx)
+        return _out_fields(result)
+    ind = _one("indicators.coordination")
+    assignments = _one("assignment.list")
+    runs = _one("run.list")
+    rooms = _one("room.list")
+    adapters = _one("adapter.list")
+    return {
+        "indicators": ind,
+        "assignments": assignments.get("assignments", []),
+        "runs": runs.get("runs", []),
+        "rooms": rooms.get("rooms", []),
+        "adapters": adapters.get("adapters", []),
+    }
+
+
+def _sanitize_error(message: Any) -> str:
+    text = str(message or "request failed")
+    text = re.sub(r"/[A-Za-z0-9_./-]{3,}", "<path>", text)
+    text = re.sub(r"(?i)\b(?:Bearer\s+[A-Za-z0-9._-]+|(?:sk|ghp|tok)[-_A-Za-z0-9.]+)", "<redacted>", text)
+    return text[:240]
+
+
+def _coordination_action_payload(workspace: Path, data: dict[str, Any], ctx: PermissionContext) -> dict[str, Any]:
+    """Governed UI action: closed action allowlist, server-side actor/role."""
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    action = str(data.get("action") or "").strip()
+    handler_name = _COORDINATION_ACTIONS.get(action)
+    if not handler_name:
+        raise _LockError("INVALID_ACTION: action is not in the coordination allowlist")
+    if ctx.role == "auditor":
+        raise PermissionDenied(ctx.agent_id, ctx.role, handler_name, "auditor is read-only")
+    target = _coordination_target(workspace, data.get("scope") or data.get("project"))
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    spec = REGISTRY[handler_name]
+    allowed = set((spec.input_schema.get("properties") or {}).keys())
+    params: dict[str, Any] = {}
+    for key, value in payload.items():
+        if key in ("ctx", "role", "agent_id", "path"):
+            continue
+        if key not in allowed:
+            continue
+        if not isinstance(value, (str, int, float, bool)) and value is not None:
+            raise _LockError(f"INVALID_ARGS: payload field {key!r} must be scalar")
+        if isinstance(value, str) and len(value) > 4096:
+            raise _LockError(f"INVALID_ARGS: payload field {key!r} is too long")
+        params[key] = value
+    params["path"] = target
+    required = list((spec.input_schema or {}).get("required") or [])
+    missing = [k for k in required if k not in params]
+    if missing:
+        raise _LockError(f"INVALID_ARGS: missing {', '.join(missing)}")
+    ctx.check(handler_name, **params)
+    result = spec.fn(**params, ctx=ctx)
+    fields = _out_fields(result)
+    ok = getattr(result, "profile", "") == "OUT-WORK"
+    out = {"ok": ok, "action": action, "fields": fields}
+    if not ok:
+        out["code"] = fields.get("code") or "ERROR"
+        out["error"] = _sanitize_error(getattr(result, "message", ""))
+    return out
+
+
 def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionContext) -> dict[str, Any]:
     """Route an /api/<tool> call through the same REGISTRY as MCP stdio."""
     from .handlers import REGISTRY
@@ -2041,6 +2148,8 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         return _tour_payload(workspace, params, ctx)
     if name == "__project_sessions__":
         return _project_sessions_payload(workspace, params)
+    if name == "__coordination_state__":
+        return _coordination_state_payload(workspace, params, ctx)
     spec = REGISTRY[name]
     kwargs = {k: v for k, v in params.items() if k != "_"}
     # G-01: the UI deep link carries the project scope, not a filesystem path.
@@ -2317,6 +2426,43 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(500, {"error": "skill-edit-failed", "detail": str(exc)})
             self._json(200, {"ok": True, "data": result})
 
+        def _coordination_action(self) -> None:
+            """Governed UI action: token + same-site + closed action allowlist."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            origin = self.headers.get("Origin", "")
+            if origin:
+                host = self.headers.get("Host", "")
+                try:
+                    from urllib.parse import urlparse as _urlparse
+
+                    origin_host = _urlparse(origin).netloc
+                except Exception:
+                    origin_host = ""
+                if origin_host != host:
+                    return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._reject_too_large("body too large or empty", length)
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            try:
+                result = _coordination_action_payload(state.workspace, data, ctx)
+            except PermissionDenied:
+                return self._json(403, {"error": "ROLE_READ_ONLY", "detail": "auditor is read-only"})
+            except _LockError as exc:
+                return self._json(400, {"error": "coordination-action-rejected", "detail": _sanitize_error(str(exc))})
+            except Exception:
+                return self._json(500, {"error": "coordination-action-failed"})
+            self._json(200, {"ok": True, "data": result})
+
         def _identity_edit(self) -> None:
             """Governed identity create/PRF edit through identity.edit (BLP-015)."""
             if not self._authed():
@@ -2462,6 +2608,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._secret_bindings_write()
             if route == "/api/skill_edit":
                 return self._skill_edit()
+            if route == "/api/coordination_action":
+                return self._coordination_action()
             if route == "/api/identity_edit":
                 return self._identity_edit()
             if route == "/api/identity_entry_update":
