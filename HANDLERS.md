@@ -17,12 +17,13 @@ verified: 2026-12-23
 
 # Referencia de handlers MCP
 
-Total: **166** handlers en 23 dominios.
+Total: **172** handlers en 25 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
 ## Índice por dominio
 
+- [Adapter](#adapter) — 1 handlers
 - [Assignment](#assignment) — 8 handlers
 - [Blueprints](#blueprints) — 16 handlers
 - [Ciclos](#ciclos) — 8 handlers
@@ -37,6 +38,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
+- [Room](#room) — 5 handlers
 - [Run](#run) — 10 handlers
 - [Secret](#secret) — 9 handlers
 - [Sesiones](#sesiones) — 13 handlers
@@ -46,6 +48,24 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Tareas](#tareas) — 9 handlers
 - [Timelog](#timelog) — 5 handlers
 - [Workspace](#workspace) — 4 handlers
+
+## Adapter
+
+### `adapter.list`
+
+List available coordination adapters with capabilities and restricted flag (read-only).
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
 
 ## Assignment
 
@@ -2008,6 +2028,103 @@ Discover available handlers classified by module, filtered by tier (NANO|LITE|FU
 **Retorna**: `dict[str, Any]` → `OUT-WORK` / `OUT-ERROR`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+## Room
+
+### `room.close`
+
+Close an open ROOM preserving metadata and durable anchors.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `room_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `room.create`
+
+Create an open ROOM for a shared session with derived live membership and conversation mode.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `channel_ref` | `string` | no | — |  |
+| `conversation_mode` | `string` | no | collaborative |  |
+| `mediator` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `session_ref` | `string` | **sí** | — |  |
+| `topic` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `room.list`
+
+List accessible ROOMs with optional session/state/mode filters.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `mode` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `session_ref` | `string` | no | — |  |
+| `state` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `room.read`
+
+Read a ROOM with participants derived live from SES and durable anchors.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+| `room_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `room.set_mode`
+
+Change collaborative|mediated mode and optional mediator (governor/Architect only) with reason.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `conversation_mode` | `string` | **sí** | — |  |
+| `mediator` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | **sí** | — |  |
+| `room_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 

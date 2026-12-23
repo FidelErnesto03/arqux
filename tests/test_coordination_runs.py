@@ -42,7 +42,7 @@ def test_run_create_activate_binding_uniqueness_and_room(tmp_path: Path) -> None
     proj, ses, gov = setup(tmp_path)
     jarvis = PermissionContext(agent_id="jarvis", role="executor")
     assert run_create(ses, "jarvis", path=str(proj), ctx=jarvis).fields["code"] == "NOT_AUTHORIZED"
-    assert run_create(ses, "jarvis", room_id="ROOM001", path=str(proj), ctx=gov).fields["code"] == "ROOM_NOT_SUPPORTED"
+    assert run_create(ses, "jarvis", room_id="ROOM001", path=str(proj), ctx=gov).fields["code"] == "ROOM_NOT_FOUND"
     aid = assignment_create(ses, "T", "O", "jarvis", work_kind="mutate", path=str(proj), ctx=gov).fields["assignment_id"]
     assert assignment_accept(aid, path=str(proj), ctx=jarvis).profile == "OUT-WORK"
     run = run_create(ses, "jarvis", assignment_id=aid, path=str(proj), ctx=gov)

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import coordination_store
+from ..coordination_adapter import list_adapters as list_adapters_impl
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
 from ..pulse import record_pulse
@@ -73,7 +74,7 @@ def _parse_ts(value: str) -> float:
 
 
 def _is_gov(ctx: PermissionContext) -> bool:
-    return ctx.role == "governor" or str(ctx.agent_id or "").casefold() in ("alfred", "arquitecto")
+    return ctx.role == "governor"
 
 
 def _is_owner(ctx: PermissionContext, run: dict[str, Any]) -> bool:
@@ -335,8 +336,8 @@ def assignment_create(
         return err_out
     if session_kind(session) != "shared":
         return _error("SESSION_NOT_SHARED", "assignments require a shared session")
-    if not (ctx.role == "governor" or str(ctx.agent_id).casefold() in ("alfred", "arquitecto") or is_active_participant(session, ctx.agent_id)):
-        return _error("NOT_AUTHORIZED", "requester must be a governor, Architect or active participant")
+    if not (_is_gov(ctx) or is_active_participant(session, ctx.agent_id)):
+        return _error("NOT_AUTHORIZED", "requester must be a governor or active participant")
     if not agent_exists(root, owner_agent) or not is_active_participant(session, owner_agent):
         return _error("PARTICIPANT_NOT_FOUND", "owner_agent must be an active participant identity")
     item, applied = coordination_store.create_assignment(
@@ -462,8 +463,7 @@ def assignment_cancel(
     if item.get("status") not in ("requested", "open", "active"):
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot cancel from {item.get('status')}")
     allowed = (
-        ctx.role == "governor"
-        or str(ctx.agent_id).casefold() in ("alfred", "arquitecto")
+        _is_gov(ctx)
         or str(ctx.agent_id).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
     )
     if not allowed:
@@ -501,8 +501,7 @@ def assignment_transfer(
     if session is None:
         return _error("SESSION_NOT_FOUND", "assignment session not found")
     allowed = (
-        ctx.role == "governor"
-        or str(ctx.agent_id).casefold() in ("alfred", "arquitecto")
+        _is_gov(ctx)
         or str(ctx.agent_id).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
     )
     if not allowed:
@@ -552,8 +551,7 @@ def assignment_complete(
     if item.get("status") not in ("open", "active"):
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot complete from {item.get('status')}")
     allowed = (
-        ctx.role == "governor"
-        or str(ctx.agent_id).casefold() in ("alfred", "arquitecto")
+        _is_gov(ctx)
         or str(ctx.agent_id).casefold() == str(item.get("owner_agent") or "").casefold()
     )
     if not allowed:
@@ -645,8 +643,6 @@ def run_create(
         return _error("ROLE_READ_ONLY", "auditor is read-only")
     if not _is_gov(ctx):
         return _error("NOT_AUTHORIZED", "run.create requires governor/Architect authority")
-    if room_id:
-        return _error("ROOM_NOT_SUPPORTED", "room_id is reserved for BLP-019; must be empty in BLP-018")
     if role not in PARTICIPANT_ROLES:
         return _error("INVALID_ARGS", f"role must be one of {list(PARTICIPANT_ROLES)}")
     if not agent_exists(root, identity_id):
@@ -656,6 +652,12 @@ def run_create(
         return err_out
     if session_kind(session) != "shared":
         return _error("SESSION_NOT_SHARED", "RUN requires a shared session")
+    if room_id:
+        room = coordination_store.get_room(root, room_id)
+        if room is None or room.get("session_id") != session_ref:
+            return _error("ROOM_NOT_FOUND", f"room {room_id!r} not found in session {session_ref!r}")
+        if room.get("state") != "open":
+            return _error("ROOM_INVALID_TRANSITION", f"room {room_id!r} is {room.get('state')}")
     if not is_active_participant(session, identity_id):
         return _error("PARTICIPANT_NOT_FOUND", "identity_id must be an active participant")
     if assignment_id:
@@ -668,7 +670,7 @@ def run_create(
             return _error("ASN_NOT_OPEN", f"assignment status is {item.get('status')}, expected open")
     caps = capabilities if isinstance(capabilities, list) else [c.strip() for c in str(capabilities or "").split(",") if c.strip()]
     item, applied = coordination_store.create_run(
-        root, identity_id=identity_id, session_id=session_ref, room_id="", role=role,
+        root, identity_id=identity_id, session_id=session_ref, room_id=room_id, role=role,
         assignment_id=assignment_id, adapter=adapter.strip() or "handoff", scope=scope.strip(),
         context_ref=context_ref.strip(), capabilities=caps, created_by=ctx.agent_id,
         operation_ref=operation_ref,
@@ -706,7 +708,11 @@ def run_activate(
     if run.get("status") != "requested":
         return _error("RUN_INVALID_TRANSITION", f"cannot activate from {run.get('status')}")
     if run.get("room_id"):
-        return _error("ROOM_NOT_SUPPORTED", "room_id is reserved for BLP-019")
+        room = coordination_store.get_room(root, str(run.get("room_id") or ""))
+        if room is None or room.get("session_id") != run.get("session_id"):
+            return _error("ROOM_NOT_FOUND", "RUN room not found in session")
+        if room.get("state") != "open":
+            return _error("ROOM_INVALID_TRANSITION", f"RUN room is {room.get('state')}")
     session = get_session(root, run.get("session_id") or "")
     if session is None:
         return _error("SESSION_NOT_FOUND", "RUN session not found")
@@ -1176,6 +1182,216 @@ def run_list(
     return CortexOUT.work("run.list ok", runs=views, count=len(views))
 
 
+def _room_live_participants(session: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"agent": p.get("agent"), "role": p.get("role"), "status": p.get("status")}
+        for p in parse_participants(session) if p.get("status") == "active"
+    ]
+
+
+def _room_roles(participants: list[dict[str, Any]]) -> list[str]:
+    return sorted({str(p.get("role") or "member") for p in participants})
+
+
+def _room_ok(root: Path, room_ref: str) -> tuple[dict[str, Any] | None, CortexOUT | None]:
+    room = coordination_store.get_room(root, room_ref)
+    if room is None:
+        return None, _error("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
+    return room, None
+
+
+def _room_readable(root: Path, room: dict[str, Any], ctx: PermissionContext) -> tuple[dict[str, Any] | None, CortexOUT | None]:
+    session = get_session(root, str(room.get("session_id") or ""))
+    if session is None:
+        return None, _error("SESSION_NOT_FOUND", "ROOM session not found")
+    if _is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.agent_id):
+        return session, None
+    return None, _error("NOT_AUTHORIZED", "not a member of this ROOM")
+
+
+def room_create(
+    session_ref: str,
+    topic: str = "",
+    conversation_mode: str = "collaborative",
+    mediator: str = "",
+    channel_ref: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "room.create requires governor/Architect authority")
+    if conversation_mode not in ("collaborative", "mediated"):
+        return _error("INVALID_ARGS", "conversation_mode must be collaborative or mediated")
+    session, err_out = _session_ok(root, session_ref)
+    if err_out:
+        return err_out
+    if session_kind(session) != "shared":
+        return _error("SESSION_NOT_SHARED", "ROOM requires a shared session")
+    members = _room_live_participants(session)
+    if mediator and mediator not in ("governor", "arquitecto") and not any(
+        str(m.get("agent") or "").casefold() == mediator.casefold() for m in members
+    ):
+        return _error("PARTICIPANT_NOT_FOUND", "mediator must be governor/Arquitecto or an active participant")
+    item, _ = coordination_store.create_room(
+        root,
+        session_id=session_ref,
+        topic=topic.strip(),
+        participants=[str(m.get("agent")) for m in members],
+        roles=_room_roles(members),
+        conversation_mode=conversation_mode,
+        mediator=mediator.strip(),
+        channel_ref=channel_ref.strip(),
+        created_by=ctx.agent_id,
+    )
+    event_id = _evidence(root, session_ref, ctx.agent_id, f"room.create {item['room_id']} mode={conversation_mode} mediator={mediator or 'governor'}", kind="room")
+    return CortexOUT.work("room.create ok", room=item, room_id=item["room_id"], event_id=event_id)
+
+
+def room_read(room_ref: str, path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    room, err_out = _room_ok(root, room_ref)
+    if err_out:
+        return err_out
+    session, err_out = _room_readable(root, room, ctx)
+    if err_out:
+        return err_out
+    members = _room_live_participants(session or {})
+    view = dict(room)
+    view["participants"] = members
+    view["roles"] = _room_roles(members)
+    return CortexOUT.work("room.read ok", room=view, room_id=room_ref)
+
+
+def room_list(
+    session_ref: str | None = None,
+    state: str | None = None,
+    mode: str | None = None,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if session_ref:
+        session, err_out = _session_ok(root, session_ref)
+        if err_out:
+            return err_out
+        if not _can_read(session, ctx):
+            return _error("NOT_AUTHORIZED", "not allowed to list ROOMs of this session")
+    rooms = coordination_store.list_rooms(root)
+    if session_ref:
+        rooms = [r for r in rooms if r.get("session_id") == session_ref]
+    views: list[dict[str, Any]] = []
+    for room in rooms:
+        session = get_session(root, str(room.get("session_id") or ""))
+        if session is None:
+            continue
+        if not (_is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.agent_id)):
+            continue
+        if state and room.get("state") != state:
+            continue
+        if mode and room.get("conversation_mode") != mode:
+            continue
+        view = dict(room)
+        members = _room_live_participants(session)
+        view["participants"] = members
+        view["roles"] = _room_roles(members)
+        views.append(view)
+    return CortexOUT.work("room.list ok", rooms=views, count=len(views))
+
+
+def room_set_mode(
+    room_ref: str,
+    conversation_mode: str,
+    mediator: str | None = None,
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "room.set_mode requires governor/Architect authority")
+    if conversation_mode not in ("collaborative", "mediated"):
+        return _error("INVALID_ARGS", "conversation_mode must be collaborative or mediated")
+    if not reason.strip():
+        return _error("INVALID_ARGS", "room.set_mode requires reason")
+    room, err_out = _room_ok(root, room_ref)
+    if err_out:
+        return err_out
+    if room.get("state") != "open":
+        return _error("ROOM_INVALID_TRANSITION", f"room is {room.get('state')}")
+    session = get_session(root, str(room.get("session_id") or ""))
+    if session is None:
+        return _error("SESSION_NOT_FOUND", "ROOM session not found")
+    if mediator is not None and mediator not in ("", "governor", "arquitecto"):
+        members = _room_live_participants(session)
+        if not any(str(m.get("agent") or "").casefold() == mediator.casefold() for m in members):
+            return _error("PARTICIPANT_NOT_FOUND", "mediator must be governor/Arquitecto or an active participant")
+    def mut(target: dict[str, Any]) -> None:
+        target["conversation_mode"] = conversation_mode
+        if mediator is not None:
+            target["mediator"] = mediator.strip()
+    updated = coordination_store.update_room(root, room_ref, mut)
+    if updated is None:
+        return _error("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
+    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"room.set_mode {room_ref} mode={conversation_mode} mediator={updated.get('mediator') or 'governor'} reason={reason}", kind="room")
+    return CortexOUT.work("room.set_mode ok", room=updated, room_id=room_ref, event_id=event_id)
+
+
+def room_close(
+    room_ref: str,
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "room.close requires governor/Architect authority")
+    room, err_out = _room_ok(root, room_ref)
+    if err_out:
+        return err_out
+    if room.get("state") != "open":
+        return _error("ROOM_INVALID_TRANSITION", f"room is {room.get('state')}")
+    now = _now()
+    def mut(target: dict[str, Any]) -> None:
+        target["state"] = "closed"
+        target["closed_at"] = now
+        target["mediator"] = target.get("mediator") or ""
+    updated = coordination_store.update_room(root, room_ref, mut)
+    if updated is None:
+        return _error("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
+    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"room.close {room_ref} reason={reason or '-'}", kind="room")
+    return CortexOUT.work("room.close ok", room=updated, room_id=room_ref, event_id=event_id)
+
+
+def adapter_list(path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    adapters = list_adapters_impl()
+    return CortexOUT.work("adapter.list ok", adapters=adapters, count=len(adapters))
+
+
 handler_schemas = [
     {"name": "session.participant.add", "fn": session_participant_add, "description": "Add or reactivate a participant in a shared session. Requires governor/Architect authority and bounded SES metadata.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "agent": {"type": "string"}, "role": {"type": "string", "default": "member"}, "path": {"type": "string"}}, "required": ["session_ref", "agent"]}},
     {"name": "session.participant.remove", "fn": session_participant_remove, "description": "Mark a shared-session participant left without deleting history; blocks non-terminal assignment owners.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "agent": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "agent"]}},
@@ -1198,4 +1414,10 @@ handler_schemas = [
     {"name": "run.recover", "fn": run_recover, "description": "Governor/Architect recovery of a stale or lease-expired RUN to active with new lease or lost.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "outcome": {"type": "string", "default": "active"}, "reason": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id", "reason"]}},
     {"name": "run.read", "fn": run_read, "description": "Read one RUN with computed lease_expired/effective_status without mutating.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
     {"name": "run.list", "fn": run_list, "description": "List RUNs with optional session/status/identity filters and computed lease status.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "status": {"type": "string"}, "identity_id": {"type": "string"}, "path": {"type": "string"}}}},
+    {"name": "room.create", "fn": room_create, "description": "Create an open ROOM for a shared session with derived live membership and conversation mode.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "topic": {"type": "string"}, "conversation_mode": {"type": "string", "default": "collaborative"}, "mediator": {"type": "string"}, "channel_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref"]}},
+    {"name": "room.read", "fn": room_read, "description": "Read a ROOM with participants derived live from SES and durable anchors.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
+    {"name": "room.list", "fn": room_list, "description": "List accessible ROOMs with optional session/state/mode filters.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "state": {"type": "string"}, "mode": {"type": "string"}, "path": {"type": "string"}}}},
+    {"name": "room.set_mode", "fn": room_set_mode, "description": "Change collaborative|mediated mode and optional mediator (governor/Architect only) with reason.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "conversation_mode": {"type": "string"}, "mediator": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref", "conversation_mode", "reason"]}},
+    {"name": "room.close", "fn": room_close, "description": "Close an open ROOM preserving metadata and durable anchors.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
+    {"name": "adapter.list", "fn": adapter_list, "description": "List available coordination adapters with capabilities and restricted flag (read-only).", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}},
 ]

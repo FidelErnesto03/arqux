@@ -130,7 +130,7 @@ def agent_exists(root: Path | str, agent: str) -> bool:
 
 
 def can_manage_participants(ctx: PermissionContext) -> bool:
-    return ctx.role == "governor" or str(ctx.agent_id or "").casefold() in ("alfred", "arquitecto")
+    return ctx.role == "governor"
 
 
 def update_session_fields(

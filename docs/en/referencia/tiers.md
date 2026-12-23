@@ -39,6 +39,12 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `run.recover` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `run.release` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `run.resume` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `adapter.list` | adapter | FULL | todos (lectura) |
+| `room.close` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `room.create` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `room.list` | room | FULL | todos (lectura) |
+| `room.read` | room | FULL | todos (lectura) |
+| `room.set_mode` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.cancel` | blueprint | FULL | governor |

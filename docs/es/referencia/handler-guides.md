@@ -39,6 +39,12 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `run.recover` | FULL | run_lease |
 | `run.release` | FULL | run_lease |
 | `run.resume` | FULL | run_lease |
+| `adapter.list` | FULL | room_canal |
+| `room.close` | FULL | room_canal |
+| `room.create` | FULL | room_canal |
+| `room.list` | FULL | room_canal |
+| `room.read` | FULL | room_canal |
+| `room.set_mode` | FULL | room_canal |
 | `blueprint.ac` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
 | `blueprint.block_for_architect` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
 | `blueprint.cancel` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |

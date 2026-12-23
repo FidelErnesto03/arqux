@@ -39,6 +39,12 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `run.recover` | FULL | run_lease |
 | `run.release` | FULL | run_lease |
 | `run.resume` | FULL | run_lease |
+| `adapter.list` | FULL | room_canal |
+| `room.close` | FULL | room_canal |
+| `room.create` | FULL | room_canal |
+| `room.list` | FULL | room_canal |
+| `room.read` | FULL | room_canal |
+| `room.set_mode` | FULL | room_canal |
 | `blueprint.ac` | LITE | ciclo_blueprint |
 | `blueprint.block_for_architect` | FULL | recuperar_blueprint |
 | `blueprint.cancel` | FULL | recuperar_blueprint |

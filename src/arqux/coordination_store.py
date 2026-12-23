@@ -60,8 +60,26 @@ RUN_FIELDS = (
     "revision",
 )
 
+ROOM_FIELDS = (
+    "room_id",
+    "session_id",
+    "topic",
+    "participants",
+    "roles",
+    "conversation_mode",
+    "mediator",
+    "state",
+    "channel_ref",
+    "anchors",
+    "created_by",
+    "created_at",
+    "closed_at",
+    "revision",
+)
+
 _ASN_LINE_RE = re.compile(r"^ASN:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _RUN_LINE_RE = re.compile(r"^RUN:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
+_ROOM_LINE_RE = re.compile(r"^ROOM:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _FIELD_RE = re.compile(r'([A-Za-z0-9_]+):"((?:[^"\\]|\\.)*)"')
 _GLOSSARY = """$0
 $0:format{cortex:1.0, encoding:UTF-8}
@@ -69,6 +87,7 @@ $0:format{cortex:1.0, encoding:UTF-8}
 # -- $0: COORDINATION LOCAL GLOSSARY --
 ASN:assignment{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Formal assignment", open:true}
 RUN:run{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Logical RUN instance and lease", open:true}
+ROOM:room{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Conversation room/channel", open:true}
 """
 
 
@@ -90,7 +109,11 @@ def _escape(value: Any) -> str:
     return str("" if value is None else value).replace("\\", "\\\\").replace('"', "'").replace("\n", " ").strip()
 
 
-def _serialize(assignments: list[dict[str, Any]], runs: list[dict[str, Any]] | None = None) -> str:
+def _serialize(
+    assignments: list[dict[str, Any]],
+    runs: list[dict[str, Any]] | None = None,
+    rooms: list[dict[str, Any]] | None = None,
+) -> str:
     lines = [_GLOSSARY.rstrip("\n"), "", "$1: ASSIGNMENTS"]
     for item in assignments:
         attrs = ",".join(f'{key}:"{_escape(item.get(key, ""))}"' for key in ASSIGNMENT_FIELDS)
@@ -100,6 +123,11 @@ def _serialize(assignments: list[dict[str, Any]], runs: list[dict[str, Any]] | N
         for item in runs:
             attrs = ",".join(f'{key}:"{_escape(item.get(key, ""))}"' for key in RUN_FIELDS)
             lines.append(f'RUN:{item["run_id"]}{{{attrs}}}')
+    if rooms:
+        lines.extend(["", "$3: ROOMS"])
+        for item in rooms:
+            attrs = ",".join(f'{key}:"{_escape(item.get(key, ""))}"' for key in ROOM_FIELDS)
+            lines.append(f'ROOM:{item["room_id"]}{{{attrs}}}')
     return "\n".join(lines) + "\n"
 
 
@@ -119,7 +147,7 @@ def _parse_item(identifier: str, attrs: str, list_field: str | None = None) -> d
 
 
 def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
-    doc: dict[str, list[dict[str, Any]]] = {"assignments": [], "runs": []}
+    doc: dict[str, list[dict[str, Any]]] = {"assignments": [], "runs": [], "rooms": []}
     section = ""
     for raw in text.splitlines():
         line = raw.strip()
@@ -128,6 +156,9 @@ def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
             continue
         if line.startswith("$2"):
             section = "runs"
+            continue
+        if line.startswith("$3"):
+            section = "rooms"
             continue
         if line.startswith("$0") or line.startswith("<!--"):
             section = ""
@@ -146,6 +177,16 @@ def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
                 item = _parse_item("run_id", m.group(2), "capabilities")
                 item["run_id"] = m.group(1)
                 doc["runs"].append(item)
+        elif section == "rooms":
+            m = _ROOM_LINE_RE.match(line)
+            if m:
+                item = _parse_item("room_id", m.group(2), "participants")
+                item["room_id"] = m.group(1)
+                anchors = str(item.get("anchors") or "")
+                item["anchors"] = [a.strip() for a in anchors.split(",") if a.strip()]
+                roles_raw = str(item.get("roles") or "")
+                item["roles"] = [r.strip() for r in roles_raw.split(",") if r.strip()]
+                doc["rooms"].append(item)
     return doc
 
 
@@ -155,13 +196,16 @@ def _parse(text: str) -> list[dict[str, Any]]:
 
 def _load_document(path: Path) -> dict[str, list[dict[str, Any]]]:
     if not path.exists():
-        return {"assignments": [], "runs": []}
+        return {"assignments": [], "runs": [], "rooms": []}
     return _parse_document(path.read_text(encoding="utf-8"))
 
 
 def _write_document(path: Path, doc: dict[str, list[dict[str, Any]]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    result = cortex_write(path, _serialize(doc.get("assignments", []), doc.get("runs", [])))
+    result = cortex_write(
+        path,
+        _serialize(doc.get("assignments", []), doc.get("runs", []), doc.get("rooms", [])),
+    )
     if isinstance(result, dict) and result.get("error"):
         raise RuntimeError(str(result["error"]))
 
@@ -325,6 +369,77 @@ def update_run(
         before = dict(target)
         mutator(target)
         target["updated_at"] = _now()
+        target["revision"] = int(before.get("revision") or 1) + 1
+        _write_document(path, doc)
+        return target
+
+
+def list_rooms(project_root: Path | str) -> list[dict[str, Any]]:
+    path = coordination_path(project_root)
+    if not path.exists():
+        return []
+    with reentrant_file_lock(_lock_path(path)):
+        return _load_document(path)["rooms"]
+
+
+def get_room(project_root: Path | str, room_ref: str) -> dict[str, Any] | None:
+    for item in list_rooms(project_root):
+        if item.get("room_id") == room_ref:
+            return item
+    return None
+
+
+def create_room(
+    project_root: Path | str,
+    *,
+    session_id: str,
+    topic: str = "",
+    participants: list[str] | None = None,
+    roles: list[str] | None = None,
+    conversation_mode: str = "collaborative",
+    mediator: str = "",
+    channel_ref: str = "",
+    created_by: str = "",
+) -> tuple[dict[str, Any], bool]:
+    path = coordination_path(project_root)
+    with reentrant_file_lock(_lock_path(path)):
+        doc = _load_document(path)
+        rooms = doc["rooms"]
+        now = _now()
+        item = {
+            "room_id": _next_id(rooms, "room_id", "ROOM"),
+            "session_id": session_id,
+            "topic": topic,
+            "participants": list(participants or []),
+            "roles": list(roles or []),
+            "conversation_mode": conversation_mode,
+            "mediator": mediator,
+            "state": "open",
+            "channel_ref": channel_ref,
+            "anchors": [],
+            "created_by": created_by,
+            "created_at": now,
+            "closed_at": "",
+            "revision": 1,
+        }
+        rooms.append(item)
+        _write_document(path, doc)
+        return item, True
+
+
+def update_room(
+    project_root: Path | str,
+    room_id: str,
+    mutator: Callable[[dict[str, Any]], None],
+) -> dict[str, Any] | None:
+    path = coordination_path(project_root)
+    with reentrant_file_lock(_lock_path(path)):
+        doc = _load_document(path)
+        target = next((r for r in doc["rooms"] if r.get("room_id") == room_id), None)
+        if target is None:
+            return None
+        before = dict(target)
+        mutator(target)
         target["revision"] = int(before.get("revision") or 1) + 1
         _write_document(path, doc)
         return target
