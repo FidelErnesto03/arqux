@@ -21,6 +21,14 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 
 | Handler | Tier | Guides (topics) |
 |---|---|---|
+| `assignment.accept` | FULL | sesion_compartida |
+| `assignment.cancel` | FULL | sesion_compartida |
+| `assignment.complete` | FULL | sesion_compartida |
+| `assignment.create` | FULL | sesion_compartida |
+| `assignment.list` | FULL | sesion_compartida |
+| `assignment.read` | FULL | sesion_compartida |
+| `assignment.reject` | FULL | sesion_compartida |
+| `assignment.transfer` | FULL | sesion_compartida |
 | `blueprint.ac` | LITE | ciclo_blueprint |
 | `blueprint.block_for_architect` | FULL | recuperar_blueprint |
 | `blueprint.cancel` | FULL | recuperar_blueprint |
@@ -127,16 +135,19 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `secret.policy.list` | FULL | credenciales_vault |
 | `secret.use_plan` | FULL | credenciales_vault |
 | `secret.verify` | FULL | credenciales_vault |
-| `session.bootstrap` | NANO | sesion_boot, lecciones |
-| `session.close` | FULL | cerrar_sesion |
-| `session.compact` | FULL | cerrar_sesion |
-| `session.context.get` | FULL | leer_evidencia, pares_handlers |
-| `session.context.set` | LITE | sesion_boot |
-| `session.handoff` | FULL | pausa_reanudacion |
-| `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
-| `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot |
-| `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion |
-| `session.status` | LITE | cerrar_sesion, pares_handlers |
+| `session.bootstrap` | NANO | sesion_boot, lecciones, sesion_compartida |
+| `session.close` | FULL | cerrar_sesion, sesion_compartida |
+| `session.compact` | FULL | cerrar_sesion, sesion_compartida |
+| `session.context.get` | FULL | leer_evidencia, pares_handlers, sesion_compartida |
+| `session.context.set` | LITE | sesion_boot, sesion_compartida |
+| `session.handoff` | FULL | pausa_reanudacion, sesion_compartida |
+| `session.participant.add` | FULL | sesion_compartida |
+| `session.participant.list` | FULL | sesion_compartida |
+| `session.participant.remove` | FULL | sesion_compartida |
+| `session.pulse.compact` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida |
+| `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida |
+| `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion, sesion_compartida |
+| `session.status` | LITE | cerrar_sesion, pares_handlers, sesion_compartida |
 | `setup.plantuml` | FULL | buscar_corpus |
 | `skill.convert` | FULL | ciclo_skill |
 | `skill.edit` | FULL | editar_skill_local, ciclo_skill |

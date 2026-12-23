@@ -99,6 +99,12 @@ bridge, executable conformance (`SKILL_STRUCTURE`, `SKILL_LANGUAGE` in
 `tests/test_skill_cortex_conformance.py`), lifecycle, set resolution and
 per-rule rationale.
 
+### `coordinacion-canon.md` — distributed agent coordination canon · COORDINATION-CORTEX 1.0
+ArqUX-owned, harness-agnostic coordination standard: identity, `solo|shared` session,
+logical `RUN` instance, assignment, lease/heartbeat, `ROOM` room/channel with
+participants, `conversation_mode` (`collaborative|mediated`), contextual headers,
+explicit release, durable anchors, channel/adapter capabilities and BLP-017..020 roadmap.
+
 ### `registro-canon.md` — `learn-policies.cortex` canon
 The engine's executable config (POL/THR/knobs) — one per project.
 Includes the G-8 note: `agents`/`context`/`projects` are no longer

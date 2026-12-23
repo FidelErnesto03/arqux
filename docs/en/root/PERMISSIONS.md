@@ -63,9 +63,17 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 145 handlers — generated from REGISTRY + permissions.py -->
+<!-- 156 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
+| `assignment.accept` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.cancel` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.complete` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.create` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.list` | AUDITOR | no | read |
+| `assignment.read` | AUDITOR | no | read |
+| `assignment.reject` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.transfer` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.block_for_architect` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.cancel` | GOVERNOR | no | governor only |
@@ -129,7 +137,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `governance.protocol` | AUDITOR | no | read |
 | `handler.how_to` | AUDITOR | no | read |
 | `handler.list` | AUDITOR | no | read |
-| `identity.edit` | AUDITOR | no | read |
+| `identity.edit` | EXECUTOR* | no | auditor denied if `content` ∧ `create` |
 | `identity.elevate` | EXECUTOR* | no | auditor denied if `apply` |
 | `identity.get` | AUDITOR | no | read |
 | `identity.record` | EXECUTOR | yes | mutates — auditor denied |
@@ -178,6 +186,9 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `session.context.get` | AUDITOR | no | read |
 | `session.context.set` | EXECUTOR | no | mutates — auditor denied |
 | `session.handoff` | EXECUTOR | no | mutates — auditor denied |
+| `session.participant.add` | EXECUTOR | no | mutates — auditor denied |
+| `session.participant.list` | AUDITOR | no | read |
+| `session.participant.remove` | EXECUTOR | no | mutates — auditor denied |
 | `session.pulse.compact` | EXECUTOR | no | mutates — auditor denied |
 | `session.pulse.gc` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
 | `session.resume` | AUDITOR | no | read |

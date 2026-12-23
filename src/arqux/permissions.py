@@ -232,6 +232,9 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     # session context.
     "session.context.set", "session.close",
     "session.bootstrap", "session.handoff", "session.pulse.compact",
+    "session.participant.add", "session.participant.remove",
+    "assignment.create", "assignment.accept", "assignment.reject",
+    "assignment.cancel", "assignment.transfer", "assignment.complete",
     # project mutations
     "project.bind", "project.unbind", "project.init",
     # protocol mutations (T-020: onboard is an alias of adopt — writes

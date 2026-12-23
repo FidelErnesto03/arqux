@@ -38,7 +38,7 @@ When the Architect names a project, activate a session from moment zero: session
 }
 
 SKL:session_lifecycle{
-Session and timelog are created by handlers, never by hand. Open/attach: session.status; if none or SESSION_UNBOUND call session.context_set(project, scope, blp?, intent='new') to open a session, or intent='resumed', session_ref='SESxxx' to reattach; it returns the header and timelog path and creates .arqux/timelog/SESXXX_yyyymmdd_hhmiss.cortex. Read: session.context.get, session.resume, session.status. Close: cortex.checkpoint then session.close(summary, blps, tasks, decisions, gaps). Timelog: timelog.query (read-only), timelog.review (authorized correction), timelog.purge (authorized), timelog.project (external projection). Never create or edit the timelog file directly.
+Session and timelog are created by handlers, never by hand. Open/attach: session.status; if none or SESSION_UNBOUND call session.context_set(project, scope, blp?, intent='new') to open a session, or intent='resumed', session_ref='SESxxx' to reattach; it returns the header and timelog path and creates .arqux/timelog/SESXXX_yyyymmdd_hhmiss.cortex. Read: session.context.get, session.resume, session.status. Close ONLY on explicit Architect request or hygiene: cortex.checkpoint then session.close(summary, blps, tasks, decisions, gaps). Never close automatically when a BLP or task completes. Timelog: timelog.query (read-only), timelog.review (authorized correction), timelog.purge (authorized), timelog.project (external projection). Never create or edit the timelog file directly.
 }
 
 AXM:timelog_native{
@@ -50,7 +50,7 @@ Seven requirements: ses_real (SES real per governed session), ruta_acordada (sin
 }
 
 AXM:timelog_no_dedicated_calls{
-Close the session with session.close(summary, blps, tasks, decisions, gaps) after a checkpoint. The agent NO arranca cronometros and does not read the full timelog. Optional external projection goes through the provider bridge, never native governance.
+Close the session with session.close(summary, blps, tasks, decisions, gaps) ONLY on explicit Architect request or hygiene, after a checkpoint; BLP/task completion is not a reason to close the session. The agent NO arranca cronometros and does not read the full timelog. Optional external projection goes through the provider bridge, never native governance.
 }
 
 AXM:evidence_over_opinion{
@@ -61,8 +61,8 @@ SKL:checkpoint{
 Persist WRK:current via cortex.checkpoint(content) at the end of every turn; deferred checkpoints are prohibited. On resume, restore from the last checkpoint and session.resume.
 }
 
-AXM:no_close_without_checkpoint{
-A session is never closed without a checkpoint. Closing writes the SES summary to brain PULSE and session.resume() restores context next time.
+AXM:session_close_authority{
+The session is closed ONLY by explicit Architect demand or for hygiene (with checkpoint/evidence). BLP/task completion NEVER closes the session. A session is never closed without a checkpoint. Closing writes the SES summary to brain PULSE and session.resume() restores context next time.
 }
 
 HDL:evidence_handlers{name:"evidence.record, evidence.list, evidence.read", purpose:"PULSE trail: record evidence, list ids/rows, read one event"}
@@ -82,7 +82,7 @@ AXM:approval_not_yes{
 }
 
 SKL:governed_execution{
-Governed work is claimed and evidenced. Session: session.status; on SESSION_UNBOUND call session.context_set(project, scope, intent='resumed', session_ref='SES...'). Blueprint: blueprint.synthesize(bp_id, cycle) first; one blueprint.update(section=N) per next_section; blueprint.ready; blueprint.claim(scope='sequential' or 'task:T-x'). Tasks: for each T-x in §14 call blueprint.task(task_id, in_progress) BEFORE work and blueprint.task(task_id, completed, evidence='...') IMMEDIATELY after; never batch or close without evidence; no advance with an open claim. CAs: blueprint.ac(ac_id, verified, evidence='...'). Close with blueprint.complete(evidence='...') only when tasks and CAs are closed. Before session.close: cortex.checkpoint then session.close(summary, blps, tasks, decisions, gaps). Lifecycle: governance.protocol(domain='blueprint', id='BLP-NNN') + handler.how_to('blueprint_lifecycle'); pass cycle explicitly when cycles coexist.
+Governed work is claimed and evidenced. Session: session.status; on SESSION_UNBOUND call session.context_set(project, scope, intent='resumed', session_ref='SES...'). Blueprint: blueprint.synthesize(bp_id, cycle) first; one blueprint.update(section=N) per next_section; blueprint.ready; blueprint.claim(scope='sequential' or 'task:T-x'). Tasks: for each T-x in §14 call blueprint.task(task_id, in_progress) BEFORE work and blueprint.task(task_id, completed, evidence='...') IMMEDIATELY after; never batch or close without evidence; no advance with an open claim. CAs: blueprint.ac(ac_id, verified, evidence='...'). Close with blueprint.complete(evidence='...') only when tasks and CAs are closed. Do NOT session.close when the BLP completes; keep the session open for the Architect. session.close is ONLY on explicit Architect request or hygiene: cortex.checkpoint then session.close(summary, blps, tasks, decisions, gaps). Lifecycle: governance.protocol(domain='blueprint', id='BLP-NNN') + handler.how_to('blueprint_lifecycle'); pass cycle explicitly when cycles coexist.
 }
 
 SKL:blueprint_protocol{
@@ -145,7 +145,7 @@ AXM:verify_post_write{Verify after every governed write: re-read state through a
 
 SKL:validate_work{Before completing: run the required validations (tests, cortex.verify, PUML D1–D5, size budgets); record results as evidence; if any fails, fix and re-run.}
 
-AXM:anti_patterns{Do not: read before brain; guess handler args; copy handler schemas into skills; declare approval without words; leave a session open after work; write secrets into any artifact; duplicate doctrine across layers.}
+AXM:anti_patterns{Do not: read before brain; guess handler args; copy handler schemas into skills; declare approval without words; close a session without explicit Architect request or hygiene; write secrets into any artifact; duplicate doctrine across layers.}
 
 $7: ROUTING
 
@@ -164,7 +164,6 @@ RTE:handlers{Task: exact handler recipe → call handler.how_to(intent). Topics:
 RTE:issues{Task: report or triage an issue → handler.how_to('registrar_issue'); canonical flow in this skill §3; format lives in the guide.}
 
 $8: REFERENCE
-
 OUT:min_status{profile:"OUT-MIN", example:"OUT-MIN\n  project: ARQUX\n  agent: alfred\n  scope: CONTAINER\n  — Workspace governed, no active cycles."}
 
 OUT:work_result{profile:"OUT-WORK", example:"OUT-WORK\n  handler: blueprint.ready\n  blueprint: BLP-013\n  status: ready\n  — Blueprint declared ready for execution."}

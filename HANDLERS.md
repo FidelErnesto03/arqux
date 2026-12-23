@@ -17,12 +17,13 @@ verified: 2026-12-23
 
 # Referencia de handlers MCP
 
-Total: **145** handlers en 21 dominios.
+Total: **156** handlers en 22 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
 ## Índice por dominio
 
+- [Assignment](#assignment) — 8 handlers
 - [Blueprints](#blueprints) — 16 handlers
 - [Ciclos](#ciclos) — 8 handlers
 - [Contexto](#contexto) — 2 handlers
@@ -37,13 +38,166 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
 - [Secret](#secret) — 9 handlers
-- [Sesiones](#sesiones) — 10 handlers
+- [Sesiones](#sesiones) — 13 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
 - [Skills](#skills) — 8 handlers
 - [Tareas](#tareas) — 9 handlers
 - [Timelog](#timelog) — 5 handlers
 - [Workspace](#workspace) — 4 handlers
+
+## Assignment
+
+### `assignment.accept`
+
+Proposed owner accepts a requested assignment after active-membership and role validation.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `evidence` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `assignment.cancel`
+
+Cancel a requested/open assignment by requester, owner, governor or Architect.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `authorization_ref` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `assignment.complete`
+
+Complete an open assignment with required evidence by owner, governor or Architect.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `evidence` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `assignment.create`
+
+Create a formal assignment in requested state for an active participant owner.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `objective` | `string` | **sí** | — |  |
+| `operation_ref` | `string` | no | — |  |
+| `owner_agent` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `scope` | `string` | no | — |  |
+| `session_ref` | `string` | **sí** | — |  |
+| `title` | `string` | **sí** | — |  |
+| `work_kind` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `assignment.list`
+
+List formal assignments with optional filters.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `owner_agent` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `session_ref` | `string` | no | — |  |
+| `status` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `assignment.read`
+
+Read one formal assignment.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `assignment.reject`
+
+Proposed owner rejects a requested assignment with reason.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `assignment.transfer`
+
+Propose transfer to another active participant; new owner must accept.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `assignment_ref` | `string` | **sí** | — |  |
+| `new_agent` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
 
 ## Blueprints
 
@@ -1235,9 +1389,9 @@ Governed read/create/edit for agent identity contracts (BLP-015): read by agent_
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante solo con `--content`, `--create`; lectura permite auditor
 
 ---
 
@@ -2117,6 +2271,61 @@ Serialize the current session context as CORTEX and write a handoff PULSE for th
 
 ---
 
+### `session.participant.add`
+
+Add or reactivate a participant in a shared session. Requires governor/Architect authority and bounded SES metadata.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `agent` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `role` | `string` | no | member |  |
+| `session_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `session.participant.list`
+
+Read shared-session participants, derived roles and canonical timelog reference.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+| `session_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `session.participant.remove`
+
+Mark a shared-session participant left without deleting history; blocks non-terminal assignment owners.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `agent` | `string` | **sí** | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `session_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
 ### `session.pulse.compact`
 
 Compact pulse entries for a session. With ses_ref, selection is by membership: only that session's events are summarized and concurrent or legacy events are never reassigned by position. Writes a consolidated LNG lesson; canonical timelog events are append-only and are never pruned.
@@ -2266,6 +2475,7 @@ Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without cont
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `content` | `string` | no | — | New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content. |
+| `entry` | `object` | no | — | Replace one body entry: {sigil, name, text} where text is a single CORTEX entry line. |
 | `name` | `string` | **sí** | — | Skill name (e.g. handlers) |
 | `path` | `string` | no | — | Path to workspace/project root |
 | `scope` | `string` | no | — | Force project-level or workspace-level .arqux/skills. |

@@ -184,6 +184,10 @@ def _serialize(document: dict[str, Any]) -> str:
             extra += f',note:"{_clean_text(block["note"])}"'
         if block.get("auth"):
             extra += f',auth:"{_clean_text(block["auth"])}"'
+        if block.get("agent"):
+            extra += f',agent:"{_clean_text(block["agent"])}"'
+        if block.get("run_id"):
+            extra += f',run_id:"{_clean_text(block["run_id"])}"'
         block_revision = block.get("revision") or document["revision"]
         last_activity = block.get("last_activity") or ""
         activity = f',last_activity:"{last_activity}"' if last_activity else ""
@@ -276,7 +280,7 @@ def _parse(text: str) -> dict[str, Any]:
         elif line.startswith(f"{ACTIVITY_SIGIL}:"):
             name = line[len(ACTIVITY_SIGIL) + 1: line.index("{")]
             attrs = line[line.index("{") + 1: line.rindex("}")]
-            document["blocks"][name] = {
+            block = {
                 "start": _field(attrs, "start"),
                 "end": _field(attrs, "end"),
                 "state": _field(attrs, "state") or "open",
@@ -285,6 +289,13 @@ def _parse(text: str) -> dict[str, Any]:
                 "last_activity": _field(attrs, "last_activity"),
                 "revision": _field(attrs, "revision"),
             }
+            agent_val = _field(attrs, "agent")
+            run_val = _field(attrs, "run_id")
+            if agent_val:
+                block["agent"] = agent_val
+            if run_val:
+                block["run_id"] = run_val
+            document["blocks"][name] = block
         elif line.startswith(f"{RECEIPT_SIGIL}:"):
             name = line[len(RECEIPT_SIGIL) + 1: line.index("{")]
             attrs = line[line.index("{") + 1: line.rindex("}")]
@@ -534,6 +545,8 @@ def open_block(
     operation_ref: str,
     start: str | None = None,
     expected_revision: str | None = None,
+    agent: str | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """Record the start of an activity. Repeating the operation is a no-op."""
     start = start or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -542,11 +555,16 @@ def open_block(
         name = _entry_name(operation_ref)
         if name in document["blocks"]:
             return False
-        document["blocks"][name] = {
+        block = {
             "start": start, "end": "", "state": "open",
             "last_activity": start,
             "revision": str(int(document["revision"] or "0") + 1),
         }
+        if agent:
+            block["agent"] = agent
+        if run_id:
+            block["run_id"] = run_id
+        document["blocks"][name] = block
         return True
 
     return update(project_root, session_id, operation_ref=operation_ref,

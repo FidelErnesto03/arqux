@@ -97,6 +97,13 @@ Agent Skills, conformidad ejecutable (`SKILL_STRUCTURE`, `SKILL_LANGUAGE` en
 `tests/test_skill_cortex_conformance.py`), ciclo de vida, resolución de sets y
 justificación por regla.
 
+### `coordinacion-canon.md` — canon de coordinación agéntica distribuida · COORDINATION-CORTEX 1.0
+Estándar de coordinación propiedad de ArqUX y agnóstico al harness: identidad, sesión
+`solo|shared`, instancia lógica `RUN`, asignación, lease/heartbeat, sala/canal `ROOM`
+con participantes, `conversation_mode` (`collaborative|mediated`), encabezados
+contextuales, liberación explícita, anclas durables, capacidades del canal/adaptador y
+hoja de ruta BLP-017..020.
+
 ### `registro-canon.md` — canon de `learn-policies.cortex`
 Config ejecutable del motor (POL/THR/perillas) — una por proyecto.
 Incluye la nota G-8: `agents`/`context`/`projects` ya no son archivos —

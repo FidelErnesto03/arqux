@@ -34,7 +34,7 @@ def test_handler_count_is_135() -> None:
     The vault execution-channel issue added secret.exec_env; the policy-diagnostic
     issue added secret.policy.
     BLP-001 CYCLE-24 added secret.kinds and secret.use_plan."""
-    assert handler_count() == 145
+    assert handler_count() == 156
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -72,7 +72,7 @@ def test_handler_names_follow_module_convention() -> None:
     names = list_handlers()
     modules: set[str] = {
         "workspace", "project", "cycle", "task", "evidence", "issue", "protocol",
-        "session", "cortex", "identity", "skill", "blueprint", "setup",
+        "session", "assignment", "cortex", "identity", "skill", "blueprint", "setup",
         "context", "handler", "sync", "timelog", "loop", "indicators",
         "governance",
         "secret",
@@ -199,7 +199,8 @@ def test_module_handler_counts() -> None:
         "loop": 9,  # BLP-023: autonomous loop commands
         "project": 6,  # +1: project.hygiene
         "protocol": 5,
-        "session": 10,  # +4: bootstrap, handoff, pulse.compact, compact; +1: pulse.gc (T1)
+        "session": 13,  # +3: session.participant.add/list/remove (BLP-017)
+        "assignment": 8,  # BLP-017: create/read/list/accept/reject/cancel/transfer/complete
         "setup": 1,
         "skill": 8,  # +2: skill.install, skill.get (BLP-012)
         "task": 9,  # +1: task.run; +1: task.reopen (issue 2026-12-06)

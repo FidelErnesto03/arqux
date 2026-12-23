@@ -21,6 +21,14 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 
 | Handler | Módulo | Tier mínimo | Acceso por rol |
 |---|---|---|---|
+| `assignment.accept` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.cancel` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.complete` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.create` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.list` | assignment | FULL | todos (lectura) |
+| `assignment.read` | assignment | FULL | todos (lectura) |
+| `assignment.reject` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.transfer` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.cancel` | blueprint | FULL | governor |
@@ -133,6 +141,9 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `session.context.get` | session | FULL | todos (lectura) |
 | `session.context.set` | session | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `session.handoff` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.participant.add` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `session.participant.list` | session | FULL | todos (lectura) |
+| `session.participant.remove` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `session.pulse.compact` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `session.pulse.gc` | session | FULL | todos (mutación condicional por flag) |
 | `session.resume` | session | LITE | todos (lectura) |
