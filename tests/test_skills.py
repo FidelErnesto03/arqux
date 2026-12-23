@@ -144,8 +144,8 @@ class TestSkillRepository:
     def test_resolve_falls_back_to_native(self, arqux_root: Path) -> None:
         # A native skill shipped with ArqUX.
         repo = SkillRepository(arqux_root)
-        # "cortex" is a known packaged skill.
-        contract = repo.resolve("cortex")
+        # "arqux" is the canonical packaged skill.
+        contract = repo.resolve("arqux")
         assert contract.kind == "native"
         assert contract.path.exists()
 
@@ -205,13 +205,13 @@ class TestSkillRepository:
             STPDeclaration(name="a", kind="inherited", source="upstream"),
         )
         repo.adapted.save("b", "# b\n")
-        # "cortex" is a native skill.
+        # "arqux" is the canonical native skill.
         all_skills = repo.list_all()
         names = [s["name"] for s in all_skills]
         assert "a" in names
         assert "b" in names
-        # cortex is bundled — should be present.
-        assert "cortex" in names
+        # arqux is bundled — should be present.
+        assert "arqux" in names
 
 
 # --- STPDeclaration tests ---------------------------------------------------

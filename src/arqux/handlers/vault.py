@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from datetime import datetime, timezone
 from pathlib import Path
@@ -466,7 +467,7 @@ def secret_grant_list(
         return CortexOUT.error(exc.message, code=exc.code)
     rows: list[dict[str, object]] = []
     for grant in raw_grants:
-        status_effective = grant_status(grant)
+        status_effective = grant_status(grant, root)
         if not include_revoked and status_effective == "revoked":
             continue
         execution = str(grant.get("execution") or "")
@@ -479,9 +480,14 @@ def secret_grant_list(
             "execution_masked": _mask_execution(execution),
             "purpose": str(grant.get("purpose") or ""),
             "binary": str(grant.get("binary") or ""),
+            "binary_invalid": bool(
+                re.search(r"\s", str(grant.get("binary") or ""))
+            ),
             "granted_by": str(grant.get("granted_by") or ""),
             "granted_at": str(grant.get("granted_at") or ""),
             "expires_at": str(grant.get("expires_at") or ""),
+            "until": str(grant.get("until") or ""),
+            "session_ref": str(grant.get("session_ref") or ""),
             "status": str(grant.get("status") or "active"),
             "status_effective": status_effective,
         })

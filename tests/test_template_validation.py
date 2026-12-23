@@ -38,6 +38,7 @@ IDENTITIES_DIR = REPO_ROOT / "src" / "arqux" / "identities"
 ALL_TEMPLATES = [
     "src/arqux/templates/meta-brain.cortex",
     "src/arqux/templates/learn-policies.cortex",
+    "src/arqux/templates/identity.cortex",
     # NOTE: brain.cortex is a markdown template (YAML frontmatter + prose),
     # not a real .cortex file. verify_handler returns valid=None for it,
     # which is expected. We skip it from strict validation.

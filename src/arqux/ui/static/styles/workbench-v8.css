@@ -39,7 +39,7 @@ body[data-density=compact]{--pad:11px;--space:9px}
 .app .wb-grid.wb-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
 .wb-sections>.wb-unit,.wb-unit .panel{min-width:0;margin-block:0;overflow-wrap:anywhere}
 .wb-sections>.panel{padding:var(--pad);overflow:auto}
-.wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child{grid-column:1/-1}
+.wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child,.wb-sections>[data-widget=knowledge-explorer],.wb-sections>.knowledge-capabilities{grid-column:1/-1}
 .app .wb-metrics{align-items:stretch}
 .wb-unit .metric,.wb-metrics>.metric,.wb-resume{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;border-radius:11px;border:1px solid var(--line);padding:var(--pad);background:var(--panel);min-width:0;overflow-wrap:anywhere}
 .wb-metrics .metric .label{order:-1;font-size:.87rem;color:var(--muted);font-weight:600}

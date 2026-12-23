@@ -82,6 +82,18 @@ _GRANT_ID_RE = re.compile(r"^GRT-[0-9a-f]{12}$")
 #: Wildcard grant sentinel: authorizes exec for any non-shell binary.
 _OPEN_BINARY = "*"
 
+#: Token slot marker for `vault proxy --header` templates.
+_PROXY_SECRET_TOKEN = "{SECRET}"
+_PROXY_HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:\d{1,5})?$")
+_PROXY_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+_PROXY_HOP_BY_HOP = frozenset({
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailer", "transfer-encoding", "upgrade", "host",
+})
+_PROXY_FIELD_PREFERENCE = (
+    "token", "api_key", "key", "secret", "password", "client_secret", "dsn",
+)
+
 #: Environment variables that env_map/bindings may never inject or override.
 _FORBIDDEN_ENV_NAMES = frozenset({
     "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH", "NODE_OPTIONS",
@@ -435,19 +447,57 @@ def save_grants(project_root: Path, grants: list[dict[str, Any]]) -> None:
         pass
 
 
-def _grant_expired(grant: dict[str, Any]) -> bool:
+def _session_state(project_root: Path, ses_ref: str) -> str:
+    """'open'|'closed'|'' for a session ref, read from its timelog record."""
+    timelog_dir = project_root / ARQUX_DIR / "timelog"
+    try:
+        for timelog in sorted(timelog_dir.glob(f"{ses_ref}_*.cortex")):
+            try:
+                text = timelog.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return ""
+            match = re.search(r'ACT:session_\w+\{[^}]*state:"(open|closed)"', text)
+            return match.group(1) if match else ""
+    except OSError:
+        pass
+    return ""
+
+
+def _open_session_ref(project_root: Path) -> str:
+    """The project's single open session ref ('' when none is open)."""
+    timelog_dir = project_root / ARQUX_DIR / "timelog"
+    try:
+        for timelog in sorted(timelog_dir.glob("SES*_*.cortex")):
+            try:
+                text = timelog.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            match = re.search(r'ACT:session_\w+\{[^}]*state:"(open|closed)"', text)
+            if match and match.group(1) == "open":
+                return timelog.name.split("_", 1)[0]
+    except OSError:
+        pass
+    return ""
+
+
+def _grant_expired(grant: dict[str, Any], project_root: Path | None = None) -> bool:
+    if str(grant.get("until") or "") == "session_end":
+        ses = str(grant.get("session_ref") or "")
+        if not ses or project_root is None:
+            return True  # fail closed: the session boundary cannot be evaluated
+        return _session_state(project_root, ses) != "open"
     expires = str(grant.get("expires_at") or "")
     return bool(expires) and expires < _now()
 
 
-def grant_status(grant: dict[str, Any]) -> str:
+def grant_status(grant: dict[str, Any], project_root: Path | None = None) -> str:
     """Effective grant state: revoked, expired or active (metadata only)."""
     raw = str(grant.get("status") or "active")
     if raw == "revoked":
         return "revoked"
     if raw != "active":
         return raw
-    if _grant_expired(grant):
+    if _grant_expired(grant, project_root):
         return "expired"
     return "active"
 
@@ -458,6 +508,11 @@ def _validate_grant_binary(binary: str) -> str:
         return _OPEN_BINARY
     if not raw:
         return ""
+    if re.search(r"\s", raw):
+        raise VaultError(
+            "VAULT_BINARY_INVALID",
+            "binary must not contain whitespace (paste artifacts corrupt grants)",
+        )
     real = _binary_real(raw)
     if not real:
         raise VaultError("VAULT_BINARY_DENIED", f"binary {raw!r} not found")
@@ -477,6 +532,8 @@ def add_grant(
     binary: str = "",
     actor: str = "architect",
     require_tty: bool = True,
+    until: str = "",
+    session_ref: str = "",
 ) -> dict[str, Any]:
     if require_tty:
         _require_tty("vault grant")
@@ -494,6 +551,12 @@ def add_grant(
         ttl = max(1, int(ttl_minutes))
     except (TypeError, ValueError):
         raise VaultError("VAULT_GRANT_INVALID", "ttl_minutes must be an integer") from None
+    until = str(until or "").strip().lower()
+    if until == "session":
+        until = "session_end"
+    if until and until != "session_end":
+        raise VaultError("VAULT_GRANT_INVALID", f"unknown until value {until!r}")
+    session_ref = str(session_ref or "").strip()
     now = datetime.now(timezone.utc).replace(microsecond=0)
     grant = {
         "id": "GRT-" + secrets.token_hex(6),
@@ -505,15 +568,36 @@ def add_grant(
         "binary": real_binary,
         "granted_by": actor,
         "granted_at": now.isoformat().replace("+00:00", "Z"),
-        "expires_at": (now + timedelta(minutes=ttl)).isoformat().replace("+00:00", "Z"),
         "status": "active",
     }
+    if until == "session_end":
+        if session_ref:
+            state = _session_state(project_root, session_ref)
+            if state != "open":
+                raise VaultError(
+                    "VAULT_GRANT_INVALID",
+                    f"until=session_end requires an open session; "
+                    f"{session_ref} is {state or 'unknown'}",
+                )
+            ses = session_ref
+        else:
+            ses = _open_session_ref(project_root)
+            if not ses:
+                raise VaultError(
+                    "VAULT_GRANT_INVALID",
+                    "until=session_end requires an open session or an explicit session_ref",
+                )
+        grant["until"] = "session_end"
+        grant["session_ref"] = ses
+    else:
+        grant["expires_at"] = (now + timedelta(minutes=ttl)).isoformat().replace("+00:00", "Z")
     grants = load_grants(project_root)
     grants.append(grant)
     save_grants(project_root, grants)
     _audit(project_root, "vault_grant", actor,
-           f"grant={grant['id']} name={credential} agent={agent} ttl={ttl}m "
-           f"binary={real_binary or '-'}")
+           f"grant={grant['id']} name={credential} agent={agent} "
+           f"binary={real_binary or '-'} "
+           + (f"until=session_end ses={ses}" if until == "session_end" else f"ttl={ttl}m"))
     return grant
 
 
@@ -543,7 +627,7 @@ def revoke_grant(
 def list_grants(project_root: Path, *, include_revoked: bool = False) -> list[dict[str, Any]]:
     grants = load_grants(project_root)
     if not include_revoked:
-        grants = [g for g in grants if g.get("status") == "active" and not _grant_expired(g)]
+        grants = [g for g in grants if g.get("status") == "active" and not _grant_expired(g, project_root)]
     return grants
 
 
@@ -556,7 +640,7 @@ def find_grant(
     execution: str = "",
 ) -> dict[str, Any] | None:
     for grant in load_grants(project_root):
-        if grant.get("status") != "active" or _grant_expired(grant):
+        if grant.get("status") != "active" or _grant_expired(grant, project_root):
             continue
         if str(grant.get("project") or project_root.name) != project_root.name:
             continue
@@ -2554,6 +2638,15 @@ def _build_exec_plan(
                     f"arqux vault grant add {cred} --agent {actor} "
                     f"--purpose '<reason>' --binary {command_binary}"
                 ),
+                "hint": (
+                    "effective consumers for env-injected tokens: (1) 'arqux "
+                    f"vault proxy --bind {cred} --allow-host <api.host>' — the "
+                    "token never reaches argv/env; (2) {ENV_NAME} placeholders "
+                    "in args (expanded post-authorization; argv[0] never "
+                    "expands). A non-'*' grant only authorizes binaries "
+                    "allowlisted by policy — '--binary '*' for an open grant, "
+                    "'--until session' to tie it to the session."
+                ),
                 "manual_ref": "handler.how_to(topic='vault')",
             })
         else:
@@ -2570,6 +2663,29 @@ def _public_plan(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         {k: v for k, v in entry.items() if not str(k).startswith("_")}
         for entry in entries
+    ]
+
+
+_ARG_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expand_injected_argv(argv: list[str], injected: dict[str, str]) -> list[str]:
+    """Substitute ``{ENV_NAME}`` placeholders with vault-injected values only.
+
+    Expansion runs post-authorization and post-decryption. argv[0] is never
+    expanded: policy and grants validated the unexpanded binary, so expanding
+    it would let a placeholder launder the checked binary into a different
+    one. Placeholders for names absent from ``injected`` stay literal — the
+    process environment is never read.
+    """
+    if not injected or len(argv) < 2:
+        return argv
+    return [
+        argv[0],
+        *(
+            _ARG_PLACEHOLDER_RE.sub(lambda m: injected.get(m.group(1), m.group(0)), arg)
+            for arg in argv[1:]
+        ),
     ]
 
 
@@ -2609,6 +2725,7 @@ def explain_execution(
         "credentials": public,
         "next_command": denied[0].get("next_command") if denied else "",
         "missing_step": denied[0].get("missing_step") if denied else "",
+        "hint": denied[0].get("hint") if denied else "",
         "manual_ref": "handler.how_to(topic='vault')",
     }
 
@@ -2646,7 +2763,7 @@ def exec_with_secrets(
             str(error.get("code") or "VAULT_POLICY_DENIED"),
             str(error.get("message") or "credential exec denied"),
         )
-        for attr in ("missing_step", "next_command", "manual_ref"):
+        for attr in ("missing_step", "next_command", "manual_ref", "hint"):
             if first.get(attr):
                 setattr(exc, attr, first[attr])
         raise exc
@@ -2691,6 +2808,7 @@ def exec_with_secrets(
             used_credentials.append(cred)
     env = os.environ.copy()
     env.update(injected)
+    command = _expand_injected_argv(command, injected)
     _increment_usage(project_root, actor, used_credentials)
     grant_field = f" grants={','.join(sorted(set(used_grants)))}" if used_grants else ""
     _audit(
@@ -2702,6 +2820,275 @@ def exec_with_secrets(
         f"{grant_field}",
     )
     return subprocess.run(command, env=env).returncode
+
+
+def _proxy_binary() -> str:
+    """Effective binary path the proxy authorizes as: the arqux CLI itself."""
+    found = shutil.which("arqux")
+    if found:
+        return os.path.realpath(found)
+    return os.path.realpath(sys.argv[0] or "arqux")
+
+
+def _proxy_field(fields: dict[str, Any], requested: str) -> str:
+    if requested:
+        name = str(requested).strip().lower()
+        if name not in fields:
+            raise VaultError(
+                "VAULT_BINDING_INVALID",
+                f"field {name!r} missing in credential",
+            )
+        return name
+    for candidate in _PROXY_FIELD_PREFERENCE:
+        if candidate in fields:
+            return candidate
+    available = sorted(fields)
+    if not available:
+        raise VaultError("VAULT_BINDING_INVALID", "credential has no fields")
+    return available[0]
+
+
+def run_secret_proxy(
+    project_root: Path,
+    credential: str,
+    *,
+    allow_host: str,
+    field: str = "",
+    header_templates: list[str] | tuple[str, ...] | None = None,
+    port: int = 0,
+    scheme: str = "https",
+    reauth_interval: float = 15.0,
+) -> int:
+    """Run a localhost secret broker forwarding to one allowlisted host.
+
+    The token lives only inside this process: it is rendered into the header
+    templates once and injected per upstream request. Clients call
+    ``http://127.0.0.1:<port>/<path>`` with plain tools. Authorization is the
+    same gate as ``vault exec`` (binary = the arqux CLI) and is re-evaluated on
+    every request plus on a watchdog interval, so a revoked grant, a closed
+    session or a policy edit take effect without a restart.
+    """
+    import http.client
+    import http.server
+    import threading
+
+    credential = _validate_name(credential)
+    host = str(allow_host or "").strip()
+    if not _PROXY_HOST_RE.match(host):
+        raise VaultError("VAULT_PROXY_INVALID", f"invalid --allow-host {allow_host!r}")
+    upstream_host, _, raw_port = host.partition(":")
+    scheme = str(scheme or "https").strip().lower()
+    if scheme not in ("http", "https"):
+        raise VaultError("VAULT_PROXY_INVALID", f"invalid scheme {scheme!r}")
+    upstream_port = int(raw_port) if raw_port else (443 if scheme == "https" else 80)
+    try:
+        port = int(port or 0)
+    except (TypeError, ValueError):
+        raise VaultError("VAULT_PROXY_INVALID", "port must be an integer") from None
+    if not 0 <= port <= 65535:
+        raise VaultError("VAULT_PROXY_INVALID", "port out of range")
+    templates = list(header_templates or []) or [
+        f"Authorization: Bearer {_PROXY_SECRET_TOKEN}"
+    ]
+    rendered: list[tuple[str, str]] = []
+    has_secret_slot = False
+    for raw_template in templates:
+        hname, sep, hvalue = str(raw_template).partition(":")
+        hname = hname.strip()
+        if not sep or not _PROXY_HEADER_NAME_RE.match(hname):
+            raise VaultError(
+                "VAULT_PROXY_INVALID",
+                f"invalid --header {raw_template!r}; expected 'Name: value'",
+            )
+        if "\n" in hvalue or "\r" in hvalue:
+            raise VaultError("VAULT_PROXY_INVALID", "--header must not contain newlines")
+        if _PROXY_SECRET_TOKEN in hvalue:
+            has_secret_slot = True
+        rendered.append((hname, hvalue.strip()))
+    if not has_secret_slot:
+        raise VaultError(
+            "VAULT_PROXY_INVALID",
+            f"at least one --header must contain {_PROXY_SECRET_TOKEN}",
+        )
+
+    actor, _ = resolve_exec_actor(project_root)
+    binary = _proxy_binary()
+
+    def _reauthorize() -> None:
+        authorize(project_root, actor, credential, "exec", binary=binary)
+
+    try:
+        rule = _reauthorize()
+    except VaultError as exc:
+        exc.missing_step = "grant_or_policy"
+        exc.next_command = (
+            f"arqux vault grant add {credential} --agent {actor} "
+            f"--purpose '<reason>' --binary '{binary}'"
+        )
+        exc.manual_ref = "handler.how_to(topic='vault')"
+        raise
+    data = load_vault(project_root)
+    entries = data.get("entries", {})
+    if credential not in entries:
+        raise VaultError("VAULT_SECRET_NOT_FOUND", f"credential {credential} not found")
+    entry = _normalize_entry(credential, entries[credential])
+    if entry.get("disabled"):
+        raise VaultError("VAULT_KEY_DISABLED", f"credential {credential} is disabled")
+    if _entry_expired(entry):
+        raise VaultError("VAULT_EXPIRED", f"credential {credential} is expired")
+    fname = _proxy_field(entry["fields"], field)
+    secret_value = str(entry["fields"][fname])
+    injected_headers = [
+        (n, v.replace(_PROXY_SECRET_TOKEN, secret_value)) for n, v in rendered
+    ]
+    injected_names = {n.lower() for n, _ in injected_headers}
+    _check_quota(project_root, actor, [credential], rule or {})
+    _increment_usage(project_root, actor, [credential])
+
+    conn_cls = (
+        http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+    )
+    state: dict[str, Any] = {"requests": 0, "shutdown_reason": ""}
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version = "ArqUXVaultProxy/1.0"
+
+        def log_message(self, *args: Any) -> None:  # request lines may carry tokens
+            return
+
+        def _reply(self, status: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _handle(self) -> None:
+            if self.path.rstrip("/") == "/__vault_proxy/health":
+                self._reply(200, {"status": "ok", "upstream": f"{scheme}://{host}"})
+                return
+            if (
+                self.path.rstrip("/") == "/__vault_proxy/shutdown"
+                and self.command == "POST"
+            ):
+                self._reply(200, {"status": "stopping"})
+                state["shutdown_reason"] = "shutdown endpoint"
+                threading.Thread(target=server.shutdown, daemon=True).start()
+                return
+            if not self.path.startswith("/"):
+                self._reply(400, {
+                    "error": "VAULT_PROXY_INVALID",
+                    "message": "origin-form path required",
+                })
+                return
+            try:
+                _reauthorize()
+            except VaultError as exc:
+                self._reply(403, {"error": exc.code, "message": exc.message})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            body = self.rfile.read(length) if length > 0 else None
+            upstream = conn_cls(upstream_host, upstream_port, timeout=60)
+            try:
+                upstream.putrequest(
+                    self.command, self.path, skip_host=True, skip_accept_encoding=True
+                )
+                upstream.putheader("Host", host)
+                for hname, hvalue in self.headers.items():
+                    lname = hname.lower()
+                    if (
+                        lname in _PROXY_HOP_BY_HOP
+                        or lname in injected_names
+                        or lname == "content-length"
+                    ):
+                        continue
+                    upstream.putheader(hname, hvalue)
+                for hname, hvalue in injected_headers:
+                    upstream.putheader(hname, hvalue)
+                if body is not None:
+                    upstream.putheader("Content-Length", str(len(body)))
+                upstream.endheaders(body)
+                resp = upstream.getresponse()
+                payload = resp.read()
+                self.send_response(resp.status)
+                for hname, hvalue in resp.getheaders():
+                    lname = hname.lower()
+                    if lname in _PROXY_HOP_BY_HOP or lname == "content-length":
+                        continue
+                    self.send_header(hname, hvalue)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                state["requests"] += 1
+                _audit(
+                    project_root,
+                    "vault_proxy_req",
+                    actor,
+                    f"cred={credential} method={self.command} "
+                    f"path={self.path.split('?', 1)[0]} status={resp.status}",
+                )
+            except Exception:
+                self._reply(502, {
+                    "error": "VAULT_PROXY_UPSTREAM",
+                    "message": "upstream request failed",
+                })
+            finally:
+                upstream.close()
+
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = _handle  # noqa: N815
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    bound_port = server.server_address[1]
+    stop = threading.Event()
+
+    def _watchdog() -> None:
+        interval = max(5.0, float(reauth_interval or 15.0))
+        while not stop.wait(interval):
+            try:
+                _reauthorize()
+            except Exception:  # noqa: BLE001 — any lost auth closes the window
+                state["shutdown_reason"] = "authorization lost"
+                server.shutdown()
+                return
+
+    watchdog = threading.Thread(
+        target=_watchdog, name="vault-proxy-watchdog", daemon=True
+    )
+    watchdog.start()
+    _audit(
+        project_root,
+        "vault_proxy_start",
+        actor,
+        f"cred={credential} field={fname} upstream={scheme}://{host} "
+        f"port={bound_port} bin={os.path.basename(binary)}",
+    )
+    print(f"VAULT_PROXY_ADDR=http://127.0.0.1:{bound_port}", flush=True)
+    print(
+        f"vault proxy: {credential}:{fname} -> {scheme}://{host} "
+        "(authorization re-checked per request; Ctrl-C to stop)",
+        file=sys.stderr,
+        flush=True,
+    )
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        server.server_close()
+        _audit(
+            project_root,
+            "vault_proxy_stop",
+            actor,
+            f"cred={credential} requests={state['requests']} "
+            f"reason={state['shutdown_reason'] or 'stopped'}",
+        )
+    return 0
 
 
 def expand_key_selection(project_root: Path, *, only: str | None, keys: str | None) -> list[str]:

@@ -21,7 +21,7 @@ import { parseBlueprintDetail, evidenceSummary, resolutionCoverage } from './blu
 import { normalizeSessionSets, sessionStats, renderSessionsPanel, formatDuration } from './sessions.mjs';
 import { renderSessionFicha, sessionView } from './session-detail.mjs';
 import { renderEventFicha } from './event-detail.mjs';
-import { renderKnowledgeEntry, renderSkillFicha, renderLoopFicha } from './knowledge-detail.mjs';
+import { renderKnowledgeEntry, renderSkillSummary, renderLoopFicha } from './knowledge-detail.mjs';
 import { normalizeCortex, parseGlossary, contractBody, entryCard, modeToggle, filtersToggle } from './cortex-contract.mjs';
 let S=normalizeSnapshot(snapshot), W=S.workspace,A=S.arqUX;
 function resolveBase(){if(S.project?.id)return S.project.id;const arq=S.projects.find(p=>p.id==='ARQUX');if(arq)return arq.id;return S.projects.length===1?S.projects[0].id:'ARQUX'}
@@ -191,7 +191,7 @@ function pumlSource(node){
 function pumlSetActions(node, state){
   node.querySelectorAll?.('[data-puml-act]').forEach(b=>{
     const act=b.dataset.pumlAct;
-    if(act==='copy-svg'||act==='download-svg'||act==='zoom') b.disabled = state!=='ok';
+    if(act==='copy-svg'||act==='download-svg'||act==='zoom'||act==='fit') b.disabled = state!=='ok';
     if(act==='retry') b.disabled = state==='loading';
   });
 }
@@ -222,11 +222,14 @@ function pumlEnablePanZoom(node){
   if(!host||!svg||host.dataset.pz==='1') return;
   host.dataset.pz='1';
   host.classList.add('pz');
+  svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   svg.style.transformOrigin='0 0';
   let scale=1, x=0, y=0, dragging=false, sx=0, sy=0, ox=0, oy=0;
   const apply=()=>{ svg.style.transform=`translate(${x}px,${y}px) scale(${scale})`; };
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  host.addEventListener('wheel',(e)=>{ e.preventDefault(); const r=host.getBoundingClientRect(); const mx=e.clientX-r.left, my=e.clientY-r.top; const old=scale; scale=clamp(scale*(e.deltaY<0?1.12:0.89),0.2,8); const k=scale/old; x=mx-k*(mx-x); y=my-k*(my-y); apply(); },{passive:false});
+  // Inline: plain wheel scrolls the page — zoom only with Ctrl+wheel so the
+  // diagram never hijacks page scroll and zooms silently (issue ui-diagramas).
+  host.addEventListener('wheel',(e)=>{ if(!e.ctrlKey) return; e.preventDefault(); const r=host.getBoundingClientRect(); const mx=e.clientX-r.left, my=e.clientY-r.top; const old=scale; scale=clamp(scale*(e.deltaY<0?1.12:0.89),0.2,8); const k=scale/old; x=mx-k*(mx-x); y=my-k*(my-y); apply(); },{passive:false});
   host.addEventListener('pointerdown',(e)=>{ if(e.button!==0) return; dragging=true; sx=e.clientX; sy=e.clientY; ox=x; oy=y; host.setPointerCapture?.(e.pointerId); host.classList.add('dragging'); });
   host.addEventListener('pointermove',(e)=>{ if(!dragging) return; x=ox+(e.clientX-sx); y=oy+(e.clientY-sy); apply(); });
   const end=()=>{ dragging=false; host.classList.remove('dragging'); };
@@ -291,6 +294,7 @@ async function handlePumlAction(act, node){
   if(act==='copy-svg'){ const svg=pumlSvgMarkup(node); if(svg){ await copyText(svg); toast(uiText("SVG copiado")); } return; }
   if(act==='download-svg'){ const svg=pumlSvgMarkup(node); if(svg) downloadBlob((node.id||'diagram')+'.svg', new Blob([svg],{type:'image/svg+xml'})); return; }
   if(act==='download-puml'){ downloadBlob((node.id||'diagram')+'.puml', new Blob([pumlSource(node)],{type:'text/plain'})); return; }
+  if(act==='fit'){ node._pumlPZ?.reset?.(); return; }
   if(act==='zoom'){
     const svg=pumlSvgMarkup(node); if(!svg) return;
     openZoom(uiText("Diagrama PlantUML"), `<div class="md-puml-zoom"><div class="md-puml-zoom-controls"><button type="button" class="button tinybtn" data-puml-zoom="in">+</button><button type="button" class="button tinybtn" data-puml-zoom="out">−</button><button type="button" class="button tinybtn" data-puml-zoom="reset">${uiText("Ajustar")}</button></div><div class="md-puml-render pz" data-state="ok">${svg}</div></div>`, node.id||'');
@@ -298,6 +302,7 @@ async function handlePumlAction(act, node){
     const zsvg=host?.querySelector?.('svg');
     if(host&&zsvg){
       host.dataset.pz='1'; zsvg.style.transformOrigin='0 0';
+      zsvg.setAttribute('preserveAspectRatio','xMidYMid meet');
       let scale=1,x=0,y=0,dragging=false,sx=0,sy=0,ox=0,oy=0;
       const apply=()=>{ zsvg.style.transform=`translate(${x}px,${y}px) scale(${scale})`; };
       const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -613,7 +618,7 @@ async function saveCredential(e){
   const credName=(isNew?($('credName')?.value||''):(cur().credEditName||'')).trim();
   const kind=isNew?($('credKind')?.value||'token'):(cur().credEditKind||'token');
   if(!credName){setCredError(uiText("El nombre es obligatorio."));return}
-  if(!/^[A-Z][A-Z0-9_]*$/.test(credName)){setCredError(uiText("Nombre inválido: mayúsculas, números y _."));return}
+  if(!/^[A-Z][A-Z0-9_]*$/.test(credName)){setCredError(uiText("Nombre de credencial inválido: solo mayúsculas, números y guion bajo (A-Z, 0-9, _); sin guiones ni espacios. El valor secreto no se valida."));return}
   const fields={},clear=[];
   document.querySelectorAll('[data-cred-field]').forEach(el=>{const val=el.value||'';if(val!=='')fields[el.dataset.credField]=val});
   document.querySelectorAll('[data-cred-clear-field]').forEach(el=>{if(el.checked)clear.push(el.dataset.credClearField)});
@@ -654,7 +659,12 @@ function setCredError(msg){cur().credError=msg;const el=$('credError');if(el){el
 function verifyCard(vr,key){if(vr.state==='loading')return namedSection('verification',uiText("Verificación"),notice(uiText("Consultando verificación del vault…"),true));if(vr.state==='error')return namedSection('verification',uiText("Verificación"),`<div class="notice" role="status">${uiText("Verificación no disponible:")} ${esc(String(vr.error||''))} <button class="button" data-retry="${esc(key)}">${uiText("Reintentar")}</button></div>`);const v=vr.data||{};if(v.ok===false)return namedSection('verification',uiText("Verificación"),`<div class="notice" role="status">${uiText("Verificación falló:")} ${esc(String(v.error||'VAULT_VERIFY_FAILED'))}${v.message?' · '+esc(String(v.message)):''} <button class="button" data-retry="${esc(key)}">${uiText("Reintentar")}</button></div>`);const warnings=Array.isArray(v.warnings)?v.warnings:[];return namedSection('verification',uiText("Verificación"),facts({'Índice':v.entries,'Política':v.policy_present?uiText("Presente"):null,'Integridad':v.integrity||null,'Cripto':v.crypto_verified?uiText("Verificada"):uiText("Requiere CLI (no se descifra en el portal)")})+(warnings.length?`<ul class="small muted">${warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'')+`<p class="tiny muted">${uiText("Fuente: secret.verify · solo metadatos. La verificación criptográfica profunda corre en CLI con la clave.")}</p>`)}
 function grantBinaryLabel(b){if(b==='*')return uiText("Uso abierto (cualquier binario no-shell)");if(!b)return uiText("Según política");return b}
 function setGrantError(msg){cur().grantError=msg;for(const id of ['grantError','grantListError']){const el=$(id);if(el){el.textContent=msg;el.hidden=!msg}}}
-function grantFormHtml(name,creds,allowedBinaries,agentSuggestions){
+function sessionSelectOptions(openSessions){
+  const auto=`<option value="">${uiText("Automática — la sesión abierta del proyecto")}</option>`;
+  const opts=(openSessions||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.id)}${s.agent?` · ${esc(s.agent)}`:''}${s.scope?` · ${esc(s.scope)}`:''}${s.opened_at?` · ${esc(s.opened_at)}`:''}</option>`).join('');
+  return auto+opts;
+}
+function grantFormHtml(name,creds,allowedBinaries,agentSuggestions,openSessions,sessionsUnavailable){
   const credSelect=creds.length?`<select id="grantCredential" data-grant-credential="1">${creds.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>`:`<input id="grantCredential" data-grant-credential="1" autocomplete="off" spellcheck="false" placeholder="CONQUISTADORES_WS">`;
   const suggestions=[...new Set([...(Array.isArray(agentSuggestions)?agentSuggestions:[])])];
   const err=`<div class="notice" role="status" id="grantError" ${cur().grantError?'':'hidden'}>${esc(cur().grantError||'')}</div>`;
@@ -663,24 +673,28 @@ function grantFormHtml(name,creds,allowedBinaries,agentSuggestions){
 <label>${uiText("Credencial")}${credSelect}</label>
 <label>${uiText("Agente")}<input id="grantAgent" data-grant-agent="1" list="grantAgentList" autocomplete="off" spellcheck="false" placeholder="Alfred"><datalist id="grantAgentList">${suggestions.map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist></label>
 <label class="full">${uiText("Propósito")}<input id="grantPurpose" data-grant-purpose="1" autocomplete="off" placeholder="${uiText("para qué se autoriza")}"></label>
-<label>${uiText("TTL (minutos)")}<input id="grantTtl" type="number" min="1" value="60" data-grant-ttl="1"></label>
+<label>${uiText("Duración")}<select id="grantUntilMode" data-grant-until-mode="1"><option value="ttl">${uiText("Por tiempo (minutos)")}</option><option value="session">${uiText("Hasta el cierre de la sesión")}</option></select></label>
+<label data-grant-ttl-cell>${uiText("TTL (minutos)")}<input id="grantTtl" type="number" min="1" value="60" data-grant-ttl="1"></label>
+<label data-grant-session-cell hidden>${uiText("Sesión")}<select id="grantSession" data-grant-session="1">${sessionSelectOptions(openSessions)}</select></label>
+<label class="tiny muted full" data-grant-session-hint hidden><span id="grantSessionHint">${sessionsUnavailable?uiText("Lista de sesiones no disponible en esta lectura; con «Automática» el servidor resuelve la sesión abierta del proyecto."):openSessions.length?'':uiText("No hay sesiones abiertas en el proyecto — la creación será rechazada hasta que exista una.")}</span></label>
 <label>${uiText("Ejecución (opcional)")}<input id="grantExecution" data-grant-execution="1" autocomplete="off" placeholder="exec-..."></label>
 <label>${uiText("Binario")}<select id="grantBinaryMode" data-grant-binary-mode="1"><option value="policy">${uiText("Según política (cualquier binario permitido por la política)")}</option><option value="specific">${uiText("Binario específico")}</option><option value="open">${uiText("Uso abierto (cualquier binario no-shell)")}</option></select></label>
 <label data-grant-binary-specific hidden>${uiText("Ruta o nombre del binario")}<input id="grantBinary" data-grant-binary="1" autocomplete="off" spellcheck="false" placeholder="/usr/bin/curl"></label>
 <label class="tiny muted full" data-grant-binary-hint hidden><span id="grantPolicyHint"></span></label>
 <div class="notice full" data-grant-binary-warn hidden><label class="tiny"><input type="checkbox" id="grantOpenConfirm" data-grant-open-confirm="1"> ${uiText("Entiendo que el uso abierto autoriza a cualquier binario no-shell (incluidos intérpretes) a recibir el token en su entorno; el alcance real lo define el token del proveedor. Confirmo crear el grant abierto.")}</label></div>
 <div class="full row"><button class="button primary" id="grantSave" data-grant-save="1">${uiText("Crear autorización")}</button><button class="button" data-grant-cancel="1">${uiText("Cancelar")}</button></div>
-<p class="tiny muted full">${uiText("Un binario específico o «según política» solo autoriza si el binario figura en binaries de alguna regla POL; esta UI no edita reglas de política. El uso abierto no requiere allowlist de binarios. Los valores de credenciales nunca se muestran.")}</p>
+<p class="tiny muted full">${uiText("Un binario específico o «según política» solo autoriza si el binario figura en binaries de alguna regla POL; esta UI no edita reglas de política. El uso abierto no requiere allowlist de binarios. Con «hasta el cierre de la sesión» el grant vive lo que viva la sesión referenciada (vacío = la sesión abierta del proyecto); el agente accede a los valores por entorno inyectado y en sus comandos usa placeholders {NOMBRE} — nunca el valor literal en argv. Los valores de credenciales nunca se muestran.")}</p>
 </div>`,`<span class="pill warn">${uiText("ESCRITURA HUMANA")}</span>`);
 }
 function projectGrants(e){
   const name=projectOf(e),base=projectPath(S.projects,name);
   const head=heading(uiText("Seguridad del proyecto"),uiText("Autorizaciones"),uiText("Autoriza o revoca el uso de credenciales por agente. Los valores nunca se muestran; el Arquitecto crea y revoca los grants desde aquí."));
   if(!token)return head+notice(uiText("Lectura viva requerida."),true);
-  const gkey='grants:'+name,pkey='policy:'+name,skey='secrets:'+name;
+  const gkey='grants:'+name,pkey='policy:'+name,skey='secrets:'+name,okey='sessions-open:'+name;
   const gr=resource(gkey,()=>apiCall(token,'secret_grant_list',{path:base,include_revoked:true}));
   const pr=resource(pkey,()=>apiCall(token,'secret_policy_list',{path:base}));
   const sr=resource(skey,()=>apiCall(token,'secret_list',{path:base}));
+  const or=resource(okey,()=>apiCall(token,'project_sessions',{project:name}));
   if(gr.state==='loading')return head+notice(uiText("Consultando autorizaciones del proyecto…"),true);
   const gerr=gr.state==='error'?String(gr.error||''):String(gr.data?.code||'');
   if(/VAULT_METADATA_DENIED|read_metadata/i.test(gerr))return head+`<div class="notice" role="status" id="grantMetaDenied">${uiText("Metadatos no autorizados para esta identidad. Se requiere rol governor/auditor o una regla read_metadata en vault-policy.cortex (TTY).")} <button class="button" data-retry="${esc(gkey)}">${uiText("Reintentar")}</button></div>`;
@@ -690,16 +704,21 @@ function projectGrants(e){
   const policyRules=(pr.state==='success'&&Array.isArray(pr.data?.rules))?pr.data.rules:[];
   const allowedBinaries=[...new Set(policyRules.flatMap(ru=>String(ru.binaries||'').split(',').map(x=>x.trim()).filter(Boolean)))];
   const agentSuggestions=[...new Set([...grants.map(g=>g.agent||''),...(Array.isArray(S.identities)?S.identities.map(x=>typeof x==='string'?x:(x&&(x.name||x.id))||''):[]),'alfred','heimdall'].filter(Boolean))];
-  const formHtml=cur().grantForm?grantFormHtml(name,creds,allowedBinaries,agentSuggestions):'';
+  const openSessions=(or.state==='success'&&Array.isArray(or.data?.sessions))?or.data.sessions:[];
+  const formHtml=cur().grantForm?grantFormHtml(name,creds,allowedBinaries,agentSuggestions,openSessions,or.state==='error'):'';
   const rows=grants.length?`<div class="bp-list knowledge-list">${grants.map(g=>{
     const st=g.status_effective||g.status||'active';
     const label=st==='active'?uiText("Activa"):st==='revoked'?uiText("Revocada"):st==='expired'?uiText("Expirada"):st;
     const cls=st==='active'?'ok':st==='expired'?'warn':'fail';
     const confirm=cur().grantConfirm===g.id?`<div class="notice" role="status">${uiText("¿Revocar el grant")} <b>${esc(g.id)}</b>${uiText("? El agente dejará de poder usar esa credencial.")} <button class="button" id="grantRevokeConfirm" data-grant-revoke-confirm="${esc(g.id)}">${uiText("Confirmar revocación")}</button><button class="button" data-grant-cancel-revoke="1">${uiText("Cancelar")}</button></div>`:'';
-    return `<div class="panel section" data-grant-id="${esc(g.id)}"><div class="row between"><b>${esc(g.credential)}</b><span class="pill ${cls}">${esc(label)}</span></div><div class="tiny muted">${esc(g.id)} · ${uiText("agente")} ${esc(g.agent)} · ${esc(grantBinaryLabel(g.binary))}${g.has_execution?` · ${uiText("ejecución")} ${esc(g.execution_masked||'')}`:''}</div><p class="small">${esc(g.purpose)}</p><div class="tiny muted">${uiText("Concedida")} ${esc(g.granted_at||'—')} ${uiText("por")} ${esc(g.granted_by||'—')} · ${uiText("expira")} ${esc(g.expires_at||'—')}</div>${confirm}<div class="row">${st==='revoked'?'':`<button class="button" data-grant-revoke="${esc(g.id)}">${uiText("Revocar")}</button>`}</div></div>`;
+    const sesClosed=g.until==='session_end'&&g.session_ref&&!openSessions.some(s=>s.id===g.session_ref);
+    const life=g.until==='session_end'?`${uiText("hasta el cierre de")} ${esc(g.session_ref||'—')}${sesClosed?` ${uiText("(sesión cerrada o inexistente)")}`:''}`:`${uiText("expira")} ${esc(g.expires_at||'—')}`;
+    const offPolicy=!!g.binary&&g.binary!=='*'&&allowedBinaries.length&&!allowedBinaries.includes(String(g.binary));
+    const offPolicyWarn=g.binary_invalid?`<div class="notice" role="status">${uiText("Binario inválido (contiene espacios): este grant nunca autoriza — recreá la autorización.")}</div>`:offPolicy?`<div class="notice" role="status">${uiText("Binario fuera de política: este grant no autorizará hasta que una regla POL lo permita.")}</div>`:'';
+    return `<div class="panel section" data-grant-id="${esc(g.id)}"><div class="row between"><b>${esc(g.credential)}</b><span class="pill ${cls}">${esc(label)}</span></div><div class="tiny muted">${esc(g.id)} · ${uiText("agente")} ${esc(g.agent)} · ${esc(grantBinaryLabel(g.binary))}${g.has_execution?` · ${uiText("ejecución")} ${esc(g.execution_masked||'')}`:''}</div><p class="small">${esc(g.purpose)}</p><div class="tiny muted">${uiText("Concedida")} ${esc(g.granted_at||'—')} ${uiText("por")} ${esc(g.granted_by||'—')} · ${life}</div>${offPolicyWarn}${confirm}<div class="row">${st==='revoked'?'':`<button class="button" data-grant-revoke="${esc(g.id)}">${uiText("Revocar")}</button>`}</div></div>`;
   }).join('')}</div>`:notice(uiText("Sin autorizaciones registradas todavía."),true);
   const emptyCreds=creds.length?'':`<div class="notice" role="status">${uiText("Lista de credenciales no disponible; escribí el nombre exacto de la credencial.")}</div>`;
-  return head+`<div class="grid metrics">${metric('sources',fmt(grants.length),uiText("Autorizaciones"),uiText("grants del proyecto"))}${metric('alert',fmt(grants.filter(g=>g.status_effective==='active').length),uiText("Activas"),uiText("autorizando uso"))}</div><div class="grid columns knowledge-capabilities"><div>${namedSection('grants',uiText("Autorizaciones vigentes e históricas"),`<div class="notice" role="status" id="grantListError" ${cur().grantError?'':'hidden'}>${esc(cur().grantError||'')}</div>`+rows,`<button class="button" data-grant-new="1">${uiText("+ Nueva autorización")}</button>`)}</div><div>${formHtml||emptyCreds+notice(uiText("Seleccioná «+ Nueva autorización» para otorgar un grant o revocá uno existente."),true)}</div></div>`;
+  return head+`<div class="grid metrics">${metric('sources',fmt(grants.length),uiText("Autorizaciones"),uiText("grants del proyecto"))}${metric('alert',fmt(grants.filter(g=>g.status_effective==='active').length),uiText("Activas"),uiText("autorizando uso"))}</div><div class="grid grant-layout"><div>${namedSection('grants',uiText("Autorizaciones vigentes e históricas"),`<div class="notice" role="status" id="grantListError" ${cur().grantError?'':'hidden'}>${esc(cur().grantError||'')}</div>`+rows,`<button class="button" data-grant-new="1">${uiText("+ Nueva autorización")}</button>`)}</div><div>${formHtml||emptyCreds+notice(uiText("Seleccioná «+ Nueva autorización» para otorgar un grant o revocá uno existente."),true)}</div></div>`;
 }
 async function saveGrant(e){
   if(!cur().grantForm)return;
@@ -712,14 +731,16 @@ async function saveGrant(e){
   const bMode=$('grantBinaryMode')?.value||'policy';
   const specific=($('grantBinary')?.value||'').trim();
   const openConfirm=!!$('grantOpenConfirm')?.checked;
+  const uMode=$('grantUntilMode')?.value||'ttl';
   if(!credential){setGrantError(uiText("La credencial es obligatoria."));return}
   if(!agent){setGrantError(uiText("El agente es obligatorio."));return}
   if(!purpose){setGrantError(uiText("El propósito es obligatorio."));return}
-  if(!Number.isInteger(ttl)||ttl<1){setGrantError(uiText("TTL inválido (minutos >= 1)."));return}
+  if(uMode!=='session'&&(!Number.isInteger(ttl)||ttl<1)){setGrantError(uiText("TTL inválido (minutos >= 1)."));return}
   if(bMode==='specific'&&!specific){setGrantError(uiText("Ingresá el binario específico."));return}
   if(bMode==='open'&&!openConfirm){setGrantError(uiText("Confirmá el uso abierto antes de crear la autorización."));return}
   const binary=bMode==='open'?'*':bMode==='specific'?specific:'';
   const payload={project,credential,agent,purpose,ttl_minutes:ttl,binary};
+  if(uMode==='session'){payload.until='session_end';const ses=($('grantSession')?.value||'').trim();if(ses)payload.session_ref=ses}
   if(execution)payload.execution=execution;
   if(binary==='*')payload.confirm_open=true;
   const btn=$('grantSave');if(btn){btn.disabled=true;btn.textContent=uiText("Guardando…")}
@@ -896,7 +917,7 @@ function governance(){
   const skillsList=skills.length?`<div class="bp-list knowledge-list">${skills.map(s=>{const name=typeof s==='string'?s:s?.name;return `<button class="bp-item" data-go="${esc('skill:'+name)}"><span class="bp-item-main"><b>${esc(name)}</b><span>${uiText("skill listada por la fuente")}</span></span><span class="pill">SKILL</span></button>`}).join('')}</div>`:notice('skill.list no devolvió skills en esta lectura (vacío confirmado).',true);
   const loopsList=loops.length?`<div class="bp-list knowledge-list">${loops.map(l=>`<button class="bp-item" data-go="${esc('loop:'+l.name)}"><span class="bp-item-main"><b>${esc(l.name)}</b><span>${esc(l.state||'—')}${l.recurrence?' · '+esc(l.recurrence):''}</span></span><span class="pill">LOOP</span></button>`).join('')}</div>`:notice('loop.list no devolvió loops en esta lectura (vacío confirmado).',true);
   // Capacidades bajo demanda: handler.list + cycle.list en un solo recurso.
-  const capsKey='gov:caps',caps=token?resource(capsKey,async()=>{const [hl,cl]=await Promise.allSettled([apiCall(token,'handler_list',{tier:'FULL'}),apiCall(token,'cycle_list',{path:projectPath(S.projects,BASE)})]);return {hl,cl}}):null;
+  const capsKey='gov:caps',caps=token?resource(capsKey,async()=>{const [hl,cl]=await Promise.allSettled([apiCall(token,'handler_list',{tier:'FULL',limit:500}),apiCall(token,'cycle_list',{path:projectPath(S.projects,BASE)})]);return {hl,cl}}):null;
   const capsGuard=()=>!caps?notice(uiText("La lectura viva no está autorizada; este bloque no se consultó."),true):caps.state==='loading'?notice(uiText("Consultando handler.list y cycle.list…"),true):caps.state==='error'?readError(caps,capsKey):null;
   const handlersBody=()=>{const g=capsGuard();if(g)return g;const v=caps.data.hl;if(v.status!=='fulfilled')return notice(`handler.list no respondió (${esc(String(v.reason?.message||v.reason))}${uiText("); error de lectura, no ausencia. El resto del tablero se conserva.")}`);const d=v.value||{},cats=Object.entries(d).filter(([k])=>!k.startsWith('_')).map(([k,v])=>({k,n:typeof v?.count==='number'?v.count:Array.isArray(v?.handlers)?v.handlers.length:null}));const total=typeof d._total==='number'?d._total:cats.reduce((s,c)=>s+(c.n||0),0);if(!cats.length)return notice('handler.list respondió sin categorías (vacío confirmado).',true);return `<p class="small muted">${fmt(total)} ${uiText("handlers en")} ${cats.length} dominios.</p><div class="bp-list knowledge-list">${cats.map(c=>`<div class="bp-item"><span class="bp-item-main"><b>${esc(c.k)}</b><span>${c.n==null?uiText("conteo no suministrado"):fmt(c.n)+' handlers'}</span></span><span class="pill">${c.n==null?'—':fmt(c.n)}</span></div>`).join('')}</div><p class="tiny muted">Fuente: handler.list(tier=FULL) · lectura ${esc(caps.at)}</p>`};
   const cyclesBody=()=>{const g=capsGuard();if(g)return g;const v=caps.data.cl;if(v.status!=='fulfilled')return notice(`cycle.list no respondió (${esc(String(v.reason?.message||v.reason))}${uiText("); error de lectura, no ausencia. El resto del tablero se conserva.")}`);const d=v.value||{},arr=Array.isArray(d.cycles)?d.cycles:typeof d.cycles==='string'?d.cycles.split(',').filter(Boolean):[];if(!arr.length)return notice('cycle.list respondió sin ciclos (vacío confirmado).',true);const open=new Set(S.cycles.filter(c=>c.status==='open').map(c=>c.id));return `<div class="bp-list knowledge-list">${arr.map(c=>{const id=typeof c==='string'?c:c?.id,st=typeof c==='object'&&c?.status?c.status:open.has(id)?'open':'closed';const eid=cid(id);return `<button class="bp-item" data-go="${esc(eid)}"><span class="bp-item-main"><b>${esc(id)}</b><span>${uiText("ciclo del proyecto ARQUX")}</span></span>${pill(st)}</button>`}).join('')}</div><p class="tiny muted">${uiText("Fuente: cycle.list (proyecto ARQUX) ·")} ${arr.length} ${uiText("ciclos · lectura")} ${esc(caps.at)}</p>`};
@@ -932,15 +953,64 @@ function eventVision(e,bare=false){
   const sesKey='sesctx:'+(project||BASE)+'/'+String(ev.ses_ref||'');
   return renderEventFicha(ev,{bare,linksHtml:links.join(''),evidenceHtml:evidenceReadPanel(e)+sessionContextPanel(project||BASE,ev.ses_ref||'',sesKey)});
 }
+function skillSummaryInfo(content,extra={}){
+  const text=String(content||''),rawLines=text.split('\n'),lines=text.endsWith('\n')?rawLines.slice(0,-1):rawLines,activation={};
+  for(const line of lines){
+    if(!/^IDN:[A-Za-z0-9_.-]+\{/.test(line)||!/\bname:"/.test(line))continue;
+    const rx=/\b(name|description|version|license|compatibility|trigger):"((?:[^"\\]|\\.)*)"/g;let m;
+    while((m=rx.exec(line)))activation[m[1]]=m[2].replace(/\\"/g,'"').replace(/\\\\/g,'\\');
+    if(activation.name)break;
+  }
+  const sections=[];let cur=null,total=0;
+  for(const line of lines){
+    const sm=line.match(/^\$(\d+)\s*:\s*(.*)$/);
+    if(sm){cur=sm[1]==='0'?null:{id:'$'+sm[1],title:sm[2].trim()||'—',entries:0,sigils:[]};if(cur)sections.push(cur);continue}
+    if(line.trim()==='$0'){cur=null;continue}
+    const em=line.match(/^([A-Z][A-Z0-9_]*):[A-Za-z0-9_.-]+\{/);
+    if(!em||!cur)continue;
+    total++;cur.entries++;if(!cur.sigils.includes(em[1]))cur.sigils.push(em[1]);
+  }
+  return {activation,sections,sectionsCount:sections.length,entriesCount:total,lines:lines.length,size:extra.size};
+}
 function skillVision(e){
   if(!token)return notice(uiText("La ficha de skill requiere lectura viva."),true);
   const key='skill:read:'+e.id,r=resource(key,async()=>{const d=await apiCall(token,'skill_get',{name:e.raw?.name||e.name,path:projectPath(S.projects,projectOf(e))});return d});
   if(r.state==='loading')return notice(uiText("Consultando skill…"),true);
   if(r.state==='error')return readError(r,key);
-  return renderSkillFicha({name:r.data.name||e.name},md(requireText(r.data,'content')),{size:r.data.size});
+  const content=requireText(r.data,'content');
+  return renderSkillSummary({name:r.data.name||e.name},skillSummaryInfo(content,{size:r.data.size}));
 }
 function loopVision(e){return renderLoopFicha(e.raw||{})}
-function agents(){const sr=workspaceSessionResource();const stats=sr.state==='success'?sessionStats(sr.data.rows):null;const sVal=stats?String(stats.count):(sr.state==='loading'?'…':'—');const sNote=stats?`${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas${sr.data.failed?` · ${sr.data.failed} fallidas`:''}`:(sr.state==='error'?`${uiText("No disponible:")} ${sr.error}`:uiText("Se calcula desde timelog.summary"));const tNote=stats&&stats.closedSeconds?`${uiText("Tiempo cerrado registrado:")} ${formatDuration(stats.closedSeconds)} ${uiText("· no productivo")}`:uiText("No disponible; una ventana abierta no es tiempo productivo");return heading(uiText("Responsabilidad"),uiText("Agentes e identidades"),uiText("Identidades vigentes y sesiones documentadas; no inferir agentes activos individuales."))+`<div class="grid metrics">${metric('agents',W.identities,uiText("Identidades workspace"),uiText("Identidades vigentes"))}${metric(pid(BASE),A.agents,uiText("Agentes reportados del proyecto"),uiText("Proyecto activo"))}${metric('agents',sVal,uiText("Sesiones incluidas"),sNote)}${metric('agents','—',uiText("Tiempo productivo"),tNote)}</div><section class="panel flush section"><div class="panelhead"><h2>${uiText("Identidades")}</h2></div>${entityTable(children('agents').filter(e=>e.id.startsWith('identity:')))}</section>${sessionPanel('workspace')}<p class="tiny muted">${uiText("Ventana abierta ≠ tiempo productivo. La lista de sesiones agrega por proyecto y une intervalos; no suma totales.")}</p>`}
+function identityCreatePanel(){
+  const field=(fid,label,ph='')=>`<label class="field"><span>${label}</span><input id="${fid}" placeholder="${esc(ph)}" /></label>`;
+  return `<section class="panel section"><div class="sectionhead"><h2>${uiText("Nueva identidad")}</h2><button class="button" data-new-identity-cancel="1">${uiText("Cancelar")}</button></div><div class="identity-form">${field('newIdentityId',uiText("ID de agente"),'mi-agente')}${field('newIdentityName',uiText("Nombre"))}${field('newIdentityRole',uiText("Rol"))}${field('newIdentityGroup',uiText("Grupo"))}<label class="field full"><span>${uiText("Propósito")}</span><textarea id="newIdentityPurpose" rows="3"></textarea></label></div><div class="identity-actions"><label class="contract-confirm"><input type="checkbox" id="identityCreateConfirm"> ${uiText("Confirmo el alta de la identidad desde la plantilla.")}</label><div class="row"><button class="button primary" data-new-identity-save="1">${uiText("Crear identidad")}</button></div></div><div class="notice" id="identityCreateError" role="status"></div></section>`;
+}
+function setIdentityCreateError(msg){const el=$('identityCreateError');if(el){el.textContent=msg||'';el.hidden=!msg}}
+async function saveIdentityCreate(){
+  const agent_id=String($('newIdentityId')?.value||'').trim().toLowerCase();
+  const name=String($('newIdentityName')?.value||'').trim();
+  const role=String($('newIdentityRole')?.value||'').trim();
+  const group=String($('newIdentityGroup')?.value||'').trim();
+  const purpose=String($('newIdentityPurpose')?.value||'').trim();
+  if(!/^[a-z0-9][a-z0-9_.-]*$/.test(agent_id)){setIdentityCreateError(uiText("ID de agente inválido."));return}
+  if(!name||!role||!group||!purpose){setIdentityCreateError(uiText("Completá nombre, rol, grupo y propósito."));return}
+  if(!$('identityCreateConfirm')?.checked){setIdentityCreateError(uiText("Confirmá explícitamente el alta."));return}
+  try{
+    const res=await apiPost(token,'identity_edit',{agent_id, create:true, confirm:true, metadata:{name,role,group,purpose}});
+    IDV.delete(agent_id);IDC.delete(agent_id);IDR.delete(agent_id);
+    cur().identityCreate=false;setIdentityCreateError('');
+    toast(`${uiText("Identidad creada · auditoría")} ${res.event_id||''}`);
+    refreshAll();
+  }catch(err){setIdentityCreateError(String(err?.message||err))}
+}
+async function archiveIdentity(id){
+  if(!window.confirm(uiText("¿Archivar esta identidad? Se moverá a archive con evidencia.")))return;
+  try{
+    const res=await apiPost(token,'identity_edit',{agent_id:id,archive:true,confirm:true});
+    IDC.delete(id);IDR.delete(id);IDV.delete(id);toast(`${uiText("Identidad archivada · auditoría")} ${res.archive_path||''}`);go('agents');
+  }catch(err){toast(String(err?.message||err))}
+}
+function agents(){const sr=workspaceSessionResource();const stats=sr.state==='success'?sessionStats(sr.data.rows):null;const sVal=stats?String(stats.count):(sr.state==='loading'?'…':'—');const sNote=stats?`${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas${sr.data.failed?` · ${sr.data.failed} fallidas`:''}`:(sr.state==='error'?`${uiText("No disponible:")} ${sr.error}`:uiText("Se calcula desde timelog.summary"));const tNote=stats&&stats.closedSeconds?`${uiText("Tiempo cerrado registrado:")} ${formatDuration(stats.closedSeconds)} ${uiText("· no productivo")}`:uiText("No disponible; una ventana abierta no es tiempo productivo");return heading(uiText("Responsabilidad"),uiText("Agentes e identidades"),uiText("Identidades vigentes y sesiones documentadas; no inferir agentes activos individuales."),`<button class="button primary" data-new-identity="1">${uiText("Nueva identidad")}</button>`)+(cur().identityCreate?identityCreatePanel():'')+`<div class="grid metrics">${metric('agents',W.identities,uiText("Identidades workspace"),uiText("Identidades vigentes"))}${metric(pid(BASE),A.agents,uiText("Agentes reportados del proyecto"),uiText("Proyecto activo"))}${metric('agents',sVal,uiText("Sesiones incluidas"),sNote)}${metric('agents','—',uiText("Tiempo productivo"),tNote)}</div><section class="panel flush section"><div class="panelhead"><h2>${uiText("Identidades")}</h2></div>${entityTable(children('agents').filter(e=>e.id.startsWith('identity:')))}</section>${sessionPanel('workspace')}<p class="tiny muted">${uiText("Ventana abierta ≠ tiempo productivo. La lista de sesiones agrega por proyecto y une intervalos; no suma totales.")}</p>`}
 const KNOW={};
 function knowLoad(key,load){
   if(!token)return {state:'auth'};
@@ -990,9 +1060,9 @@ function knowledgeCircuit(lng,knw,learn,lessons,skills,loops){
   return `<div class="knowledge-circuit">${stage(uiText("Captura"),learn.state==='success'?cands.length:null,`${fmt(learnN)} ${uiText("entradas escaneadas · señal, no elevación")}`)}${stage(uiText("Lecciones LNG"),lngN,uiText("entradas declaradas"),'lng')}${stage(uiText("Consolidación KNW"),knwN,lngN!=null&&knwN!=null?`ratio ${knwN}/${lngN+knwN} declarado`:uiText("conteo separado"),'knw')}${stage(uiText("Capacidades"),skillsN,`${fmt(loopsN)} loops · ${fmt(skillsN)} skills`,'cap')}${stage(uiText("Aplicación declarada"),refs,uiText("entradas con evidence_ref/source_lesson"))}</div>${namedSection('reconciliation',uiText("Reconciliación"),facts({'Lecciones contextuales':ctxN,'Entradas LNG':lngN,'Diferencia':diff==null?'—':diff,'KNW':knwN,'Skills':skillsN,'Loops':loopsN})+`<p class="tiny muted">${uiText("Contextuales y entradas LNG son fuentes distintas: no se suman. La diferencia se declara, no se corrige con una cifra inventada.")}</p>`)}${knowledgeCandidates(learn)}<p class="tiny muted">${uiText("Las etapas no forman un embudo 1:1. Un candidato no es una lección; una lección no es KNW; un KNW no es una skill. La aplicación solo cuenta referencias declaradas.")}</p>`;
 }
 function knowledgeExplorer(sigil,res,title){
-  if(!token)return panel(title,notice(`${uiText("El detalle de")} `+sigil+` ${uiText("requiere lectura viva.")}`,true));
-  if(res.state==='loading')return panel(title,notice(`${uiText("Consultando")} `+sigil+'…',true));
-  if(res.state==='error')return panel(title,notice(`${uiText("No disponible:")} `+res.error,true));
+  if(!token)return namedSection('knowledge-explorer',title,notice(`${uiText("El detalle de")} `+sigil+` ${uiText("requiere lectura viva.")}`,true));
+  if(res.state==='loading')return namedSection('knowledge-explorer',title,notice(`${uiText("Consultando")} `+sigil+'…',true));
+  if(res.state==='error')return namedSection('knowledge-explorer',title,notice(`${uiText("No disponible:")} `+res.error,true));
   const entries=knowEntries(res),f=cur().knowledgeFilter||{},q=String(cur().knowledgeQ||'').trim().toLowerCase();
   const val=e=>e?.value||{};
   const filtered=entries.filter(e=>{const v=val(e);return (!f.type||v.type===f.type)&&(!f.status||v.status===f.status)&&(!q||JSON.stringify(e).toLowerCase().includes(q))});
@@ -1001,7 +1071,7 @@ function knowledgeExplorer(sigil,res,title){
   const limit=Math.max(60,Number(cur().knowledgeLimit)||60),shown=filtered.slice(0,limit);
   const selectedKey=cur().knowledgeSel||(shown[0]?knowKey(sigil,shown[0]):null),selected=entries.find(e=>knowKey(sigil,e)===selectedKey)||shown[0];
   const list=shown.length?`<div class="knowledge-master-head"><b>${uiText("Entradas")}</b><span class="tiny muted">${shown.length} ${uiText("de")} ${filtered.length} ${uiText("· seleccioná para abrir el detalle")}</span></div><div class="bp-list knowledge-list">${shown.map(e=>{const k=knowKey(sigil,e),active=k===selectedKey,human=knowTitle(sigil,e),fullTitle=knowTitle(sigil,e,true),v=val(e);return `<button class="bp-item ${active?'active':''}" data-knowsel="${esc(k)}" aria-current="${active?'true':'false'}" title="${esc(fullTitle+' · '+e.name)}"><span class="bp-item-main"><b>${esc(human)}</b><span>${esc(e.name)} · ${esc(v.type||v.topic||v.status||'—')}</span></span><span class="pill ${active?'ok':''}">${active?uiText("Seleccionada"):esc(sigil)}</span></button>`}).join('')}</div>`:notice(uiText("Ninguna entrada coincide con los filtros actuales; no equivale a ausencia de entradas."),true);
-  return panel(title+` · ${fmt(knowN(res,'entries'))}`,stamp(res)+`<div class="filters knowledge-filters">${sel('type',uiText("Tipo"),opts('type'))}${sel('status',uiText("Estado"),opts('status'))}<label>${uiText("Texto")}<input type="search" id="knowledgeQ" value="${esc(cur().knowledgeQ||'')}" placeholder="${uiText("Nombre, causa, lección, prevención…")}" aria-label="${uiText("Filtrar conocimiento")}"></label><span class="tiny muted">${filtered.length} ${uiText("coincidencias /")} ${entries.length} cargadas</span></div><div class="knowledge-explorer"><div>${list}${filtered.length>shown.length?`<button class="button" data-knowmore="1">${uiText("Ver más ·")} ${Math.min(filtered.length,shown.length+60)} ${uiText("de")} ${filtered.length}</button>`:''}</div><div>${selected?knowDetail(sigil,selected):notice(uiText("Seleccioná una entrada para ver su detalle."),true)}</div></div>`);
+  return namedSection('knowledge-explorer',title+` · ${fmt(knowN(res,'entries'))}`,stamp(res)+`<div class="filters knowledge-filters">${sel('type',uiText("Tipo"),opts('type'))}${sel('status',uiText("Estado"),opts('status'))}<label>${uiText("Texto")}<input type="search" id="knowledgeQ" value="${esc(cur().knowledgeQ||'')}" placeholder="${uiText("Nombre, causa, lección, prevención…")}" aria-label="${uiText("Filtrar conocimiento")}"></label><span class="tiny muted">${filtered.length} ${uiText("coincidencias /")} ${entries.length} cargadas</span></div><div class="knowledge-explorer"><div>${list}${filtered.length>shown.length?`<button class="button" data-knowmore="1">${uiText("Ver más ·")} ${Math.min(filtered.length,shown.length+60)} ${uiText("de")} ${filtered.length}</button>`:''}</div><div>${selected?knowDetail(sigil,selected):notice(uiText("Seleccioná una entrada para ver su detalle."),true)}</div></div>`);
 }
 function skillReadable(content){
   const lines=String(content||'').split('\n'),start=lines.findIndex(line=>/^(IDN:|##\s)/.test(line.trim()));
@@ -1085,7 +1155,16 @@ function identityStats(content){
   const count=sig=>(text.match(new RegExp('^\\s*'+sig+':','gm'))||[]).length;
   const bySigil={};
   for(const m of text.matchAll(/^\s*([A-Z!]{2,8}):[A-Za-z0-9_.-]+/gm)){bySigil[m[1]]=(bySigil[m[1]]||0)+1}
-  return {sections:(text.match(/^##\s+\$?\d+/gm)||[]).length,entries:(text.match(/^[A-Z]{2,5}:[A-Za-z0-9_.-]+/gm)||[]).length,axm:count('AXM'),lim:count('LIM'),lng:count('LNG'),knw:count('KNW'),lines:text?text.split('\n').length:0,bytes:text.length,bySigil};
+  const secCount=(text.match(/^\$[1-8]\s*:/gm)||[]).length;
+  const body=text.includes('$1:')?text.slice(text.indexOf('$1:')):text;
+  const idnM=body.match(/^IDN:[A-Za-z0-9_.-]+\{([^}]*)\}/m);
+  const idnAttrs=idnM?idnM[1]:'';
+  const attr=k=>{const mm=idnAttrs.match(new RegExp('\\b'+k+':"([^"]*)"'));return mm?mm[1]:'—'};
+  const prfM=text.match(/^PRF:profile\{([^}]*)\}/m);
+  const prf={};
+  if(prfM){for(const k of ['tone','language','verbosity','autonomy','output_profile']){const mm=prfM[1].match(new RegExp('\\b'+k+':"([^"]*)"'));prf[k]=mm?mm[1]:'—'}}
+  const conformant=secCount===8&&(bySigil.PRF||0)>=1&&(bySigil.SKL||0)>=2&&(bySigil.ARQX||0)>=1&&(bySigil.IDN||0)>=1;
+  return {sections:secCount,entries:(text.match(/^[A-Z]{2,5}:[A-Za-z0-9_.-]+/gm)||[]).length,axm:count('AXM'),lim:count('LIM'),lng:count('LNG'),knw:count('KNW'),lines:text?text.split('\n').length:0,bytes:text.length,bySigil,name:attr('name'),role:attr('role'),group:attr('group'),defaultAgent:attr('default_agent'),readOnly:attr('edit')==='false',prf,conformant};
 }
 const IDR=new Map();
 function identityRelationsRecord(e){
@@ -1136,12 +1215,43 @@ function identityCard(d,raw,st,c){
   const sigCount=s=>c?(c.entries||[]).filter(x=>x.sigil===s).length:(st[s.toLowerCase()]??0);
   const value=(label,v,extra='')=>`<div class="idfact ${extra}"><span>${esc(label)}</span><b title="${esc(v)}">${esc(v)}</b></div>`;
   const path=String(d.path||'—'),shortPath=path.replace('/home/vatrox/workspace/','');
-  const known=['AXM','LIM','LNG','KNW'];
+  const known=['AXM','LIM','KNW','SKL','PRF'];
   const totalEntries=c?(c.entries||[]).length:st.entries;
   const knownTotal=known.reduce((n,s)=>n+Number(sigCount(s)||0),0);
   const otherCount=Math.max(0,Number(totalEntries||0)-knownTotal);
   const otherPill=otherCount?value(uiText("Otros sigilos"),otherCount):'';
-  return `<section class="panel section identity-card"><div class="identity-card-head"><div><div class="eyebrow">${uiText("Identidad")}</div><h2>${esc(d.agent_id||'—')}</h2><div class="row"><span class="pill ok">${esc(raw.status||'—')}</span><span class="pill">${esc(raw.role||'—')}</span><span class="tiny muted">${esc(d.source||'—')}</span></div></div><div class="row"><button class="button" data-view="contract">${uiText("Abrir contrato")}</button><button class="button" data-view="relations">${uiText("Ver relaciones")}</button></div></div><div class="identity-card-grid">${value(uiText("Entradas"),totalEntries)}${value(uiText("Secciones"),c?(c.sections||[]).length:st.sections)}${value('AXM',sigCount('AXM'))}${value('LIM',sigCount('LIM'))}${value('LNG',sigCount('LNG'))}${value('KNW',sigCount('KNW'))}${otherPill}${value('Bytes',d.size_bytes)}${value(uiText("Líneas"),st.lines)}<div class="idfact wide"><span>${uiText("Archivo")}</span><b title="${esc(path)}">${esc(shortPath)}</b></div></div></section>`;
+  const prf=st.prf||{};
+  return `<section class="panel section identity-card"><div class="identity-card-head"><div><div class="eyebrow">${uiText("Identidad")} · <span class="muted">${esc(d.agent_id||'—')}</span></div><h2>${esc(st.name&&st.name!=='—'?st.name:(d.agent_id||'—'))}</h2><div class="row"><span class="pill ok">${esc(raw.status||'—')}</span><span class="pill">${esc(st.role&&st.role!=='—'?st.role:(raw.role||'—'))}</span><span class="pill">${esc(st.group||'—')}</span><span class="pill ${st.conformant?'ok':'warn'}">${st.conformant?uiText("Conforme"):uiText("Sin conformidad")}</span><span class="tiny muted">${esc(d.source||'—')}</span></div></div><div class="row"><button class="button" data-view="contract">${uiText("Abrir contrato")}</button><button class="button" data-view="relations">${uiText("Ver relaciones")}</button>${(st.readOnly||String(st.defaultAgent).toLowerCase()==='true')?'':`<button class="button" data-identity-archive="${esc(d.agent_id||'—')}">${uiText("Archivar")}</button>`}</div></div><div class="identity-card-grid">${value(uiText("Entradas"),totalEntries)}${value(uiText("Secciones"),c?(c.sections||[]).length:st.sections)}${value('AXM',sigCount('AXM'))}${value('LIM',sigCount('LIM'))}${value('KNW',sigCount('KNW'))}${value(uiText("Perfil PRF"),`${prf.language||'—'} · ${prf.autonomy||'—'}`)}${otherPill}${value('Bytes',d.size_bytes)}${value(uiText("Líneas"),st.lines)}<div class="idfact wide"><span>${uiText("Archivo")}</span><b title="${esc(path)}">${esc(shortPath)}</b></div></div></section>`;
+}
+function identityEntriesBySigil(c,sig){return ((c&&c.entries)||[]).filter(e=>e.sigil===sig)}
+function identityPrfPanel(d,c){
+  if(!c)return namedSection('prf-profile',uiText("Perfil PRF"),notice(uiText("Consultando perfil PRF…"),true));
+  const prf=identityEntriesBySigil(c,'PRF').find(e=>e.name==='profile');
+  if(!prf)return namedSection('prf-profile',uiText("Perfil PRF"),notice(uiText("Sin PRF:profile declarado en esta lectura."),true));
+  const a=prf.attrs||{};
+  const core=[['Idioma',a.language??'—'],['Verbosidad',a.verbosity??'—'],['Autonomía',a.autonomy??'—'],['Perfil de salida',a.output_profile??'—']];
+  const rest={'Tono':a.tone??'—','Escalación':a.escalation??'—','Habilidades':a.skills??'—','Presupuesto de contexto':a.context_budget??'—'};
+  return namedSection('prf-profile',uiText("Perfil PRF"),`<div class="identity-prf-grid">${core.map(([k,v])=>`<div class="identity-prf-card"><span>${uiText(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`+facts(rest)+`<p class="tiny muted">${uiText("Perfil personalizable por el Arquitecto vía identity.edit; AXM/LIM permanecen gobernados.")}</p>`);
+}
+function identityCapabilitiesPanel(c){
+  if(!c)return namedSection('capabilities',uiText("Capacidades"),notice(uiText("Consultando capacidades…"),true));
+  const knw=identityEntriesBySigil(c,'KNW');
+  const body=knw.length?`<div class="tablewrap"><table><thead><tr><th>${uiText("Capacidad")}</th><th>${uiText("Dominio")}</th><th>${uiText("Contenido")}</th></tr></thead><tbody>${knw.map(e=>{const a=e.attrs||{};return `<tr><td>${esc(a.name||e.name)}</td><td>${esc(a.topic||'—')}</td><td>${esc(a.content||'—')}</td></tr>`}).join('')}</tbody></table></div>`:notice(uiText("Sin capacidades KNW declaradas en esta lectura."),true);
+  return namedSection('capabilities',uiText("Capacidades"),body);
+}
+function identityLearningPanel(c){
+  if(!c)return namedSection('learning',uiText("Aprendizaje"),notice(uiText("Consultando política de aprendizaje…"),true));
+  const skl=identityEntriesBySigil(c,'SKL');
+  const pol=skl.find(e=>e.name==='learning_policy');
+  const body=pol?`<div class="brainview md-reader">${md(String((pol.attrs||{}).body||''))}</div><p class="tiny muted">${uiText("Aprendizaje: identity.record → brain $8; elevación vía identity.elevate con aprobación del Arquitecto.")}</p>`:notice(uiText("Sin SKL:learning_policy declarada en esta lectura."),true);
+  return namedSection('learning',uiText("Aprendizaje"),body);
+}
+function identityConformancePanel(d,c){
+  if(!c)return namedSection('conformance',uiText("Conformidad IDENTITY-CORTEX"),notice(uiText("Consultando contrato…"),true));
+  const st=identityStats(d&&d.content||'');
+  const sections=c?(c.sections||[]).length:st.sections,entries=c?(c.entries||[]).length:st.entries,ok=st.conformant||(!!c&&sections===8);
+  const m=(num,label,note)=>`<div class="metric static-metric"><div class="num">${num}</div><div class="label">${esc(label)}</div><div class="note">${esc(note)}</div></div>`;
+  return namedSection('conformance',uiText("Conformidad IDENTITY-CORTEX"),`<div class="grid metrics">${m(ok?'✓':'—',uiText("Compuerta"),ok?uiText("Secciones $0-$8 presentes"):uiText("Sin lectura de contrato"))}${m(fmt(sections),uiText("Secciones"),uiText("Mapa IDENTITY-CORTEX"))}${m(fmt(entries),uiText("Entradas"),uiText("Contrato leído"))}${d&&d.size_bytes!=null?m(fmt(d.size_bytes),'Bytes',uiText("Presupuesto 12 288 B")):''}</div><p class="tiny muted">${uiText("Validación ejecutable: tests/test_identity_cortex_conformance.py; esta tarjeta refleja la lectura viva del contrato.")}</p>`);
 }
 function identityView(e){
   const id=e.raw?.id||String(e.id).slice(9);
@@ -1153,7 +1263,7 @@ function identityView(e){
   const d=rec.data||{},st=identityStats(d.content),contract=identityContractRecord(e),relations=identityRelationsRecord(e);
   const c=contract.state==='success'?contract.data:null;
   const weight=c?namedSection('weights',uiText("Mapa de peso"),identityWeightBody(c)):notice(uiText("Mapa de peso: consultando contrato…"),true);
-  return `<div class="identity-summary">${identityParticipation(relations)}${identityCard(d,raw,st,c)}${weight}</div>`;
+  return `<div class="identity-summary">${identityParticipation(relations)}${identityCard(d,raw,st,c)}${identityPrfPanel(d,c)}${identityCapabilitiesPanel(c)}${identityLearningPanel(c)}${identityConformancePanel(d,c)}${weight}</div>`;
 }
 function identityRelations(e){
   const id=e.raw?.id||String(e.id).slice(9);
@@ -1222,7 +1332,8 @@ function identityContractCard(entry,id,data){
   const key=`${entry.sigil}:${entry.name}`;
   const editing=cur().identityEdit===key;
   const editable=!!identityEditableField(entry);
-  const actions=editable?`<button class="button tinybtn" data-idedit="${esc(key)}">${uiText("Ajustar idea principal")}</button>`:`<span class="tiny muted">${uiText("Sin texto editable en esta superficie.")}</span>`;
+  const locked=entry.sigil==='AXM'||entry.sigil==='LIM';
+  const actions=editable?`<button class="button tinybtn" data-idedit="${esc(key)}">${uiText("Editar entrada")}</button>`:`<span class="tiny muted">${uiText(locked?"Solo lectura: mutar vía identity.elevate con aprobación.":"Entrada de contrato: solo lectura en esta superficie.")}</span>`;
   const edit=editing?identityEditForm(entry,key):'';
   return entryCard(entry,{
     idPrefix:'contract-entry',
@@ -1238,18 +1349,42 @@ function identityOmissionsPanel(data){
 }
 /* Edición gobernada del contrato (BLP-005). La allowlist vive en el servidor;
  * aquí solo se decide si hay un campo de texto que pueda editarse en pantalla. */
-const CONTRACT_EDIT_FIELD={identidad:{AXM:'body',LIM:'limit',IDN:'purpose',DESC:'body'}};
+const CONTRACT_EDIT_FIELD={identidad:{}};
+const PRF_FIELDS=['tone','language','verbosity','autonomy','output_profile','escalation','skills','context_budget'];
+function identityEntryRaw(entry){
+  const a=entry.value||entry.attrs||{};
+  const attrs=Object.entries(a).map(([k,v])=>`${k}:${typeof v==='string'?JSON.stringify(v):String(v)}`).join(', ');
+  return `${entry.sigil}:${entry.name}{${attrs}}`;
+}
+const IDENTITY_EDITABLE_SIGILS=new Set(['IDN','DESC','KNW','PRF']);
 function identityEditableField(entry){
-  const fields=CONTRACT_EDIT_FIELD.identidad||{};
-  const field=fields[entry.sigil];
-  if(!field)return null;
-  const raw=(entry.value||{})[field];
-  return typeof raw==='string'&&raw.trim()?{field,text:raw}:null;
+  if(!IDENTITY_EDITABLE_SIGILS.has(entry.sigil))return null;
+  return {field:'entry',text:identityEntryRaw(entry)};
 }
 function identityEditForm(entry,key){
   const target=identityEditableField(entry);
   if(!target)return '';
-  return `<div class="contract-edit"><div class="contract-diff"><div><b class="small">${uiText("Antes")}</b><pre class="raw">${esc(target.text)}</pre></div><div><b class="small">${uiText("Después")}</b><textarea id="identityEditText" rows="6" aria-label="${uiText("Nuevo texto de la entrada")}">${esc(target.text)}</textarea></div></div><label class="contract-confirm"><input type="checkbox" id="identityConfirm"> ${uiText("Confirmo que este cambio altera")} ${esc(entry.sigil)}:${esc(entry.name)}.</label><div class="row"><button class="button primary" id="identitySave" data-ideditsave="${esc(key)}" disabled>${uiText("Aplicar ajuste")}</button><button class="button" data-ideditcancel="1">${uiText("Cancelar")}</button></div><div class="notice" id="identityEditError" role="status"></div></div>`;
+  return `<div class="contract-edit"><div class="contract-diff"><div><b class="small">${uiText("Antes")}</b><pre class="raw">${esc(target.text)}</pre></div><div><b class="small">${uiText("Después")}</b><textarea id="identityEditText" rows="6" aria-label="${uiText("Línea CORTEX de la entrada")}">${esc(target.text)}</textarea></div></div><p class="tiny muted">${uiText("Edición gobernada por identity.edit; mantén la sintaxis CORTEX de la línea.")}</p><label class="contract-confirm"><input type="checkbox" id="identityConfirm"> ${uiText("Confirmo que este cambio altera")} ${esc(entry.sigil)}:${esc(entry.name)}.</label><div class="row"><button class="button primary" id="identitySave" data-ideditsave="${esc(key)}">${uiText("Aplicar ajuste")}</button><button class="button" data-ideditcancel="1">${uiText("Cancelar")}</button></div><div class="notice" id="identityEditError" role="status"></div></div>`;
+}
+function cortexEntryLine(raw,sigil,name){
+  const line=String(raw||'').split('\n').find(l=>l.startsWith(`${sigil}:${name}{`));
+  return line?line.trim():'';
+}
+function skillContractCard(entry,skillName,raw){
+  const key=`${entry.sigil}:${entry.name}`;
+  const editing=cur().identityEdit===key;
+  const rawLine=cortexEntryLine(raw,entry.sigil,entry.name)||identityEntryRaw(entry);
+  const actions=`<button class="button tinybtn" data-idedit="${esc(key)}">${uiText("Editar entrada")}</button>`;
+  const edit=editing?skillEditForm(entry,key,rawLine):'';
+  return entryCard(entry,{
+    idPrefix:'contract-entry',
+    render:x=>`<div class="brainview contract-entry-body md-reader">${md(x.text)}</div>`,
+    actions,
+    footer:edit,
+  });
+}
+function skillEditForm(entry,key,rawLine){
+  return `<div class="contract-edit"><div class="contract-diff"><div><b class="small">${uiText("Antes")}</b><pre class="raw">${esc(rawLine)}</pre></div><div><b class="small">${uiText("Después")}</b><textarea id="identityEditText" rows="6" aria-label="${uiText("Línea CORTEX de la entrada")}">${esc(rawLine)}</textarea></div></div><p class="tiny muted">${uiText("Edición gobernada por skill.edit; mantén la sintaxis CORTEX de la línea.")}</p><label class="contract-confirm"><input type="checkbox" id="identityConfirm"> ${uiText("Confirmo que este cambio altera")} ${esc(entry.sigil)}:${esc(entry.name)}.</label><div class="row"><button class="button primary" id="identitySave" data-ideditsave="${esc(key)}">${uiText("Aplicar ajuste")}</button><button class="button" data-ideditcancel="1">${uiText("Cancelar")}</button></div><div class="notice" id="identityEditError" role="status"></div></div>`;
 }
 /* Guarda de hash del artefacto leído, para que toda edición pase por la misma
  * ruta gobernada (`/api/cortex_entry_update`). La ruta la deriva el servidor. */
@@ -1268,21 +1403,30 @@ function contractArtifact(){
   const e=entity();
   if(!e)return null;
   if(e.id.startsWith('identity:'))return {kind:'identity',id:e.raw?.id||String(e.id).slice(9),project:BASE};
+  if(e.id.startsWith('skill:'))return {kind:'skill',id:e.raw?.name||e.name||String(e.id).slice(6),project:projectOf(e)};
   if(e.scope?.project&&e.view==='content'&&e.id.startsWith('p:'))return {kind:'brain',id:projectOf(e),project:projectOf(e)};
   return null;
 }
 async function applyContractEdit(key){
   const art=contractArtifact();
   if(!art){setIdentityEditError(uiText("Esta superficie no declara un artefacto editable."));return}
-  const sep=key.indexOf(':'),sigil=key.slice(0,sep),name=key.slice(sep+1);
-  const text=$('identityEditText')?.value??'';
   if(!$('identityConfirm')?.checked){setIdentityEditError(uiText("Confirmá explícitamente el cambio antes de aplicar."));return}
+  const text=$('identityEditText')?.value??'';
   if(!text.trim()){setIdentityEditError(uiText("El texto no puede quedar vacío."));return}
+  const sep=key.indexOf(':'),sigil=key.slice(0,sep),name=key.slice(sep+1);
   const btn=$('identitySave');if(btn){btn.disabled=true;btn.textContent=uiText("Aplicando…")}
   try{
+    if(art.kind==='skill'){
+      const res=await apiPost(token,'skill_edit',{name:art.id, entry:{sigil,name,text:text.trim()}, expected_sha256:CONTRACT_SHA['skill:'+art.id], confirm:true});
+      READ.clear();cur().identityEdit=null;cur().identityEditError='';toast(`${uiText("Ajuste aplicado · auditoría")} ${res.event_id||''}`);render(true);return;
+    }
+    if(art.kind==='identity'){
+      const res=await apiPost(token,'identity_edit',{agent_id:art.id, entry:{sigil,name,text:text.trim()}, expected_sha256:CONTRACT_SHA['identity:'+art.id], confirm:true});
+      IDC.delete(art.id);IDR.delete(art.id);IDV.delete(art.id);identityContractRecord(entity());
+      cur().identityEdit=null;cur().identityEditError='';toast(`${uiText("Ajuste aplicado · auditoría")} ${res.event_id||''}`);render(true);return;
+    }
     const res=await apiPost(token,'cortex_entry_update',{artifact:{kind:art.kind,id:art.id},sigil,name,text,expected_sha256:CONTRACT_SHA[art.kind+':'+art.id],confirm:true,get reason(){return uiText("Ajuste desde Contrato")}});
-    if(art.kind==='identity'){IDC.delete(art.id);IDR.delete(art.id);IDV.delete(art.id);identityContractRecord(entity())}
-    else{for(const k of Object.keys(KNOW))delete KNOW[k]}
+    for(const k of Object.keys(KNOW))delete KNOW[k];
     cur().identityEdit=null;cur().identityEditError='';toast(`${uiText("Ajuste aplicado · auditoría")} `+res.event_id);
     render(true);
   }catch(err){
@@ -1327,7 +1471,7 @@ function sessionContextPanel(project,ref,key){
 }
 function readEvidence(id){
   if(!token)return;
-  const e=E.get(id),ref=e&&evidenceRef(e.raw?.id||e.id,e.scope?.project);if(!ref)return;
+  const e=E.get(id),ref=e&&evidenceRef(e.raw?.source_id||e.raw?.id||e.id,e.scope?.project);if(!ref)return;
   let rel=null;try{rel=projectPath(S.projects,ref.project)}catch{}
   if(!rel){EV.set(id,{state:'error',get error(){return uiText("proyecto sin ruta canónica")},at:new Date().toISOString()});renderSoft();return}
   EV.set(id,{state:'loading'});renderSoft();
@@ -1439,6 +1583,7 @@ function cortexContentPanel(e, opts={}){
   const name=projectOf(e);
   if(name!==BASE&&scopedMeta.get(name)?.state!=='success')return notice(uiText("El detalle del proyecto no está cargado; cárgalo para leer este contenido."),true)+`<button class="button" data-drill="${esc(name)}" data-then="${esc(e.id)}">${uiText("Cargar proyecto")}</button>`;
   const path=opts.path;
+  const resolvePath=async()=>typeof opts.resolvePath==='function'?await opts.resolvePath():path;
   const label=opts.label||e.name||e.id;
   const mode=cur().contractViewMode==='cortex'?'cortex':'hcortex';
   const tools=modeToggle('contract-view-mode',mode);
@@ -1449,22 +1594,23 @@ function cortexContentPanel(e, opts={}){
   const keyBase=opts.keyBase||'cortex';
   const key=mode==='cortex'?`${keyBase}:cortex:${e.id}`:`${keyBase}:read:${e.id}`;
   const load=mode==='cortex'
-    ?async()=>requireText(await apiCall(token,'cortex_render',{path}),'content')
-    :async()=>{const d=await apiCall(token,'cortex_read',{path,mode:'cortex'});if(!Array.isArray(d?.sections))throw Error(uiText("contenido CORTEX sin secciones"));return d};
+    ?async()=>typeof opts.resolveRaw==='function'?await opts.resolveRaw():requireText(await apiCall(token,'cortex_render',{path:await resolvePath()}),'content')
+    :async()=>{const p=await resolvePath();const d=await apiCall(token,'cortex_read',{path:p,mode:'cortex'});if(!Array.isArray(d?.sections))throw Error(uiText("contenido CORTEX sin secciones"));if(opts.editable&&typeof opts.resolveRaw==='function'){d.raw=await opts.resolveRaw()}return d};
   const r=resource(key,load);
   if(r.state==='loading')return mdReaderSection(title,subtitle,notice(mode==='cortex'?uiText("Leyendo CORTEX crudo…"):uiText("Proyectando el contrato…"),true),tools);
   if(r.state==='error')return mdReaderSection(title,subtitle,readError(r,key),tools);
   if(mode==='cortex')return mdReaderSection(title,subtitle,`<pre class="raw md-source">${esc(typeof r.data?.raw==='string'?r.data.raw:r.data)}</pre>`,tools,filtersToggle(false,0));
   const canon=normalizeCortex({sections:r.data.sections||[],glossary:r.data.glossary||{},raw:r.data.raw||''});
   for(const sec of canon)sec.glossary=parseGlossary(r.data.raw||'');
+  if(opts.editable&&typeof r.data.raw==='string'){sha256Hex(r.data.raw).then(v=>{if(v)CONTRACT_SHA[opts.editableKind+':'+label]=v})}
   const filtersOpen=cur().contractFiltersOpen===true;
   const body=contractBody({
     sections:canon,
     filters:{...(cur().contractFilter||{}),q:cur().contractQ||''},
     filtersOpen,
     open:cur().contractOpen||{},
-    renderEntry:x=>entryCard(x,{idPrefix:'contract-entry',render:y=>`<div class="brainview contract-entry-body md-reader">${md(y.text)}</div>`}),
-    footer:`<p class="tiny muted">${uiText("Lectura de solo lectura de")} ${esc(label)} · ${esc(name)}. Cada entrada proviene del artefacto; no se infiere estado.</p>`,
+    renderEntry:(x,sec)=>opts.editable&&!(sec&&sec.id==='$0')?skillContractCard(x,label,r.data.raw||''):entryCard(x,{idPrefix:'contract-entry',render:y=>`<div class="brainview contract-entry-body md-reader">${md(y.text)}</div>`}),
+    footer:opts.editable?`<p class="tiny muted">${uiText("Edición gobernada de la skill por skill.edit; AXM/LIM de identidad siguen gobernados por identity.elevate.")}</p>`:`<p class="tiny muted">${uiText("Lectura de solo lectura de")} ${esc(label)} · ${esc(name)}. Cada entrada proviene del artefacto; no se infiere estado.</p>`,
   });
   return mdReaderSection(title,subtitle,stamp(r)+body.html,tools+filtersToggle(filtersOpen,body.active));
 }
@@ -1482,7 +1628,7 @@ function taskContentPanel(e){
 function knowledgeHint(c){const total=c.AXM+c.KNW+c.LNG+c.LIM,hints=[];if(c.LNG>Math.max(c.KNW*LNG_ELEVATE_RATIO,LNG_ELEVATE_MIN))hints.push(uiText("Sugerencia: elevar lecciones a conocimiento"));if(total>BRAIN_TOTAL_HINT)hints.push(uiText("Sugerencia: evaluar compresión del brain"));return `${hints.length?hints.join(' · '):uiText("Sin acción sugerida")} · ${fmt(total)} ${uiText("entradas (AXM")} ${fmt(c.AXM)} · KNW ${fmt(c.KNW)} · LNG ${fmt(c.LNG)} · LIM ${fmt(c.LIM)}${uiText(") · heurística configurable")}`}
 function knowledgeCard(p){const k=projectKnowledge(p.id);let inner,foot;if(k.state==='loading'){inner=donut([],'…');foot=uiText("Consultando el brain del proyecto…");}else if(k.error){inner=donut([],'—');foot=`${uiText("Brain no disponible:")} `+k.error;}else{const c=k.counts;const other=Number(c.OTHER||0);const segs=[{v:c.AXM,c:HPAL.pass,get l(){return uiText("Axiomas")}},{v:c.KNW,c:HPAL.ready,get l(){return uiText("Conocimiento")}},{v:c.LNG,c:HPAL.warn,get l(){return uiText("Lecciones")}},{v:c.LIM,c:HPAL.open,get l(){return uiText("Límites")}}];if(other>0)segs.push({v:other,c:'#94a3b8',get l(){return uiText("Otros sigilos")}});inner=donut(segs,fmt(c.AXM+c.KNW+c.LNG+c.LIM+other));foot=knowledgeHint(c)+(other?` · ${fmt(other)} ${uiText("otros sigilos")}`:'');}return donutCard(uiText("Conocimiento"),inner,foot,p.id===BASE?'knowledge':null)}
 function cycleManifestPanel(e){const ind=cycleIndicators(e.scope.project,e.scope.cycle);if(ind&&ind.state==='loading')return notice(uiText("Consultando el manifiesto del ciclo…"),true);if(ind&&ind.error)return notice(`${uiText("Manifiesto del ciclo no disponible:")} `+ind.error,true);const m=ind?.closing?.manifest||{},g=m.gates||{};const rows=m.present?facts({'Estado del manifiesto':m.status,'Fecha de cierre':m.closed_at,'Compuertas':m.gates_total?m.gates_passed+'/'+m.gates_total:'—','Sello':m.closed_at&&ind?.closing?.seal_sha256?String(ind.closing.seal_sha256).slice(0,10)+'…':'—'}):notice(uiText("El ciclo no declara manifiesto."),true);const gates=m.present&&m.gates_total?`<div class="gateitems">${Object.entries(g).map(([k,v])=>`<div class="gateitem ${v?'ok':'pend'}"><i></i><span>${esc(k.replace(/^aligns_with_/,'aligns with ').replace(/^has_/,'').replace(/_/g,' '))}</span><b>${v?'cumplida':'pendiente'}</b></div>`).join('')}</div>`:'';const man=cycleManifest(e.scope.project,e.scope.cycle||e.raw.id);const reader=man.state==='loading'?notice(uiText("Consultando el cuerpo MANIFEST.md…"),true):man.error?notice(`${uiText("Cuerpo MANIFEST.md no disponible:")} `+man.error,true):man.present===false?notice(uiText("El ciclo no declara MANIFEST.md en esta lectura; el resumen de indicadores se conserva y no se afirma ausencia de contenido."),true):typeof man.content==='string'?(()=>{const fm=man.frontmatter||{};const head=facts({'Ciclo':fm.cycle_id,'Nombre':fm.name,'Proyecto':fm.project_ref,'Estado':fm.status,'Gobernador':fm.governor,'Creado':fm.created_at,'Actualizado':fm.updated_at,'Cierre':fm.closed_at||'—','Plantilla':fm._template_ref});return head+mdReaderSection(uiText("Contenido del manifiesto"),uiText("Lector Markdown · documento completo, solo lectura."),md(man.body||man.content))})():notice(uiText("Cuerpo del manifiesto no suministrado."),true);return `<section class="panel section"><h2>${uiText("Manifiesto del ciclo")}</h2><p class="small muted">${uiText("Resumen desde indicators.cycle + cuerpo MANIFEST.md en solo lectura.")}</p>${rows}${gates}</section>`+reader}
-function artifactView(e){if(!token)return notice(uiText("Vista de contenido requiere lectura viva autorizada."),true);if(e.id.startsWith('p:'))return projectBrainPanel(e);if(e.id.startsWith('cycle:'))return cycleManifestPanel(e);if(e.id.startsWith('task:'))return taskContentPanel(e);if(e.id.startsWith('skill:')){const skillName=e.raw?.name||e.name||e.id.slice(6);return cortexContentPanel(e,{path:projPath(e)+'/skills/'+skillName+'.cortex',label:skillName,get title(){return uiText("Contenido de skill")},keyBase:'skill'})}
+function artifactView(e){if(!token)return notice(uiText("Vista de contenido requiere lectura viva autorizada."),true);if(e.id.startsWith('p:'))return projectBrainPanel(e);if(e.id.startsWith('cycle:'))return cycleManifestPanel(e);if(e.id.startsWith('task:'))return taskContentPanel(e);if(e.id.startsWith('skill:')){const skillName=e.raw?.name||e.name||e.id.slice(6);const skillArgs=()=>({name:skillName,path:projectPath(S.projects,projectOf(e))});return cortexContentPanel(e,{label:skillName,get title(){return uiText("Contenido de skill")},keyBase:'skill-content',editable:true,editableKind:'skill',resolvePath:async()=>{const d=await apiCall(token,'skill_get',skillArgs());if(!d?.path)throw Error(uiText("ruta de skill no suministrada"));return d.path;},resolveRaw:async()=>requireText(await apiCall(token,'skill_get',skillArgs()),'content')})}
 if(e.id.startsWith('content:')){const rawPath=e.id.slice(8);return cortexContentPanel(e,{path:rawPath,label:rawPath.split('/').pop()||rawPath,get title(){return uiText("Contenido")},keyBase:'content'})}
 if(e.scope?.project!==BASE&&e.scope?.project&&scopedMeta.get(e.scope.project)?.state!=='success')return scopeStatus(e.scope.project);const key='artifact:'+e.id,r=resource(key,()=>loadArtifact(e));return `<div class="panel section">${r.state==='loading'?notice(uiText("Consultando el artefacto…"),true):r.state==='error'?readError(r,key):stamp(r)+r.data}</div>`;}
 
@@ -1536,8 +1682,8 @@ function searchResults(q){
 function closeDialog(){cancelSearch();if(!UI.dialog)return;UI.dialog=null;$('overlay').hidden=true;document.querySelector('.app').inert=false;dialogOrigin?.focus();dialogOrigin=null}function toast(t){if(authDenied)return;$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,2000)}
 document.addEventListener('click',ev=>{if(!ready||authDenied)return;const pumlBtn=ev.target.closest('[data-puml-act]');if(pumlBtn){ev.preventDefault();const node=document.getElementById(pumlBtn.dataset.pumlTarget)||pumlBtn.closest('.md-puml');handlePumlAction(pumlBtn.dataset.pumlAct,node);return;}const tocA=ev.target.closest('a[data-toc-id]');if(tocA){ev.preventDefault();const id=tocA.dataset.tocId,el=document.getElementById(id);if(el){const sec=el.closest('[data-contract-section]'),body=el.closest('.contract-section-body');if(sec&&body&&body.hidden){cur().contractOpen={[sec.dataset.contractSection]:true};render();requestAnimationFrame(()=>{document.getElementById(id)?.scrollIntoView({block:'start',behavior:'smooth'});const b=document.querySelector(`[data-contract-sec="${CSS.escape(sec.dataset.contractSection)}"]`);if(b)b.focus({preventScroll:true});});return}el.scrollIntoView({block:'start',behavior:'smooth'});document.querySelectorAll('.md-toc-item.active').forEach(x=>x.classList.remove('active'));tocA.classList.add('active');}return;}if(ev.target.closest('input,select,textarea,summary'))return;let b=ev.target.closest('button,[data-go],[data-issue],[data-sesref]');if(!b)return;let d=b.dataset;if(d.filterGo){if(!E.has(d.filterGo))return;go(d.filterGo);cur().q='';cur().page=0;cur().filter=d.status||'all';render();return}if(d.zoom){const w=b.closest('[data-chart]');if(w){let zhtml='';if(w.dataset.chartSpec){try{const holder=document.createElement('div');d3Adapter.renderForZoom(holder,JSON.parse(decodeURIComponent(w.dataset.chartSpec)));zhtml=holder.innerHTML}catch{}}if(!zhtml){const c=w.cloneNode(true);c.querySelectorAll('.zoombtn').forEach(x=>x.remove());const hd=[...c.querySelectorAll('h2,h3')].find(x=>(x.textContent||'').trim()===d.zoom);if(hd){const pb=hd.closest('button');if(pb&&pb.textContent.trim()===d.zoom)pb.remove();else hd.remove()}zhtml=c.innerHTML}const pageTitle=$('inner').querySelector('h1')?.textContent?.trim()||uiText("Vista actual");const sc=entity()?.scope;const where=sc?.project?sc.project+(sc.cycle?' / '+sc.cycle:''):(cur().id==='home'?'Workspace':'');openZoom(d.zoom,zhtml,`${uiText("Desde")} `+pageTitle+(where?' · '+where:'')+` ${uiText("· escala ampliada")}`)}return}if(d.relToggle){UI.relExpanded=UI.relExpanded||new Set();UI.relExpanded.has(d.relToggle)?UI.relExpanded.delete(d.relToggle):UI.relExpanded.add(d.relToggle);render();return}if(d.brainMode){cur().brainMode=d.brainMode;render();return}if(d.brainFilter){const f={...(cur().brainFilter||{})};f[d.brainFilter]=!f[d.brainFilter];cur().brainFilter=f;render();return}if(d.brainClear){cur().brainFilter={};cur().brainQ='';render();return}if(d.brainExpand){cur().brainExpanded={...(cur().brainExpanded||{}),[d.brainExpand]:true};render();return}if(d.brainJump){const t=document.getElementById('brain-sec-'+d.brainJump);if(t)t.scrollIntoView({block:'start'});return}if(d.cyclePick){cur().selCycle=d.cyclePick;render();return}if(d.bpTask){openBlueprintItem('task',d.bpTask);return}if(d.bpAc){openBlueprintItem('ac',d.bpAc);return}if(d.evId){openEvidenceEvent(d.evId);return}if(d.go){closeDialog();go(d.go,ev.ctrlKey||ev.metaKey);return}if(d.new){go(d.new,true);return}if(d.expand){UI.openBlocks=UI.openBlocks||new Set();UI.openBlocks.has(d.expand)?UI.openBlocks.delete(d.expand):UI.openBlocks.add(d.expand);render();return}if(d.dismiss){UI.dismissed=UI.dismissed||new Set();UI.dismissed.has(d.dismiss)?UI.dismissed.delete(d.dismiss):UI.dismissed.add(d.dismiss);render();toast(uiText("Visibilidad local actualizada; el estado reportado no cambia"));return}if(d.srcview){closeDialog();go(d.srcview);cur().sourceOpen=true;render(true);return}if(d.focus){closeDialog();go(d.focus);return}if(d.evidenceRead){readEvidence('event:'+d.evidenceRead);return}if(d.corpus){const path=d.corpus;const veid='content:'+path;if(!E.has(veid)){VIRTUAL[veid]={name:path.split('/').pop(),type:'file',parent:'sources',raw:{path},source:'corpus.query',sub:path};add(veid,VIRTUAL[veid].name,VIRTUAL[veid].type,VIRTUAL[veid].parent,VIRTUAL[veid].raw,VIRTUAL[veid].source,VIRTUAL[veid].sub)}closeDialog();go(veid);cur().view='content';render(true);return}
 if(d.retry){READ.retry(d.retry);render();return}if(d.vaultInit){initVault(entity());return}if(d.credNew){cur().credForm='new';cur().credEditName=null;cur().credEditKind=null;cur().credKind='token';cur().credError='';cur().credConfirm=null;cur().selCred=null;render();return}if(d.credEdit){cur().credForm='edit';cur().credEditName=cur().selCred;cur().credEditKind=d.credEditKind||'token';cur().credError='';cur().credConfirm=null;render();return}if(d.credRotate){cur().credForm='rotate';cur().credEditName=cur().selCred;cur().credEditKind=d.credRotateKind||'token';cur().credError='';cur().credConfirm=null;render();return}if(d.credCancel){cur().credForm=null;cur().credEditName=null;cur().credEditKind=null;cur().credKind=null;cur().credError='';render();return}if(d.credSave){saveCredential(entity());return}if(d.credDelete){deleteCredential(entity(),d.credDelete);return}if(d.credDeleteConfirm){deleteCredential(entity(),d.credDeleteConfirm);return}if(d.credCancelDelete){cur().credConfirm=null;render();return}if(d.cred){cur().selCred=d.cred;cur().credForm=null;cur().credEditName=null;cur().credConfirm=null;cur().credError='';render();return}if(d.grantNew){cur().grantForm=true;cur().grantError='';cur().grantOpenConfirm=false;cur().grantConfirm=null;render();return}if(d.grantSave){saveGrant(entity());return}if(d.grantCancel){cur().grantForm=false;cur().grantError='';cur().grantOpenConfirm=false;render();return}if(d.grantRevoke){revokeGrant(entity(),d.grantRevoke);return}if(d.grantRevokeConfirm){revokeGrant(entity(),d.grantRevokeConfirm);return}if(d.grantCancelRevoke){cur().grantConfirm=null;render();return}if(d.retryIdentity){IDV.delete(d.retryIdentity);render();return}if(d.issueProject){cur().issueProject=d.issueProject;cur().issueStatus='open';cur().issueSeverity='all';cur().selIssue=null;render();return}if(d.issue){cur().selIssue=d.issue;render();return}if(d.tracetab){cur().traceTab=d.tracetab;render();return}if(d.traceIssue){cur().traceIssue=d.traceIssue;render();return}if(d.traceEvent){cur().traceEvent=d.traceEvent;render();return}
-if(d.checkMissing){checkMissing();return}if(d.mcp){copyMcp(E.get(d.mcp));return}if(d.sesref){openSession(d.sesproject,d.sesref);return}if(d.drill){drill(d.drill,d.then);return}if(d.issuego){go('issues');cur().issueProject=d.issuego;cur().issueStatus='open';cur().issueSeverity='all';cur().selIssue=null;render();return}if(d.preview){UI.preview=d.preview;cur().preview=d.preview;renderInspector();return}if(d.view){cur().view=d.view;render();$('content').scrollTop=0;return}if(d.knowtab){cur().knowledgeTab=d.knowtab;cur().knowledgeSel=null;cur().knowledgeFilter={};cur().knowledgeQ='';render();return}if(d.knowsel){cur().knowledgeSel=d.knowsel;render();return}if(d.knowmore){cur().knowledgeLimit=(Number(cur().knowledgeLimit)||60)+60;render();return}if(d.knowcap){cur().knowledgeCapSel=d.knowcap;render();return}if(d.contractSec){const wasOpen=!!(cur().contractOpen||{})[d.contractSec];const next={};if(!wasOpen)next[d.contractSec]=true;cur().contractOpen=next;const scrollTop=$('content')?.scrollTop||0;render();const c=$('content');if(c)c.scrollTop=scrollTop;requestAnimationFrame(()=>{const btn=document.querySelector(`[data-contract-sec="${CSS.escape(d.contractSec)}"]`);if(btn){btn.focus({preventScroll:true});const sec=btn.closest('[data-contract-section]');if(sec&&!wasOpen){const r=sec.getBoundingClientRect(),cr=c?.getBoundingClientRect();if(c&&cr&&(r.top<cr.top||r.bottom>cr.bottom))sec.scrollIntoView({block:'nearest'})}}});return}if(d.contractReset){cur().contractFilter={};cur().contractQ='';render();return}if(d.contractMode){cur().knowledgeCapMode=d.contractMode;render();return}if(d.contractViewMode){cur().contractViewMode=d.contractViewMode;render();return}if(d.idmode){cur().identityMode=d.idmode;render();return}if(d.idreset){cur().identityFilter={};cur().identityQ='';render();return}if(d.idsec){cur().identityOpen={...(cur().identityOpen||{}),[d.idsec]:!(cur().identityOpen||{})[d.idsec]};render();return}if(d.idedit){cur().identityEdit=d.idedit;cur().identityEditError='';render();return}if(d.ideditcancel){cur().identityEdit=null;cur().identityEditError='';render();return}if(d.ideditsave){applyIdentityEdit(d.ideditsave);return}if(d.tab){save();UI.active=Number(d.tab);UI.preview=cur().preview||null;render(true);announce(`${uiText("Pestaña")} `+(E.get(tab().stack[tab().pos].id)?.name||UI.active));return}if(d.closeTab){let id=Number(d.closeTab),i=UI.tabs.findIndex(t=>t.id===id);if(UI.tabs.length===1)return;save();UI.tabs.splice(i,1);if(UI.active===id)UI.active=UI.tabs[Math.max(0,i-1)].id;UI.preview=null;render(true);return}if(d.favorite){let i=d.favorite;UI.favorites=UI.favorites.includes(i)?UI.favorites.filter(x=>x!==i):[...UI.favorites,i];render();toast(uiText("Favoritos actualizados"));return}if(d.prefPalette){setPref('palette',d.prefPalette);return}if(d.prefSeg){setPref(d.prefSeg,d.prefSeg==='scale'?Number(d.val):d.val);return}switch(d.act){case'close-zoom':closeZoom();break;case'md-toc':{const lay=document.querySelector('.md-layout.has-toc');if(lay){lay.classList.toggle('toc-collapsed');const on=!lay.classList.contains('toc-collapsed');const b=document.querySelector('[data-act="md-toc"]');if(b)b.setAttribute('aria-pressed',on?'true':'false');}}break;case'md-zoom-in':MD_ZOOM=Math.min(200,MD_ZOOM+10);applyMdZoom();break;case'md-zoom-out':MD_ZOOM=Math.max(70,MD_ZOOM-10);applyMdZoom();break;case'md-zoom-reset':MD_ZOOM=100;applyMdZoom();break;case'contract-filters-toggle':{const p=document.getElementById('contractFilters'),b=document.querySelector('[data-act="contract-filters-toggle"]');if(p){const open=p.hidden;p.hidden=!open;if(b){b.setAttribute('aria-expanded',String(open));b.classList.toggle('active',open)}cur().contractFiltersOpen=open;if(open)p.querySelector('select,input')?.focus()}break}case'md-refresh':refreshMarkdown();break;case'reset-prefs':resetPrefs();break;case'prev-page':cur().page=Math.max(0,(cur().page||0)-1);render();break;case'next-page':cur().page=(cur().page||0)+1;render();break;case'trace-prev':cur().tracePage=Math.max(0,(cur().tracePage||0)-1);render();break;case'trace-next':cur().tracePage=(cur().tracePage||0)+1;render();break;case'show-hidden':UI.showHidden=!UI.showHidden;render();break;case'back':move(-1);break;case'forward':move(1);break;case'up':up();break;case'new-tab':go('home',true);break;case'search':openDialog('search');break;case'help':openDialog('help');break;case'close-dialog':closeDialog();break;case'close-preview':UI.preview=null;cur().preview=null;renderInspector();break;case'toggle-source':cur().sourceOpen=!cur().sourceOpen;render();break;case'toggle-brain-mode':cur().brainMode=cur().brainMode==='cortex'?'hcortex':'cortex';render();break;case'refresh':refreshAll();break;case'theme':setPref('theme',document.body.classList.contains('dark')?'light':'dark',false);break;case'focus':document.body.classList.toggle('focus');break;case'menu':menu(!$('sidebar').classList.contains('open'));break}});
-document.addEventListener('input',ev=>{if(composing||!ready)return;if(ev.target.id==='grantBinary'){const f=ev.target.closest('.grant-form'),hint=$('grantPolicyHint');if(f&&hint){const wrap=hint.closest('[data-grant-binary-hint]');const allowed=(f.dataset.grantAllowed||'').split('|').filter(Boolean);const v=(ev.target.value||'').trim();const miss=!!v&&!!allowed.length&&!allowed.includes(v);if(wrap)wrap.hidden=!miss;hint.textContent=miss?uiText("Este binario no figura en ninguna regla de política: el grant específico no autorizará hasta que la política lo permita."):''}return}if(ev.target.id==='globalQ')searchResults(ev.target.value);if(ev.target.id==='filterQ'){let pos=ev.target.selectionStart;cur().q=ev.target.value;cur().page=0;cur().tracePage=0;render();$('filterQ').focus();$('filterQ').setSelectionRange(pos,pos)}if(ev.target.id==='brainQ'){let pos=ev.target.selectionStart;cur().brainQ=ev.target.value;render();const el=$('brainQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='knowledgeQ'){let pos=ev.target.selectionStart;cur().knowledgeQ=ev.target.value;render();const el=$('knowledgeQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='contractQ'){let pos=ev.target.selectionStart;cur().contractQ=ev.target.value;render();const el=$('contractQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='credQ'){let pos=ev.target.selectionStart;cur().credQ=ev.target.value;render();const el=$('credQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityQ'){let pos=ev.target.selectionStart;cur().identityQ=ev.target.value;render();const el=$('identityQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityConfirm'){const b=$('identitySave');if(b)b.disabled=!ev.target.checked}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs()}});document.addEventListener('change',ev=>{if(ev.target.dataset?.grantBinaryMode){const f=ev.target.closest('.grant-form');if(f){const m=ev.target.value;const spec=f.querySelector('[data-grant-binary-specific]'),warn=f.querySelector('[data-grant-binary-warn]');if(spec)spec.hidden=m!=='specific';if(warn)warn.hidden=m!=='open';const b=$('grantSave');if(b)b.disabled=(m==='open'&&!($('grantOpenConfirm')?.checked));}return}if(ev.target.id==='grantOpenConfirm'){const b=$('grantSave');if(b)b.disabled=!ev.target.checked;return}if(ev.target.dataset?.credFilter){cur().credFilter=ev.target.value;cur().selCred=null;render();return}if(ev.target.dataset?.credKind){cur().credKind=ev.target.value;cur().credError='';render();return}if(ev.target.dataset?.cycleSelect){cur().selCycle=ev.target.value;render();return}if(ev.target.dataset?.contractFilter){cur().contractFilter={...(cur().contractFilter||{}),[ev.target.dataset.contractFilter]:ev.target.value};render();return}if(ev.target.dataset?.knowfilter){cur().knowledgeFilter={...(cur().knowledgeFilter||{}),[ev.target.dataset.knowfilter]:ev.target.value};render();return}if(ev.target.dataset?.idfilter){cur().identityFilter={...(cur().identityFilter||{}),[ev.target.dataset.idfilter]:ev.target.value};render();return}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs();render();return}if(ev.target.id==='issueSeverity'){cur().issueSeverity=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueStatus'){cur().issueStatus=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueProject'){cur().issueProject=ev.target.value;cur().issueSeverity='all';cur().selIssue=null;render()}if(ev.target.id==='filterState'){cur().filter=ev.target.value;cur().page=0;cur().tracePage=0;render()}if(ev.target.id==='subprojSel'&&ev.target.value){go(pid(ev.target.value));return}if(/^cmp[01]$/.test(ev.target.id)){cur().compare=pair(S.projects,BASE,cur().compare);if(!cur().compare)return;cur().compare[Number(ev.target.id.slice(-1))]=ev.target.value;render()}});document.addEventListener('keydown',ev=>{const row=ev.target.closest?.('[data-go]');if(row&&row.matches('div,tr,span')&&!ev.target.matches('button,a,input,select,textarea')&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();go(row.dataset.go);return}const sesrow=ev.target.closest?.('[data-sesref]');if(sesrow&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openSession(sesrow.dataset.sesproject,sesrow.dataset.sesref);return}if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();openDialog('search')}if(ev.key==='Escape'){if(!$('zoomback').hidden)closeZoom();else if(UI.dialog)closeDialog();else{UI.preview=null;renderInspector()}}if(ev.altKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();move(ev.key==='ArrowLeft'?-1:1)}if(ev.altKey&&ev.key==='ArrowUp'){ev.preventDefault();up()}if(UI.dialog==='search'&&['ArrowDown','ArrowUp'].includes(ev.key)){let items=[...$('results').querySelectorAll('button')];if(items.length){ev.preventDefault();let i=items.indexOf(document.activeElement);items[Math.max(0,Math.min(items.length-1,i+(ev.key==='ArrowDown'?1:-1)))].focus()}}if(UI.dialog==='search'&&ev.target.id==='globalQ'&&ev.key==='Enter'){let b=$('results').querySelector('button');if(b&&$('results').querySelectorAll('button').length===1)b.click();else if(b)b.focus()}if(UI.dialog&&ev.key==='Tab'){let nodes=[...$('overlay').querySelectorAll('button,input')],first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus()}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus()}}});$('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeDialog()});$('zoomback').addEventListener('click',e=>{if(e.target===$('zoomback'))closeZoom()});window.addEventListener('popstate',ev=>{if(!ready)return;const st=ev.state,t=UI.tabs.find(x=>x.id===st?.tab);if(t&&Number.isInteger(st.pos)&&t.stack[st.pos]){save();UI.active=t.id;t.pos=st.pos;UI.preview=null;render(true);focusHeading();}});
+if(d.checkMissing){checkMissing();return}if(d.mcp){copyMcp(E.get(d.mcp));return}if(d.sesref){openSession(d.sesproject,d.sesref);return}if(d.drill){drill(d.drill,d.then);return}if(d.issuego){go('issues');cur().issueProject=d.issuego;cur().issueStatus='open';cur().issueSeverity='all';cur().selIssue=null;render();return}if(d.preview){UI.preview=d.preview;cur().preview=d.preview;renderInspector();return}if(d.view){cur().view=d.view;render();$('content').scrollTop=0;return}if(d.knowtab){cur().knowledgeTab=d.knowtab;cur().knowledgeSel=null;cur().knowledgeFilter={};cur().knowledgeQ='';render();return}if(d.knowsel){cur().knowledgeSel=d.knowsel;render();return}if(d.knowmore){cur().knowledgeLimit=(Number(cur().knowledgeLimit)||60)+60;render();return}if(d.knowcap){cur().knowledgeCapSel=d.knowcap;render();return}if(d.contractSec){const wasOpen=!!(cur().contractOpen||{})[d.contractSec];const next={};if(!wasOpen)next[d.contractSec]=true;cur().contractOpen=next;const scrollTop=$('content')?.scrollTop||0;render();const c=$('content');if(c)c.scrollTop=scrollTop;requestAnimationFrame(()=>{const btn=document.querySelector(`[data-contract-sec="${CSS.escape(d.contractSec)}"]`);if(btn){btn.focus({preventScroll:true});const sec=btn.closest('[data-contract-section]');if(sec&&!wasOpen){const r=sec.getBoundingClientRect(),cr=c?.getBoundingClientRect();if(c&&cr&&(r.top<cr.top||r.bottom>cr.bottom))sec.scrollIntoView({block:'nearest'})}}});return}if(d.contractReset){cur().contractFilter={};cur().contractQ='';render();return}if(d.contractMode){cur().knowledgeCapMode=d.contractMode;render();return}if(d.contractViewMode){cur().contractViewMode=d.contractViewMode;render();return}if(d.idmode){cur().identityMode=d.idmode;render();return}if(d.idreset){cur().identityFilter={};cur().identityQ='';render();return}if(d.idsec){cur().identityOpen={...(cur().identityOpen||{}),[d.idsec]:!(cur().identityOpen||{})[d.idsec]};render();return}if(d.newIdentity){cur().identityCreate=true;render();return}if(d.newIdentityCancel){cur().identityCreate=false;render();return}if(d.newIdentitySave){saveIdentityCreate();return}if(d.identityArchive){archiveIdentity(d.identityArchive);return}if(d.idedit){cur().identityEdit=d.idedit;cur().identityEditError='';render();return}if(d.ideditcancel){cur().identityEdit=null;cur().identityEditError='';render();return}if(d.ideditsave){applyIdentityEdit(d.ideditsave);return}if(d.tab){save();UI.active=Number(d.tab);UI.preview=cur().preview||null;render(true);announce(`${uiText("Pestaña")} `+(E.get(tab().stack[tab().pos].id)?.name||UI.active));return}if(d.closeTab){let id=Number(d.closeTab),i=UI.tabs.findIndex(t=>t.id===id);if(UI.tabs.length===1)return;save();UI.tabs.splice(i,1);if(UI.active===id)UI.active=UI.tabs[Math.max(0,i-1)].id;UI.preview=null;render(true);return}if(d.favorite){let i=d.favorite;UI.favorites=UI.favorites.includes(i)?UI.favorites.filter(x=>x!==i):[...UI.favorites,i];render();toast(uiText("Favoritos actualizados"));return}if(d.prefPalette){setPref('palette',d.prefPalette);return}if(d.prefSeg){setPref(d.prefSeg,d.prefSeg==='scale'?Number(d.val):d.val);return}switch(d.act){case'close-zoom':closeZoom();break;case'md-toc':{const lay=document.querySelector('.md-layout.has-toc');if(lay){lay.classList.toggle('toc-collapsed');const on=!lay.classList.contains('toc-collapsed');const b=document.querySelector('[data-act="md-toc"]');if(b)b.setAttribute('aria-pressed',on?'true':'false');}}break;case'md-zoom-in':MD_ZOOM=Math.min(200,MD_ZOOM+10);applyMdZoom();break;case'md-zoom-out':MD_ZOOM=Math.max(70,MD_ZOOM-10);applyMdZoom();break;case'md-zoom-reset':MD_ZOOM=100;applyMdZoom();break;case'contract-filters-toggle':{const p=document.getElementById('contractFilters'),b=document.querySelector('[data-act="contract-filters-toggle"]');if(p){const open=p.hidden;p.hidden=!open;if(b){b.setAttribute('aria-expanded',String(open));b.classList.toggle('active',open)}cur().contractFiltersOpen=open;if(open)p.querySelector('select,input')?.focus()}break}case'md-refresh':refreshMarkdown();break;case'reset-prefs':resetPrefs();break;case'prev-page':cur().page=Math.max(0,(cur().page||0)-1);render();break;case'next-page':cur().page=(cur().page||0)+1;render();break;case'trace-prev':cur().tracePage=Math.max(0,(cur().tracePage||0)-1);render();break;case'trace-next':cur().tracePage=(cur().tracePage||0)+1;render();break;case'show-hidden':UI.showHidden=!UI.showHidden;render();break;case'back':move(-1);break;case'forward':move(1);break;case'up':up();break;case'new-tab':go('home',true);break;case'search':openDialog('search');break;case'help':openDialog('help');break;case'close-dialog':closeDialog();break;case'close-preview':UI.preview=null;cur().preview=null;renderInspector();break;case'toggle-source':cur().sourceOpen=!cur().sourceOpen;render();break;case'toggle-brain-mode':cur().brainMode=cur().brainMode==='cortex'?'hcortex':'cortex';render();break;case'refresh':refreshAll();break;case'theme':setPref('theme',document.body.classList.contains('dark')?'light':'dark',false);break;case'focus':document.body.classList.toggle('focus');break;case'menu':menu(!$('sidebar').classList.contains('open'));break}});
+document.addEventListener('input',ev=>{if(composing||!ready)return;if(ev.target.id==='grantBinary'){const f=ev.target.closest('.grant-form'),hint=$('grantPolicyHint');if(f&&hint){const wrap=hint.closest('[data-grant-binary-hint]');const allowed=(f.dataset.grantAllowed||'').split('|').filter(Boolean);const v=(ev.target.value||'').trim();const miss=!!v&&!!allowed.length&&!allowed.includes(v);if(wrap)wrap.hidden=!miss;hint.textContent=miss?uiText("Este binario no figura en ninguna regla de política: el grant específico no autorizará hasta que la política lo permita."):''}return}if(ev.target.id==='globalQ')searchResults(ev.target.value);if(ev.target.id==='filterQ'){let pos=ev.target.selectionStart;cur().q=ev.target.value;cur().page=0;cur().tracePage=0;render();$('filterQ').focus();$('filterQ').setSelectionRange(pos,pos)}if(ev.target.id==='brainQ'){let pos=ev.target.selectionStart;cur().brainQ=ev.target.value;render();const el=$('brainQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='knowledgeQ'){let pos=ev.target.selectionStart;cur().knowledgeQ=ev.target.value;render();const el=$('knowledgeQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='contractQ'){let pos=ev.target.selectionStart;cur().contractQ=ev.target.value;render();const el=$('contractQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='credQ'){let pos=ev.target.selectionStart;cur().credQ=ev.target.value;render();const el=$('credQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityQ'){let pos=ev.target.selectionStart;cur().identityQ=ev.target.value;render();const el=$('identityQ');if(el){el.focus();el.setSelectionRange(pos,pos)}}if(ev.target.id==='identityConfirm'){const b=$('identitySave');if(b)b.disabled=!ev.target.checked}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs()}});document.addEventListener('change',ev=>{if(ev.target.dataset?.grantBinaryMode){const f=ev.target.closest('.grant-form');if(f){const m=ev.target.value;const spec=f.querySelector('[data-grant-binary-specific]'),warn=f.querySelector('[data-grant-binary-warn]');if(spec)spec.hidden=m!=='specific';if(warn)warn.hidden=m!=='open';const b=$('grantSave');if(b)b.disabled=(m==='open'&&!($('grantOpenConfirm')?.checked));}return}if(ev.target.dataset?.grantUntilMode){const f=ev.target.closest('.grant-form');if(f){const m=ev.target.value;const t=f.querySelector('[data-grant-ttl-cell]'),s=f.querySelector('[data-grant-session-cell]'),sh=f.querySelector('[data-grant-session-hint]');if(t)t.hidden=m!=='ttl';if(s)s.hidden=m!=='session';if(sh)sh.hidden=m!=='session';}return}if(ev.target.id==='grantOpenConfirm'){const b=$('grantSave');if(b)b.disabled=!ev.target.checked;return}if(ev.target.dataset?.credFilter){cur().credFilter=ev.target.value;cur().selCred=null;render();return}if(ev.target.dataset?.credKind){cur().credKind=ev.target.value;cur().credError='';render();return}if(ev.target.dataset?.cycleSelect){cur().selCycle=ev.target.value;render();return}if(ev.target.dataset?.contractFilter){cur().contractFilter={...(cur().contractFilter||{}),[ev.target.dataset.contractFilter]:ev.target.value};render();return}if(ev.target.dataset?.knowfilter){cur().knowledgeFilter={...(cur().knowledgeFilter||{}),[ev.target.dataset.knowfilter]:ev.target.value};render();return}if(ev.target.dataset?.idfilter){cur().identityFilter={...(cur().identityFilter||{}),[ev.target.dataset.idfilter]:ev.target.value};render();return}if(ev.target.dataset?.pref){UI.prefs[ev.target.dataset.pref]=ev.target.value;applyPrefs();render();return}if(ev.target.id==='issueSeverity'){cur().issueSeverity=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueStatus'){cur().issueStatus=ev.target.value;cur().selIssue=null;render()}if(ev.target.id==='issueProject'){cur().issueProject=ev.target.value;cur().issueSeverity='all';cur().selIssue=null;render()}if(ev.target.id==='filterState'){cur().filter=ev.target.value;cur().page=0;cur().tracePage=0;render()}if(ev.target.id==='subprojSel'&&ev.target.value){go(pid(ev.target.value));return}if(/^cmp[01]$/.test(ev.target.id)){cur().compare=pair(S.projects,BASE,cur().compare);if(!cur().compare)return;cur().compare[Number(ev.target.id.slice(-1))]=ev.target.value;render()}});document.addEventListener('keydown',ev=>{const row=ev.target.closest?.('[data-go]');if(row&&row.matches('div,tr,span')&&!ev.target.matches('button,a,input,select,textarea')&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();go(row.dataset.go);return}const sesrow=ev.target.closest?.('[data-sesref]');if(sesrow&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openSession(sesrow.dataset.sesproject,sesrow.dataset.sesref);return}if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();openDialog('search')}if(ev.key==='Escape'){if(!$('zoomback').hidden)closeZoom();else if(UI.dialog)closeDialog();else{UI.preview=null;renderInspector()}}if(ev.altKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();move(ev.key==='ArrowLeft'?-1:1)}if(ev.altKey&&ev.key==='ArrowUp'){ev.preventDefault();up()}if(UI.dialog==='search'&&['ArrowDown','ArrowUp'].includes(ev.key)){let items=[...$('results').querySelectorAll('button')];if(items.length){ev.preventDefault();let i=items.indexOf(document.activeElement);items[Math.max(0,Math.min(items.length-1,i+(ev.key==='ArrowDown'?1:-1)))].focus()}}if(UI.dialog==='search'&&ev.target.id==='globalQ'&&ev.key==='Enter'){let b=$('results').querySelector('button');if(b&&$('results').querySelectorAll('button').length===1)b.click();else if(b)b.focus()}if(UI.dialog&&ev.key==='Tab'){let nodes=[...$('overlay').querySelectorAll('button,input')],first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus()}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus()}}});$('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeDialog()});$('zoomback').addEventListener('click',e=>{if(e.target===$('zoomback'))closeZoom()});window.addEventListener('popstate',ev=>{if(!ready)return;const st=ev.state,t=UI.tabs.find(x=>x.id===st?.tab);if(t&&Number.isInteger(st.pos)&&t.stack[st.pos]){save();UI.active=t.id;t.pos=st.pos;UI.preview=null;render(true);focusHeading();}});
 window.addEventListener('focus',()=>{checkRevision()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRevision()});
 
@@ -1593,7 +1739,8 @@ async function refreshMarkdown(){const editEpoch=scopeEpoch;
       READ.retry('brain:cortex:'+e.id);
     }else if(String(e.id).startsWith('skill:')){
       READ.retry('skill:read:'+e.id);
-      READ.retry('skill:cortex:'+e.id);
+      READ.retry('skill-content:read:'+e.id);
+      READ.retry('skill-content:cortex:'+e.id);
       READ.retry('artifact:'+e.id);
     }else if(String(e.id).startsWith('content:')){
       READ.retry('content:read:'+e.id);
@@ -1872,7 +2019,7 @@ async function checkRevision(){
     observed=d.rev
     if(observed!==REV){
       refreshQueued=true;renderSource()
-      if(autoMs&&!recheck&&!busy())refreshLive(true)
+      if(!recheck&&!busy())refreshLive(true)
     }
   }catch{}finally{polling=false}
 }
@@ -1910,11 +2057,22 @@ async function refreshLive(silent=false,retry=false){
     const data=await readSnapshot(token)
     if(authDenied)return
     const meta=data._portal||{}
+    const sameRevision=!!(ready&&REV&&meta.revision&&meta.revision===REV&&!meta.refreshing)
+    if(sameRevision&&!retry){
+      S={...S,_portal:meta,generated_at:data.generated_at||S.generated_at}
+      observed=meta.revision||observed;connection='live';sourceError=''
+      lastRead=new Date(S.generated_at).toLocaleTimeString(locale())
+      if(ready)renderSource()
+      return
+    }
     if(ready&&(busy()||meta.refreshing||observed&&meta.revision!==observed&&meta.generation===S._portal?.generation)){
       refreshQueued=true
       if(!busy())retryReading(silent)
       return
     }
+    const keepScroll=ready?$('content').scrollTop:0
+    const keepWindowX=typeof window!=='undefined'?window.scrollX:0
+    const keepWindowY=typeof window!=='undefined'?window.scrollY:0
     if(ready)save()
     const initial=!ready
     purge()
@@ -1929,7 +2087,13 @@ async function refreshLive(silent=false,retry=false){
     document.querySelector('.app').removeAttribute('inert')
     document.body.classList.remove('starting');$('splash').hidden=true
     if(initial)dirty=JSON.stringify(projectState(UI))
-    render(true)
+    render(false)
+    if(!initial){
+      cur().scroll=keepScroll
+      const content=$('content');if(content)content.scrollTop=keepScroll
+      if(typeof window!=='undefined'&&(window.scrollX!==keepWindowX||window.scrollY!==keepWindowY))window.scrollTo({left:keepWindowX,top:keepWindowY,behavior:'instant'})
+      requestAnimationFrame(()=>{if(!busy()){const c=$('content');if(c)c.scrollTop=keepScroll}})
+    }
     if(initial)dirty=JSON.stringify(projectState(UI))
     if(!authDenied)loadSessionRoots().catch(()=>{})
   }catch(err){

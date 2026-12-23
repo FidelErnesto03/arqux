@@ -70,9 +70,10 @@ export function md(src){
         + `<button type="button" class="button tinybtn" data-puml-act="copy-svg" data-puml-target="${id}" disabled>Copiar SVG</button>`
         + `<button type="button" class="button tinybtn" data-puml-act="download-svg" data-puml-target="${id}" disabled>Descargar SVG</button>`
         + `<button type="button" class="button tinybtn" data-puml-act="download-puml" data-puml-target="${id}">Descargar .puml</button>`
+        + `<button type="button" class="button tinybtn" data-puml-act="fit" data-puml-target="${id}" disabled>Ajustar</button>`
         + `<button type="button" class="button tinybtn" data-puml-act="zoom" data-puml-target="${id}" disabled>Ampliar</button>`
         + `</div></div>`
-        + `<div class="md-puml-render tiny muted" data-state="pending">Renderizando PlantUML…</div>`
+        + `<div class="md-puml-render" data-state="pending"><span class="tiny muted">Renderizando PlantUML…</span></div>`
         + `<details class="md-puml-src"><summary class="tiny muted">Ver fuente PlantUML</summary><pre class="mdcode"><code>${esc(code)}\n</code></pre></details>`
         + `</figure>`;
     } else {

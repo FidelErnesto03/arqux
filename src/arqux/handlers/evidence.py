@@ -106,15 +106,33 @@ def list_evidence(
     page = events[offset_i : offset_i + limit_i]
     next_offset = offset_i + limit_i if offset_i + limit_i < total else None
 
+    rows = [_pulse_row(e) for e in page]
     return CortexOUT.work(
         f"events={len(page)} (from brain PULSE)",
         events=[e.get("id", "?") for e in page],
+        rows=rows,
         total=total,
         returned=len(page),
         offset=offset_i,
         next_offset=next_offset,
         storage="brain.pulse",
     )
+
+
+def _pulse_row(event: dict[str, str], detail_limit: int = 200) -> dict[str, str]:
+    """Compact event row for the portal snapshot (detail is truncated, never fabricated)."""
+    payload = " ".join(str(event.get("payload") or "").split())
+    detail = payload if len(payload) <= detail_limit else payload[: detail_limit - 1] + "…"
+    return {
+        "id": event.get("id", "?"),
+        "kind": event.get("kind", ""),
+        "actor": event.get("agent", ""),
+        "detail": detail,
+        "ts": event.get("ts", ""),
+        "task": event.get("task", ""),
+        "cycle": event.get("cycle", ""),
+        "ses_ref": event.get("ses_ref", ""),
+    }
 
 
 def read_evidence(

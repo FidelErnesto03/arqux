@@ -25,7 +25,7 @@ RUNTIME_IDENTITY_FILE = "onboarding.identity.json"
 #: Current product handler budget. The live registry is the invariant; this
 #: baseline is the declared product value that tests/test_registry.py pins.
 #: A legitimate budget change updates both the registry test and this baseline.
-HANDLER_COUNT_BASELINE = 144
+HANDLER_COUNT_BASELINE = 145
 
 REQUIREMENT_IDS = (
     "mcp_server",

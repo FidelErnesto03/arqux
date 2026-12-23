@@ -12,14 +12,12 @@ $1: FULL DELTA — COMPLETE ARSENAL
 
 AXM:delta_full{This file is a DELTA over AGENTS.lite.md. Load AGENTS.md+AGENTS.lite.md first. Adds ~63 handlers. Does NOT repeat NANO or LITE content. Only load if context window >250K}
 AXM:skill_resolution{Skills live in workspace .arqux/skills/. Walk UP from cwd→find .arqux/→read}
-WK:skill_protocol{protocol.skill.md:Session start, interaction protocol, HCORTEX discipline}
+WK:skill_canonical{arqux.skill.md (SKILL-CORTEX 1.0): load with skill.get('arqux') at boot; single operating doctrine: boot, session, evidence, decisions, limits, learning, HCORTEX, routing, validation}
 WK:handler_discovery{handler.list(tier):Dynamic handler discovery from MCP registry. Replaces static documentation.}
-WK:skill_cortex{cortex.skill.md:CORTEX format, HCORTEX output, native memory, PUML diagrams}
-WK:skill_diagram{diagram.skill.md:PUML diagram creation, validation, publishing}
-WK:skill_learning{learning.skill.md:3 levels—conductual, contextual, procedimental}
+WK:skill_specialists{Load a specialist only via the canon routing table: diagram (PUML), cortex-migrate (semantic migration), comms and voice (installed extensions), autonomia (autonomous loops). Handler recipes come from handler.how_to(intent).}
 # Workflows library archived 2026-11-20: protocol + blueprint-synthesize + handler.how_to govern flows.
 AXM:dogfood{Framework governs its own development. Every feature→governed task. Bug→handler missing. Iterate}
-WK:full_boot{procedure:(a)Load AGENTS.md (b)Load AGENTS.lite.md (c)Detect tier (d)If FULL:load this file (e)Call handler.list(tier=FULL) to discover handlers (f)Resolve ALL skills (g)Operate full arsenal}
+WK:full_boot{procedure:(a)Load AGENTS.md (b)Load AGENTS.lite.md (c)Detect tier (d)If FULL:load this file (e)Call skill.get('arqux') to load the canonical doctrine (f)Call handler.list(tier=FULL) to discover handlers (g)Load a specialist only per the canon routing table (h)Operate full arsenal}
 
 AXM:full_arsenal{FULL tier enables ALL handlers. handler.list(tier=FULL) returns the complete registry.}
 $2: FULL HANDLER DISCOVERY

@@ -88,3 +88,88 @@ def test_portal_grant_payload_is_human_same_site(env) -> None:
     assert result["credential"] == "TEST_A"
     assert result["agent"] == "alfred"
     assert result["id"].startswith("GRT-")
+
+
+def _write_timelog_session(root: Path, ses: str, state: str) -> None:
+    """Minimal timelog record carrying the session state vault evaluates."""
+    tl = root / ".arqux" / "timelog"
+    tl.mkdir(parents=True, exist_ok=True)
+    (tl / f"{ses}_20260101_000000.cortex").write_text(
+        f'ACT:session_{ses}{{start:"2026-01-01T00:00:00Z",end:"",state:"{state}"}}\n',
+        encoding="utf-8",
+    )
+
+
+def test_session_grant_requires_open_explicit_session(env) -> None:
+    """until=session_end + explicit ref: closed/unknown sessions are refused."""
+    root = env.proj_root
+    _write_timelog_session(root, "SES002", "closed")
+    with pytest.raises(vault.VaultError) as exc:
+        vault.add_grant(root, "TEST_A", "alfred", purpose="x",
+                        until="session_end", session_ref="SES002")
+    assert exc.value.code == "VAULT_GRANT_INVALID"
+    assert "SES002" in exc.value.message
+    with pytest.raises(vault.VaultError) as exc:
+        vault.add_grant(root, "TEST_A", "alfred", purpose="x",
+                        until="session_end", session_ref="SES999")
+    assert exc.value.code == "VAULT_GRANT_INVALID"
+
+
+def test_session_grant_auto_and_open_ref(env) -> None:
+    """until=session_end resolves the open session, explicit or auto."""
+    root = env.proj_root
+    _write_timelog_session(root, "SES005", "open")
+    grant = vault.add_grant(root, "TEST_A", "alfred", purpose="x",
+                            until="session_end", session_ref="SES005")
+    assert grant["session_ref"] == "SES005"
+    assert "expires_at" not in grant
+    auto = vault.add_grant(root, "TEST_A", "alfred", purpose="y",
+                           until="session_end")
+    assert auto["session_ref"] == "SES005"
+
+
+def test_portal_grant_payload_session_scope(env) -> None:
+    """Session-scoped grant via the portal payload (no expires_at key)."""
+    from arqux.serve_ui import _secret_grant_payload
+
+    _write_timelog_session(env.proj_root, "SES007", "open")
+    result = _secret_grant_payload(
+        env.ws_root,
+        {
+            "project": "test-proj",
+            "credential": "TEST" + "_A",
+            "agent": "alfred",
+            "purpose": "session-scoped",
+            "until": "session_end",
+            "session_ref": "SES007",
+        },
+    )
+    assert result["session_ref"] == "SES007"
+    assert result["until"] == "session_end"
+    assert result["expires_at"] is None
+    _write_timelog_session(env.proj_root, "SES008", "closed")
+    with pytest.raises(Exception) as exc:
+        _secret_grant_payload(
+            env.ws_root,
+            {
+                "project": "test-proj",
+                "credential": "TEST" + "_A",
+                "agent": "alfred",
+                "purpose": "dead session",
+                "until": "session_end",
+                "session_ref": "SES008",
+            },
+        )
+    assert "VAULT_GRANT_INVALID" in str(exc.value)
+
+
+def test_project_sessions_payload_lists_only_open(env) -> None:
+    """The dropdown source: open sessions by timelog, not brain state."""
+    from arqux.serve_ui import _project_sessions_payload
+
+    _write_timelog_session(env.proj_root, "SES001", "open")
+    _write_timelog_session(env.proj_root, "SES002", "closed")
+    result = _project_sessions_payload(env.ws_root, {"project": "test-proj"})
+    ids = [s["id"] for s in result["sessions"]]
+    assert "SES001" in ids
+    assert "SES002" not in ids

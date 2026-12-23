@@ -19,6 +19,19 @@ function rows(v, name, id, normalize = x=>x) {
   });
 }
 const numeric = (v,keys) => ({...v,...Object.fromEntries(keys.map(k=>[k,count(v[k])]))});
+/* Events may share an id in legacy/malformed PULSE entries. The first keeps
+ * the source id; later rows get a unique key and keep source_id for
+ * evidence.read, so one bad row never blocks the whole snapshot. */
+function eventRows(v){
+  if(!Array.isArray(v)) fail('events: array required');
+  const seen = new Map();
+  return v.map(x=>{
+    if(!obj(x)) fail('events: invalid row');
+    if(!ID(x.id)) fail('events: missing identifier');
+    const n=(seen.get(x.id)||0)+1; seen.set(x.id,n);
+    return n===1?x:{...x,id:`${x.id}#${n}`,source_id:x.id};
+  });
+}
 const flag = v => typeof v === 'boolean' ? v : null;
 const label = (v,fallback) => ID(v)?v:fallback;
 let unauthorized=()=>{}
@@ -39,7 +52,7 @@ export function normalizeSnapshot(data) {
   const cycles=rows(data.cycles,'cycles',c=>part(c.id)&&c.id);
   const blps=rows(data.blps,'blps',b=>part(b.cycle)&&part(b.id)&&`${b.cycle}/${b.id}`,b=>numeric(b,['tasks_done','tasks_total']));
   const tasks=rows(data.tasks,'tasks',t=>part(t.cycle)&&part(t.id)&&`${t.cycle}/${t.id}`);
-  const events=rows(data.events,'events',e=>ID(e.id)&&e.id);
+  const events=eventRows(data.events);
   const identities=rows(data.identities,'identities',i=>ID(i.id)&&i.id,i=>({...i,name:label(i.name,i.id)}));
   const sessions=rows(data.sessions,'sessions',s=>ID(s.id)&&s.id);
   const drift=rows(data.drift,'drift',d=>ID(d.id)&&d.id);

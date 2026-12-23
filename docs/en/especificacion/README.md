@@ -74,12 +74,15 @@ The same `$N` axis applied to workspace scope: real current layout,
 proposed GRADIENT-12 layout, unified `REGISTRY` (PROJECTS+AGENTS),
 and the open design questions (transversal `$8`, `SESSIONS`).
 
-### `identidad-canon.md` — identity canon (Level 1)
-An agent's behavioral contract: `$1 IDENTITY`, `$2 AXIOMS`,
-`$3 LIMITS`, `$4 DESCRIPTION` — with the `$4 EXPERTISE` +
-`$5 DESCRIPTION` variant (heimdall/seshat). Contract, not storage —
-grows only by supervised elevation from the router (`BEHAVIORAL
-LESSONS` deprecated).
+### `identidad-canon.md` — identity canon (Level 1) · IDENTITY-CORTEX 1.0
+Normative standard for an agent's behavioral contract: fixed `$1`–`$8` layout
+(`IDENTITY`, `PURPOSE`, `AXIOMS`, `LIMITS`, `CAPABILITIES`, `LEARNING`,
+`PERSONALIZATION`, `VALIDATION`), self-contained `$0`, personalizable/efficient
+`PRF:profile`, `SKL:learning_policy` with supervised elevation, `KNW` without
+duplicated `dominio`, English prose with literal allowlist, 12 288 B/200-line
+budget, `identity.edit`/`identity.elevate`, executable conformance
+(`IDENTITY_STRUCTURE`, `IDENTITY_LANGUAGE`, etc. in
+`tests/test_identity_cortex_conformance.py`), and backup-first preservation.
 
 ### `timelog-canon.md` — session timelog canon
 The intra-session append-only artifact: `$1 IDENTITY`, `$2 ACTIVITIES`,
@@ -87,11 +90,14 @@ The intra-session append-only artifact: `$1 IDENTITY`, `$2 ACTIVITIES`,
 today `record_pulse` writes `AUD` to **positional** `$7` = `ACTIVE_CONTEXT`,
 active collision until G-3b). Own lock, never pruned.
 
-### `habilidad-canon.md` — skills canon (level 2)
-Three real physical variants (`$N` sectioned, YAML frontmatter,
-pure envelope) — no `.skill.md` declares `$0:format`. Dominant
-executable sigils `AXM`/`STP`/`IDN`/`HDL`; `workflows/` as the
-index+subdir pattern.
+### `habilidad-canon.md` — skills canon (level 2) · SKILL-CORTEX 1.1 (GRADIENT-9)
+Normative skill standard: file contract, mandatory `$0:format`,
+fixed `$1`–`$8` layout with a permanence axis (GRADIENT-9), English
+language rule with literal allowlist, MUST/SHOULD/MAY blocks, single
+dialect, budgets, security (protected `arqux` canon), Agent Skills
+bridge, executable conformance (`SKILL_STRUCTURE`, `SKILL_LANGUAGE` in
+`tests/test_skill_cortex_conformance.py`), lifecycle, set resolution and
+per-rule rationale.
 
 ### `registro-canon.md` — `learn-policies.cortex` canon
 The engine's executable config (POL/THR/knobs) — one per project.

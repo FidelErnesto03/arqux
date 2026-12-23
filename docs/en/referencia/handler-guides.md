@@ -85,6 +85,7 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `handler.how_to` | FULL | sesion_boot |
 | `handler.list` | NANO | sesion_boot |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |
+| `identity.edit` | FULL | cambiar_identidad |
 | `identity.get` | FULL | cambiar_identidad |
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |

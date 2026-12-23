@@ -41,10 +41,10 @@ def identities_dir(tmp_path: Path) -> Path:
         "GSIG:AXM:axiom|attrs|H|Prefrontal|Stable behavioural axiom\n\n"
         "$1: IDENTITY\n"
         'IDN:jarvis{agent:"jarvis", name:"jarvis"}\n\n'
-        "$2: AXIOMS\n"
+        "$3: AXIOMS\n"
         'AXM:claim_and_execute{name:"claim_and_execute", status:"current", body:"Claim a single task and execute it"}\n'
         'AXM:architect_first{name:"architect_first", status:"current", body:"Always consult the architect"}\n\n'
-        "$3: LIMITS\n"
+        "$4: LIMITS\n"
         'LIM:single_task{name:"single_task", status:"current", body:"Only one task at a time"}\n',
         encoding="utf-8",
     )
@@ -60,7 +60,7 @@ def identities_dir(tmp_path: Path) -> Path:
         "$0\nGSIG:IDN:identity|attrs|B|Semantic|Actor identity\n\n"
         "$1: IDENTITY\n"
         'IDN:alfred{agent:"alfred", name:"alfred"}\n'
-        "$2: AXIOMS\n"
+        "$3: AXIOMS\n"
         'AXM:standby_first{name:"standby_first", status:"current", body:"Wait for instructions"}\n',
         encoding="utf-8",
     )
@@ -103,7 +103,7 @@ class TestBindToSession:
         assert isinstance(ctx, SessionContext)
         assert ctx.agent == "jarvis"
         assert isinstance(ctx.identity, CortexArtifact)
-        # Contracts extracted from $2 AXIOMS + $3 LIMITS.
+        # Contracts extracted from $3 AXIOMS + $4 LIMITS.
         axm_contracts = ctx.contracts_by_type("AXM")
         assert len(axm_contracts) >= 2
         assert any(c["name"] == "claim_and_execute" for c in axm_contracts)
@@ -205,7 +205,7 @@ class TestElevateToIdentity:
     def test_elevate_creates_section_if_missing(
         self, manager: IdentityManager, identities_dir: Path,
     ) -> None:
-        # alfred.cortex has $2 AXIOMS but no $3 LIMITS. Elevate a LIMIT —
+        # alfred.cortex has $3 AXIOMS but no $4 LIMITS. Elevate a LIMIT —
         # the manager should create the section.
         manager.elevate_to_identity(
             agent="alfred",
@@ -215,8 +215,8 @@ class TestElevateToIdentity:
         )
         content = (identities_dir / "alfred.cortex").read_text(encoding="utf-8")
         assert "LIM:lsn-050{" in content
-        # Section $3 LIMITS should now exist.
-        assert "$3: LIMITS" in content or "$3:" in content
+        # Section $4 LIMITS should now exist.
+        assert "$4: LIMITS" in content or "$4:" in content
 
 
 # --- Contract extraction tests ---------------------------------------------
@@ -224,10 +224,10 @@ class TestElevateToIdentity:
 class TestExtractContracts:
     def test_extracts_axm_and_lim(self) -> None:
         payload = (
-            "$2: AXIOMS\n"
+            "$3: AXIOMS\n"
             'AXM:first{name:"first", status:"current", body:"b1"}\n'
             'AXM:second{name:"second", status:"current", body:"b2"}\n\n'
-            "$3: LIMITS\n"
+            "$4: LIMITS\n"
             'LIM:only{name:"only", status:"current", body:"l1"}\n'
         )
         contracts = _extract_contracts(payload)
@@ -244,7 +244,7 @@ class TestExtractContracts:
             '#   usage: "identity",\n'
             '#   kind: "native"\n'
             "# }\n\n"
-            "$2: AXIOMS\n"
+            "$3: AXIOMS\n"
             'AXM:a{name:"a", body:"b"}\n'
         )
         contracts = _extract_contracts(payload)

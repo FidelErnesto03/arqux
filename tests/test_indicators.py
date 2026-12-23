@@ -78,6 +78,47 @@ def test_portal_snapshot_embeds_same_indicator_blocks(arqux_env, monkeypatch):
     assert live["arqUX"]["blps"]["total"] == snapshot["arqUX"]["blps"]["total"]
 
 
+def test_snapshot_events_use_evidence_rows(arqux_env, monkeypatch):
+    """Snapshot events carry real kind/actor/detail from evidence.list rows."""
+    import arqux.indicators as indicators
+
+    monkeypatch.chdir(arqux_env.proj_root)
+    real_call = indicators._call
+
+    def fake_call(ctx, name, **kwargs):
+        if name == "evidence.list":
+            return {
+                "events": ["E-0001"],
+                "rows": [{
+                    "id": "E-0001",
+                    "kind": "note",
+                    "actor": "alfred",
+                    "detail": "real detail",
+                    "ts": "2026-01-01",
+                    "task": "T-001",
+                    "cycle": "CYCLE-01",
+                    "ses_ref": "",
+                }],
+                "total": 1,
+            }
+        return real_call(ctx, name, **kwargs)
+
+    monkeypatch.setattr(indicators, "_call", fake_call)
+    snapshot = indicators.collect_workspace(
+        arqux_env.ws_root, arqux_env.gov_ctx
+    )["snapshot"]
+    assert snapshot["events"] == [{
+        "id": "E-0001",
+        "kind": "note",
+        "actor": "alfred",
+        "detail": "real detail",
+        "ts": "2026-01-01",
+        "task": "T-001",
+        "cycle": "CYCLE-01",
+        "ses_ref": "",
+    }]
+
+
 def test_drift_signals_carry_human_contract(arqux_env, monkeypatch):
     """T-021: each drift signal explains what happened, impact and action."""
     import arqux.indicators as indicators

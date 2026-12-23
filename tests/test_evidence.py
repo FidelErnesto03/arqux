@@ -62,6 +62,24 @@ def test_evidence_list_reads_from_brain(workspace_root: Path, governor_ctx, exec
         os.chdir(cwd)
 
 
+def test_evidence_list_returns_compact_rows(workspace_root: Path, governor_ctx, executor_ctx) -> None:
+    project_dir = _setup_with_task(workspace_root, governor_ctx, executor_ctx)
+    cwd = os.getcwd()
+    try:
+        os.chdir(project_dir)
+        evidence.record_evidence(task_id="T-001", kind="note", payload="hello   row", ctx=executor_ctx)
+        result = evidence.list_evidence(task_id="T-001")
+        rows = result.fields["rows"]
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["id"] == result.fields["events"][0]
+        assert row["kind"] == "note"
+        assert row["actor"]
+        assert row["detail"] == "hello row"
+    finally:
+        os.chdir(cwd)
+
+
 def test_evidence_read_returns_event(workspace_root: Path, governor_ctx, executor_ctx) -> None:
     project_dir = _setup_with_task(workspace_root, governor_ctx, executor_ctx)
     cwd = os.getcwd()

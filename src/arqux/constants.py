@@ -525,3 +525,7 @@ I002_PLACEHOLDER_VALUE: str = "I002_PLACEHOLDER_VALUE"
 
 #: Informational: declared sections that contain zero entries.
 I003_EMPTY_SECTION: str = "I003_EMPTY_SECTION"
+
+#: SKILL-CORTEX 1.0: native skills protected from import/originals/adaptation
+#: overwrite. They change only through governed skill.edit.
+PROTECTED_SKILLS: frozenset[str] = frozenset({"arqux"})

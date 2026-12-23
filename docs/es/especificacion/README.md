@@ -72,12 +72,15 @@ El mismo eje `$N` aplicado al scope workspace: layout actual real,
 layout propuesto GRADIENT-12, `REGISTRY` unificado (PROJECTS+AGENTS),
 y las cuestiones de diseño abiertas (`$8` transversal, `SESSIONS`).
 
-### `identidad-canon.md` — canon de identidad (Nivel 1)
-El contrato conductual de agente: `$1 IDENTITY`, `$2 AXIOMS`,
-`$3 LIMITS`, `$4 DESCRIPTION` — con la variante `$4 EXPERTISE` +
-`$5 DESCRIPTION` (heimdall/seshat). Contrato, no almacén — solo crece
-por elevación supervisada desde el router (`BEHAVIORAL LESSONS`
-deprecado).
+### `identidad-canon.md` — canon de identidad (Nivel 1) · IDENTITY-CORTEX 1.0
+Estándar normativo del contrato conductual de agente: layout fijo `$1`–`$8`
+(`IDENTITY`, `PURPOSE`, `AXIOMS`, `LIMITS`, `CAPABILITIES`, `LEARNING`,
+`PERSONALIZATION`, `VALIDATION`), `$0` autosuficiente, `PRF:profile`
+personalizable/eficiente, `SKL:learning_policy` con elevación supervisada,
+`KNW` sin `dominio` duplicado, idioma inglés con allowlist, presupuesto
+12 288 B/200 líneas, `identity.edit`/`identity.elevate`, compuerta ejecutable
+(`IDENTITY_STRUCTURE`, `IDENTITY_LANGUAGE`, etc. en
+`tests/test_identity_cortex_conformance.py`) y preservación con copia previa.
 
 ### `timelog-canon.md` — canon del timelog de sesión
 El artefacto append-only intra-sesión: `$1 IDENTITY`, `$2 ACTIVITIES`,
@@ -85,11 +88,14 @@ El artefacto append-only intra-sesión: `$1 IDENTITY`, `$2 ACTIVITIES`,
 hoy `record_pulse` escribe `AUD` a `$7` **posicional** = `ACTIVE_CONTEXT`,
 colisión activa hasta G-3b). Lock propio, nunca podado.
 
-### `habilidad-canon.md` — canon de skills (nivel 2)
-Tres variantes físicas reales (`$N` seccionado, frontmatter YAML,
-puro sobre) — ningún `.skill.md` declara `$0:format`. Sigilos
-ejecutables dominantes `AXM`/`STP`/`IDN`/`HDL`; `workflows/` como
-patrón índice+subdir.
+### `habilidad-canon.md` — canon de skills (nivel 2) · SKILL-CORTEX 1.1 (GRADIENT-9)
+Estándar normativo de una skill: contrato de archivo, `$0:format`
+obligatorio, layout fijo `$1`–`$8` con eje de permanencia (GRADIENT-9),
+regla de idioma inglés con allowlist de literales, bloques MUST/SHOULD/MAY,
+dialecto único, presupuestos, seguridad (canon `arqux` protegido), puente
+Agent Skills, conformidad ejecutable (`SKILL_STRUCTURE`, `SKILL_LANGUAGE` en
+`tests/test_skill_cortex_conformance.py`), ciclo de vida, resolución de sets y
+justificación por regla.
 
 ### `registro-canon.md` — canon de `learn-policies.cortex`
 Config ejecutable del motor (POL/THR/perillas) — una por proyecto.

@@ -34,7 +34,7 @@ def test_handler_count_is_135() -> None:
     The vault execution-channel issue added secret.exec_env; the policy-diagnostic
     issue added secret.policy.
     BLP-001 CYCLE-24 added secret.kinds and secret.use_plan."""
-    assert handler_count() == 144
+    assert handler_count() == 145
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -192,7 +192,7 @@ def test_module_handler_counts() -> None:
         "cortex": 29,  # +5: archive, brain.stats, learn.inventory/coverage/consolidate
         "cycle": 8,  # +2: cycle.update + cycle.read (T-024)
         "evidence": 3,
-        "identity": 4,  # +2: identity.get, identity.switch (BLP-011); +1: identity.elevate
+        "identity": 5,  # +2: identity.get, identity.switch (BLP-011); +1: identity.elevate
         "handler": 2,  # +1: handler.how_to (BLP-012)
         "indicators": 5,  # T-004..T-010: ws, project, cycle, blp, task
         "issue": 4,  # T-027: issue.create/update/list/read

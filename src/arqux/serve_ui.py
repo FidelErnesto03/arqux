@@ -160,6 +160,10 @@ READ_ALLOWLIST: dict[str, str] = {
     "relations": "__relations__",  # derived, verified edges for the Relaciones view
     "rev": "__rev__",  # lightweight governance revision for client polling
     "tour": "__tour__",  # onboarding guide, tour state and neutral connect block
+    # Session-scoped grants: open sessions of one project (state read from the
+    # timelog — the same source vault's expiry check uses, NOT the brain SES
+    # entry, which can diverge after reopen/close conflicts).
+    "project_sessions": "__project_sessions__",
 }
 
 CSP = (
@@ -739,31 +743,44 @@ def _relations_payload(workspace: Path, scope: str, ctx: PermissionContext) -> d
 
 
 def _revision_payload(workspace: Path) -> dict[str, Any]:
-    """Lightweight revision of cycle/BLP governance files.
+    """Lightweight revision of the whole governed workspace tree.
 
-    The client polls this cheap endpoint instead of re-reading the full
-    snapshot. Only relative paths feed the hash; no path or content is
-    returned. Changes to MANIFEST.md or blueprints change the revision.
+    Scans every ``.arqux`` directory under the workspace (workspace-level and
+    nested projects) for governance files, excluding archives/backups/locks.
+    Only relative paths feed the hash; no path or content is returned.
     """
     import hashlib
+    import os
 
     root = workspace.resolve()
     digest = hashlib.sha256()
     files = 0
-    bases = [root / ARQUX_DIR / "cycles"]
-    try:
-        for project in root.iterdir():
-            if project.is_dir():
-                base = project / ARQUX_DIR / "cycles"
-                if base.is_dir():
-                    bases.append(base)
-    except OSError:
-        pass
     seen: set[str] = set()
-    for base in bases:
-        if not base.is_dir():
+    skip_dirs = {
+        ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
+        ".pytest_cache", ".mypy_cache", ".ruff_cache", "archive", "backups",
+        "serve-clients", "contexts",
+    }
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not d.startswith(".git"))
+        base = Path(dirpath)
+        try:
+            rel_parts = base.relative_to(root).parts
+        except ValueError:
             continue
-        for path in sorted(base.rglob("*.md")):
+        if ".arqux" not in rel_parts:
+            continue
+        for fname in sorted(filenames):
+            if (
+                fname.endswith((".lock", ".tmp", ".pyc"))
+                or ".bak" in fname
+                or fname.startswith("serve.")
+                or fname == "portal-state.json"
+            ):
+                continue
+            if not fname.endswith((".cortex", ".md", ".json", ".yaml", ".yml")):
+                continue
+            path = base / fname
             try:
                 resolved = path.resolve()
                 stat = resolved.stat()
@@ -775,16 +792,7 @@ def _revision_payload(workspace: Path) -> dict[str, Any]:
             seen.add(rel)
             digest.update(f"{rel}\0{stat.st_mtime_ns}\0{stat.st_size}\n".encode())
             files += 1
-    brain = root / ARQUX_DIR / "brain.cortex"
-    if brain.is_file():
-        try:
-            stat = brain.stat()
-            digest.update(f"brain.cortex\0{stat.st_mtime_ns}\0{stat.st_size}\n".encode())
-            files += 1
-        except OSError:
-            pass
     return {"rev": digest.hexdigest()[:16], "files": files}
-
 
 def _manifest_payload(workspace: Path, params: dict[str, Any]) -> dict[str, Any]:
     """Read-only ``MANIFEST.md`` body for one cycle (portal content card).
@@ -1081,16 +1089,152 @@ def _identity_relations_payload(
     }
 
 
+def _skill_edit_payload(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Governed skill entry editing through skill.edit (BLP-015 parity)."""
+    import hashlib as _hashlib
+
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
+    name = str(data.get("name") or "").strip()
+    if not name or "/" in name or ".." in name:
+        raise _LockError("skill name is not a plain identifier")
+    entry = data.get("entry")
+    if not isinstance(entry, dict):
+        raise _LockError("entry must be an object with sigil, name and text")
+    sigil = str(entry.get("sigil") or "").strip().upper()
+    ename = str(entry.get("name") or "").strip()
+    text = entry.get("text")
+    if not sigil or not ename or not isinstance(text, str) or "\n" in text.strip():
+        raise _LockError("entry requires sigil, name and one-line text")
+    expected = str(data.get("expected_sha256") or "").strip().lower()
+    if expected:
+        if not re.match(r"^[0-9a-f]{64}$", expected):
+            raise _LockError("expected_sha256 is invalid")
+        got = _out_fields(REGISTRY["skill.get"].fn(name=name, path=str(workspace), ctx=ctx))
+        content = got.get("content")
+        if not isinstance(content, str):
+            raise _LockError(f"skill {name!r} not found")
+        digest = _hashlib.sha256(content.encode("utf-8")).hexdigest()
+        if digest != expected:
+            raise _LockError("skill changed since it was read; reload before editing")
+    handler = REGISTRY.get("skill.edit")
+    if handler is None:
+        raise _LockError("skill.edit handler is not registered")
+    result = _out_fields(
+        handler.fn(
+            name=name,
+            entry={"sigil": sigil, "name": ename, "text": text.strip()},
+            path=str(workspace),
+            ctx=ctx,
+        )
+    )
+    if result.get("error") or result.get("code"):
+        raise _LockError(f"skill.edit rejected: {result.get('code') or result.get('error')}")
+    return result
+
+
+def _identity_edit_payload(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Governed identity create/edit through identity.edit (BLP-015)."""
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if data.get("confirm") is not True:
+        raise _LockError("explicit confirmation is required")
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
+    agent_id = str(data.get("agent_id") or "").strip().casefold()
+    if not _IDENTITY_AGENT_RE.match(agent_id):
+        raise _LockError("agent_id is not a plain identifier")
+    section = data.get("section")
+    if section is not None:
+        sid = str(section).lstrip("$")
+        if sid not in ("1", "2", "7"):
+            raise _LockError(
+                "only $1/$2 metadata and $7 PRF are editable from this surface; use identity.elevate with approval for AXM/LIM"
+            )
+        section = "$" + sid
+    content = data.get("content")
+    if content is not None and not isinstance(content, str):
+        raise _LockError("content must be a string")
+    metadata = data.get("metadata")
+    if metadata is not None and not isinstance(metadata, dict):
+        raise _LockError("metadata must be an object")
+    entry = data.get("entry")
+    if entry is not None and not isinstance(entry, dict):
+        raise _LockError("entry must be an object")
+    archive = data.get("archive") is True
+    if archive and (content is not None or section is not None or metadata is not None or entry is not None):
+        raise _LockError("archive cannot be combined with content/section/metadata/entry")
+    expected = str(data.get("expected_sha256") or "").strip().lower()
+    if expected:
+        if not re.match(r"^[0-9a-f]{64}$", expected):
+            raise _LockError("expected_sha256 is invalid")
+        before = _identity_contract_payload(workspace, {"agent_id": agent_id}, ctx)
+        if before.get("sha256") != expected:
+            raise _LockError("identity changed since it was read; reload before editing")
+    handler = REGISTRY.get("identity.edit")
+    if handler is None:
+        raise _LockError("identity.edit handler is not registered")
+    result = _out_fields(
+        handler.fn(
+            agent_id=agent_id,
+            content=content,
+            section=section,
+            path=str(workspace),
+            create=bool(data.get("create")),
+            metadata=metadata,
+            entry=entry,
+            archive=archive,
+            ctx=ctx,
+        )
+    )
+    if result.get("error") or result.get("code"):
+        detail = result.get("code") or result.get("error")
+        errors = result.get("errors")
+        raise _LockError(f"identity.edit rejected: {detail}" + (f" {errors}" if errors else ""))
+    return result
+
+
 def _identity_entry_update_payload(
     workspace: Path, data: dict[str, Any], ctx: PermissionContext
 ) -> dict[str, Any]:
-    """Apply one confirmed edit to an identity entry's main idea.
+    """Disabled narrow entry editor for identities (BLP-015).
 
-    Scope is intentionally narrow: existing identity, one entry, one declared
-    text field, confirmed and hash-guarded. The write goes through
-    ``cortex.entry.update``; the result is re-read, and a PULSE audit is
-    required. Any failure after the write rolls the entry back.
+    Identity structure and AXM/LIM are governed by identity.edit /
+    identity.elevate; legacy per-entry writes are no longer accepted here.
     """
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
+    raise _LockError(
+        "identity entry editing is disabled on this route; use /api/identity_edit (identity.edit)"
+    )
+
+
+def _identity_entry_update_payload_legacy(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
     from .handlers import REGISTRY
 
     if not isinstance(data, dict):
@@ -1223,7 +1367,7 @@ def _identity_entry_update_payload(
 # arqux-issues.skill.md). Solo se edita lo que aquí aparezca: un sigilo o un
 # campo ausente se declara no editable y no se ofrece control en la UI.
 _EDITABLE_FIELDS: dict[str, dict[str, str]] = {
-    "identity": {"AXM": "body", "LIM": "limit", "IDN": "purpose", "DESC": "body"},
+    "identity": {},
     "skill": {
         "IDN": "body", "AXM": "body", "SKL": "body", "OUT": "body",
         "FMT": "body", "HDL": "body", "DESC": "body", "ADA": "body",
@@ -1521,6 +1665,47 @@ def _project_root_for_portal(workspace: Path, data: dict[str, Any]) -> Path:
     return root
 
 
+def _project_sessions_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Open sessions of one project for the session-scoped grant form.
+
+    The effective state comes from the timelog record — the same source
+    ``vault._session_state`` consults when expiring ``until=session_end``
+    grants. The brain SES entry can diverge after reopen/close conflicts, so
+    it is used for metadata only, never for the open/closed verdict.
+    """
+    from .session_identity import get_session
+    from .vault import _session_state
+
+    project = str(data.get("project") or "").strip()
+    if not project:
+        raise _LockError("project is required")
+    raw_root = _workspace_path(project, workspace)
+    if raw_root is None:
+        raise _LockError("project is required")
+    root = Path(raw_root)
+    if root == workspace.resolve() or not root.is_dir():
+        raise _LockError(f"project {project!r} is not a project directory")
+    sessions = []
+    timelog_dir = root / ARQUX_DIR / "timelog"
+    try:
+        timelogs = sorted(timelog_dir.glob("SES*_*.cortex"))
+    except OSError:
+        timelogs = []
+    for timelog in timelogs:
+        ses_id = timelog.name.split("_", 1)[0]
+        if _session_state(root, ses_id) != "open":
+            continue
+        meta = get_session(root, ses_id) or {}
+        sessions.append({
+            "id": ses_id,
+            "agent": meta.get("agent") or "",
+            "opened_at": meta.get("date") or "",
+            "scope": meta.get("scope") or "",
+            "execution": meta.get("execution") or "",
+        })
+    return {"project": root.name, "sessions": sessions, "count": len(sessions)}
+
+
 def _vault_init_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
     """Human same-site vault initialization; fail-closed and audited.
 
@@ -1641,6 +1826,8 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
             binary=binary,
             actor="portal",
             require_tty=False,
+            until=str(data.get("until") or ""),
+            session_ref=str(data.get("session_ref") or ""),
         )
     except VaultError as exc:
         raise _LockError(f"{exc.code}: {exc.message}") from exc
@@ -1650,7 +1837,9 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
         "credential": grant["credential"],
         "agent": grant["agent"],
         "binary": grant["binary"],
-        "expires_at": grant["expires_at"],
+        "expires_at": grant.get("expires_at"),
+        "until": grant.get("until"),
+        "session_ref": grant.get("session_ref"),
     }
 
 
@@ -1841,9 +2030,17 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
     if name == "__identity_relations__":
         return _identity_relations_payload(workspace, params, ctx)
     if name == "__rev__":
-        return _revision_payload(workspace)
+        rev = _revision_payload(workspace)
+        key = str(workspace.resolve())
+        with _SNAPSHOT_LOCK:
+            hit = _SNAPSHOT_CACHE.get(key)
+            if hit and hit[1].get("_revision") and hit[1]["_revision"] != rev["rev"]:
+                _SNAPSHOT_CACHE.pop(key, None)
+        return rev
     if name == "__tour__":
         return _tour_payload(workspace, params, ctx)
+    if name == "__project_sessions__":
+        return _project_sessions_payload(workspace, params)
     spec = REGISTRY[name]
     kwargs = {k: v for k, v in params.items() if k != "_"}
     # G-01: the UI deep link carries the project scope, not a filesystem path.
@@ -1852,9 +2049,22 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
         scope_root = _workspace_path(kwargs.pop("scope"), workspace)
         if scope_root:
             kwargs["path"] = str(Path(scope_root) / ARQUX_DIR)
-    # H-01: every caller-supplied path is anchored to the workspace; an escape
-    # is refused before the handler ever sees it.
-    if "path" in kwargs:
+    # Only handlers whose signature accepts `path` receive it; handler.list
+    # and other registry-wide readers do not take a filesystem path.
+    import inspect
+
+    try:
+        _sig = inspect.signature(spec.fn)
+        _accepts_path = "path" in _sig.parameters or any(
+            p.kind is inspect.Parameter.VAR_KEYWORD for p in _sig.parameters.values()
+        )
+    except (TypeError, ValueError):
+        _accepts_path = True
+    if not _accepts_path:
+        kwargs.pop("path", None)
+    elif "path" in kwargs:
+        # H-01: every caller-supplied path is anchored to the workspace; an escape
+        # is refused before the handler ever sees it.
         kwargs["path"] = _workspace_path(kwargs["path"], workspace)
     else:
         kwargs["path"] = path
@@ -1882,7 +2092,7 @@ def _dispatch(tool: str, params: dict[str, Any], path: str, ctx: PermissionConte
     if name in ("secret.list", "secret.verify", "secret.grant.list") and getattr(ctx, "role", "") != ROLE_AUDITOR:
         ctx = replace(ctx, role=ROLE_AUDITOR)
     result = spec.fn(**kwargs, ctx=ctx)
-    fields = _out_fields(result)
+    fields = dict(result) if isinstance(result, dict) else _out_fields(result)
     if name == "blueprint.read" and getattr(result, "message", ""):
         # The handler returns the BLP body as CortexOUT.message; the portal
         # exposes it read-only as `content` so the UI can render §12/§14.
@@ -2079,6 +2289,62 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(500, {"error": "identity-update-failed", "detail": str(exc)})
             self._json(200, {"ok": True, "data": result})
 
+        def _skill_edit(self) -> None:
+            """Governed skill entry edit through skill.edit (BLP-015 parity)."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._reject_too_large("body too large or empty", length)
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "body must be a json object"})
+            try:
+                result = _skill_edit_payload(state.workspace, data, ctx)
+            except PermissionDenied as exc:
+                return self._json(403, {"error": "forbidden", "detail": str(exc)})
+            except _LockError as exc:
+                return self._json(400, {"error": "skill-edit-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                return self._json(500, {"error": "skill-edit-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
+        def _identity_edit(self) -> None:
+            """Governed identity create/PRF edit through identity.edit (BLP-015)."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 65536:
+                return self._reject_too_large("body too large or empty", length)
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "body must be a json object"})
+            try:
+                result = _identity_edit_payload(state.workspace, data, ctx)
+            except PermissionDenied as exc:
+                return self._json(403, {"error": "forbidden", "detail": str(exc)})
+            except _LockError as exc:
+                return self._json(400, {"error": "identity-edit-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — surface a bounded local error
+                return self._json(500, {"error": "identity-edit-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
         def _cortex_entry_update(self) -> None:
             """Governed write for any editable CORTEX artifact (BLP-005)."""
             if not self._authed():
@@ -2194,6 +2460,10 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._secret_grant_revoke()
             if route == "/api/secret_bindings":
                 return self._secret_bindings_write()
+            if route == "/api/skill_edit":
+                return self._skill_edit()
+            if route == "/api/identity_edit":
+                return self._identity_edit()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
             if route == "/api/cortex_entry_update":

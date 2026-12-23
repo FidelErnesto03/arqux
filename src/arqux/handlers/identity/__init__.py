@@ -11,11 +11,13 @@ Handlers:
 
 from __future__ import annotations
 
+from .edit import edit_identity
 from .elevate import elevate
 from .get import DEFAULT_AGENT, get_handler
 from .switch import switch
 
 __all__ = [
+    "edit_identity",
     "elevate",
     "get_handler",
     "DEFAULT_AGENT",
@@ -64,6 +66,26 @@ handler_schemas = [
                 },
                 "dry_run": {"type": "boolean", "default": False},
                 "path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "identity.edit",
+        "fn": edit_identity,
+        "description": (
+            "Governed read/create/edit for agent identity contracts (BLP-015): "
+            "read by agent_id; create from identity template; edit only $7 PRF "
+            "with validation, atomic backup and evidence; rejects AXM/LIM/IDN/KNW "
+            "core changes and edit:false identities."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "Agent identifier (default alfred)."},
+                "content": {"type": "string", "description": "New full identity CORTEX or $7 PRF section body."},
+                "section": {"type": "string", "description": "Section id to edit (only $7 allowed on existing identities)."},
+                "path": {"type": "string", "description": "Path to workspace/project root."},
+                "create": {"type": "boolean", "default": False, "description": "Create identity from template when missing."},
             },
         },
     },

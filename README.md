@@ -27,7 +27,7 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
 [![CI](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
 [![Portal](https://img.shields.io/badge/portal-local%20consulta-2E9C8B?style=flat-square&labelColor=050807)](#portal-local)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-144-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-145-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md)
 
 [Web](https://arqux.ai/) · [Empezar](#quick-start) · [Portal](#portal-local) · [Arquitectura](#arquitectura) · [Documentación](#documentación)
 
@@ -89,7 +89,7 @@ project init` exige `ARQUX_AGENT_ROLE=governor`; con el rol por defecto
 
 | MCP | Identidades | Portal | Suite |
 |:--:|:--:|:--:|:--:|
-| **144** handlers | **7** contratos | **60** lecturas | **3552** tests |
+| **145** handlers | **7** contratos | **60** lecturas | **3552** tests |
 
 ## Elige tu entrada
 
@@ -379,7 +379,7 @@ arqux call blueprint.list path=.
 arqux call evidence.read event_id=<ID> path=.
 ```
 
-La superficie completa —144 handlers, firmas y permisos— está en
+La superficie completa —145 handlers, firmas y permisos— está en
 [`HANDLERS.md`](https://github.com/FidelErnesto03/arqux/blob/master/HANDLERS.md) y [`docs/es/referencia/handler-guides.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/referencia/handler-guides.md).
 
 ## CLI

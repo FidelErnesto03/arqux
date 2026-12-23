@@ -56,8 +56,8 @@ class SessionContext:
     """The result of binding an identity to a session.
 
     Carries the agent name, the resolved CortexArtifact, and the parsed
-    AXM/LIM contracts extracted from ``$1 IDENTITY`` / ``$2 AXIOMS`` /
-    ``$3 LIMITS``.
+    AXM/LIM contracts extracted from ``$1 IDENTITY`` / ``$3 AXIOMS`` /
+    ``$4 LIMITS``.
     """
     agent: str
     identity: CortexArtifact
@@ -326,9 +326,9 @@ class IdentityManager:
         attrs_body = ", ".join(attrs_parts)
         new_entry = f"{sigil}:{lesson_id}{{{attrs_body}}}"
 
-        # Find a home for it. Try $2: AXIOMS (for AXM) or $3: LIMITS (for LIM).
+        # Find a home for it. Try $3: AXIOMS (for AXM) or $4: LIMITS (for LIM).
         # If the section doesn't exist, append to $1: IDENTITY as a fallback.
-        target_section = "$2" if sigil == "AXM" else "$3"
+        target_section = "$3" if sigil == "AXM" else "$4"
         new_content = self._inject_into_section(
             content, target_section, new_entry, fallback_section="$1",
         )
@@ -436,11 +436,11 @@ class IdentityManager:
         )
         fm = fallback_pattern.search(content)
         if fm:
-            section_title = "AXIOMS" if section_id == "$2" else "LIMITS"
+            section_title = "AXIOMS" if section_id == "$3" else "LIMITS"
             new_section = f"\n{section_id}: {section_title}\n{new_entry}\n"
             insert_pos = fm.end()
             return content[:insert_pos] + new_section + content[insert_pos:]
 
         # Last resort: append at the end.
-        section_title = "AXIOMS" if section_id == "$2" else "LIMITS"
+        section_title = "AXIOMS" if section_id == "$3" else "LIMITS"
         return content.rstrip() + f"\n\n{section_id}: {section_title}\n{new_entry}\n"

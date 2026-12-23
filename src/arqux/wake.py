@@ -5,7 +5,7 @@ agent needs to resume governed work without re-reading the tree:
 
 - ``$1 WAKE``     — identity + project + cycle context
 - ``$2 REGISTRY`` — meta-brain project registry (DOM entries, verbatim)
-- ``$3 STATE``    — meta-brain WRK:current + project FCS/OBJ anchors
+- ``$3 STATE``    — meta-brain WRK:last_touch + project FCS/OBJ anchors
 - ``$4 RULES``    — learn-policies rules with their enforce levels
 - ``$5 TASK``     — the in-progress governed task, if any
 
@@ -42,7 +42,7 @@ _COMPACT_KEEP = {"name", "status", "cycle_status", "last_event", "updated",
                  "blocked", "obj", "task_id", "priority", "assignee",
                  "phase", "survive", "goal", "success"}
 
-# BLP-009: the meta-brain WRK:current is a workspace pointer, never the
+# BLP-009: the meta-brain WRK:last_touch is a workspace pointer, never the
 # project event state; wake must not project stale phase/current/cycle/task.
 _POINTER_ATTRS = {
     "name", "agent", "project", "scope", "blp", "ses", "project_root", "updated",

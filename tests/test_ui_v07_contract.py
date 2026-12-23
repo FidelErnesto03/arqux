@@ -72,6 +72,53 @@ def test_ui_uses_the_active_project_not_a_hardcoded_arqx() -> None:
     assert "projectPath(S.projects,BASE)" in app
 
 
+def test_ui_normalizes_duplicate_event_ids_tolerantly() -> None:
+    model = (UI / "static" / "src" / "v5" / "model.mjs").read_text(encoding="utf-8")
+    assert "function eventRows(" in model
+    assert "source_id" in model
+    app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
+    assert "e.raw?.source_id||e.raw?.id||e.id" in app
+
+
+def test_ui_event_normalizer_runs_under_node() -> None:
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        return
+    script = r"""
+import { normalizeSnapshot } from './src/arqux/ui/static/src/v5/model.mjs';
+const snapshot = {
+  generated_at: new Date().toISOString(),
+  workspace: {registered_projects: 0, meta_brain_projects: 0, governed_roots: 0, nested_projects: 0, sandbox_roots: 0, workspace_roots: 0, identities: 0, health: {pass: 0, warn: 0, fail: 0}},
+  arqUX: {cycles: 0, cycles_open: 0, cycles_closed: 0, events: 4, issues_open: 0, lessons: 0, skills: 0, loops: 0, agents: 0, blps: {}, tasks: {}},
+  knowledge: {skills: [], loops: []},
+  governance: {health: []},
+  intervention: {blocked_blps: 0, human_gates: 0, in_progress_blps: 0, issues_open_by_project: {}},
+  project: {id: 'P', path: '/p', source: 'project.status'},
+  projects: [{id: 'P', name: 'P'}],
+  cycles: [], blps: [], tasks: [], identities: [], sessions: [], drift: [],
+  events: [{id: 'X'}, {id: 'X', kind: 'decision'}, {id: 'X'}, {id: 'Y'}],
+};
+const n = normalizeSnapshot(snapshot);
+const ids = n.events.map(e => e.id);
+if (new Set(ids).size !== ids.length) throw new Error('duplicate ids remain: ' + ids);
+if (n.events[1].source_id !== 'X') throw new Error('source_id missing');
+if (ids[0] !== 'X' || ids[1] !== 'X#2' || ids[2] !== 'X#3') throw new Error('unexpected ids: ' + ids);
+console.log('ok');
+"""
+    result = subprocess.run(
+        [node, "--input-type=module", "-e", script],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout
+
+
 def test_ui_human_ergonomics_are_pinned() -> None:
     css = (UI / "static" / "styles" / "workbench-v5.css").read_text(encoding="utf-8")
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
@@ -92,3 +139,17 @@ def test_ui_human_ergonomics_are_pinned() -> None:
     assert 'function renderSoft()' in app
     assert 'function patchNodes(' in app
     assert 'renderSoft()' in app
+
+
+def test_live_refresh_preserves_scroll_and_interaction() -> None:
+    """Auto-refresh must be silent and not move the reading position."""
+    app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
+    start = app.index("async function refreshLive(")
+    end = app.index("async function boot(", start)
+    fn = app[start:end]
+    assert "const sameRevision=" in fn
+    assert "render(false)" in fn
+    assert "render(true)" not in fn
+    assert "keepScroll" in fn
+    assert "cur().scroll=keepScroll" in fn
+    assert "setInterval(checkRevision,8000)" in app

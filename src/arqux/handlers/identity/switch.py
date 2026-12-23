@@ -163,16 +163,22 @@ def _register_handoff(
 def _publish_workspace_pointer(
     ws_root: Path, canonical: str, current: dict[str, Any]
 ) -> None:
-    """Publish the shared ``WRK:current`` pointer in meta-brain ACTIVE_CONTEXT.
+    """Publish the shared ``WRK:last_touch`` pointer in meta-brain ACTIVE_CONTEXT.
 
     Canon (GRADIENT-12): the shared workspace pointer lives in meta-brain
-    ACTIVE_CONTEXT as WRK:current — context.cortex is retired and must never
-    be recreated here. Best effort: the per-execution context is already
-    written before this runs.
+    ACTIVE_CONTEXT — context.cortex is retired and must never be recreated
+    here. ISSUE wrk-current-slot: the slot is last-write-wins telemetry
+    (``WRK:last_touch``), never an "active context"; the legacy
+    ``WRK:current`` entry is removed on write and survives only as a read
+    fallback. Best effort: the per-execution context is already written.
     """
     try:
         from ..constants import META_BRAIN_CORTEX
-        from ..core.state._crud import crud_replace_attrs, crud_section_id_for_title
+        from ..core.state._crud import (
+            crud_delete,
+            crud_replace_attrs,
+            crud_section_id_for_title,
+        )
         from ..state import _now_iso, crud_add, crud_read
         meta_brain = ws_root / META_BRAIN_CORTEX
         if meta_brain.exists():
@@ -186,11 +192,12 @@ def _publish_workspace_pointer(
                 "project_root": current.get("project_root", ""),
                 "updated": _now_iso(),
             }
-            if crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries"):
-                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:current", wrk_attrs, force=True)
+            if crud_read(str(meta_brain), f"{ac}/WRK:last_touch").get("entries"):
+                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:last_touch", wrk_attrs, force=True)
             else:
-                crud_add(str(meta_brain), ac, "WRK", "current", wrk_attrs,
+                crud_add(str(meta_brain), ac, "WRK", "last_touch", wrk_attrs,
                          create_section=True, force=True)
+            crud_delete(str(meta_brain), f"{ac}/WRK:current", force=True)
     except Exception:
         pass
 

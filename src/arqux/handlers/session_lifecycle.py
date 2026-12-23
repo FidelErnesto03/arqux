@@ -490,7 +490,7 @@ def status(
     # different execution entirely — surface it instead of answering as if
     # the binding were certain.
     shared_pointer_warning = (
-        "project resolved from the shared workspace pointer (WRK:current), "
+        "project resolved from the shared workspace pointer (WRK:last_touch), "
         "not from this execution — the answer may describe another execution's "
         "project; bind your own via session.context_set(project, scope)"
     )

@@ -2635,6 +2635,40 @@ def vault_exec(
     raise SystemExit(code)
 
 
+@vault.command("proxy")
+@click.option("--path", default=None, help="Project root.")
+@click.option("--bind", "credential", required=True, help="Credential name whose field feeds the token.")
+@click.option("--field", default="", help="Field carrying the token (default: token/api_key/secret/... or first).")
+@click.option("--allow-host", required=True, help="Upstream host[:port] the proxy forwards to.")
+@click.option(
+    "--header",
+    "header_templates",
+    multiple=True,
+    help="Header template; {SECRET} marks where the token goes. "
+         "Default: 'Authorization: Bearer {SECRET}'. Repeatable.",
+)
+@click.option("--scheme", type=click.Choice(["http", "https"]), default="https", help="Upstream scheme.")
+@click.option("--port", default=0, type=int, help="Local listen port (0 = random).")
+def vault_proxy(path, credential, field, allow_host, header_templates, scheme, port):
+    """Local secret broker: injects the credential into requests to --allow-host.
+
+    Clients call http://127.0.0.1:<port>/<path>; the token stays inside the
+    broker process — never in the client's env or argv.
+    """
+    root = _vault_root(path)
+    code = _vault_call(
+        _vault_proxy_run,
+        root,
+        credential,
+        allow_host=allow_host,
+        field=field,
+        header_templates=list(header_templates) or None,
+        scheme=scheme,
+        port=port,
+    )
+    raise SystemExit(code)
+
+
 @vault.group("binding")
 def vault_binding():
     """Declarative credential bindings (metadata only; no values)."""
@@ -2761,9 +2795,11 @@ def vault_grant():
 @click.option("--agent", required=True, help="Agent allowed to use the credential.")
 @click.option("--purpose", required=True, help="Why the grant exists.")
 @click.option("--ttl-minutes", default=60, type=int, help="Grant lifetime in minutes.")
+@click.option("--until", default="", help="Lifetime boundary: 'session_end' ties the grant to a session instead of minutes.")
+@click.option("--session", "session_ref", default="", help="SES ref for --until session_end (defaults to the project's open session).")
 @click.option("--execution", default="", help="Bind to this execution key (optional).")
 @click.option("--binary", default="", help="Binary path/name this grant may use (optional); '*' = open grant (any non-shell binary).")
-def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, binary):
+def vault_grant_add(credential, path, agent, purpose, ttl_minutes, until, session_ref, execution, binary):
     """Create a grant for one project credential."""
     import json as _json
 
@@ -2777,6 +2813,8 @@ def vault_grant_add(credential, path, agent, purpose, ttl_minutes, execution, bi
         ttl_minutes=ttl_minutes,
         execution=execution,
         binary=binary,
+        until=until,
+        session_ref=session_ref,
     )
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
     if result.get("binary") == "*":
@@ -3049,6 +3087,12 @@ def _vault_exec(*args, **kwargs):
     from .vault import exec_with_secrets
 
     return exec_with_secrets(*args, **kwargs)
+
+
+def _vault_proxy_run(*args, **kwargs):
+    from .vault import run_secret_proxy
+
+    return run_secret_proxy(*args, **kwargs)
 
 
 def _vault_request(*args, **kwargs):

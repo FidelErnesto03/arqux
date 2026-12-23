@@ -2,7 +2,7 @@
 doc_type: reference
 status: informative
 version: 1.0.2
-verified: 2026-12-21
+verified: 2026-12-23
 ---
 
 <!-- DOC-BRAND -->
@@ -17,7 +17,7 @@ verified: 2026-12-21
 
 # Referencia de handlers MCP
 
-Total: **144** handlers en 21 dominios.
+Total: **145** handlers en 21 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -29,7 +29,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Cortex / memoria](#cortex--memoria) — 29 handlers
 - [Evidencia](#evidencia) — 3 handlers
 - [Governance](#governance) — 3 handlers
-- [Identidades](#identidades) — 4 handlers
+- [Identidades](#identidades) — 5 handlers
 - [Indicators](#indicators) — 5 handlers
 - [Issue](#issue) — 4 handlers
 - [Loop VAMOS](#loop-vamos) — 9 handlers
@@ -1220,6 +1220,26 @@ Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen
 ---
 
 ## Identidades
+
+### `identity.edit`
+
+Governed read/create/edit for agent identity contracts (BLP-015): read by agent_id; create from identity template; edit only $7 PRF with validation, atomic backup and evidence; rejects AXM/LIM/IDN/KNW core changes and edit:false identities.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `agent_id` | `string` | no | — | Agent identifier (default alfred). |
+| `content` | `string` | no | — | New full identity CORTEX or $7 PRF section body. |
+| `create` | `boolean` | no | False | Create identity from template when missing. |
+| `path` | `string` | no | — | Path to workspace/project root. |
+| `section` | `string` | no | — | Section id to edit (only $7 allowed on existing identities). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
 
 ### `identity.elevate`
 
@@ -2735,6 +2755,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-12-21 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-12-23 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

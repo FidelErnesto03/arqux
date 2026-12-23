@@ -1,0 +1,118 @@
+$0
+
+# -- $0: PACK PROTOTYPE GLOSSARY --
+# Sigil  | Name      | Type  | Risk | Layer      | Description
+# PACK   | pack      | attrs | B    | Semantic   | Context pack metadata
+# OBJ    | objective | attrs | H    | Working    | Mission objective of the encargo
+# LIM    | limit     | attrs | M    | Prefrontal | Hard limits, write set, forbidden actions
+# CRIT   | criterion | attrs | H    | Working    | Acceptance criteria / definition of done
+# DEC    | decision  | attrs | H    | Prefrontal | Binding decisions
+# REF    | reference | attrs | B    | Semantic   | Source pointer with path and hash/version
+# BUDGET | budget    | attrs | M    | Working    | Budget and stopping conditions
+# OUT    | output    | attrs | B    | Semantic   | Output contract and return schema
+# CHK    | check     | attrs | M    | Working    | Validation commands and expected evidence
+PACK:pack_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"Context pack metadata", layer:"Semantic", open:true}
+OBJ:obj_contract{type:"attrs", weight:"H", focus:"value", fields:"value:any?", desc:"Mission objective of the encargo", layer:"Working", open:true}
+LIM:lim_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"Hard limits, write set, forbidden actions", layer:"Prefrontal", open:true}
+CRIT:crit_contract{type:"attrs", weight:"H", focus:"value", fields:"value:any?", desc:"Acceptance criteria and definition of done", layer:"Working", open:true}
+DEC:dec_contract{type:"attrs", weight:"H", focus:"value", fields:"value:any?", desc:"Binding decisions", layer:"Prefrontal", open:true}
+REF:ref_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"Source pointer with path and hash/version", layer:"Semantic", open:true}
+BUDGET:budget_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"Budget and stopping conditions", layer:"Working", open:true}
+OUT:out_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"Output contract and return schema", layer:"Semantic", open:true}
+CHK:chk_contract{type:"attrs", weight:"M", focus:"value", fields:"value:any?", desc:"Validation commands and expected evidence", layer:"Working", open:true}
+$0:format{cortex:1.0, encoding:UTF-8}
+
+# -- PROTOTIPO ARTESANAL (2026-12-18) --
+# Este archivo es un Context Pack hecho a mano para el piloto #1 de gestión de
+# subagentes (ver issue 2026-12-18-subagentes-eficientes-en-arqux-context-pack-cort).
+# No es todavía un artefacto codec-cortex registrado. Fuente de verdad del encargo:
+# BLP-001 de LANDING-PAGE/CYCLE-08 (leerlo por MCP; este pack es contrato de encargo
+# y punteros, no copia del BLP).
+
+$1: PACK METADATA
+
+PACK:landing_bootstrap_v2{pack_id:"PACK-LANDING-BLP-001-v1", kind:"prototype-handcrafted", created_at:"2026-12-18T16:18:00Z", owner:"Alfred", consumer:"Jarvis", consumer_role:"executor", project:"LANDING-PAGE", cycle:"CYCLE-08", bp_id:"BLP-001", objective_ref:"CYC-OBJ-1", session_ref:"SES012", status:"current"}
+
+$2: OBJECTIVE
+
+OBJ:mission{goal:"Implementar BLP-001 (Bootstrap agéntico v2) de LANDING-PAGE: reescribir landing/bootstrap.md v2, alinear landing/es/empezar/index.html y landing/start/index.html, redactar guion/estructura del video introductorio, revisar llms.txt/sitemap.xml solo en menciones afectadas y ejecutar las validaciones del BLP; actualizar tareas y evidencia por handlers MCP; dejar el BLP en in_progress para auditoría (no blueprint.complete)", success:"Los entregables de T-2.1..T-2.7, T-3.1..T-3.3, T-4.1 y validaciones T-5.1..T-5.3 completados con evidencia; T-4.2 deja constancia de lo pendiente de la contraparte; T-5.4 queda pendiente (prueba en máquina nueva no ejecutable aquí); sin violar write_set ni neutralidad", status:"current", survive:"work", scope:"artefactos de LANDING-PAGE/landing/ autorizados por BLP-001 §6/§14; contrato agnóstico al harness; sin publicar, sin deploy, sin commit, sin tocar PERSONAL-CORE ni código del producto"}
+
+$3: LIMITS
+
+LIM:write_set{limit:"Solo escribir o crear los archivos del write_set del encargo", scope:"encargo BLP-001 LANDING-PAGE", status:"current", allow:["LANDING-PAGE/landing/bootstrap.md","LANDING-PAGE/landing/es/empezar/index.html","LANDING-PAGE/landing/start/index.html","LANDING-PAGE/landing/llms.txt","LANDING-PAGE/landing/sitemap.xml"], conditional:"llms.txt y sitemap.xml solo si referencian el flujo de instalación/base", allow_new:"un único documento de guion del video bajo LANDING-PAGE/landing/ si no existe ubicación en el BLP; declarar ruta y contenido en el reporte", deny:["PERSONAL-CORE (cualquier archivo)","LANDING-PAGE/landing/index.html y demás páginas fuera de es/empezar y start","edición nativa de .arqux/, brain, BLP, ciclo o tareas","git init/commit/push/deploy","secretos o credenciales"]}
+
+LIM:governance{limit:"Gobernanza exclusivamente por handlers MCP; prohibida la edición nativa de .arqux", scope:"LANDING-PAGE/CYCLE-08/BLP-001", status:"current", rule:"Toda lectura/escritura de gobernanza se hace EXCLUSIVAMENTE por handlers MCP con path=/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE y cycle=CYCLE-08 explícito", read_handlers:["blueprint_read","cycle_read","cortex_render_validate_file"], write_handlers:["blueprint_task"], forbidden:["blueprint_complete","blueprint_claim","blueprint_ready","blueprint_ac","blueprint_cancel","cycle.*","session.*","identity_switch","evidence.*","issue.*","cycle.update","edición nativa de .arqux/"], ownership:"No cierres el BLP ni los ACs; al terminar deja el BLP en in_progress con tareas completadas y evidencia para que Alfred/Heimdall verifiquen"}
+
+LIM:ops{limit:"Sin red, sin sudo, sin publicar y sin proyecciones específicas de harness", scope:"encargo BLP-001", status:"current", no_network_required:true, no_sudo:true, no_publish:true, no_harness_projection:true, rule:"No introducir archivos, claves, esquemas ni adaptadores de un harness concreto; OpenCode solo puede figurar en §1 del BLP como evidencia histórica no normativa. El contrato es agnóstico: protocolo H1–H5 y contrato neutral de arqux connect"}
+
+LIM:claims{limit:"No inventar claims, cifras ni URLs; copy en español neutro sin voseo y homologación ES/EN", scope:"LANDING-PAGE/landing", status:"current", rule:"No inventar claims, cifras ni URLs; respetar landing/claims.yaml y pasar validar_discurso.py; español neutro sin voseo en ES; mantener homologación estructural ES/EN; preservar accesibilidad, estilos y estructura existentes"}
+
+LIM:privacy{limit:"No citar la evidencia interna de la prueba ni proyectos internos en material de usuario", scope:"LANDING-PAGE/landing y reportes", status:"current", rule:"No citar ARQUX/docs/configuraci-n-de-arqux-con-alfred.json ni proyectos internos (LANDING-PAGE, PERSONAL-CORE, etc.) en material de usuario; los ejemplos de proyecto son genéricos del usuario"}
+
+$4: DECISIONS
+
+DEC:source_of_truth{rule:"Leer BLP-001 completo por mcp__arqux__blueprint_read({bp_id:'BLP-001', cycle:'CYCLE-08', path:PROJECT_ROOT}); si el BLP y este pack difieren, manda el BLP y se anota la discrepancia en el reporte"}
+
+DEC:agnostic_harness{rule:"BLP-001 §2.4/§8 F3: bootstrap v2 describe autoconfiguración agnóstica del harness por el agente (H1–H5), contrato neutral arqux connect (--verify/--bind) y matriz SO × capacidades del harness × usuario; prohibido prescribir archivos/claves de un harness"}
+
+DEC:single_auth{rule:"Un único punto de autorización para todo el plan de remediación (incluida instalación de uv en espacio de usuario); máximo 1–2 confirmaciones totales; nunca sudo; --break-system-packages solo con consentimiento explícito dentro de esa autorización; integración con versión fijada + sha256 verificado + descarga a archivo (nunca tubería directa), temporal privado 0700/exclusivo, PowerShell RemoteSigned o Bypass -Scope Process, consentimiento informado enumerando destinos"}
+
+DEC:seeds{rule:"arqux quickstart es el único sembrador de EMPIEZA-AQUI.md; arqux init inicializa .arqux/ y coloca AGENTS.md cuando falta; quickstart = init-si-falta + copia AGENTS.md + siembra guía sin sobrescribir; comandos canónicos: arqux project init name=mi-proyecto, arqux cycle create name=CYCLE-01"}
+
+DEC:closing{rule:"Cierre: portal con arqux ui --print-only --no-open y http://127.0.0.1:43100/, EMPIEZA-AQUI.md, tour guiado por Alfred de 11 pasos, video 90 s/6 escenas; explicación desde cero; proyectos del usuario y privados; reporte final = resultado + ruta del workspace + enlace + siguiente acción; lenguaje llano sin jerga"}
+
+DEC:video{rule:"Guion 90 s en 6 escenas con duración y mensaje llano; rótulo 'Verlo en 90 segundos' en landing/es/empezar y landing/start; servido desde el sitio sin cookies de terceros; referenciado desde el portal local (coordinación con BLP-004)"}
+
+DEC:pages{rule:"landing/es/empezar y landing/start: misma secuencia y lenguaje que bootstrap.md v2; retirar python -m venv .venv + python -m pip install arqux como camino principal; enlazar guía, tour y video; mantener paridad ES/EN y navegación existente; no tocar analítica ni CYCLE-07"}
+
+DEC:task_protocol{rule:"Reclamar y cerrar UNA tarea a la vez con mcp__arqux__blueprint_task(status='in_progress' luego 'completed' con evidence verificable). T-1.1..T-1.6 ya están completadas por la confección (Alfred). Implementar en orden: T-2.1, T-2.2, T-2.3, T-2.4, T-2.5, T-2.6, T-2.7, T-3.1, T-3.2, T-3.3, T-4.1, T-4.2 (nota de coordinación), T-5.1, T-5.2, T-5.3. T-5.4 queda pendiente (no ejecutable en máquina nueva desde aquí)"}
+
+$5: REFERENCES
+
+REF:blp001{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/.arqux/cycles/CYCLE-08/blueprints/BLP-001.md",role:"fuente de verdad del encargo",read_via:"mcp__arqux__blueprint_read(bp_id=BLP-001, cycle=CYCLE-08, lint=true)",version:"in_progress",last_writer_sha256:"51903c6f933bd1b37380dc1c57ffc92ad15c9e3f70b83d4a29b8d9f865ef40f0"}
+
+REF:manifest08{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/.arqux/cycles/CYCLE-08/MANIFEST.md",role:"alcance y directrices del ciclo",read_via:"mcp__arqux__cycle_read(cycle_id=CYCLE-08, lint=true)",version:"draft"}
+
+REF:landing_bootstrap{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/bootstrap.md",role:"documento a reescribir a v2",sha256:"c626736d4d332be440c2efa7e3fd7bd84dc3990a133485a789468e9319b53d7a"}
+
+REF:landing_empezar{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/es/empezar/index.html",role:"página pública ES a alinear",sha256:"3739ef35f2858c493f15cb3f854d9837b5695d38f377f0018aed53cc94b2732d"}
+
+REF:landing_start{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/start/index.html",role:"página pública EN a alinear",sha256:"01966a4e201e957fdd5607ec9c2c3e09ed9c1f9870f471e8d88b0b2b33431309"}
+
+REF:landing_llms{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/llms.txt",role:"revisar solo menciones al flujo de instalación",sha256:"f499d086678903fd898ee83f48046606fcc3b30c9a271b40e2d8b9757dca78a5"}
+
+REF:landing_sitemap{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/sitemap.xml",role:"revisar solo si referencia el flujo",sha256:"f8b1ceb64f7fa90e869dafb9b2da6315a753594138632a6eebf8056295f6be4e"}
+
+REF:claims{path:"/home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing/claims.yaml",role:"discurso y claims verificables (no inventar; no editar salvo necesidad autorizada)"}
+
+REF:brief{path:"/tmp/commandcode-1000/-home-vatrox-workspace/ed6263ae-10ec-45c5-b5b2-d0c7473703a9/scratchpad/onboarding-brief.md",role:"contexto original de la misión (decisiones del Arquitecto)",sha256:"8ece12b0fc64e0c4b156c6790a2187d70096c73bdf5fb9724060192c3a231575"}
+
+REF:agnostic{path:"/tmp/commandcode-1000/-home-vatrox-workspace/ed6263ae-10ec-45c5-b5b2-d0c7473703a9/scratchpad/onboarding-harness-agnostic.md",role:"corrección vinculante: contrato agnóstico al harness",sha256:"0c95a87e83df85820b281f6e86539ca5467cfd2ce9b12de33c0ba072eb85cc8c"}
+
+REF:evidence_test{path:"/home/vatrox/workspace/ARQUX/docs/configuraci-n-de-arqux-con-alfred.json",role:"evidencia histórica de la prueba (no citar en material de usuario; solo fundamento)",sha256:"-"}
+
+$6: BUDGET
+
+BUDGET:limits{turn_budget:80,token_policy:"leer secciones puntuales y archivos necesarios; no releer el brain completo; no reescribir archivos completos sin necesidad",confirmations_allowed:0,note:"El Arquitecto autorizó la implementación de BLP-001 (2026-12-18); no pedir confirmaciones adicionales",stop_conditions:["contradicción entre BLP-001 y este pack","archivo requerido fuera de write_set sin autorización","fallo de validación por causa ajena al cambio","error de permisos/sesión en handler MCP","necesidad de decisión de negocio del Arquitecto"],stop_action:"DETENER_E_INFORMAR al Arquitecto/gobernador con evidencia; no improvisar ni editar fuera de write_set",checkpoint:"tras cada blueprint_task completed y al final escribir el reporte; si se agota presupuesto, dejar estado claro y tareas en curso explícitas"}
+
+$7: OUTPUT
+
+OUT:deliverables{files_modified:["landing/bootstrap.md (v2)","landing/es/empezar/index.html","landing/start/index.html"],files_modified_conditional:["landing/llms.txt si referencia el flujo","landing/sitemap.xml si referencia el flujo"],files_created_possible:["documento del guion de video bajo landing/ si el BLP lo pide y no existe; declarar ruta en el reporte"],governance_updates:["mcp__arqux__blueprint_task in_progress/completed con evidence por cada tarea implementada (T-2.1..T-2.7, T-3.1..T-3.3, T-4.1, T-4.2, T-5.1..T-5.3)","T-5.4 se deja pendiente y se explicita"],no_completion:"No llamar blueprint_complete ni blueprint_ac; el BLP queda in_progress para verificación"}
+
+OUT:return_schema{json_fields:["status (completed|partial|blocked)","tasks_changed[{id,action}]","files_changed[{path,action,summary}]","files_created[{path,summary}]","checks_run[{name,command,result}]","pending[]","blockers[]","contract_notes[]","pack_feedback{used,useful,gaps,requests}"]}
+
+$8: CHECKS
+
+CHK:blp_lint{command:"mcp__arqux__blueprint_read({bp_id:'BLP-001', cycle:'CYCLE-08', lint:true, path:PROJECT_ROOT})",expected:"18 secciones, 0 placeholders, marcadores balanceados, puml valid=true; tareas actualizadas"}
+
+CHK:site_pages{command:"cd /home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing && bash tests/run.sh pages",expected:"TOTAL n FAILURES 0"}
+
+CHK:nav_build{command:"cd /home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing && python3 tools/nav_build.py --check",expected:"sin diferencias"}
+
+CHK:discurso{command:"cd /home/vatrox/workspace/ARQUX/subproyectos/LANDING-PAGE/landing && python3 tests/validar_discurso.py",expected:"sin violaciones"}
+
+CHK:neutrality_grep{command:"grep -nEi 'opencode\\.jsonc|mcp\\.servers|ADAPTERS|--harness|--config' landing/bootstrap.md (solo permitido en párrafos de prohibición)",expected:"sin prescripciones ni claves de harness; OpenCode solo si BLP §1 evidencia histórica"}
+
+CHK:scope_grep{command:"grep -nEi 'PERSONAL-CORE|LANDING-PAGE|meta-brain|subproyectos' landing/bootstrap.md landing/es/empezar/index.html landing/start/index.html",expected:"sin ejemplos de proyectos internos en material de usuario"}
+
+CHK:secrets_grep{command:"grep -nEi 'token|api[_-]?key|password|secret|/home/[a-z]|C:\\\\\\\\Users' landing/bootstrap.md",expected:"sin coincidencias (rutas resolubles ~ / %USERPROFILE%)"}

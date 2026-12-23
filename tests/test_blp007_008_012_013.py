@@ -103,15 +103,18 @@ def test_parse_blp_template_missing_template(tmp_path: Path) -> None:
     assert result.profile == "OUT-WORK"
 
 
-def test_parse_blp_template_skill_file_exists() -> None:
-    """The blueprint-synthesize.skill.md file was created (BLP-013 spec)."""
-    skill_path = (
-        Path(__file__).resolve().parent.parent
-        / "src" / "arqux" / "skills" / "blueprint-synthesize.skill.md"
-    )
-    assert skill_path.exists(), f"skill file missing: {skill_path}"
-    content = skill_path.read_text(encoding="utf-8")
-    assert "blueprint.synthesize" in content
+def test_parse_blp_template_skill_file_retired() -> None:
+    """BLP-013 (CYCLE-24): blueprint-synthesize.skill.md was retired.
+
+    The handler recipe lives in guides.cortex (handler.how_to topic
+    'ciclo_blueprint'); the skill file must not come back.
+    """
+    root = Path(__file__).resolve().parent.parent
+    skill_path = root / "src" / "arqux" / "skills" / "blueprint-synthesize.skill.md"
+    assert not skill_path.exists(), f"retired skill file reappeared: {skill_path}"
+    guides = (root / "src" / "arqux" / "guides.cortex").read_text(encoding="utf-8")
+    assert "ciclo_blueprint" in guides
+    assert "blueprint.synthesize" in guides
 
 
 # ---------------------------------------------------------------------------

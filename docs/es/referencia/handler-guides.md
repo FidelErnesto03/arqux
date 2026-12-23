@@ -85,6 +85,7 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `handler.how_to` | FULL | sesion_boot, arqux_operation_manual, blueprint_lifecycle, que_es_arqux, primer_proyecto, what_is_arqux, first_project |
 | `handler.list` | NANO | sesion_boot, arqux_operation_manual |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |
+| `identity.edit` | FULL | cambiar_identidad |
 | `identity.get` | FULL | cambiar_identidad, identidad |
 | `identity.record` | FULL | lecciones |
 | `identity.switch` | FULL | cambiar_identidad |

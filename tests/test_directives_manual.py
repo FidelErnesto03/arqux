@@ -46,7 +46,7 @@ def test_task_guides_reference_real_handlers() -> None:
 )
 def test_blueprint_skill_references_the_protocol_manual() -> None:
     get = next(h for h in skill_schemas if h["name"] == "skill.get")["fn"]
-    out = get("blueprint-synthesize", path=str(ROOT))
+    out = get("arqux", path=str(ROOT))
     content = getattr(out, "fields", {}).get("content", "")
     assert "governance.protocol" in content
     assert "blueprint_lifecycle" in content

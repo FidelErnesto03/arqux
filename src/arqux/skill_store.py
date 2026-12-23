@@ -369,6 +369,12 @@ class SkillRepository:
         Preserves the original in ``skills/originals/`` and creates an
         initial adapted copy in ``skills/``.
         """
+        from .constants import PROTECTED_SKILLS
+
+        if name in PROTECTED_SKILLS:
+            raise ValueError(
+                f"skill {name!r} is a protected native skill and cannot be imported"
+            )
         decl = STPDeclaration(
             name=name,
             kind="inherited",

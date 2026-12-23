@@ -32,7 +32,7 @@ def _actor() -> PermissionContext:
 def _meta_wrk(ws: Path) -> tuple[Path, str, dict]:
     path = ws / ".arqux" / "meta-brain.cortex"
     ac = crud_section_id_for_title(path, "ACTIVE_CONTEXT", fallback="$7")
-    return path, ac, _wrk_value(path, f"{ac}/WRK:current")
+    return path, ac, _wrk_value(path, f"{ac}/WRK:last_touch")
 
 
 def _wrk_value(path: Path, selector: str) -> dict:
@@ -58,7 +58,7 @@ def test_pointer_replaces_full_value_and_drops_stale_keys(tmp_path: Path):
     assert before.get("project") == "proj"
     crud_update(
         str(meta),
-        f"{ac}/WRK:current",
+        f"{ac}/WRK:last_touch",
         set_={
             "phase": "consolidation",
             "state": "iter4_done",
@@ -106,7 +106,7 @@ def test_wake_filters_stale_meta_pointer_fields(tmp_path: Path):
     meta, ac, _ = _meta_wrk(ws)
     crud_update(
         str(meta),
-        f"{ac}/WRK:current",
+        f"{ac}/WRK:last_touch",
         set_={
             "phase": "consolidation",
             "state": "iter4_done",
@@ -128,7 +128,7 @@ def test_reconcile_reports_divergence_without_mutating_and_recovers(tmp_path: Pa
     assert _set_context(ws, "proj").profile == "OUT-WORK"
     meta, ac, _ = _meta_wrk(ws)
     crud_update(
-        str(meta), f"{ac}/WRK:current", set_={"project": "otro-proyecto"}, force=True
+        str(meta), f"{ac}/WRK:last_touch", set_={"project": "otro-proyecto"}, force=True
     )
     result = reconcile_brain(proj)
     coh = result.get("wrk_coherence") or {}

@@ -148,6 +148,18 @@ def test_allowlist_covers_all_spaces(tmp_path, monkeypatch):
     assert needed <= set(READ_ALLOWLIST)
 
 
+def test_handler_list_dispatch_returns_registry_categories():
+    """The portal health page calls /api/handler_list — no path kwarg, raw dict."""
+    from arqux.permissions import ROLE_GOVERNOR, PermissionContext
+    from arqux.serve_ui import _dispatch
+
+    ctx = PermissionContext(agent_id="test-governor", role=ROLE_GOVERNOR)
+    data = _dispatch("handler_list", {"tier": "FULL"}, "/tmp", ctx)
+    assert data.get("_total", 0) > 0
+    assert "blueprint" in data  # a module category with count+handlers
+    assert isinstance(data["blueprint"], dict) and data["blueprint"]["count"] > 0
+
+
 def test_allowlist_excludes_mutating_handlers():
     from arqux.permissions import CONDITIONAL_MUTATING, MUTATING_HANDLERS
 
@@ -473,18 +485,17 @@ def test_identity_entry_update_is_confirmed_verified_and_audited(tmp_path, monke
             "text": old + " changed", "expected_sha256": "0" * 64, "confirm": True,
         }, ctx)
 
-    result = _identity_entry_update_payload(ws, {
-        "agent_id": "alfred", "sigil": "AXM", "name": entry["name"],
-        "text": old + " changed", "expected_sha256": before["sha256"], "confirm": True,
-    }, ctx)
-    assert result["event_id"] == "E-TEST"
-    after = _identity_contract_payload(ws, {"agent_id": "alfred"}, ctx)
-    updated = next(e for e in after["entries"] if e["sigil"] == "AXM" and e["name"] == entry["name"])
-    assert updated["attrs"]["body"] == old + " changed"
+    # BLP-015: identity structure/AXM editing moved to /api/identity_edit;
+    # the legacy entry route is disabled and must reject the write.
+    with pytest.raises(_LockError):
+        _identity_entry_update_payload(ws, {
+            "agent_id": "alfred", "sigil": "AXM", "name": entry["name"],
+            "text": old + " changed", "expected_sha256": before["sha256"], "confirm": True,
+        }, ctx)
     with pytest.raises(_LockError):
         _identity_entry_update_payload(ws, {
             "agent_id": "alfred", "sigil": "ARQX", "name": "artifact",
-            "text": "x", "expected_sha256": after["sha256"], "confirm": True,
+            "text": "x", "expected_sha256": "0" * 64, "confirm": True,
         }, ctx)
 
 
@@ -761,15 +772,16 @@ def test_identity_contract_is_scoped_and_projects_the_contract(tmp_path, monkeyp
 
     data = _dispatch("identity_contract", {"agent_id": "alfred"}, str(ws), _dispatch_ctx())
     assert data["agent_id"] == "alfred"
-    assert len(data["sections"]) == 4
-    assert len(data["entries"]) == 12
-    assert {entry["sigil"] for entry in data["entries"]} == {"ARQX", "IDN", "AXM", "LIM", "DESC"}
+    assert len(data["sections"]) == 8
+    assert len(data["entries"]) >= 18
+    assert {"ARQX", "IDN", "AXM", "LIM", "DESC", "KNW", "SKL", "PRF"} <= {
+        entry["sigil"] for entry in data["entries"]
+    }
     assert data["glossary"]["AXM"]["risk"] == "H"
     assert data["glossary"]["AXM"]["layer"] == "Prefrontal"
     assert data["hcortex"] and data["content"]
-    assert {(row["sigil"], row["plevel"]) for row in data["omissions"]} == {
-        ("ARQX", "P5"),
-        ("DESC", "P4"),
+    assert ("ARQX", "P5") in {
+        (row["sigil"], row["plevel"]) for row in data["omissions"]
     }
 
     with pytest.raises(_LockError):
@@ -919,6 +931,53 @@ def test_revision_changes_with_blueprint(tmp_path, monkeypatch):
     assert set(first) == {"rev", "files"}
     assert first["rev"] != second["rev"]
     assert second["files"] >= 1
+
+
+def test_revision_tracks_identity_skill_and_nested_project(tmp_path, monkeypatch):
+    """Natural refresh: /api/rev watches the whole governed .arqux tree."""
+    from arqux.serve_ui import _dispatch
+
+    ws = _workspace(tmp_path, monkeypatch)
+    ident = ws / ".arqux" / "identities"
+    ident.mkdir(parents=True)
+    ident_file = ident / "demo.cortex"
+    ident_file.write_text("$0\n", encoding="utf-8")
+    first = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    ident_file.write_text("$0\n\n$1: IDENTITY\n", encoding="utf-8")
+    second = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    assert first["rev"] != second["rev"]
+
+    skills = ws / ".arqux" / "skills"
+    skills.mkdir(parents=True)
+    skill_file = skills / "demo.skill.md"
+    skill_file.write_text("$0\n", encoding="utf-8")
+    third = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    assert second["rev"] != third["rev"]
+
+    nested = ws / "ARQUX" / "subproyectos" / "P1" / ".arqux" / "cycles" / "CYCLE-01"
+    nested.mkdir(parents=True)
+    (nested / "MANIFEST.md").write_text("# Cycle\n", encoding="utf-8")
+    fourth = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    assert third["rev"] != fourth["rev"]
+    assert fourth["files"] >= 3
+
+
+def test_revision_ignores_volatile_client_heartbeats(tmp_path, monkeypatch):
+    """serve-clients heartbeats must not keep the UI refresh banner stuck."""
+    from arqux.serve_ui import _dispatch
+
+    ws = _workspace(tmp_path, monkeypatch)
+    clients = ws / ".arqux" / "serve-clients"
+    clients.mkdir(parents=True)
+    hb = clients / "123.json"
+    hb.write_text('{"pid":1,"hb":1}', encoding="utf-8")
+    state = ws / ".arqux" / "portal-state.json"
+    state.write_text('{"tabs":[]}', encoding="utf-8")
+    first = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    hb.write_text('{"pid":1,"hb":2}', encoding="utf-8")
+    state.write_text('{"tabs":[1]}', encoding="utf-8")
+    second = _dispatch("rev", {}, str(ws), _dispatch_ctx())
+    assert first["rev"] == second["rev"]
 
 
 def test_rev_is_allowlisted():

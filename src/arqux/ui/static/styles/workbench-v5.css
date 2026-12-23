@@ -496,7 +496,10 @@ details.panel[open]>summary{margin-bottom:10px}
 .md-puml-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tinybtn{padding:10px 12px;font-size:var(--fs-xs);line-height:1.2;border-radius:8px;min-height:44px}
 .md-puml-render{padding:12px;min-height:72px;overflow:hidden;background:var(--panel)}
-.md-puml-render svg{max-width:100%;height:auto;display:block}
+/* ISSUE ui-diagramas: el svg llena el ancho del cuadro (meet conserva el
+   ratio → llenado exacto sin deformar); el cuadro crece a la altura natural
+   — sin scrollbars internos, la página scrollea. Pan-zoom sigue recortando. */
+.md-puml-render svg{width:100%!important;height:auto!important;display:block}
 .md-puml-render.pz{cursor:grab;touch-action:none}
 .md-puml-render.pz.dragging{cursor:grabbing}
 .md-puml-render[data-state="loading"]{color:var(--muted)}
@@ -505,7 +508,11 @@ details.panel[open]>summary{margin-bottom:10px}
 .md-puml-src{border-top:1px solid var(--line);padding:0 10px 10px}
 .md-puml-src summary{cursor:pointer;padding:8px 0}
 .md-puml-zoom-controls{display:flex;gap:8px;margin-bottom:10px}
-.md-puml-zoom .md-puml-render{min-height:60vh;border:1px solid var(--line);border-radius:10px}
+.md-puml-zoom .md-puml-render{height:min(72vh,760px);min-height:0;border:1px solid var(--line);border-radius:10px}
+/* ISSUE ui-diagramas: el svg de PlantUML sale con preserveAspectRatio="none";
+ * el JS lo corrige a xMidYMid-meet y el box del zoom es siempre el host —
+ * contenido completo, centrado, sin deformación. */
+.zoombody .md-puml-render svg{width:100%!important;height:100%!important;max-height:none!important}
 @media(max-width:980px){.md-layout.has-toc{grid-template-columns:1fr}.md-toc{position:static;max-height:none}}
 
 /* T-019 adjustments: collapsible TOC + MD zoom */
@@ -660,6 +667,11 @@ button.knowledge-stage:hover{border-color:var(--teal);background:var(--soft)}
 .knowledge-master-head{position:sticky;top:0;z-index:2;background:var(--panel);padding:4px 0 6px}
 @media(max-width:1100px){.knowledge-explorer,.knowledge-capabilities{height:auto;min-height:0}.knowledge-explorer>div,.knowledge-capabilities>div{height:auto;overflow:visible;padding-right:0}.knowledge-list{max-height:70vh;overflow:auto}}
 
+/* ISSUE ui-autorizaciones: grants no es maestro-detalle — lista y formulario
+ * fluyen con el documento, sin altura fija ni scroll interno por columna. */
+.grant-layout{grid-template-columns:minmax(300px,.95fr) minmax(0,1.05fr);align-items:start}
+@media(max-width:1100px){.grant-layout{grid-template-columns:1fr}}
+
 /* T-018: la dualidad HCORTEX/CORTEX es una herramienta más de la barra del
  * contenido; la barra completa (índice, zoom, actualizar) permanece en ambas
  * vistas y la fuente CORTEX usa el mismo lector. */
@@ -761,3 +773,21 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
   .wb-direct-bar{left:8px;right:8px;bottom:8px;transform:none;justify-content:flex-start;gap:6px;padding:8px 10px;font-size:12px}
   .wb-direct-bar .wb-direct-msg{flex-basis:100%;min-width:0;max-width:none}
 }
+
+/* BLP-015: CRUD de identidades y perfil PRF. */
+.identity-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.identity-form .field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600;min-width:0}
+.identity-form .field.full{grid-column:1/-1}
+.identity-form input,.identity-form textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;color:var(--ink);font:inherit;font-size:13px}
+.identity-form textarea{min-height:78px;resize:vertical;line-height:1.45}
+.identity-form input:focus,.identity-form textarea:focus{outline:2px solid var(--teal);outline-offset:1px}
+.identity-form .field:focus-within{color:var(--green)}
+.identity-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.identity-actions .contract-confirm{flex:1;min-width:220px;margin:0}
+.identity-actions .row{display:flex;gap:8px;flex-wrap:wrap}
+.identity-danger{border-color:color-mix(in srgb,var(--red) 35%,var(--line));color:var(--red)}
+.identity-prf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.identity-prf-card{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;min-width:0}
+.identity-prf-card span{display:block;font-size:12px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.identity-prf-card b{display:block;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+@media(max-width:800px){.identity-form{grid-template-columns:1fr}.identity-prf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

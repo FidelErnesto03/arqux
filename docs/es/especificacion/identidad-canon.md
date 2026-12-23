@@ -2,7 +2,8 @@
 doc_type: canon
 status: normative
 version: 1.0.2
-verified: 2026-11-15
+verified: 2026-12-23
+standard: "IDENTITY-CORTEX 1.0"
 ---
 
 <!-- DOC-BRAND -->
@@ -15,97 +16,291 @@ verified: 2026-11-15
 <p align="center"><sub>Canon · Normativo · ArqUX 1.0.2</sub></p>
 <!-- /DOC-BRAND -->
 
-# Canon — `identities/<agent>.cortex` (Nivel 1 / IDENTITY)
+# Canon — IDENTITY-CORTEX 1.0 (`identities/*.cortex`)
 
-**Estado:** canon vigente (ALFRED · CYCLE-16 · 2026-11-15, auditado
-por Heimdall).
-**Alcance:** `<workspace>/.arqux/identities/*.cortex` — contrato
-conductual de agente.
+**Estado:** canon normativo (ALFRED · CYCLE-24 · BLP-015 · 2026-12-23).
+**Estándar:** `IDENTITY-CORTEX 1.0` — la visión de ArqUX de identidad
+agéntica, implementada sobre el códec CORTEX 1.0 y alineada al eje de
+permanencia de `SKILL-CORTEX 1.1` (GRADIENT-9) y del brain.
+**Alcance:** `<workspace>/.arqux/identities/*.cortex` (y capa de proyecto
+si existe), identidades nativas en `src/arqux/identities/*.cortex`.
+**Autoridad:** este corpus ES es normativo; `docs/en/especificacion/identidad-canon.md`
+es su espejo (no normativo).
 
 ---
 
-## 1. Qué es
+## 1. Definición y nivel
 
-El **contrato conductual** de un agente: quién es, qué axiomas rigen
-su comportamiento, qué límites no cruza, cómo se describe. NO es
-memoria: no acumula historia ni lecciones — solo contrato vigente.
+Una **identidad** es el contrato conductual de un agente: quién es, para qué
+sirve, cómo decide, qué no cruza, en qué es competente, cómo aprende y qué
+perfil operativo personalizable ofrece. Es un artefacto CORTEX de **nivel 1**.
 
-| Propiedad | Valor |
-|---|---|
-| Nivel | 1 |
-| Lectura | `identity.get` / `identity.switch` — **siempre por handler** |
-| Mutación | el contrato se siembra por template (`workspace.init`/`protocol.adopt` registra solo en el registry, no en este archivo — `agents.cortex` retirado: el último residuo, con solo un `IDN:new-agent` fugado de un test sin `path`, fue archivado 2026-11-15) y muta por `identity.elevate` **supervisada** + Arquitecto. **No existe `protocol.register`** |
+Una identidad **NO es**:
 
-## 2. Layout canónico — dos variantes reales
+- memoria ni almacén de lecciones (las lecciones viven en brain `$8`; la
+  identidad declara la política de aprendizaje);
+- documentación de implementación;
+- un skill (el skill enseña un procedimiento; la identidad define al agente);
+- estado vivo (`FCS`, `LNG` runtime, `WRK` están prohibidos por E023).
 
-| # | Título | Sigilos | Variante A (5/7) | Variante B (2/7: heimdall, seshat) |
+**Regla de oro:** la identidad es **contrato, no almacén**. Lo permanente
+(quién es, para qué sirve, cómo decide, qué no cruza) queda arriba en el
+layout; lo evolutivo (capacidades, aprendizaje, personalización) queda en
+capas inferiores y solo evoluciona por canales gobernados.
+
+---
+
+## 2. Layout canónico — IDENTITY-CORTEX (8 secciones)
+
+Toda identidad conforme tiene un sobre `$0` autosuficiente y exactamente
+las siguientes secciones, en este orden, con el título tal cual:
+
+| Sección | Título | Contenido MUST/SHOULD | Sigilos | Permanencia |
 |---|---|---|---|---|
-| $0 | `GLOSSARY` | `$0:format` + `*_contract` | ✓ | ✓ |
-| $1 | `IDENTITY` | `ARQX:artifact{level:1}` + `IDN:<agent>` | ✓ | ✓ |
-| $2 | `AXIOMS` | `AXM:*` conductuales | ✓ | ✓ |
-| $3 | `LIMITS` | `LIM:*` | ✓ | ✓ |
-| $4 | `DESCRIPTION` | `DESC:*` | ✓ | — |
-| $4 | `EXPERTISE` | `KNW:*` dominios | — | ✓ |
-| $5 | `DESCRIPTION` | `DESC:*` | — | ✓ |
+| `$0` | GLOSARIO | `$0:format{cortex:1.0, encoding:UTF-8}` + contratos de todos los sigilos usados | `*_contract` | sobre |
+| `$1` | `IDENTITY` | `ARQX:artifact{level:1, usage:"identity"}` + descriptor `IDN` | ARQX, IDN | contrato |
+| `$2` | `PURPOSE` | misión, alcance, especialización y límites de dominio | DESC, IDN | contrato |
+| `$3` | `AXIOMS` | principios conductuales no negociables | AXM | contrato |
+| `$4` | `LIMITS` | límites duros con `scope`, `severity`, `status` | LIM | contrato |
+| `$5` | `CAPABILITIES` | dominios de especialización/experticia | KNW | operativo |
+| `$6` | `LEARNING` | política de aprendizaje y elevación supervisada | SKL | evolutivo |
+| `$7` | `PERSONALIZATION` | perfil personalizable y eficiencia por rol | PRF | evolutivo |
+| `$8` | `VALIDATION` | criterios de conformidad y verificación | SKL | contrato |
 
-### $0 GLOSSARY
+Reglas de forma:
 
-- **`$0:format` debe ser la primera línea** — 6/7 archivos emiten una
-  declaración (`ARQX:arqx_contract`) **antes** del format (drift a
-  homologar; la detección de dialecto lo exige temprano).
-- **Nomenclatura `_contract` es la dominante** (6/7 archivos); el drift
-  es `alfred.cortex` — usa forma corta (`ARQX:arqx`, `IDN:idn`,
-  `AXM:axm`, `LIM:lim`, `DESC:desc`) para **todos** sus sigilos.
-- Dos familias de glosario: "ARQUX **AGENT** IDENTITY GLOSSARY"
-  (agentes nombrados: alfred, heimdall, jarvis, seshat) vs "ARQUX
-  **ROLE** IDENTITY GLOSSARY" (roles: auditor, executor, governor —
-  `IDN` sin `master`, `name` = rol).
+1. `$0` es la primera sección; la línea `$0:format{cortex:1.0, encoding:UTF-8}`
+   es la primera entrada (después de `$0`).
+2. NO existen las variantes A/B ni secciones alternativas (`EXPERTISE`,
+   `DESCRIPTION` como secciones independientes): `KNW` vive en `$5` y la
+   descripción/misión en `$2`; el estilo vive en `PRF` (`$7`).
+3. Cada sección tiene **al menos una entrada real**. No existe "no aplica",
+   hueco o placeholder en una identidad conforme.
+4. El título de sección se escribe exactamente como en la tabla (sin prefijos
+   `§N:`, sin numeración extra).
 
-### $1 IDENTITY
+---
 
-`ARQX:artifact{level:1, name, usage:"identity", kind:"native"}` como
-primera entrada (regla transversal `formato.md`), seguida de
-`IDN:<agent>{name, role/group, purpose, master?, version, status}`.
-Heimdall porta además `edit:false` (atributo de permiso en el
-descriptor).
+## 3. Contratos de campos
 
-### $2/$3 — conducta elevada
+### 3.1 `$0` — glosario autosuficiente
 
-`AXM:*`/`LIM:*` — solo crece por **elevación desde el router**
-(aprendizaje.md §6): conductual + transversal, siempre `propose` +
-confirmación humana. Ejemplo real: `AXM:verify_post_write_state` con
-`source_lesson` + `evidence_ref:"brain:$8/LNG:…"` (alfred:51).
+- Declara `$0:format` y un contrato por cada sigilo usado en el cuerpo
+  (`ARQX`, `IDN`, `AXM`, `LIM`, `DESC`, `KNW`, `SKL`, `PRF`).
+- La convención de nombres es `_contract` (prohibidos nombres cortos
+  divergentes como los históricos de `alfred`).
+- La identidad se copia aislada y debe resolver sus sigilos con su propio
+  `$0`.
+- Comentarios de glosario permitidos; `# status:` declara valores válidos si
+  se usan.
 
-### $4 EXPERTISE (variante B)
+### 3.2 `$1 IDENTITY`
 
-`KNW:*{name, topic, content, dominio, status}` — dominios de
-experticia (security_vigilance, forensic_audit…). Nota: `dominio`
-duplica `content` en heimdall/seshat — redundancia conocida.
+Primera entrada: `ARQX:artifact{level:1, name:"<agent>", usage:"identity", kind:"native|project|imported"}`.
+Luego `IDN:<agent>` con:
 
-### $4/$5 DESCRIPTION
+- `name` (texto), `role` (texto), `group` (texto, **obligatorio**),
+  `purpose` (texto), `master:"el Arquitecto"`, `version` (semver),
+  `status` (`current|blocked|deprecated|planned`);
+- `default_agent:"true|false"` opcional;
+- `edit:false` obligatorio en identidades read-only (p. ej. Heimdall).
 
-`DESC:<agent|persona|role>{name, body}` — propósito en prosa; el
-nombre varía (`persona` en alfred/jarvis, `role` en role-files).
-`ROLE:*` declarado en versiones viejas del canon **no existe**.
+`IDN` no embebe estilo ni perfil operativo: eso vive en `$7 PRF:profile`.
 
-## 3. Reglas
+### 3.3 `$2 PURPOSE`, `$3 AXIOMS`, `$4 LIMITS`
 
-1. **Contrato, no almacén** — `BEHAVIORAL LESSONS` deprecado; las
-   lecciones viven en brain `$8`.
-2. **Lectura por handler siempre** — nunca lectura directa.
-3. **Todo agente/subagente porta contrato** — inyectado al lanzar.
-4. **Heimdall es read-only por contrato** — `LIM:no_mutation` +
-   `AXM:read_only_by_default` + `edit:false`.
-5. **La elevación exige humano** — ningún `AXM`/`LIM`/`KNW` se añade
-   automáticamente.
+- `$2`: una o más entradas `DESC` con misión/alcance/especialización; al menos
+  `DESC:purpose`; `name`, `body`, `status`.
+- `$3`: todas las entradas `AXM` del agente; `name`, `body`, `status`;
+  incluye siempre la axioma `architect_first` (el usuario es "el Arquitecto")
+  y las conductas propias del rol.
+- `$4`: todos los `LIM` del agente; `name`, `limit`, `scope`, `severity`,
+  `status`. Los límites read-only de Heimdall (`no_mutation`, `no_edit`) y
+  `edit:false` son invariantes.
 
-## 4. Referencias
+### 3.4 `$5 CAPABILITIES`
 
-- `cerebro-canon.md` §3 — secciones del brain (origen de elevaciones)
-- `aprendizaje.md` §2 — el router naturaleza×scope (+§6.4 modos)
-- `artefactos.md` §2.2 — ficha nivel 1
+- Entradas `KNW:*` con `name`, `topic`, `content`, `status`.
+- `content` es la **fuente única** de la capacidad; el campo histórico
+  `dominio` queda prohibido (duplicaba `content`).
+- `KNW` aquí es contrato de capacidades, no conocimiento runtime; no se eleva
+  automáticamente.
+
+### 3.5 `$6 LEARNING`
+
+- Entrada `SKL:learning_policy` (o `SKL:*` equivalente) que declara:
+  - qué lecciones registra el agente (`identity.record` → brain `$8` LNG);
+  - clasificación conductual/contextual/procedimental;
+  - cuándo propone elevar (`identity.elevate` → `AXM`/`LIM`);
+  - que la elevación exige **aprobación humana** del Arquitecto y nunca es
+    automática;
+  - que `KNW` de identidad no se eleva automáticamente.
+- La identidad no guarda lecciones ni históricos.
+
+### 3.6 `$7 PERSONALIZATION`
+
+- Entrada `PRF:profile` con: `name`, `tone`, `language`, `verbosity`,
+  `autonomy`, `output_profile`, `escalation`, `skills`, `context_budget`,
+  `status`.
+- Valores MUST de validación:
+  - `language` ∈ `es|en` (idioma de interacción; la prosa del contrato es
+    inglés);
+  - `verbosity` ∈ `brief|normal|detailed`;
+  - `autonomy` ∈ `standby|governed|delegated`;
+  - `output_profile` ∈ `OUT-MIN|OUT-WORK|OUT-AUDIT|OUT-FULL|OUT-ERROR`.
+- **Personalización acotada:** `PRF` es el único bloque personalizable por
+  el Arquitecto; `AXM`/`LIM`/`IDN`/`KNW` son núcleo gobernado. La eficiencia
+  del rol se hace explícita aquí (idioma, tono, verbosidad, autonomía,
+  formato de salida, escalación, skills preferidas, presupuesto de contexto).
+
+### 3.7 `$8 VALIDATION`
+
+- Entrada `SKL:identity_validation` que declara los criterios verificables:
+  layout `$0`–`$8`, `$0` autosuficiente, dialecto/`cortex.verify`, idioma,
+  presupuesto, prohibiciones, y canales de mutación (`identity.elevate` para
+  `AXM`/`LIM`, `identity.edit` para alta/edición y `PRF`).
+- La compuerta se ejecuta con `tests/test_identity_cortex_conformance.py`.
+
+---
+
+## 4. Idioma, presupuesto y contenido prohibido
+
+- **Idioma:** prosa y títulos en inglés (`AXM:agent_lang`). Los literales
+  citables (p. ej. `"el Arquitecto"`, `"Arquitecto"`, comandos de voz) se
+  conservan entre comillas como datos y en la allowlist del test. El idioma de
+  interacción se declara en `PRF:language`, no cambiando la prosa del contrato.
+- **Presupuesto:** cada identidad ≤ **12 288 bytes** y ≤ **200 líneas**.
+  Medir antes/después; si no cabe, recortar prosa redundante; no elevar el
+  presupuesto dentro de la BLP.
+- **Contenido prohibido:** secretos, tokens, claves privadas, rutas
+  personales absolutas (`/home/...`) y datos de sesión. `status` debe ser
+  canónico (`current|blocked|deprecated|planned`).
+
+---
+
+## 5. Aprendizaje evolutivo y elevación
+
+1. Toda lección se registra en **brain `$8`** vía `identity.record` (LNG):
+   `lesson`, `kind`, `cause`, `prevention`, `agent`.
+2. La identidad solo declara la **política** (`$6 LEARNING`); no almacena
+   lecciones.
+3. `identity.elevate` convierte una lección aprobada en `AXM` (`$3 AXIOMS`) o
+   `LIM` (`$4 LIMITS`); requiere aprobación humana del Arquitecto.
+4. `KNW`, `PRF` y el resto del contrato se cambian por la vía gobernada de
+   alta/edición (`identity.edit`) con autorización, validación y evidencia;
+   nunca por elevación automática.
+5. `identity.elevate` debe inyectar `AXM` en `$3 AXIOMS` y `LIM` en `$4 LIMITS`
+   (mapeo IDENTITY-CORTEX), no en los índices legacy `$2`/`$3`.
+
+**Flujo conceptual:** `lección (brain $8)` → `identity.record` → `candidate` →
+`identity.elevate` (aprobación Arquitecto) → `AXM`/`LIM` en la identidad.
+
+---
+
+## 6. Alta, edición y gobernanza de escritura
+
+- **Lectura:** `identity.get` / `identity.switch` (siempre por handler).
+- **Alta/edición:** `identity.edit` (o vía gobernada equivalente aprobada en
+  CP-01) con validación IDENTITY-CORTEX + `cortex.verify`, escritura atómica
+  con `.bak`, evidencia PULSE y autorización del Arquitecto.
+- **Guardas de `identity.edit`:**
+  - `AXM`/`LIM` no se editan por esta vía (solo `identity.elevate` con
+    aprobación);
+  - identidades con `edit:false` rechazan mutaciones;
+  - `identity.edit` permite editar `$1`/`$2` (metadatos: `name`, `role`,
+    `group`, `purpose`) y `$7` (`PRF:profile`); `AXM`/`LIM`/`KNW` siguen
+    gobernados y no se editan por esta vía;
+  - **archivado:** retirar una identidad mueve el contrato a
+    `.arqux/archive/identities-<fecha>/` con metadatos, hash y evidencia; no
+    existe borrado destructivo. Las identidades empaquetadas, `default_agent`
+    y `edit:false` no se archivan;
+  - el servidor deriva la ruta; el cliente no envía `path` arbitrario.
+- **UI:** la App UI lee identidad/contrato por handlers y refleja
+  `PRF`/capacidades/aprendizaje/conformidad; su edición PRF y alta pasan por
+  la misma vía gobernada. La edición inline de `AXM`/`LIM` no está permitida.
+- **Protección:** toda escritura registra evidencia; sin commit/push sin
+  autorización; `governance.integrity.check` debe quedar `in_sync=true`.
+
+---
+
+## 7. Migración y preservación
+
+La normalización de identidades existentes es una operación **sin pérdida**:
+
+1. Copia íntegra de las 7 identidades (paquete + workspace) en
+   `.arqux/archive/identity-cortex-<fecha>/` antes de tocar nada, con hashes e
+   inventario antes/después.
+2. Toda entrada previa se conserva o se mueve/renombra/mergea con disposición
+   registrada (`preserved|renamed|merged|removed+reason`); 0 MISSING.
+3. El contenido semántico se preserva; la traducción al inglés conserva
+   literales citables y se revisa.
+4. `src/arqux/identities/*.cortex` y `<workspace>/.arqux/identities/*.cortex`
+   quedan idénticos byte a byte (SHA-256 7/7).
+5. Las identidades read-only (Heimdall) conservan `edit:false`,
+   `LIM:no_mutation`, `LIM:no_edit`, `AXM:read_only_by_default`.
+
+---
+
+## 8. Conformidad ejecutable
+
+`tests/test_identity_cortex_conformance.py` es la compuerta máquina del
+estándar. Códigos:
+
+| Código | Significado |
+|---|---|
+| `IDENTITY_STRUCTURE` | falta/desorden/duplicado/título incorrecto/sección extra/sección vacía; `$0` inválido; falta `ARQX`/`IDN`; falta `PRF`/`SKL`/`KNW` esperado; `dominio` presente |
+| `IDENTITY_SIGIL_UNDECLARED` | sigilo usado sin contrato/glosario en `$0` |
+| `IDENTITY_LANGUAGE` | prosa española fuera de literales citables/allowlist |
+| `IDENTITY_BUDGET` | >12 288 bytes o >200 líneas |
+| `IDENTITY_CODEC_INVALID` | CODEC-CORTEX o `cortex.verify` de ArqUX inválido |
+| `IDENTITY_PROHIBITED` | ruta personal absoluta, clave privada o token literal |
+
+La compuerta corre sobre las 7 identidades empaquetadas y vectores
+conformes/no conformes; la suite completa y `tests/test_template_validation.py`
+también deben pasar.
+
+---
+
+## 9. Integración y relación con otros niveles
+
+- **Nivel 0 — kernel:** `AGENTS.md` (inmutable), instancia la skill canónica.
+- **Nivel 1 — identidad:** este canon; define quién es el agente.
+- **Nivel 2 — skills:** `SKILL-CORTEX 1.1` (habilidad-canon.md); define
+  procedimientos/dominios.
+- **Brain — proyecto:** conocimiento y lecciones (`cerebro-canon.md`); recibe
+  `identity.record` y alimenta elevaciones.
+
+La identidad no duplica doctrina de skills ni almacena conocimiento del
+proyecto; cada capa tiene un dueño.
+
+---
+
+## 10. Justificación por regla
+
+| Regla | Justificación |
+|---|---|
+| Layout fijo `$0`–`$8` | homogeneidad estructural y comparabilidad; elimina variantes A/B |
+| `$0` autosuficiente | la identidad se copia sola y debe resolver sus sigilos |
+| `PRF:profile` en `$7` | separa personalización/eficiencia del núcleo inmutable |
+| `KNW` sin `dominio` | elimina duplicación (`dominio == content`) y fuente de drift |
+| `SKL:learning_policy` | hace explícito el aprendizaje evolutivo y la aprobación humana |
+| Inglés en prosa | `AXM:agent_lang` y interoperabilidad; el idioma de interacción es dato (`PRF`) |
+| Presupuesto 12 KiB/200 líneas | identidad cargada en boot; controla contexto y deriva |
+| `AXM`/`LIM` solo por `identity.elevate` | aprendizaje conductual trazable y aprobado |
+| Paridad paquete/workspace | evita que el runtime ejecute un contrato distinto al empaquetado |
+| Copia previa y map sin pérdida | la migración no puede cambiar conducta por accidente |
+
+---
+
+## 11. Referencias
+
+- `docs/es/especificacion/habilidad-canon.md` — SKILL-CORTEX 1.1 (GRADIENT-9)
+- `docs/es/especificacion/cerebro-canon.md` — secciones del brain
+- `docs/es/especificacion/aprendizaje.md` — router y elevación
+- `src/arqux/templates/identity.cortex` — plantilla oficial
+- `tests/test_identity_cortex_conformance.py` — compuerta ejecutable
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · IDENTITY-CORTEX 1.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

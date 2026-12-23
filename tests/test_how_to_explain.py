@@ -24,4 +24,4 @@ def test_canonical_guides_es_en_and_lang_filter() -> None:
     first = how_to(intent="primer proyecto")
     assert "mi-primer-proyecto" in first.to_text()
 
-    assert handler_count() == 144
+    assert handler_count() == 145

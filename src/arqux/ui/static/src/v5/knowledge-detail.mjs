@@ -44,6 +44,38 @@ export function renderSkillFicha(entity = {}, content = '', opts = {}) {
   </section>`;
 }
 
+export function renderSkillSummary(entity = {}, info = {}) {
+  const name = entity.name || info.name || '—';
+  const a = info.activation || {};
+  const fields = [
+    [uiText("Versión"), a.version],
+    [uiText("Licencia"), a.license],
+    [uiText("Compatibilidad"), a.compatibility],
+    [uiText("Disparador"), a.trigger],
+    [uiText("Tamaño"), info.size != null ? `${info.size} bytes` : null],
+    [uiText("Líneas"), info.lines],
+    [uiText("Secciones"), info.sectionsCount],
+    [uiText("Entradas"), info.entriesCount],
+  ].filter(([, value]) => value != null && value !== '');
+  const meta = fields.length
+    ? `<div class="gmeta">${fields.map(([label, value]) => `<div class="gmetaitem"><span>${kdEsc(label)}</span><b>${kdEsc(value)}</b></div>`).join('')}</div>`
+    : '';
+  const desc = a.description
+    ? `<section class="k-detail-block"><h3>${uiText("Descripción")}</h3><div class="k-detail-text">${kdEsc(a.description)}</div></section>`
+    : '';
+  const secs = Array.isArray(info.sections) ? info.sections : [];
+  const list = secs.length
+    ? `<div class="sectionhead" style="margin-top:12px"><h3>${uiText("Estructura")}</h3></div><div class="bp-list knowledge-list">${secs.map(s => `<div class="bp-item"><span class="bp-item-main"><b>${kdEsc(s.id)} · ${kdEsc(s.title)}</b><span>${s.entries} ${s.entries === 1 ? uiText("entrada") : uiText("entradas")}${s.sigils.length ? ' · ' + s.sigils.map(kdEsc).join(' · ') : ''}</span></span><span class="pill">${s.entries}</span></div>`).join('')}</div>`
+    : '';
+  return `<section class="panel gcard skill-detail" aria-labelledby="skill-title">
+    <div class="gatehead"><div><div class="eyebrow">Skill</div><h2 id="skill-title">${kdEsc(name)}</h2><p class="muted" style="margin:6px 0 0">${uiText("Resumen de activación y estructura · lectura de solo lectura")}</p></div><div class="gateverdict ok"><b>Skill</b><span>${info.size != null ? kdEsc(info.size) + ' bytes' : uiText("contenido suministrado")}</span></div></div>
+    ${desc ? `<div class="k-detail-fields">${desc}</div>` : ''}
+    ${meta}
+    ${list}
+    <div class="row" style="margin-top:12px"><button class="button" data-view="content">${uiText("Ver contenido completo")}</button></div>
+  </section>`;
+}
+
 export function renderLoopFicha(loop = {}) {
   const fields = entryFields('LOOP', loop);
   return `<section class="panel gcard loop-detail" aria-labelledby="loop-title">

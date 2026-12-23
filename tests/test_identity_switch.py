@@ -63,7 +63,7 @@ $1: IDENTITY
 
 IDN:{name}{{agent:"{name}", name:"{name}"}}
 
-$2: AXIOMS
+$3: AXIOMS
 
 AXM:test{{name:"test", status:"current", body:"Test axiom"}}
 """
@@ -225,7 +225,7 @@ def test_switch_dry_run_mutates_nothing(tmp_path: Path) -> None:
     ws_root, proj_root = _bootstrap(tmp_path)
     ws_arqux = _ws_arqux(ws_root)
     # The workspace context pointer lives in meta-brain ACTIVE_CONTEXT
-    # (WRK:current) — context.cortex is retired (GRADIENT-12).
+    # (WRK:last_touch) — context.cortex is retired (GRADIENT-12).
     ctx_before = (ws_arqux / "meta-brain.cortex").read_text(encoding="utf-8")
     brain_before = (proj_root / ARQUX_DIR / "brain.cortex").read_text(encoding="utf-8")
 
@@ -318,7 +318,8 @@ def _bootstrap_without_context(tmp_path: Path) -> Path:
     """Workspace + project with identities but NO bound session context.
 
     Bootstraps normally (canonical files), then removes the per-execution
-    context pointer and the shared ``WRK:current`` workspace pointer.
+    context pointer and the shared ``WRK:last_touch`` workspace pointer
+    (and any legacy ``WRK:current`` entry).
     """
     import shutil
 
@@ -328,7 +329,7 @@ def _bootstrap_without_context(tmp_path: Path) -> Path:
     kept = [
         line
         for line in meta_brain.read_text(encoding="utf-8").splitlines(keepends=True)
-        if not line.startswith("WRK:current")
+        if not line.startswith("WRK:last_touch") and not line.startswith("WRK:current")
     ]
     meta_brain.write_text("".join(kept), encoding="utf-8")
     return proj_root

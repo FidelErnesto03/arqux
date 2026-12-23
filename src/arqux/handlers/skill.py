@@ -59,6 +59,40 @@ def _skill_path(arqux: Path, name: str) -> Path:
     return arqux / SKILL_DIR / f"{name}.skill.md"
 
 
+def _candidate_arqux_roots(path: str | None = None, scope: str | None = None) -> list[Path]:
+    """Ordered `.arqux` roots for skill resolution (project before workspace).
+
+    A project without its own `.arqux/skills/` still sees the workspace skills;
+    same-name project skills override workspace ones. Explicit scope narrows to
+    one layer.
+    """
+    start = Path(path or os.getcwd()).resolve()
+    ws = find_workspace_root(start=path)
+    pr = find_write_project_root(start=path)
+    roots: list[Path] = []
+
+    def _push(p: Path | None) -> None:
+        if p is None:
+            return
+        rp = p.resolve()
+        if rp not in roots:
+            roots.append(rp)
+
+    if scope == "workspace":
+        _push(ws)
+        return roots
+    if scope == "project":
+        _push(pr)
+        return roots
+    if pr is not None and start.is_relative_to(pr.parent):
+        _push(pr)
+        _push(ws)
+    else:
+        _push(ws)
+        _push(pr)
+    return roots
+
+
 # BLP-012 — universal skill resolver (D).
 _SUFFIXES = (".skill.md", ".md", "")
 
@@ -249,6 +283,14 @@ def import_skill(
         else:
             raw_body = content
 
+    from ..constants import PROTECTED_SKILLS
+
+    if name in PROTECTED_SKILLS:
+        return CortexOUT.error(
+            f"skill {name!r} is a protected native skill and cannot be imported",
+            code="PROTECTED_SKILL",
+        )
+
     skill_filename = f"{name}.skill.md"
     dest = originals_dir / skill_filename
 
@@ -310,6 +352,14 @@ def convert_skill(
     arqux = _resolve_arqux_root(path)
     if arqux is None:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
+
+    from ..constants import PROTECTED_SKILLS
+
+    if name in PROTECTED_SKILLS:
+        return CortexOUT.error(
+            f"skill {name!r} is a protected native skill and cannot be converted over",
+            code="PROTECTED_SKILL",
+        )
 
     src = arqux / ORIGINALS_DIR / f"{name}.skill.md"
     if not src.exists():
@@ -563,12 +613,14 @@ def edit_skill(
     path: str | None = None,
     ctx: PermissionContext | None = None,
     scope: str | None = None,
+    entry: dict[str, Any] | None = None,
 ) -> CortexOUT:
     """Edit (read or write) a skill file in .arqux/skills/.
 
     Without ``content``: returns the current content of the skill file.
     With ``content`` and no ``section``: atomically replaces the entire skill file.
     With ``content`` and ``section``: replaces only that section (e.g. ``$0``, ``$1``, ``$2.1``).
+    With ``entry``: replaces one CORTEX body entry line (sigil, name, text) and validates the file.
 
     This is the governed alternative to direct file editing of skills.
     Skills are NOT governance state — they are working documents.
@@ -580,9 +632,10 @@ def edit_skill(
     content to write. Otherwise content is treated as raw text
     (retrocompatible).
     """
-    arqux = _resolve_arqux_root(path, scope)
-    if arqux is None:
+    roots = _candidate_arqux_roots(path, scope)
+    if not roots:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
+    arqux = roots[0]
 
     # BLP-009: try to parse content as CORTEX. If it yields a 'body'
     # key, treat it as the CORTEX content form. Otherwise, treat as
@@ -605,25 +658,99 @@ def edit_skill(
         else:
             raw_body = content
 
-    skill_path = _skill_path(arqux, name)
+    skill_path: Path | None = None
+    for root in roots:
+        candidate = _skill_path(root, name)
+        if candidate.exists():
+            skill_path = candidate
+            arqux = root
+            break
 
-    if not skill_path.exists():
-        resolved = resolve_skill(arqux, name)
-        if resolved["ok"]:
-            skill_path = resolved["path"]
-        elif resolved["code"] == "INVALID_ARGS":
+    if skill_path is None:
+        resolved = None
+        for root in roots:
+            resolved = resolve_skill(root, name)
+            if resolved["ok"]:
+                skill_path = resolved["path"]
+                arqux = root
+                break
+        if skill_path is None:
+            if resolved is not None and resolved["code"] == "INVALID_ARGS":
+                return CortexOUT.error(
+                    f"invalid skill name {name!r} (no traversal/absolute paths)",
+                    code="INVALID_ARGS",
+                )
+            if raw_body is None or section:
+                available: set[str] = set()
+                candidates: list[str] = []
+                for root in roots:
+                    available.update(_available_skill_names(root))
+                    if resolved is not None:
+                        candidates.extend(resolved.get("candidates") or [])
+                return CortexOUT.error(
+                    f"skill {name!r} not found in .arqux/skills/",
+                    code=(resolved or {}).get("code") or "NOT_FOUND",
+                    candidates=candidates or None,
+                    available_skills=sorted(available) or None,
+                    hint="Use skill.list to see available skills.",
+                )
+            skill_path = _skill_path(arqux, name)
+
+    if entry is not None:
+        if not isinstance(entry, dict):
+            return CortexOUT.error("entry must be an object", code="INVALID_ARGS")
+        esig = str(entry.get("sigil") or "").strip().upper()
+        ename = str(entry.get("name") or "").strip()
+        etext = str(entry.get("text") or "").strip()
+        match = re.match(r"^([A-Z][A-Z0-9_]*):([A-Za-z0-9_.-]+)\{.*\}$", etext)
+        if not match or match.group(1) != esig or match.group(2) != ename or "\n" in etext:
             return CortexOUT.error(
-                f"invalid skill name {name!r} (no traversal/absolute paths)",
+                "entry.text must be one CORTEX line matching sigil and name",
                 code="INVALID_ARGS",
             )
-        elif raw_body is None or section:
+        current = skill_path.read_text(encoding="utf-8")
+        split = current.find("$1:")
+        if split == -1:
+            return CortexOUT.error("skill has no $1 section", code="INVALID_ARGS")
+        head, body = current[:split], current[split:]
+        lines = body.splitlines()
+        replaced = []
+        found = False
+        for line in lines:
+            if re.match(rf"^{esig}:{re.escape(ename)}\{{", line):
+                replaced.append(etext)
+                found = True
+            else:
+                replaced.append(line)
+        if not found:
+            return CortexOUT.error(f"entry {esig}:{ename} not found", code="NOT_FOUND")
+        candidate = head + "\n".join(replaced) + ("\n" if current.endswith("\n") else "")
+        from ..core.policy_engine import evaluate_write_hooks
+        violations = evaluate_write_hooks(skill_path, "skill.edit", candidate, when="pre")
+        if violations:
             return CortexOUT.error(
-                f"skill {name!r} not found in .arqux/skills/",
-                code=resolved["code"],
-                candidates=resolved["candidates"] or None,
-                available_skills=resolved["available_skills"] or None,
-                hint="Use skill.list to see available skills.",
+                f"Policy hook blocked the write ({len(violations)} violation(s)).",
+                code="POLICY_BLOCK",
+                diagnostics=violations,
             )
+        from ..cortex.codec_compat import verify_text
+        if not verify_text(candidate).get("valid"):
+            return CortexOUT.error(
+                "skill candidate is not valid CORTEX", code="SKILL_INVALID"
+            )
+        write_text_lf(skill_path, candidate)
+        from ..integrity import record_governance_write
+        record_governance_write(skill_path)
+        sync_brain(skill_path.parents[2], "skill.edit", detail=f"entry {esig}:{ename} of {name} written")
+        return CortexOUT.work(
+            f"skill.edit entry name={name} {esig}:{ename} size={len(candidate)}",
+            name=name,
+            path=str(skill_path),
+            size=len(candidate),
+            status="entry_written",
+            sigil=esig,
+            entry=ename,
+        )
 
     if not raw_body:
         raw = skill_path.read_text(encoding="utf-8")
@@ -659,7 +786,7 @@ def edit_skill(
         from ..integrity import record_governance_write
 
         record_governance_write(skill_path)
-        sync_brain(arqux.parent, "skill.edit", detail=f"section ${section} of {name} written")
+        sync_brain(skill_path.parents[2], "skill.edit", detail=f"section ${section} of {name} written")
         fields: dict[str, Any] = {
             "name": name,
             "section": f"${section}",
@@ -678,7 +805,7 @@ def edit_skill(
     from ..integrity import record_governance_write
 
     record_governance_write(skill_path)
-    sync_brain(arqux.parent, "skill.edit", detail=f"full write of {name} ({len(raw_body)} bytes)")
+    sync_brain(skill_path.parents[2], "skill.edit", detail=f"full write of {name} ({len(raw_body)} bytes)")
     fields = {
         "name": name,
         "size": len(raw_body),
@@ -723,23 +850,35 @@ def get_skill(
     if not name:
         return CortexOUT.error("name is required", code="INVALID_ARGS")
 
-    arqux = _resolve_arqux_root(path, scope)
-    if arqux is None:
+    roots = _candidate_arqux_roots(path, scope)
+    if not roots:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
 
-    resolved = resolve_skill(arqux, name)
-    if not resolved["ok"]:
+    resolved = None
+    matched_root = roots[0]
+    for root in roots:
+        candidate = resolve_skill(root, name)
+        if candidate["ok"]:
+            resolved = candidate
+            matched_root = root
+            break
+        if resolved is None:
+            resolved = candidate
+    if resolved is None or not resolved["ok"]:
+        available: set[str] = set()
+        for root in roots:
+            available.update(_available_skill_names(root))
         return CortexOUT.error(
             f"skill {name!r} not found in .arqux/skills/",
-            code=resolved["code"] or "NOT_FOUND",
-            candidates=resolved["candidates"] or None,
-            available_skills=resolved["available_skills"] or None,
+            code=(resolved or {}).get("code") or "NOT_FOUND",
+            candidates=(resolved or {}).get("candidates") or None,
+            available_skills=sorted(available) or None,
             hint="Use skill.list (root skills) or a relative path like '<subdir>/<name>'.",
         )
 
     skill_path = resolved["path"]
     raw = skill_path.read_text(encoding="utf-8")
-    skills_dir = arqux / SKILL_DIR
+    skills_dir = matched_root / SKILL_DIR
     return CortexOUT.work(
         f"skill.get ok name={name} size={len(raw)}",
         name=name,
@@ -760,29 +899,29 @@ def list_skills(
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """List all available skills in .arqux/skills/."""
-    arqux = _resolve_arqux_root(path)
-    if arqux is None:
+    roots = _candidate_arqux_roots(path)
+    if not roots:
         return CortexOUT.error("no arqux root found", code="NOT_FOUND")
 
-    skills_dir = arqux / SKILL_DIR
-    if not skills_dir.exists():
-        return CortexOUT.work("skills: 0 available", skills=[])
+    merged: dict[str, dict[str, Any]] = {}
+    for root in roots:
+        skills_dir = root / SKILL_DIR
+        if not skills_dir.exists():
+            continue
+        originals_dir = root / ORIGINALS_DIR
+        for f in sorted(skills_dir.glob("*.skill.md")):
+            name = f.name.replace(".skill.md", "")
+            if name in merged:
+                continue
+            content = f.read_text(encoding="utf-8")
+            merged[name] = {
+                "name": name,
+                "size": len(content),
+                "imported": (originals_dir / f.name).exists(),
+                "adaptations": content.count("ADA:"),
+            }
 
-    originals_dir = arqux / ORIGINALS_DIR
-
-    available = []
-    for f in sorted(skills_dir.glob("*.skill.md")):
-        content = f.read_text(encoding="utf-8")
-        size = len(content)
-        was_imported = (originals_dir / f.name).exists()
-        ada_count = content.count("ADA:")
-        available.append({
-            "name": f.name.replace(".skill.md", ""),
-            "size": size,
-            "imported": was_imported,
-            "adaptations": ada_count,
-        })
-
+    available = [merged[k] for k in sorted(merged)]
     return CortexOUT.work(
         f"skills: {len(available)} available",
         count=len(available),
@@ -970,7 +1109,8 @@ handler_schemas = [
     {"name": "skill.convert", "fn": convert_skill, "description": "Convert a skill from original format to CORTEX ultra-dense.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "path": {"type": "string"}}, "required": ["name"]}},
     {"name": "skill.record", "fn": record_adaptation, "description": "Record a deviation (ADA) when a skill does not match the real context.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "expected": {"type": "string", "description": "What the skill says"}, "actual": {"type": "string", "description": "What was actually done"}, "reason": {"type": "string", "description": "Why the deviation occurred"}, "path": {"type": "string"}}, "required": ["name", "expected", "actual", "reason"]}},
     {"name": "skill.evolve", "fn": evolve_skill, "description": "Apply an approved adaptation to a skill. Default is dry-run.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name"}, "adaptation_id": {"type": "string", "description": "Adaptation entry selector"}, "apply": {"type": "boolean", "default": False, "description": "If true, apply the evolution"}, "path": {"type": "string"}}, "required": ["name", "adaptation_id"]}},
-    {"name": "skill.edit", "fn": edit_skill, "description": "Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009). scope=project|workspace selects the .arqux level when both exist.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name (e.g. handlers)"}, "content": {"type": "string", "description": "New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content."}, "section": {"type": "string", "description": "Section ID to replace (e.g. $0, $1, $2.1). Only valid with content."}, "scope": {"type": "string", "enum": ["project", "workspace"], "description": "Force project-level or workspace-level .arqux/skills."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
+    {"name": "skill.edit", "fn": edit_skill, "description": "Edit (read, write, or section-edit) a skill file in .arqux/skills/. Without content: returns the skill content. With content but no section: atomically replaces the entire skill file. With content and section: replaces only that CORTEX section (e.g. $0, $1, $2.1). Accepts content as CORTEX with keys name, body, section (BLP-009). scope=project|workspace selects the .arqux level when both exist.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name (e.g. handlers)"}, "content": {"type": "string", "description": "New content, or CORTEX entry 'name:...,body:...,section:...' (BLP-009). Omit to read current content."}, "section": {"type": "string", "description": "Section ID to replace (e.g. $0, $1, $2.1). Only valid with content."},
+                "entry": {"type": "object", "description": "Replace one body entry: {sigil, name, text} where text is a single CORTEX entry line."}, "scope": {"type": "string", "enum": ["project", "workspace"], "description": "Force project-level or workspace-level .arqux/skills."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
     {"name": "skill.list", "fn": list_skills, "description": "List all available skills in .arqux/skills/.", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}},
     {"name": "skill.get", "fn": get_skill, "description": "Read a skill file via the universal resolver (BLP-012) — read-only counterpart of skill.edit. Accepts root names, relative subpaths ('<subdir>/<name>') or unique nested names. NOT_FOUND/AMBIGUOUS return actionable guidance. Accepts content CORTEX with key name; scope=project|workspace selects the .arqux level.", "input_schema": {"type": "object", "properties": {"name": {"type": "string", "description": "Skill name or relative subpath (e.g. protocol, <subdir>/<skill>)"}, "content": {"type": "string", "description": "CORTEX content with key name (BLP-010)."}, "scope": {"type": "string", "enum": ["project", "workspace"], "description": "Force project-level or workspace-level .arqux/skills."}, "path": {"type": "string", "description": "Path to workspace/project root"}}, "required": ["name"]}},
     {"name": "skill.install", "fn": install_skill, "description": "Install a skill: import + validate + register in brain.cortex SKILLS/SKL (BLP-010 meta-handler). Supports dry_run mode.", "input_schema": {"type": "object", "properties": {"source": {"type": "string", "description": "Skill source."}, "name": {"type": "string", "description": "Skill name."}, "content": {"type": "string", "description": "CORTEX content with keys source, name, body."}, "dry_run": {"type": "boolean", "default": False, "description": "If true, report what would happen without modifying state."}, "path": {"type": "string"}}, "required": ["source", "name"]}},

@@ -158,11 +158,28 @@ def collect_workspace(workspace: Path, ctx: PermissionContext) -> dict[str, Any]
     open_issues = [i for i in issues if str(i.get("status", "")).lower() in ("open", "new", "active")]
 
     ev_out = _call(ctx, "evidence.list", path=proj_root, limit=200)
-    events = [
-        {"id": e if isinstance(e, str) else e.get("id"), "kind": "No suministrado",
-         "actor": "No suministrado", "detail": "Detalle vía evidence.read"}
-        for e in (ev_out.get("events") or [])
-    ]
+    raw_rows = ev_out.get("rows")
+    if isinstance(raw_rows, list) and raw_rows:
+        events = [
+            {
+                "id": r.get("id") or "?",
+                "kind": r.get("kind") or "No suministrado",
+                "actor": r.get("actor") or "No suministrado",
+                "detail": r.get("detail") or "Detalle vía evidence.read",
+                "ts": r.get("ts", ""),
+                "task": r.get("task", ""),
+                "cycle": r.get("cycle", ""),
+                "ses_ref": r.get("ses_ref", ""),
+            }
+            for r in raw_rows
+            if isinstance(r, dict)
+        ]
+    else:
+        events = [
+            {"id": e if isinstance(e, str) else e.get("id"), "kind": "No suministrado",
+             "actor": "No suministrado", "detail": "Detalle vía evidence.read"}
+            for e in (ev_out.get("events") or [])
+        ]
     events_total = ev_out.get("total", len(events))
 
     skills_out = _call(ctx, "skill.list", path=proj_root)

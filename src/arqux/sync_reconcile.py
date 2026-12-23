@@ -421,7 +421,10 @@ def _wrk_coherence(
             )
             return result
         ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
-        p_entries = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
+        p_entries = crud_read(str(meta_brain), f"{ac}/WRK:last_touch").get("entries", [])
+        if not p_entries:
+            # Legacy name — workspaces written before the last_touch rename.
+            p_entries = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
         pointer = p_entries[0].get("value", {}) if p_entries else {}
         if not pointer:
             result.update(

@@ -29,7 +29,7 @@ AXM:tier_detect{Every agent MUST evaluate its context window at boot. AGENTS.md 
 TIE:nano{window:"<8K", load:"AGENTS.md only", mode:"read-only context; discover handlers via handler.list(tier=NANO)"}
 TIE:lite{window:"8K-250K", load:"AGENTS.md+AGENTS.lite.md", mode:"governance basics; discover handlers via handler.list(tier=LITE)"}
 TIE:full{window:">250K", load:"AGENTS.md+AGENTS.lite.md+AGENTS.full.md", mode:"full arsenal; discover handlers via handler.list(tier=FULL)"}
-WK:detect_tier{procedure:(a)Load AGENTS.md (b)Estimate context window tokens (c)Map to tier (d)If LITE/FULL:load delta files (e)Call handler.list(tier) to discover handlers (f)Operate}
+WK:detect_tier{procedure:(a)Load AGENTS.md (b)Estimate context window tokens (c)Map to tier (d)If LITE/FULL:load delta files (e)Call skill.get('arqux') to load the canonical doctrine (f)Call handler.list(tier) to discover handlers (g)Operate}
 
 $2: CORE AXIOMS
 

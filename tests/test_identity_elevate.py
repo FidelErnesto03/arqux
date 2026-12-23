@@ -39,7 +39,7 @@ _BRAIN = (
 _IDENTITY = (
     "$0\nGSIG:IDN:identity|attrs|B|Semantic|Actor identity\n\n"
     "$1: IDENTITY\nIDN:alfred{agent:\"alfred\"}\n\n"
-    "$2: AXIOMS\n\n$3: LIMITS\n"
+    "$3: AXIOMS\n\n$4: LIMITS\n"
 )
 
 

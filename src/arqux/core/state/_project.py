@@ -242,7 +242,7 @@ def find_project_root_with_source(
     - ``"cwd"`` — walked up from the process working directory;
     - ``"execution_pointer"`` — this execution's own context file
       (``.arqux/contexts/<exec>.cortex``);
-    - ``"shared_pointer"`` — the workspace-wide ``WRK:current`` /
+    - ``"shared_pointer"`` — the workspace-wide ``WRK:last_touch`` /
       ``context.cortex`` slot written by whichever execution last ran
       ``session.context_set``. A project resolved from here may belong
       to ANOTHER execution entirely (issue
@@ -352,7 +352,7 @@ def find_write_project_root(start: Path | str | None = None) -> Path | None:
 def _context_candidates(ws_root: Path) -> list[Path]:
     """This execution's pointer first, then the canonical shared pointer.
 
-    GRADIENT-12: the shared context pointer is ``WRK:current`` inside
+    GRADIENT-12: the shared context pointer is ``WRK:last_touch`` inside
     meta-brain ACTIVE_CONTEXT — the regex ``project_root[=:]"..."`` matches
     its attrs the same way it matched the retired context.cortex entry.
     The retired ``context.cortex`` stays last as a compat read for

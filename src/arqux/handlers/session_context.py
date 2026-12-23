@@ -7,8 +7,9 @@ them:
   the legacy workspace slot ``.arqux/context.cortex``;
 * project resolution from the workspace meta-brain — the workspace root is a
   container, never a governed project;
-* ``WRK:current`` in the workspace meta-brain, the canonical shared pointer
-  (GRADIENT-12 retired ``context.cortex``);
+* ``WRK:last_touch`` in the workspace meta-brain — the shared pointer,
+  last-write-wins telemetry only (GRADIENT-12 retired ``context.cortex``;
+  the ``WRK:current`` name survives as a read fallback);
 * ``register_context_getter``, so permissions can read the pointer without
   importing the handler package.
 
@@ -301,10 +302,19 @@ def _write_context_state(
     )
     _write_context(ws_root, execution, document)
     # Canon (GRADIENT-12): the workspace context pointer lives in meta-brain
-    # ACTIVE_CONTEXT as WRK:current — context.cortex is retired. The
-    # per-execution file above remains the multi-execution record.
+    # ACTIVE_CONTEXT — context.cortex is retired. The per-execution file above
+    # remains the multi-execution record.
+    # ISSUE wrk-current-slot: the shared slot is last-write-wins TELEMETRY —
+    # WRK:last_touch — never an "active context" to resume from. With parallel
+    # executions it only records which project/session was touched last; the
+    # legacy WRK:current name is retired here (removed on write) and kept only
+    # as a read fallback for workspaces that predate the rename.
     try:
-        from ..core.state._crud import crud_replace_attrs, crud_section_id_for_title
+        from ..core.state._crud import (
+            crud_delete,
+            crud_replace_attrs,
+            crud_section_id_for_title,
+        )
         from ..state import _now_iso, crud_add, crud_read
         meta_brain = ws_root / META_BRAIN_CORTEX
         if meta_brain.exists():
@@ -314,11 +324,12 @@ def _write_context_state(
                 "scope": scope, "blp": blp or "", "ses": session_id,
                 "project_root": str(project_root), "updated": _now_iso(),
             }
-            if crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries"):
-                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:current", wrk_attrs, force=True)
+            if crud_read(str(meta_brain), f"{ac}/WRK:last_touch").get("entries"):
+                crud_replace_attrs(str(meta_brain), f"{ac}/WRK:last_touch", wrk_attrs, force=True)
             else:
-                crud_add(str(meta_brain), ac, "WRK", "current", wrk_attrs,
+                crud_add(str(meta_brain), ac, "WRK", "last_touch", wrk_attrs,
                          create_section=True, force=True)
+            crud_delete(str(meta_brain), f"{ac}/WRK:current", force=True)
     except Exception:
         pass
 
@@ -478,7 +489,7 @@ def context_set(
     (or CWD), resolves the target project from meta-brain.cortex, validates it
     has a brain.cortex, opens or re-attaches the session identity bound to this
     execution, writes the per-execution context document, and refreshes
-    ``WRK:current`` in the workspace meta-brain.
+    ``WRK:last_touch`` in the workspace meta-brain.
 
     The legacy ``.arqux/context.cortex`` slot is retired (GRADIENT-12) and is
     not written here: it was shared by every client and never proved which
@@ -636,7 +647,7 @@ def _write_context(ws_root: Path, execution: str | None, document: str) -> Path 
 
     GRADIENT-12: without an execution slug there is no file to write — the
     retired shared ``context.cortex`` slot is no longer recreated; the
-    meta-brain ``WRK:current`` update the caller performs right after is
+    meta-brain ``WRK:last_touch`` update the caller performs right after is
     the canonical shared pointer. Returns the written path or ``None``.
     """
     slug = _execution_slug(execution)
@@ -672,7 +683,7 @@ def context_get(
         raw = context_path.read_text(encoding="utf-8")
     elif context_path == ws_root / CONTEXT_CORTEX:
         # Canon (GRADIENT-12): the retired global slot's replacement is
-        # meta-brain ACTIVE_CONTEXT (WRK:current). It applies ONLY when the
+        # meta-brain ACTIVE_CONTEXT (WRK:last_touch). It applies ONLY when the
         # resolution actually chose the global slot — when per-execution
         # contexts exist, a missing scoped file must NOT leak another
         # execution's pointer (N-06).
@@ -682,7 +693,10 @@ def context_get(
                 from ..core.state._crud import crud_section_id_for_title
                 from ..state import crud_read
                 ac = crud_section_id_for_title(meta_brain, "ACTIVE_CONTEXT", fallback="$7")
-                ents = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
+                ents = crud_read(str(meta_brain), f"{ac}/WRK:last_touch").get("entries", [])
+                if not ents:
+                    # Legacy name — workspaces written before the rename.
+                    ents = crud_read(str(meta_brain), f"{ac}/WRK:current").get("entries", [])
                 if ents:
                     val = ents[0].get("value") or {}
                     if isinstance(val, dict):

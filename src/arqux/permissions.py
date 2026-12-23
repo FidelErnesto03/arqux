@@ -300,6 +300,7 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     # apply=False (default) previews the AXM/LIM proposal; apply=True
     # mutates the agent identity contract (requires confirm_hash).
     "identity.elevate": ("apply",),
+    "identity.edit": ("content", "create"),
     # fix=False (default) only reports duplicates; fix=True renames them
     # via atomic rewrite.
     "cortex.file.validate": ("fix",),
