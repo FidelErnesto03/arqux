@@ -65,7 +65,7 @@ def test_vault_view_serializes_no_secret_values() -> None:
 
 def test_handlers_view_reports_registry_total() -> None:
     out = _view("handlers")
-    assert out.fields["total"] == 156
+    assert out.fields["total"] == 166
 
 
 def test_directives_view_points_to_the_manual_index() -> None:

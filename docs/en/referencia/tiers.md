@@ -29,6 +29,16 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `assignment.read` | assignment | FULL | todos (lectura) |
 | `assignment.reject` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `assignment.transfer` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.activate` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.close` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.create` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.heartbeat` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.list` | run | FULL | todos (lectura) |
+| `run.pause` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.read` | run | FULL | todos (lectura) |
+| `run.recover` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.release` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `run.resume` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.cancel` | blueprint | FULL | governor |

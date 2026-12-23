@@ -22,7 +22,7 @@ ArqUX is an open-source framework for governing your projects with AI agents. Se
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-governance%20layer-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux)
 [![Getting Started](https://img.shields.io/badge/Getting%20Started-guide-2EC98D?style=flat-square&labelColor=050807)](../tutorial/inicio-rapido.md)
-[![Handlers](https://img.shields.io/badge/MCP%20Handlers-156-purple)](../../../HANDLERS.md)
+[![Handlers](https://img.shields.io/badge/MCP%20Handlers-166-purple)](../../../HANDLERS.md)
 [![Agents](https://img.shields.io/badge/agents-7-red)](https://github.com/FidelErnesto03/arqux)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux)
 [![CORTEX](https://img.shields.io/badge/CORTEX-persistent%20memory-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/codec-cortex)

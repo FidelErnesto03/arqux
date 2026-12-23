@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import calendar
+import time
 from pathlib import Path
 from typing import Any
 
@@ -45,14 +47,108 @@ def _session_ok(root: Path, session_ref: str) -> tuple[dict[str, Any] | None, Co
     return session, None
 
 
-def _evidence(root: Path, session_ref: str, actor: str, payload: str) -> str:
+def _evidence(root: Path, session_ref: str, actor: str, payload: str, kind: str = "assignment") -> str:
     try:
         return record_pulse(
-            root, task_id="-", kind="assignment", agent=actor,
+            root, task_id="-", kind=kind, agent=actor,
             payload=payload, ses_ref=session_ref or None,
         )
     except Exception:
         return ""
+
+
+def _now_ts() -> float:
+    return time.time()
+
+
+def _iso_from_ts(ts: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+def _parse_ts(value: str) -> float:
+    try:
+        return float(calendar.timegm(time.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ")))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _is_gov(ctx: PermissionContext) -> bool:
+    return ctx.role == "governor" or str(ctx.agent_id or "").casefold() in ("alfred", "arquitecto")
+
+
+def _is_owner(ctx: PermissionContext, run: dict[str, Any]) -> bool:
+    return str(ctx.agent_id or "").casefold() == str(run.get("identity_id") or "").casefold()
+
+
+def _lease_expired(run: dict[str, Any], now_ts: float | None = None) -> bool:
+    if run.get("status") != "active":
+        return False
+    until = _parse_ts(run.get("lease_until") or "")
+    if not until:
+        return True
+    return (now_ts if now_ts is not None else _now_ts()) > until
+
+
+def _run_view(run: dict[str, Any]) -> dict[str, Any]:
+    view = dict(run)
+    expired = _lease_expired(run)
+    view["lease_expired"] = expired
+    view["effective_status"] = "stale" if expired else run.get("status", "")
+    return view
+
+
+def _run_ok(root: Path, run_ref: str) -> tuple[dict[str, Any] | None, CortexOUT | None]:
+    run = coordination_store.get_run(root, run_ref)
+    if run is None:
+        return None, _error("RUN_NOT_FOUND", f"run {run_ref!r} not found")
+    return run, None
+
+
+def _other_run_conflict(root: Path, run: dict[str, Any]) -> dict[str, Any] | None:
+    identity = str(run.get("identity_id") or "").casefold()
+    session = str(run.get("session_id") or "")
+    room = str(run.get("room_id") or "")
+    for other in coordination_store.list_runs(root):
+        if other.get("run_id") == run.get("run_id"):
+            continue
+        if str(other.get("identity_id") or "").casefold() != identity:
+            continue
+        if str(other.get("session_id") or "") != session:
+            continue
+        if str(other.get("room_id") or "") != room:
+            continue
+        if other.get("status") in ("active", "paused"):
+            return other
+    return None
+
+
+def _assignment_guard(root: Path, run: dict[str, Any]) -> dict[str, Any] | None:
+    aid = str(run.get("assignment_id") or "")
+    if not aid:
+        return None
+    item = coordination_store.get_assignment(root, aid)
+    if item is None:
+        return None
+    identity = str(run.get("identity_id") or "").casefold()
+    owner = str(item.get("owner_agent") or "").casefold()
+    status = item.get("status")
+    if item.get("owner_run") == run.get("run_id") and status == "active":
+        return item
+    if owner == identity and status in ("requested", "open", "active", "blocked"):
+        return item
+    return None
+
+
+def _blocked_message(item: dict[str, Any]) -> str:
+    return (
+        f"RUN_HAS_ACTIVE_ASSIGNMENT: {item.get('assignment_id')} status={item.get('status')}; "
+        "complete, cancel or transfer the assignment before closing/releasing the RUN"
+    )
+
+
+def _bump(item: dict[str, Any], now: str) -> None:
+    item["updated_at"] = now
+    item["revision"] = int(item.get("revision") or 1) + 1
 
 
 def _auth(ctx: PermissionContext, allowed: bool) -> CortexOUT | None:
@@ -363,7 +459,7 @@ def assignment_cancel(
     item, err_out = _assignment_ok(root, assignment_ref)
     if err_out:
         return err_out
-    if item.get("status") not in ("requested", "open"):
+    if item.get("status") not in ("requested", "open", "active"):
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot cancel from {item.get('status')}")
     allowed = (
         ctx.role == "governor"
@@ -378,6 +474,9 @@ def assignment_cancel(
         target["status"] = "cancelled"
         target["reason"] = reason.strip()
         target["closed_at"] = _now()
+        target["owner_run"] = ""
+        target["run_id"] = ""
+        target["lease_until"] = ""
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
@@ -413,7 +512,7 @@ def assignment_transfer(
     new_p = participant_status(session, new_agent) or {}
     if new_p.get("role") == "auditor" and item.get("work_kind") == "mutate":
         return _error("ROLE_READ_ONLY", "auditor cannot receive mutating work")
-    if item.get("status") not in ("requested", "open"):
+    if item.get("status") not in ("requested", "open", "active"):
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot transfer from {item.get('status')}")
     previous = item.get("owner_agent") or ""
     def mut(target: dict[str, Any]) -> None:
@@ -422,6 +521,9 @@ def assignment_transfer(
         target["status"] = "requested"
         target["reason"] = reason.strip()
         target["closed_at"] = ""
+        target["owner_run"] = ""
+        target["run_id"] = ""
+        target["lease_until"] = ""
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
@@ -447,7 +549,7 @@ def assignment_complete(
     session = get_session(root, item["session_id"])
     if session is None:
         return _error("SESSION_NOT_FOUND", "assignment session not found")
-    if item.get("status") != "open":
+    if item.get("status") not in ("open", "active"):
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot complete from {item.get('status')}")
     allowed = (
         ctx.role == "governor"
@@ -462,11 +564,616 @@ def assignment_complete(
         target["status"] = "done"
         target["evidence_refs"] = list(target.get("evidence_refs") or []) + [evidence]
         target["closed_at"] = _now()
+        target["owner_run"] = ""
+        target["run_id"] = ""
+        target["lease_until"] = ""
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
     event_id = _evidence(root, item["session_id"], ctx.agent_id, f"assignment.complete {assignment_ref} evidence={evidence}")
     return CortexOUT.work("assignment.complete ok", assignment=updated, assignment_id=assignment_ref, event_id=event_id)
+
+
+def _lease_seconds(value: int) -> int | None:
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError):
+        return None
+    return seconds if seconds >= 1 else None
+
+
+def _run_by_id(doc: dict[str, list[dict[str, Any]]], run_id: str) -> dict[str, Any] | None:
+    return next((r for r in doc.get("runs", []) if r.get("run_id") == run_id), None)
+
+
+def _assignment_by_id(doc: dict[str, list[dict[str, Any]]], assignment_id: str) -> dict[str, Any] | None:
+    return next((a for a in doc.get("assignments", []) if a.get("assignment_id") == assignment_id), None)
+
+
+def _participant_left_block(session: dict[str, Any], agent: str) -> str | None:
+    parts = parse_participants(session)
+    target = find_participant(parts, agent)
+    if target is None or target.get("status") == "left":
+        return None
+    if target.get("role") == "orchestrator":
+        others = [p for p in parts if p.get("status") == "active" and p.get("role") == "orchestrator"
+                  and str(p.get("agent") or "").casefold() != agent.casefold()]
+        if not others:
+            return "SESSION_ORCHESTRATOR_REQUIRED"
+    return None
+
+
+def _mark_participant_left(root: Path, session_ref: str, agent: str, reason: str = "") -> CortexOUT | None:
+    session = get_session(root, session_ref)
+    if session is None:
+        return _error("SESSION_NOT_FOUND", f"session {session_ref!r} not found")
+    parts = parse_participants(session)
+    target = find_participant(parts, agent)
+    if target is None or target.get("status") == "left":
+        return None
+    target["status"] = "left"
+    target["left_at"] = _now()
+    if reason:
+        target["context_ref"] = str(target.get("context_ref") or "")[:64]
+    changes = {"kind": "shared", "participants": serialize_participants(parts), "roles": derive_roles(parts)}
+    try:
+        update_session_fields(root, session_ref, changes)
+    except ValueError as exc:
+        return _error(str(exc), str(exc))
+    return None
+
+
+def run_create(
+    session_ref: str,
+    identity_id: str,
+    role: str = "member",
+    assignment_id: str = "",
+    adapter: str = "handoff",
+    scope: str = "",
+    room_id: str = "",
+    context_ref: str = "",
+    capabilities: str | list[str] = "",
+    operation_ref: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "run.create requires governor/Architect authority")
+    if room_id:
+        return _error("ROOM_NOT_SUPPORTED", "room_id is reserved for BLP-019; must be empty in BLP-018")
+    if role not in PARTICIPANT_ROLES:
+        return _error("INVALID_ARGS", f"role must be one of {list(PARTICIPANT_ROLES)}")
+    if not agent_exists(root, identity_id):
+        return _error("IDENTITY_NOT_FOUND", f"identity {identity_id!r} not found")
+    session, err_out = _session_ok(root, session_ref)
+    if err_out:
+        return err_out
+    if session_kind(session) != "shared":
+        return _error("SESSION_NOT_SHARED", "RUN requires a shared session")
+    if not is_active_participant(session, identity_id):
+        return _error("PARTICIPANT_NOT_FOUND", "identity_id must be an active participant")
+    if assignment_id:
+        item = coordination_store.get_assignment(root, assignment_id)
+        if item is None:
+            return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_id!r} not found")
+        if item.get("session_id") != session_ref or str(item.get("owner_agent") or "").casefold() != identity_id.casefold():
+            return _error("ASN_NOT_OPEN", "assignment must belong to this session and owner")
+        if item.get("status") != "open" or item.get("owner_run"):
+            return _error("ASN_NOT_OPEN", f"assignment status is {item.get('status')}, expected open")
+    caps = capabilities if isinstance(capabilities, list) else [c.strip() for c in str(capabilities or "").split(",") if c.strip()]
+    item, applied = coordination_store.create_run(
+        root, identity_id=identity_id, session_id=session_ref, room_id="", role=role,
+        assignment_id=assignment_id, adapter=adapter.strip() or "handoff", scope=scope.strip(),
+        context_ref=context_ref.strip(), capabilities=caps, created_by=ctx.agent_id,
+        operation_ref=operation_ref,
+    )
+    event_id = _evidence(root, session_ref, ctx.agent_id, f"run.create {item['run_id']} identity={identity_id} assignment={assignment_id or '-'} applied={applied}", kind="run") if applied else ""
+    return CortexOUT.work("run.create ok", run=item, run_id=item["run_id"], applied=applied, event_id=event_id)
+
+
+def run_activate(
+    run_id: str,
+    lease_seconds: int = 900,
+    allow_parallel: bool = False,
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if not (_is_gov(ctx) or _is_owner(ctx, run)):
+        return _error("NOT_AUTHORIZED", "only governor/Architect or the RUN identity may activate")
+    if allow_parallel and not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "allow_parallel requires governor/Architect authority")
+    if allow_parallel and not reason.strip():
+        return _error("INVALID_ARGS", "allow_parallel requires reason")
+    seconds = _lease_seconds(lease_seconds)
+    if seconds is None:
+        return _error("INVALID_ARGS", "lease_seconds must be an integer >= 1")
+    if run.get("status") != "requested":
+        return _error("RUN_INVALID_TRANSITION", f"cannot activate from {run.get('status')}")
+    if run.get("room_id"):
+        return _error("ROOM_NOT_SUPPORTED", "room_id is reserved for BLP-019")
+    session = get_session(root, run.get("session_id") or "")
+    if session is None:
+        return _error("SESSION_NOT_FOUND", "RUN session not found")
+    if not is_active_participant(session, run.get("identity_id") or ""):
+        return _error("PARTICIPANT_NOT_FOUND", "RUN identity is not an active participant")
+    aid = str(run.get("assignment_id") or "")
+    if aid:
+        item = coordination_store.get_assignment(root, aid)
+        if item is None or item.get("status") != "open" or item.get("owner_run"):
+            return _error("ASN_NOT_OPEN", f"assignment {aid} must be open without owner_run")
+        if item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold():
+            return _error("ASN_NOT_OPEN", "assignment must match RUN session and identity")
+    conflict = _other_run_conflict(root, run)
+    if conflict and not allow_parallel:
+        return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
+    now_iso = _iso_from_ts(_now_ts())
+    lease_until = _iso_from_ts(_now_ts() + seconds)
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") != "requested":
+            return False
+        target["status"] = "active"
+        target["lease_until"] = lease_until
+        target["heartbeat_at"] = now_iso
+        if not target.get("started_at"):
+            target["started_at"] = now_iso
+        target["allow_parallel"] = "true" if allow_parallel else "false"
+        if reason.strip():
+            target["reason"] = reason.strip()
+        _bump(target, now_iso)
+        if aid:
+            assignment = _assignment_by_id(doc, aid)
+            if assignment is not None:
+                assignment["status"] = "active"
+                assignment["owner_run"] = run_id
+                assignment["run_id"] = run_id
+                assignment["lease_until"] = lease_until
+                _bump(assignment, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    if updated is None or updated.get("status") != "active":
+        return _error("RUN_INVALID_TRANSITION", f"cannot activate from {updated.get('status') if updated else 'missing'}")
+    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"run.activate {run_id} lease={lease_until} parallel={allow_parallel}", kind="run")
+    return CortexOUT.work("run.activate ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
+
+
+def run_heartbeat(
+    run_id: str,
+    lease_seconds: int = 900,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if not (_is_gov(ctx) or _is_owner(ctx, run)):
+        return _error("NOT_AUTHORIZED", "only governor/Architect or the RUN identity may heartbeat")
+    if run.get("status") != "active":
+        return _error("RUN_INVALID_TRANSITION", f"cannot heartbeat from {run.get('status')}")
+    now_ts = _now_ts()
+    if _lease_expired(run, now_ts):
+        now_iso = _iso_from_ts(now_ts)
+        coordination_store.update_run(root, run_id, lambda t: (t.update({"status": "stale", "reason": "lease_expired"}), _bump(t, now_iso)))
+        _evidence(root, run["session_id"], ctx.agent_id, f"run.stale {run_id} lease_expired", kind="run")
+        return _error("RUN_LEASE_EXPIRED", "RUN lease expired; marked stale; use run.recover")
+    seconds = _lease_seconds(lease_seconds)
+    if seconds is None:
+        return _error("INVALID_ARGS", "lease_seconds must be an integer >= 1")
+    now_iso = _iso_from_ts(now_ts)
+    lease_until = _iso_from_ts(now_ts + seconds)
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") != "active":
+            return False
+        target["lease_until"] = lease_until
+        target["heartbeat_at"] = now_iso
+        _bump(target, now_iso)
+        aid = str(target.get("assignment_id") or "")
+        assignment = _assignment_by_id(doc, aid) if aid else None
+        if assignment is not None and assignment.get("status") == "active" and assignment.get("owner_run") == run_id:
+            assignment["lease_until"] = lease_until
+            _bump(assignment, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.heartbeat {run_id} lease={lease_until}", kind="run")
+    return CortexOUT.work("run.heartbeat ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
+
+
+def run_pause(
+    run_id: str,
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if not (_is_gov(ctx) or _is_owner(ctx, run)):
+        return _error("NOT_AUTHORIZED", "only governor/Architect or the RUN identity may pause")
+    if run.get("status") != "active":
+        return _error("RUN_INVALID_TRANSITION", f"cannot pause from {run.get('status')}")
+    now_ts = _now_ts()
+    now_iso = _iso_from_ts(now_ts)
+    if _lease_expired(run, now_ts):
+        coordination_store.update_run(root, run_id, lambda t: (t.update({"status": "stale", "reason": "lease_expired"}), _bump(t, now_iso)))
+        return _error("RUN_LEASE_EXPIRED", "RUN lease expired; marked stale; use run.recover")
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") != "active":
+            return False
+        target["status"] = "paused"
+        target["lease_until"] = ""
+        if reason.strip():
+            target["reason"] = reason.strip()
+        _bump(target, now_iso)
+        aid = str(target.get("assignment_id") or "")
+        assignment = _assignment_by_id(doc, aid) if aid else None
+        if assignment is not None and assignment.get("status") == "active" and assignment.get("owner_run") == run_id:
+            assignment["status"] = "open"
+            assignment["owner_run"] = ""
+            assignment["run_id"] = ""
+            assignment["lease_until"] = ""
+            _bump(assignment, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.pause {run_id} reason={reason or '-'}", kind="run")
+    return CortexOUT.work("run.pause ok", run=updated, run_id=run_id, event_id=event_id)
+
+
+def run_resume(
+    run_id: str,
+    lease_seconds: int = 900,
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if not (_is_gov(ctx) or _is_owner(ctx, run)):
+        return _error("NOT_AUTHORIZED", "only governor/Architect or the RUN identity may resume")
+    if run.get("status") != "paused":
+        return _error("RUN_INVALID_TRANSITION", f"cannot resume from {run.get('status')}")
+    seconds = _lease_seconds(lease_seconds)
+    if seconds is None:
+        return _error("INVALID_ARGS", "lease_seconds must be an integer >= 1")
+    session = get_session(root, run.get("session_id") or "")
+    if session is None:
+        return _error("SESSION_NOT_FOUND", "RUN session not found")
+    if not is_active_participant(session, run.get("identity_id") or ""):
+        return _error("PARTICIPANT_NOT_FOUND", "RUN identity is not an active participant")
+    aid = str(run.get("assignment_id") or "")
+    if aid:
+        item = coordination_store.get_assignment(root, aid)
+        if item is None or item.get("status") != "open" or item.get("owner_run"):
+            return _error("ASN_NOT_OPEN", f"assignment {aid} must be open without owner_run")
+        if item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold():
+            return _error("ASN_NOT_OPEN", "assignment must match RUN session and identity")
+    conflict = _other_run_conflict(root, run)
+    if conflict and str(run.get("allow_parallel") or "false") != "true":
+        return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
+    now_ts = _now_ts()
+    now_iso = _iso_from_ts(now_ts)
+    lease_until = _iso_from_ts(now_ts + seconds)
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") != "paused":
+            return False
+        target["status"] = "active"
+        target["lease_until"] = lease_until
+        target["heartbeat_at"] = now_iso
+        if not target.get("started_at"):
+            target["started_at"] = now_iso
+        if reason.strip():
+            target["reason"] = reason.strip()
+        _bump(target, now_iso)
+        assignment = _assignment_by_id(doc, aid) if aid else None
+        if assignment is not None:
+            assignment["status"] = "active"
+            assignment["owner_run"] = run_id
+            assignment["run_id"] = run_id
+            assignment["lease_until"] = lease_until
+            _bump(assignment, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.resume {run_id} lease={lease_until}", kind="run")
+    return CortexOUT.work("run.resume ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
+
+
+def run_close(
+    run_id: str,
+    evidence: str = "",
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if run.get("status") == "closed":
+        return CortexOUT.work("run.close ok", run=run, run_id=run_id, already_closed=True)
+    if not (_is_gov(ctx) or _is_owner(ctx, run)):
+        return _error("NOT_AUTHORIZED", "only governor/Architect or the RUN identity may close")
+    status = run.get("status")
+    if status in ("stale", "lost") and not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "stale/lost RUN can only be closed by governor/Architect")
+    if status not in ("requested", "active", "paused", "stale", "lost"):
+        return _error("RUN_INVALID_TRANSITION", f"cannot close from {status}")
+    now_ts = _now_ts()
+    now_iso = _iso_from_ts(now_ts)
+    if _lease_expired(run, now_ts):
+        coordination_store.update_run(root, run_id, lambda t: (t.update({"status": "stale", "reason": "lease_expired"}), _bump(t, now_iso)))
+        if not _is_gov(ctx):
+            return _error("RUN_LEASE_EXPIRED", "RUN lease expired; marked stale")
+    blocked = _assignment_guard(root, run)
+    if blocked is not None:
+        return _error("RUN_HAS_ACTIVE_ASSIGNMENT", _blocked_message(blocked), assignment=blocked)
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") == "closed":
+            return False
+        target["status"] = "closed"
+        target["lease_until"] = ""
+        target["ended_at"] = now_iso
+        if reason.strip():
+            target["reason"] = reason.strip()
+        target["evidence"] = evidence
+        _bump(target, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.close {run_id} evidence={evidence or '-'}", kind="run")
+    return CortexOUT.work("run.close ok", run=updated, run_id=run_id, event_id=event_id)
+
+
+def run_release(
+    run_id: str,
+    evidence: str = "",
+    reason: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "run.release requires governor/Architect authority")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    if run.get("status") == "closed":
+        return CortexOUT.work("run.release ok", run=run, run_id=run_id, already_closed=True, released=False)
+    blocked = _assignment_guard(root, run)
+    if blocked is not None:
+        return _error("RUN_HAS_ACTIVE_ASSIGNMENT", _blocked_message(blocked), assignment=blocked)
+    conflict = _other_run_conflict(root, run)
+    if conflict is not None:
+        return _error("RUN_IDENTITY_BUSY", f"identity has another RUN {conflict.get('run_id')} in status {conflict.get('status')}")
+    session = get_session(root, run.get("session_id") or "")
+    if session is None:
+        return _error("SESSION_NOT_FOUND", "RUN session not found")
+    participant_err = _participant_left_block(session, run.get("identity_id") or "")
+    if participant_err:
+        return _error(participant_err, "cannot mark participant left")
+    now_iso = _iso_from_ts(_now_ts())
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None or target.get("status") == "closed":
+            return False
+        target["status"] = "closed"
+        target["lease_until"] = ""
+        target["ended_at"] = now_iso
+        if reason.strip():
+            target["reason"] = reason.strip()
+        target["evidence"] = evidence
+        _bump(target, now_iso)
+        return True
+
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    left_err = _mark_participant_left(root, run["session_id"], run["identity_id"], reason)
+    if left_err is not None:
+        return left_err
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.release {run_id} evidence={evidence or '-'}", kind="run")
+    return CortexOUT.work("run.release ok", run=updated, run_id=run_id, released=True, participant="left", event_id=event_id)
+
+
+def run_recover(
+    run_id: str,
+    outcome: str = "active",
+    reason: str = "",
+    lease_seconds: int = 900,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if not _is_gov(ctx):
+        return _error("NOT_AUTHORIZED", "run.recover requires governor/Architect authority")
+    if outcome not in ("active", "lost"):
+        return _error("INVALID_ARGS", "outcome must be active or lost")
+    if not reason.strip():
+        return _error("INVALID_ARGS", "run.recover requires reason")
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    now_ts = _now_ts()
+    if not (run.get("status") == "stale" or _lease_expired(run, now_ts)):
+        return _error("RUN_INVALID_TRANSITION", f"cannot recover from {run.get('status')}")
+    now_iso = _iso_from_ts(now_ts)
+    aid = str(run.get("assignment_id") or "")
+    lease_until = ""
+    if outcome == "active":
+        seconds = _lease_seconds(lease_seconds)
+        if seconds is None:
+            return _error("INVALID_ARGS", "lease_seconds must be an integer >= 1")
+        lease_until = _iso_from_ts(now_ts + seconds)
+        session = get_session(root, run.get("session_id") or "")
+        if session is None:
+            return _error("SESSION_NOT_FOUND", "RUN session not found")
+        if not is_active_participant(session, run.get("identity_id") or ""):
+            return _error("PARTICIPANT_NOT_FOUND", "RUN identity is not an active participant")
+        if aid:
+            item = coordination_store.get_assignment(root, aid)
+            if item is None or item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold() or item.get("status") not in ("open", "active"):
+                return _error("ASN_NOT_OPEN", "assignment is not compatible with RUN recovery")
+            if item.get("status") == "active" and item.get("owner_run") != run_id:
+                return _error("ASN_NOT_OPEN", "assignment is owned by another RUN")
+        conflict = _other_run_conflict(root, run)
+        if conflict and str(run.get("allow_parallel") or "false") != "true":
+            return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        target = _run_by_id(doc, run_id)
+        if target is None:
+            return False
+        target["reason"] = reason.strip()
+        if outcome == "active":
+            target["status"] = "active"
+            target["lease_until"] = lease_until
+            target["heartbeat_at"] = now_iso
+            if not target.get("started_at"):
+                target["started_at"] = now_iso
+            target["ended_at"] = ""
+            _bump(target, now_iso)
+            assignment = _assignment_by_id(doc, aid) if aid else None
+            if assignment is not None:
+                assignment["status"] = "active"
+                assignment["owner_run"] = run_id
+                assignment["run_id"] = run_id
+                assignment["lease_until"] = lease_until
+                _bump(assignment, now_iso)
+        else:
+            target["status"] = "lost"
+            target["lease_until"] = ""
+            target["ended_at"] = now_iso
+            _bump(target, now_iso)
+            assignment = _assignment_by_id(doc, aid) if aid else None
+            if assignment is not None and assignment.get("status") == "active" and assignment.get("owner_run") == run_id:
+                assignment["status"] = "open"
+                assignment["owner_run"] = ""
+                assignment["run_id"] = ""
+                assignment["lease_until"] = ""
+                _bump(assignment, now_iso)
+        return True
+    doc = coordination_store.mutate(root, mut)
+    updated = _run_by_id(doc, run_id)
+    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.recover {run_id} outcome={outcome} lease={lease_until or '-'}", kind="run")
+    return CortexOUT.work("run.recover ok", run=_run_view(updated) if updated else updated, run_id=run_id, outcome=outcome, event_id=event_id)
+
+
+def _run_read_auth(root: Path, run: dict[str, Any], ctx: PermissionContext) -> CortexOUT | None:
+    if _is_gov(ctx) or ctx.role == "auditor":
+        return None
+    session = get_session(root, run.get("session_id") or "")
+    if session is not None and is_active_participant(session, ctx.agent_id):
+        return None
+    return _error("NOT_AUTHORIZED", "not allowed to read RUN")
+
+
+def run_read(run_id: str, path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    run, err_out = _run_ok(root, run_id)
+    if err_out:
+        return err_out
+    denied = _run_read_auth(root, run, ctx)
+    if denied:
+        return denied
+    return CortexOUT.work("run.read ok", run=_run_view(run))
+
+
+def run_list(
+    session_ref: str | None = None,
+    status: str | None = None,
+    identity_id: str | None = None,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if session_ref:
+        session = get_session(root, session_ref)
+        if session is None:
+            return _error("SESSION_NOT_FOUND", f"session {session_ref!r} not found")
+        if not _can_read(session, ctx):
+            return _error("NOT_AUTHORIZED", "not allowed to list RUNs of this session")
+    items = coordination_store.list_runs(root)
+    if session_ref:
+        items = [r for r in items if r.get("session_id") == session_ref]
+    if identity_id:
+        items = [r for r in items if str(r.get("identity_id") or "").casefold() == identity_id.casefold()]
+    views = [_run_view(r) for r in items]
+    if status:
+        views = [r for r in views if r.get("effective_status") == status or r.get("status") == status]
+    if not session_ref and not (_is_gov(ctx) or ctx.role == "auditor"):
+        views = [r for r in views if _run_read_auth(root, r, ctx) is None]
+    return CortexOUT.work("run.list ok", runs=views, count=len(views))
 
 
 handler_schemas = [
@@ -480,5 +1187,15 @@ handler_schemas = [
     {"name": "assignment.reject", "fn": assignment_reject, "description": "Proposed owner rejects a requested assignment with reason.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "reason"]}},
     {"name": "assignment.cancel", "fn": assignment_cancel, "description": "Cancel a requested/open assignment by requester, owner, governor or Architect.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "reason": {"type": "string"}, "authorization_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "reason"]}},
     {"name": "assignment.transfer", "fn": assignment_transfer, "description": "Propose transfer to another active participant; new owner must accept.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "new_agent": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "new_agent"]}},
-    {"name": "assignment.complete", "fn": assignment_complete, "description": "Complete an open assignment with required evidence by owner, governor or Architect.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "evidence"]}},
+    {"name": "assignment.complete", "fn": assignment_complete, "description": "Complete an open/active assignment with required evidence by owner, governor or Architect.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "evidence"]}},
+    {"name": "run.create", "fn": run_create, "description": "Create a logical RUN requested for an active shared-session participant; room_id empty until BLP-019.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "identity_id": {"type": "string"}, "role": {"type": "string", "default": "member"}, "assignment_id": {"type": "string"}, "adapter": {"type": "string"}, "scope": {"type": "string"}, "room_id": {"type": "string"}, "context_ref": {"type": "string"}, "capabilities": {"type": "string"}, "operation_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "identity_id"]}},
+    {"name": "run.activate", "fn": run_activate, "description": "Activate a requested RUN with a lease and bind an open assignment of the same owner.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "allow_parallel": {"type": "boolean", "default": False}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.heartbeat", "fn": run_heartbeat, "description": "Renew the lease/heartbeat of an active RUN; expired leases are marked stale and rejected.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.pause", "fn": run_pause, "description": "Pause an active RUN: clears its lease and returns a bound active assignment to open.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.resume", "fn": run_resume, "description": "Resume a paused RUN with a new lease and rebind an open assignment of the same owner.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.close", "fn": run_close, "description": "Close a RUN without marking the participant left; blocks on active/non-terminal assignments.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "evidence": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.release", "fn": run_release, "description": "Explicit governor/Architect release: close RUN, free lease, mark participant left after assignment resolution.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "evidence": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.recover", "fn": run_recover, "description": "Governor/Architect recovery of a stale or lease-expired RUN to active with new lease or lost.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "outcome": {"type": "string", "default": "active"}, "reason": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id", "reason"]}},
+    {"name": "run.read", "fn": run_read, "description": "Read one RUN with computed lease_expired/effective_status without mutating.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.list", "fn": run_list, "description": "List RUNs with optional session/status/identity filters and computed lease status.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "status": {"type": "string"}, "identity_id": {"type": "string"}, "path": {"type": "string"}}}},
 ]

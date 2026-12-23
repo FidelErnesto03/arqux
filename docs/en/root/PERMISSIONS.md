@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 156 handlers — generated from REGISTRY + permissions.py -->
+<!-- 166 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `assignment.accept` | EXECUTOR | no | mutates — auditor denied |
@@ -171,6 +171,16 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `protocol.pause` | EXECUTOR | no | mutates — auditor denied |
 | `protocol.release` | EXECUTOR | no | mutates — auditor denied |
 | `protocol.resume` | EXECUTOR | no | mutates — auditor denied |
+| `run.activate` | EXECUTOR | no | mutates — auditor denied |
+| `run.close` | EXECUTOR | no | mutates — auditor denied |
+| `run.create` | EXECUTOR | no | mutates — auditor denied |
+| `run.heartbeat` | EXECUTOR | no | mutates — auditor denied |
+| `run.list` | AUDITOR | no | read |
+| `run.pause` | EXECUTOR | no | mutates — auditor denied |
+| `run.read` | AUDITOR | no | read |
+| `run.recover` | EXECUTOR | no | mutates — auditor denied |
+| `run.release` | EXECUTOR | no | mutates — auditor denied |
+| `run.resume` | EXECUTOR | no | mutates — auditor denied |
 | `secret.exec_env` | AUDITOR | no | read |
 | `secret.grant.list` | AUDITOR | no | read |
 | `secret.kinds` | AUDITOR | no | read |

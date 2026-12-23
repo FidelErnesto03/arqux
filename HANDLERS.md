@@ -17,7 +17,7 @@ verified: 2026-12-23
 
 # Referencia de handlers MCP
 
-Total: **156** handlers en 22 dominios.
+Total: **166** handlers en 23 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -37,6 +37,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
+- [Run](#run) — 10 handlers
 - [Secret](#secret) — 9 handlers
 - [Sesiones](#sesiones) — 13 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
@@ -87,7 +88,7 @@ Cancel a requested/open assignment by requester, owner, governor or Architect.
 
 ### `assignment.complete`
 
-Complete an open assignment with required evidence by owner, governor or Architect.
+Complete an open/active assignment with required evidence by owner, governor or Architect.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2007,6 +2008,203 @@ Discover available handlers classified by module, filtered by tier (NANO|LITE|FU
 **Retorna**: `dict[str, Any]` → `OUT-WORK` / `OUT-ERROR`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+## Run
+
+### `run.activate`
+
+Activate a requested RUN with a lease and bind an open assignment of the same owner.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `allow_parallel` | `boolean` | no | False |  |
+| `lease_seconds` | `integer` | no | 900 |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.close`
+
+Close a RUN without marking the participant left; blocks on active/non-terminal assignments.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `evidence` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.create`
+
+Create a logical RUN requested for an active shared-session participant; room_id empty until BLP-019.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `adapter` | `string` | no | — |  |
+| `assignment_id` | `string` | no | — |  |
+| `capabilities` | `string` | no | — |  |
+| `context_ref` | `string` | no | — |  |
+| `identity_id` | `string` | **sí** | — |  |
+| `operation_ref` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `role` | `string` | no | member |  |
+| `room_id` | `string` | no | — |  |
+| `scope` | `string` | no | — |  |
+| `session_ref` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.heartbeat`
+
+Renew the lease/heartbeat of an active RUN; expired leases are marked stale and rejected.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `lease_seconds` | `integer` | no | 900 |  |
+| `path` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.list`
+
+List RUNs with optional session/status/identity filters and computed lease status.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `identity_id` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `session_ref` | `string` | no | — |  |
+| `status` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `run.pause`
+
+Pause an active RUN: clears its lease and returns a bound active assignment to open.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.read`
+
+Read one RUN with computed lease_expired/effective_status without mutating.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `run.recover`
+
+Governor/Architect recovery of a stale or lease-expired RUN to active with new lease or lost.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `lease_seconds` | `integer` | no | 900 |  |
+| `outcome` | `string` | no | active |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | **sí** | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.release`
+
+Explicit governor/Architect release: close RUN, free lease, mark participant left after assignment resolution.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `evidence` | `string` | no | — |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `run.resume`
+
+Resume a paused RUN with a new lease and rebind an open assignment of the same owner.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `lease_seconds` | `integer` | no | 900 |  |
+| `path` | `string` | no | — |  |
+| `reason` | `string` | no | — |  |
+| `run_id` | `string` | **sí** | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 

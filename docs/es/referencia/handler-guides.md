@@ -29,6 +29,16 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `assignment.read` | FULL | sesion_compartida |
 | `assignment.reject` | FULL | sesion_compartida |
 | `assignment.transfer` | FULL | sesion_compartida |
+| `run.activate` | FULL | run_lease |
+| `run.close` | FULL | run_lease |
+| `run.create` | FULL | run_lease |
+| `run.heartbeat` | FULL | run_lease |
+| `run.list` | FULL | run_lease |
+| `run.pause` | FULL | run_lease |
+| `run.read` | FULL | run_lease |
+| `run.recover` | FULL | run_lease |
+| `run.release` | FULL | run_lease |
+| `run.resume` | FULL | run_lease |
 | `blueprint.ac` | LITE | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
 | `blueprint.block_for_architect` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
 | `blueprint.cancel` | FULL | reanudar_blueprint, recuperar_blueprint, blueprint_lifecycle |
