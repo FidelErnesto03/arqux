@@ -135,7 +135,10 @@ def _coordination_refs(project_root: Path | str, session_ids: list[str]) -> list
 
 def _plan(project_root: Path | str, *, older_than_days: int, session_refs: list[str]) -> tuple[dict[str, Any] | None, CortexOUT | None]:
     root = project_root
-    sessions = list_sessions(root)
+    dedup: dict[str, dict[str, Any]] = {}
+    for s in list_sessions(root):
+        dedup.setdefault(s["session_id"], s)
+    sessions = list(dedup.values())
     by_id = {s["session_id"]: s for s in sessions}
     now = time.time()
     selected: list[dict[str, Any]] = []
