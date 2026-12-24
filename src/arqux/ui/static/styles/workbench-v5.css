@@ -878,3 +878,16 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .tour-model-scroll{height:290px}
 .tour-model .mind-fallback>summary{padding:6px 12px}
 @media (prefers-reduced-motion: reduce){.tour-spot{transition:none}}
+
+/* ==== StateMap (§spec.7 · BLP-006 E-1): anillo de progreso + hechos ==== */
+.state-map{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:10px 0 4px}
+.state-map svg{width:104px;height:104px;flex:none}
+.sm-bg{fill:none;stroke:var(--line);stroke-width:10}
+.sm-ring{fill:none;stroke:var(--teal);stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset .3s ease}
+.sm-num{font-size:22px;font-weight:800;fill:var(--ink)}
+.sm-lbl{font-size:9px;fill:var(--muted)}
+.sm-facts{display:flex;flex-direction:column;gap:6px;font-size:13px;min-width:0}
+.sm-fact{display:flex;align-items:center;gap:6px}
+.sm-fact.bad{color:var(--red)}
+.sm-fact.ok{color:var(--green)}
+@media (prefers-reduced-motion: reduce){.sm-ring{transition:none}}
