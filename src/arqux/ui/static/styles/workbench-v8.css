@@ -37,7 +37,7 @@
 .wb-alert button{flex-shrink:0}
 .app .wb-grid{display:grid;gap:var(--space);margin:0 0 var(--space);align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
 .app .wb-grid.wb-sections{grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr))}
-.wb-sections>.wb-unit,.wb-unit .panel{min-width:0;margin-block:0;overflow-wrap:anywhere}
+.wb-sections>.wb-unit,.wb-unit .panel{min-width:0;margin-block:0;overflow-wrap:break-word}
 .wb-sections>.panel{padding:var(--pad);overflow:auto}
 .wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.span-full,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child,.wb-sections>[data-widget=knowledge-explorer],.wb-sections>.knowledge-capabilities{grid-column:1/-1}
 .app .wb-metrics{align-items:stretch}
@@ -177,20 +177,53 @@ body.focus .top .mobilemenu{display:none}
 .app [data-widget="provenance"] .facts .fact>b{font-size:14px;font-weight:600;text-align:left;color:var(--ink)}
 @media(max-width:495px){.app .facts .fact{flex-direction:column;align-items:flex-start;gap:2px}.app .facts .fact>span{max-width:100%}.app .facts .fact>b{text-align:left}}
 
-/* ==== BLP-008 · auditoría de desbordamientos (texto largo, tarjetas, grids) ==== */
+/* ==== Overflow seguro + estética (BLP-007/008) ==== */
 .app .inner,.app #content,.home,.wb-split>*,.wb-plots,.wb-detail,.wb-activity{min-width:0;max-width:100%}
-.wb-record{white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%}
-.wb-record small,.wb-record b{white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%;display:block}
-.wb-detail .btn-secondary,.wb-detail .btn-ghost,.wb-detail strong,.wb-detail p,.wb-detail .between{white-space:normal;overflow-wrap:anywhere;min-width:0}
+/* No propagar overflow-wrap:anywhere a todo el panel: rompe palabras normales.
+   Solo contenedores con texto largo real. */
+.wb-record,.wb-detail,.coord-confirm,.attention,.signal,.gatchip,.metric,.bp-item-main{overflow-wrap:break-word;word-break:normal}
+.wb-record,.wb-detail,.coord-confirm{overflow-wrap:anywhere}
+.attention,.signal,.gatchip,.metric,.projectbar,.wb-unit{white-space:normal}
+.wb-record small,.wb-record b{white-space:normal;min-width:0;max-width:100%;display:block}
+.wb-detail .btn-secondary,.wb-detail .btn-ghost,.wb-detail strong,.wb-detail p,.wb-detail .between{white-space:normal;min-width:0}
 .projectbar{min-width:0;max-width:100%}
 .projectbar span:first-child{min-width:0;overflow-wrap:anywhere;word-break:break-word}
-.attention,.signal,.gatchip,.metric,.bp-item,.donut-card,.panel,.card{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.bp-item-main b,.bp-item-main span{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.bp-item-main b,.bp-item-main span{white-space:normal;min-width:0}
 .mind-wrap,.state-map,.coord-confirm{max-width:100%}
-.coord-confirm{white-space:normal;overflow-wrap:anywhere}
-.sidebar,.navbtn,.navlabel,.navitem{min-width:0;overflow-wrap:anywhere}
-/* Métricas y chips como botones no heredan nowrap: el texto largo envuelve */
-.metric,.gatchip,.signal,.attention,.rowpick,.projectbar,.wb-unit,.wb-record{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
-.metric .num,.metric .label,.metric .note,.metric .arrow{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0}
+.sidebar,.navbtn,.navlabel,.navitem{min-width:0;overflow-wrap:break-word}
+.metric .num,.metric .label,.metric .note,.metric .arrow{white-space:normal;max-width:100%;min-width:0}
 .metric{height:auto}
 .metric.btn-secondary{align-items:flex-start;text-align:left}
+
+/* Selección de Actividad: filas de lista limpias en vez de tarjetas-botón gigantes */
+.wb-detail{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;color:var(--ink);box-shadow:0 1px 2px #102b2608}
+.wb-detail .eyebrow{color:var(--muted);letter-spacing:.12em}
+.wb-detail h3{font-size:1.05rem;margin:2px 0 0;letter-spacing:-.01em;color:var(--ink)}
+.wb-detail strong{font-size:13px;font-weight:650;margin:10px 0 2px;color:var(--ink)}
+.wb-record{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:100%;min-height:0;padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-align:left;font-weight:500;box-shadow:none;font-size:13px}
+.wb-record small{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:650;line-height:1.2}
+.wb-record b{font-size:13px;line-height:1.38;font-weight:600;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wb-record:hover{background:var(--soft);border-radius:8px;padding-inline:8px;margin-inline:-8px;color:var(--ink)}
+.wb-detail .row{gap:8px;align-items:center}
+.wb-detail .row .btn-secondary,.wb-detail .row .btn-ghost{min-height:36px;padding:7px 12px;font-size:12.5px}
+.donut-card .facts{width:100%;align-self:stretch;text-align:left}
+.donut-card .facts .fact{width:100%}
+.donut-card .facts .fact>span{max-width:72%;white-space:normal;overflow-wrap:break-word}
+.donut .legend span{white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
+/* Profundidad sutil coherente con el prototipo homologado */
+.panel,.wb-detail,.wb-metrics>.metric,.wb-alert{box-shadow:0 1px 2px #102b2608}
+/* compare @320px: hijos de .between y paneles empaquetados no empujan el grid */
+.between>*{min-width:0}
+.panel{min-width:0}
+.packing-grid>.panel,.packing-grid>section{min-width:0;max-width:100%;overflow-wrap:break-word}
+.panel .compareline{min-width:0}
+.panel .between .pill,.panel .between .btn-secondary,.panel .between .btn-ghost{flex:0 0 auto}
+.panel .between>span,.panel .between>div{min-width:0;overflow-wrap:anywhere}
+.between{flex-wrap:wrap}
+/* Relaciones: el árbol nunca ensancha la vista; el nombre de nodo encoge */
+.relnode,.relgroup,.relrow{min-width:0;max-width:100%}
+.relnode{overflow:hidden}
+.relgroup{margin-left:14px;padding-left:8px;min-width:0}
+.relrow>*{min-width:0}
+.relrow .relname,.relrow span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:495px){.relgroup{margin-left:8px;padding-left:6px}}

@@ -439,7 +439,7 @@ function projectActivity(c){
   const available=p.id===BASE||!!SCOPED[p.id]
   const records=available&&kind!=='issues'?selectScoped(E.values(),kind,p.id).filter(e=>filter==='all'||e.raw.status===filter):[]
   const action=kind==='issues'?'<button class="btn-ghost" data-issuego="'+esc(p.id)+'">'+tr('Ver incidencias','View issues')+'</button>':jumpInventory(kind,p.id,filter,tr('Abrir inventario','Open inventory'))
-  const entry=records.slice(0,3).map(e=>'<button class="wb-record btn-secondary" data-go="'+esc(e.id)+'"><small>'+esc(e.scope.cycle===e.name?'':e.scope.cycle||'')+' '+esc(e.name)+'</small><b>'+esc(e.sub||e.raw.title||e.raw.status)+'</b></button>').join('')
+  const entry=records.slice(0,3).map(e=>'<button class="wb-record btn-secondary" title="'+esc(e.sub||e.raw.title||e.raw.status||'')+'" data-go="'+esc(e.id)+'"><small>'+esc(e.scope.cycle===e.name?'':e.scope.cycle||'')+' '+esc(e.name)+'</small><b>'+esc(e.sub||e.raw.title||e.raw.status)+'</b></button>').join('')
   const request=p.present===false?notice(tr('Proyecto ausente','Missing project')):!available&&kind!=='issues'&&token?'<button class="btn-secondary" data-drill="'+esc(p.id)+'">'+tr('Cargar detalle','Load details')+'</button>':''
   return `<section data-widget="activity" class="panel wb-activity"><div class="between"><h2>${tr('Actividad por proyecto','Project activity')}</h2>
   <div class="row"><select id="wb-field" aria-label="${tr('Indicador','Metric')}">${Object.entries(info).map(([k,[v]])=>'<option value="'+k+'" '+(k===field?'selected':'')+'>'+esc(v)+'</option>').join('')}</select>
