@@ -30,3 +30,8 @@ body.dark{--action:#8ce8d8;--marked:#183c39;--strong:#ffd18c;--focus:#99dcff;--e
 body[data-density=compact]{--pad:11px;--space:9px}
 /* Packing-grid canonical (§spec.3): auto-fit por contenido. */
 :root{--gap:14px;--card-min:300px}
+
+/* UI 0.9.0 · ArqUX. Semantic feedback is independent of brand accents. */
+:root{--sans:'ArqUX Inter',Inter,system-ui,sans-serif;--radius:12px;--flow:#e28a09}
+body:not(.dark){--bg:#f2f6fb;--paper:#fcfdff;--paper-200:#f1f5fa;--panel:#fff;--side:#fff;--soft:#e6eff8;--line:#d9e3ed;--ink:#0b1d31;--muted:#41596f;--amber:#9a4900;--orange:#aa5000;--action:#254966;--teal:#386484;--focus:#1475ba;--edge:#71869b;--marked:#e6eff8;--strong:#8a4100;--cta:#0b1d31;--on:#fff;--green:#14644e}
+body.dark{--bg:#0b1625;--paper:#0b1625;--panel:#122237;--side:#0e1b2b;--paper-200:#162a40;--ink:#f4f7fa;--muted:#b7cadc;--line:#334c64;--soft:#1b354e;--marked:#1b354e;--action:#b8dcff;--teal:#a5ccec;--cta:#edf3fa;--on:#0b1d31;--edge:#91aac2;--flow:#ffc583;--focus:#9ed2ff}

@@ -150,19 +150,28 @@ export function buildMindGraph(edges,{idOf=(k,id)=>id,get=()=>({}),kindOf=(k)=>k
 export function hydrateMindmaps(root=document){
   const hosts=(root||document).querySelectorAll?.('[data-mind] .mind-scroll')||[];
   for(const host of hosts){
-    if(host._mindPZ)continue;
+
     const svg=host.querySelector('.mind-canvas');if(!svg)continue;
+    if(host._mindPZ?.svg===svg){host._mindPZ.restore();continue}
+    host._mindPZ?.dispose()
+    const controller=new AbortController()
+    const listen=(type,fn,opt={})=>host.addEventListener(type,fn,{...opt,signal:controller.signal})
+    const rootNode=svg.querySelector('.mnode.root')
+    if(rootNode&&!host.scrollTop&&host.clientHeight){
+      const box=rootNode.getBoundingClientRect(),frame=host.getBoundingClientRect()
+      host.scrollTop=Math.max(0,box.top-frame.top+(box.height-host.clientHeight)/2)
+    }
     let scale=1,x=0,y=0,pnd=false,dragging=false,sx=0,sy=0,ox=0,oy=0;
     const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
     const apply=()=>{svg.style.transformOrigin='0 0';svg.style.transform=`translate(${x}px,${y}px) scale(${scale})`;};
-    const fit=()=>{const cw=+svg.getAttribute('width')||svg.scrollWidth||1,ch=+svg.getAttribute('height')||svg.scrollHeight||1;scale=clamp(Math.min(host.clientWidth/cw,host.clientHeight/ch,1),0.2,8);x=0;y=0;apply();};
-    host.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const r=host.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,o=scale;scale=clamp(scale*(e.deltaY<0?1.12:0.89),0.2,8);const k=scale/o;x=mx-k*(mx-x);y=my-k*(my-y);apply();},{passive:false});
+    const fit=()=>{const cw=+svg.getAttribute('width')||svg.scrollWidth||1,ch=+svg.getAttribute('height')||svg.scrollHeight||1;scale=clamp(Math.min(host.clientWidth/cw,host.clientHeight/ch,1),0.2,8);host.scrollTop=0;host.scrollLeft=0;x=0;y=0;apply();};
+    listen('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const r=host.getBoundingClientRect(),mx=e.clientX-r.left+host.scrollLeft,my=e.clientY-r.top+host.scrollTop,o=scale;scale=clamp(scale*(e.deltaY<0?1.12:0.89),0.2,8);const k=scale/o;x=mx-k*(mx-x);y=my-k*(my-y);apply();},{passive:false});
     /* Pan sólo tras umbral: setPointerCapture en pointerdown retargeteaba el
      * click al host y rompía data-go/data-mind-toggle (nodo "sin acción"). */
-    host.addEventListener('pointerdown',e=>{if(e.button!==0)return;pnd=true;sx=e.clientX;sy=e.clientY;ox=x;oy=y;});
-    host.addEventListener('pointermove',e=>{if(!pnd)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(!dragging&&Math.hypot(dx,dy)>4){dragging=true;host.setPointerCapture?.(e.pointerId);host.classList.add('dragging');}if(dragging){x=ox+dx;y=oy+dy;apply();}});
+    listen('pointerdown',e=>{if(e.button!==0)return;pnd=true;sx=e.clientX;sy=e.clientY;ox=x;oy=y;});
+    listen('pointermove',e=>{if(!pnd)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(!dragging&&Math.hypot(dx,dy)>4){dragging=true;host.setPointerCapture?.(e.pointerId);host.classList.add('dragging');}if(dragging){x=ox+dx;y=oy+dy;apply();}});
     const end=()=>{pnd=false;dragging=false;host.classList.remove('dragging');};
-    host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);host.addEventListener('pointerleave',end);
-    host._mindPZ={fit,zoomIn(){scale=clamp(scale*1.2,0.2,8);apply();},zoomOut(){scale=clamp(scale/1.2,0.2,8);apply();}};
+    listen('pointerup',end);listen('pointercancel',end);listen('pointerleave',end);
+    host._mindPZ={svg,restore:apply,dispose:()=>controller.abort(),fit,zoomIn(){scale=clamp(scale*1.2,0.2,8);apply();},zoomOut(){scale=clamp(scale/1.2,0.2,8);apply();}};
   }
 }

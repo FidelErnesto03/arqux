@@ -39,7 +39,7 @@ function packGrid(grid){
   }
   grid.classList.add('wb-packing')
   const colW=Math.floor((W-(cols-1)*gap)/cols)
-  const full=k=>kids.length===1||k.matches(packFullSel)||k.dataset.widget==='knowledge-explorer'
+  const full=k=>kids.length===1||k.matches(packFullSel)||k.dataset.widget==='knowledge-explorer'||(k.dataset.widget==='map'&&!!k.querySelector?.('.mind-wrap'))
   for(const k of kids){
     k.style.setProperty('--mw',(full(k)?W:colW)+'px')
     k.style.setProperty('--mx','0px');k.style.setProperty('--my','0px')

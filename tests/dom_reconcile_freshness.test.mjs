@@ -111,3 +111,21 @@ test('freshnessMeta: estado nunca solo por color — dot + etiqueta textual (WCA
 test('freshnessDetail filtra nulos y ensambla líneas',()=>{
   assert.deepEqual(freshnessDetail(['a',null,'b',false,'c']),['a','b','c'])
 })
+
+test('repeated locale changes keep one action icon after text replacement',()=>{
+  const button=el('button')
+  button.append(new FText('Review'))
+  button.append(el('span',{class:'ico'}))
+  for(const label of ['Revisar','Review','Revisar']){
+    reconcileChildren(button,[new FText(label),el('span',{class:'ico'})])
+    assert.equal(button.childNodes.length,2)
+    assert.equal(button.childNodes[0].textContent,label)
+    assert.deepEqual(sigs(button),['SPAN.ico'])
+  }
+})
+test('keyed node with a different tag is replaced only once',()=>{
+  const root=el('section')
+  root.append(el('div',{id:'indicator'}))
+  reconcileChildren(root,[el('button',{id:'indicator'})])
+  assert.deepEqual(sigs(root),['BUTTON.indicator'])
+})

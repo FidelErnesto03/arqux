@@ -1,4 +1,4 @@
-"""Static contract for the bundled Workspace UI v0.8.
+"""Static contract for the bundled Workspace UI v0.9.
 
 The UI is plain ES modules served from ``arqux/ui/static``; these checks keep
 the version and the data-truth labels aligned with the framework contract.
@@ -13,29 +13,28 @@ ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "src" / "arqux" / "ui"
 
 
-def test_bundled_ui_is_v07() -> None:
+def test_bundled_ui_is_v09() -> None:
     metadata = json.loads((UI / "static" / "UI-VERSION.json").read_text(encoding="utf-8"))
     assert metadata["framework_version"] == "1.1.0"
-    assert metadata["ui_version"] == "0.8.0"
+    assert metadata["ui_version"] == "0.9.0"
+    assert metadata["ui_build"] == "V9"
     assert (UI / "static" / "index.html").is_file()
     shell = (UI / "static" / "index.html").read_text(encoding="utf-8")
     assert "connect-src 'self'" in shell
     assert "font-src 'self' data:" in shell
     assert "ArqUX · Workspace" in shell
-    css = (UI / "static" / "styles" / "workbench-v5.css").read_text(encoding="utf-8")
-    for token in (
-        "--ink:#0A1420",
-        "--paper:#FAF9F5",
-        "--amber:#D77A00",
-        "--teal:#2E9C8B",
-        "--max:none",
-        "--radius:18px",
-        "--header-height:72px",
-        "--gutter:12px",
-        "--section-y:32px",
-    ):
-        assert token in css
-    assert "@font-face{font-family:\"IBM Plex Sans\"" in css
+    styles = UI / "static" / "styles"
+    tokens = (styles / "tokens.css").read_text(encoding="utf-8")
+    for value in ("--ink:#0b1d31", "--paper:#fcfdff", "--flow:#e28a09",
+                  "--teal:#386484", "--radius:12px", "--focus:#1475ba", "--bg:#0b1625"):
+        assert value in tokens
+    assert shell.index("workbench-v8.css") < shell.index("workbench-v9.css")
+    assert shell == (UI / "static" / "workbench.html").read_text(encoding="utf-8")
+    css = (styles / "workbench-v9.css").read_text(encoding="utf-8")
+    for weight in (400, 700):
+        font = f"inter-{weight}.woff"
+        assert font in css
+        assert (styles / "fonts" / font).read_bytes().startswith(b"wOFF")
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
     assert "function renderSoft()" in app
     assert 'arqux:{get label(){return uiText("ArqUX — identidad del producto")},pal:ARQUX_PAL}' in app
@@ -120,13 +119,14 @@ console.log('ok');
 
 
 def test_ui_human_ergonomics_are_pinned() -> None:
-    css = (UI / "static" / "styles" / "workbench-v5.css").read_text(encoding="utf-8")
+    css = (UI / "static" / "styles" / "workbench-v9.css").read_text(encoding="utf-8")
     app = (UI / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
 
-    assert ".iconbtn{width:44px;height:44px" in css
-    assert ".button{" in css and "min-height:44px" in css
-    assert ".head h1:focus-visible{outline:3px solid var(--focus)" in css
-    assert ".home h1:focus-visible,.home h2:focus-visible,.home h3:focus-visible{outline:3px solid var(--focus)" in css
+    assert ".app .top .btn-icon,.app .btn-primary,.app .btn-secondary" in css
+    assert "min-width:44px;min-height:44px" in css
+    assert "h1,h2,h3,summary,button,a,select,input,textarea):focus-visible{outline:3px solid var(--focus)" in css
+    assert "prefers-reduced-motion:no-preference" in css
+    assert "if(!token){revokeRead();return}" in app
 
     for below in ('font-size:9px', 'font-size:9.5px', 'font-size:10px', 'font-size:10.5px', 'font-size:11px', 'font-size:11.5px'):
         assert below not in css
@@ -137,7 +137,7 @@ def test_ui_human_ergonomics_are_pinned() -> None:
     assert 'refreshLive(true)' in app
     assert 'if(!silent){' in app
     assert 'function renderSoft()' in app
-    assert 'function patchNodes(' in app
+    assert 'diffPanels(' in app
     assert 'renderSoft()' in app
 
 

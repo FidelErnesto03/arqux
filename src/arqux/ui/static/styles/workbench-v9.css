@@ -1,0 +1,104 @@
+@font-face{font-family:'ArqUX Inter';src:url('./fonts/inter-400.woff') format('woff');font-weight:400 549;font-display:swap}
+@font-face{font-family:'ArqUX Inter';src:url('./fonts/inter-700.woff') format('woff');font-weight:550 900;font-display:swap}
+body{font-family:'ArqUX Inter',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body:has(.onboarding){--ob-bg:var(--bg);--ob-card:var(--panel);--ob-border:var(--line);--ob-text:var(--ink);--ob-muted:var(--muted);--ob-accent:var(--cta)}
+.onboarding,.onboarding button{font-family:var(--sans)}
+body:has(#inner):not(:has(#jump9)):not(.dark){--bg:#f2f6fb;--ink:#0b1d31;--muted:#41596f;--line:#d9e3ed;--soft:#e6eff8;--rail:#fff}
+.app .sidebar{background:var(--side);scroll-padding-block:12px}
+.app .brand{font-size:1.55rem;letter-spacing:-.055em;line-height:1.18}
+.app .brand small{font-size:.66rem;letter-spacing:.15em;margin-top:4px}
+.app .sidebar .navbtn{font-size:.89rem;line-height:1.4;min-height:39px;font-weight:450;padding:8px 10px;border-radius:8px;overflow-wrap:anywhere}
+.app .sidebar .navbtn.active{background:var(--marked);color:var(--ink);box-shadow:inset 3px 0 var(--flow);font-weight:700}
+.app .navlabel,.app .head .eyebrow{color:var(--amber);font-size:.73rem;letter-spacing:.065em;font-weight:700;text-transform:uppercase}
+.app .head .eyebrow:before{content:'';display:inline-block;width:23px;height:2px;vertical-align:middle;background:var(--flow);margin-right:10px}
+.app .sidefoot{font-size:.76rem;overflow-wrap:anywhere;line-height:1.55}
+.app .sidebar .search{font-size:.82rem;line-height:1.35;min-height:42px;margin-bottom:10px}
+.app .top,.app #tabs{background:var(--panel);border-bottom:1px solid var(--line)}
+.app .top{min-width:0;flex-wrap:wrap;row-gap:6px;padding-block:8px}
+.app .top .crumb{min-width:0;flex:1 1 130px}
+.app .top .grow{display:none}
+.app .top :is(.btn-secondary,select,#sourceBadge){font-size:.82rem;border-radius:9px;line-height:1.35}
+.app #customize,.wg-footer .primary,#top9,.app .btn-primary{background:var(--cta);color:var(--on);border-color:var(--cta);font-weight:700}
+.app #customize:hover,.wg-footer .primary:hover,#top9:hover,.app .btn-primary:hover{background:var(--action);color:var(--on)}
+#jump9{width:9.4rem;text-overflow:ellipsis;cursor:pointer;font-weight:600}
+#density[aria-pressed=true],#motion[aria-pressed=true]{background:var(--marked);color:var(--action);border-color:var(--action)}
+#density[aria-pressed=true]:before{content:'✓ '}
+.app .surface{position:relative;min-width:0}
+#top9{position:absolute;right:18px;bottom:16px;z-index:3;width:44px;height:44px;border-radius:50%;box-shadow:var(--shadow);font-size:1.2rem}
+.app #content{scroll-padding:12px 0 60px}
+.app .inner{padding-bottom:80px}
+.app #inner :is(h1,h2,h3){overflow-wrap:anywhere;text-wrap:pretty;line-height:1.24}
+.app .inner .head h1{font-size:clamp(1.42rem,2vw,1.88rem);letter-spacing:-.045em;margin-block:5px}
+.app .panel h2,.app .wb-detail h3{letter-spacing:-.025em;font-size:1.06rem;line-height:1.3}
+.app :is(.panel,.wb-detail,.wb-alert,.metric,.donut-card){border-radius:12px;box-shadow:0 2px 5px #0b1d3106}
+.app .metric .num{font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.app .metric .label,.app .wb-record small{font-size:.78rem;letter-spacing:.02em;line-height:1.4}
+.app #tabs .tab[aria-selected=true],.app .viewbar [aria-selected=true]{box-shadow:inset 0 -3px var(--flow);font-weight:700}
+.app #tabs .close{min-width:32px;min-height:32px}
+.app .wb-record:hover{padding-inline:0;margin-inline:0}
+.app .wb-record b:focus,.app .wb-record:focus-visible b{-webkit-line-clamp:unset}
+.app .wb-record:focus-within{background:var(--soft)}
+body .app .wb-alert{border-left-width:4px}
+.app .panel:focus-within{border-color:var(--edge)}
+.app .top button,.app select,.app input,.dialog button{touch-action:manipulation}
+body.dark :is(.gatecond,.gatchip).ok b{color:var(--green)}
+body.dark :is(.gatecond,.gatchip).pend b{color:var(--red)}
+body[data-density=compact] .sidebar .navbtn{min-height:32px;padding-block:5px}
+@media(max-width:1050px){
+ .app .sidebar.open{border-bottom:1px solid var(--edge)}
+ .app .sidebar .navbtn{min-height:44px}
+ .app .sidebar .brand{padding-bottom:9px}
+}
+@media(max-width:800px){
+ .app .top{justify-content:flex-start}
+ .app .top .freshwrap{margin-left:auto;max-width:100%}
+ .app .top #jump9{flex:1 1 115px;min-width:0;width:115px}
+ .app .top #customize{flex:1 1 auto;max-width:none}
+ .app .top #tools{flex:1 1 auto}
+ .app .top .btn-icon{min-width:38px;min-height:40px}
+ .app #tabs .close{min-width:36px}
+ .app #inner input:not([type=checkbox]),.app #inner select,#toolbox select{font-size:1rem}
+ .app .surface #top9{right:10px;bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media(max-width:500px){
+ .app .top{padding:5px 8px}
+ .app .top #jump9{flex:1 1 31%;max-width:38%}
+ .app .top #tools,.app .top #customize{padding-inline:7px}
+ .app .top .freshwrap{max-width:calc(100% - 172px)}
+ .app .top #sourceBadge{max-width:100%;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:no-preference){
+ body[data-motion=system] :is(.navbtn,.btn-secondary,.tab,.metric,.wb-record,.projectbar){transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease}
+ body[data-motion=system] #toolbox.expanded,body[data-motion=system] #top9:not([hidden]){animation:aq-enter .16s ease-out}
+ @keyframes aq-enter{from{opacity:.55;transform:translateY(-3px)}to{opacity:1;transform:none}}
+}
+@media(forced-colors:active){.app .navbtn.active,.app [aria-selected=true],.app [aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}}
+html:has(.app #jump9),body:has(.app #jump9){height:100%;overflow:hidden}
+.app .wb-alert button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.app .wb-alert button .ico{display:inline-flex;color:inherit}
+.app .viewbar [aria-selected=true]{color:var(--action);border-color:transparent}
+.app .top .btn-icon:disabled{opacity:.48}
+.app .sidebar .navlabel{font-size:.69rem;letter-spacing:.045em}
+.app .top .btn-icon{font-weight:700}
+@media(max-width:800px){.app .wb-alert button .ico{display:none}}
+#jump9{width:8.2rem}
+.app .freshpop{max-height:60dvh;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:800px){
+ .app .freshpop{position:fixed;top:57px;right:10px;min-width:0;width:min(340px,calc(100vw - 20px))}
+ .app .wb-metrics>.metric{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+ .app .home .wb-metrics>.metric:last-child:nth-child(odd){grid-column:1/-1}
+}
+.app .wb-grid>[data-widget=map]:has(.mind-wrap){grid-column:1/-1}
+.mind-wrap .mind-tools{flex-wrap:wrap;gap:8px}
+.mind-wrap .mind-tools .seg{flex-wrap:wrap;max-width:100%}
+.mind-wrap .mind-tools .seg button{min-height:34px}
+.mind-wrap .mind-hint{white-space:normal;flex:1 1 215px;font-size:.78rem}
+.mind-wrap .mind-tools .btn-ghost{white-space:nowrap}
+.mind-wrap .mnode.root .sub{fill:var(--bg)}
+.mind-wrap .mind-scroll{height:clamp(290px,48dvh,640px);overscroll-behavior:contain}
+@media(max-width:600px){.mind-wrap .mind-hint{order:5;flex-basis:100%}.mind-wrap .mind-tools{padding:8px;gap:4px}}
+.app :is(h1,h2,h3,summary,button,a,select,input,textarea):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+@media(pointer:coarse){
+ .app .top .btn-icon,.app .btn-primary,.app .btn-secondary,.dialog button,.app #tabs .close{min-width:44px;min-height:44px}
+ body[data-density=compact] .sidebar .navbtn{min-height:44px}
+}

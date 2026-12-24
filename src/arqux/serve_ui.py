@@ -1,4 +1,4 @@
-"""Local Workbench UI 0.8.0. Reads plus dedicated authenticated state, vault and contract routes.
+"""Local Workbench UI 0.9.0. Reads plus dedicated authenticated state, vault and contract routes.
 
 Spec v0.31 §12.1-12.2 + ADR-002: a single process exposes the workbench UI
 and a *read-only* dispatcher equivalent to the MCP stdio path. The allowlist below admits only read handlers, and every
@@ -2290,7 +2290,7 @@ class _LocalThreadingHTTPServer(ThreadingHTTPServer):
 
 def _make_handler(state: _PortalState, ctx: PermissionContext):
     class PortalHandler(BaseHTTPRequestHandler):
-        server_version = f"{PRODUCT_NAME_TITLE}UI/0.8.0"
+        server_version = f"{PRODUCT_NAME_TITLE}UI/0.9.0"
         protocol_version = "HTTP/1.1"
 
         # Silence default logging -> stderr only (stdout stays clean).

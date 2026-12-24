@@ -61,12 +61,12 @@ export function reconcileChildren(oldRoot,newNodes){
     const sig=nodeSig(nn);
     if(sig.startsWith('key:')){
       const node=keyed.get(sig.slice(4));
-      if(node&&!consumed.has(node)){patchNode(node,nn);consumed.add(node);place(node)}
+      if(node&&!consumed.has(node)){const live=patchNode(node,nn)||node;consumed.add(node);place(live)}
       else place(nn.cloneNode(true));
     }else{
       skipStale();
       const node=unkeyed[ui];
-      if(node){patchNode(node,nn);consumed.add(node);ui++;place(node)}
+      if(node){const live=patchNode(node,nn)||node;consumed.add(node);ui++;place(live)}
       else place(nn.cloneNode(true));
     }
   }
@@ -76,7 +76,7 @@ export function reconcileChildren(oldRoot,newNodes){
 
 export function patchNode(oldNode,newNode){
   if(!oldNode||!newNode)return;
-  if(oldNode.nodeType!==newNode.nodeType||oldNode.nodeName!==newNode.nodeName){oldNode.replaceWith(newNode.cloneNode(true));return;}
+  if(oldNode.nodeType!==newNode.nodeType||oldNode.nodeName!==newNode.nodeName){const replacement=newNode.cloneNode(true);oldNode.replaceWith(replacement);return replacement;}
   if(oldNode.nodeType===3){if(oldNode.textContent!==newNode.textContent)oldNode.textContent=newNode.textContent;return;}
   if(oldNode.nodeType!==1)return;
   const oldAttrs=new Map([...oldNode.attributes].map(a=>[a.name,a.value])),newAttrs=new Map([...newNode.attributes].map(a=>[a.name,a.value]));
