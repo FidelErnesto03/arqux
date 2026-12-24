@@ -64,10 +64,15 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),preset='all',ext
     const hidden=(n.kids||[]).length-(n._vis||[]).length;
     const c=KIND_COL[n.kind]||'var(--line)';
     const sub=n.sub||`${esc(n.klabel||n.kind)}${n.slabel?' · '+esc(n.slabel):''}${hidden>0?' · +'+hidden:''}`;
-    g+=`<g class="mnode${n.root?' root':''}${n.current?' current':''}" data-n="${esc(n.id)}"${n.go?` data-go="${esc(n.go)}" role="link"`:''}${n.load?` data-drill="${esc(n.load)}" data-then="${esc(n.go||n.id)}"`:''} tabindex="0" aria-label="${esc(n.name)} — ${esc(n.klabel||n.kind)}${n.slabel?', '+esc(n.slabel):''}"${hasKids?` aria-expanded="${open}"`:''} transform="translate(${n._x},${n._y-NH/2})">`
+    /* UX real: la tarjeta expande/colapsa (data-mind-toggle si tiene hijos);
+     * navegar es acción dedicada en .mopen — el clic no expulsa del mapa. */
+    const cardAct=hasKids?` data-mind-toggle="${esc(n.id)}" data-mind="${esc(mind)}" role="treeitem"`:' role="treeitem"';
+    g+=`<g class="mnode${n.root?' root':''}${n.current?' current':''}" data-n="${esc(n.id)}"${cardAct} tabindex="0" aria-label="${esc(n.name)} — ${esc(n.klabel||n.kind)}${n.slabel?', '+esc(n.slabel):''}"${hasKids?` aria-expanded="${open}"`:''} transform="translate(${n._x},${n._y-NH/2})">`
       +`<rect width="${NW}" height="${NH}" rx="9"></rect><rect class="mk" width="6" height="${NH}" rx="3" fill="${c}"></rect>`
       +`<text x="14" y="20" font-weight="700">${esc(n.name)}</text><text class="sub" x="14" y="35">${sub}</text>`
-      +(hasKids?`<g class="mbadge" data-mind-toggle="${esc(n.id)}" data-mind="${esc(mind)}" role="button" tabindex="0" aria-label="${open?esc(uiText('Contraer')):esc(uiText('Expandir'))} ${esc(n.name)}" aria-expanded="${open}"><rect x="${NW-30}" y="${NH/2-11}" width="22" height="22" rx="6"></rect><text x="${NW-19}" y="${NH/2+5}" text-anchor="middle">${open?'−':'+'}</text></g>`:'')
+      +(hasKids?`<g class="mbadge" data-mind-toggle="${esc(n.id)}" data-mind="${esc(mind)}" role="button" tabindex="0" aria-label="${open?esc(uiText('Contraer')):esc(uiText('Expandir'))} ${esc(n.name)}" aria-expanded="${open}"><rect x="${NW-27}" y="4" width="18" height="18" rx="5"></rect><text x="${NW-18}" y="17" text-anchor="middle">${open?'−':'+'}</text></g>`:'')
+      +(n.go?`<g class="mopen" data-go="${esc(n.go)}" role="button" tabindex="0" aria-label="${esc(uiText('Abrir'))} ${esc(n.name)}"><circle cx="${NW-16}" cy="${NH-12}" r="8.5"></circle><text x="${NW-16}" y="${NH-8}" text-anchor="middle">↗</text></g>`
+        :n.load?`<g class="mopen load" data-drill="${esc(n.load)}" data-then="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(uiText('Cargar'))} ${esc(n.name)}"><circle cx="${NW-16}" cy="${NH-12}" r="8.5"></circle><text x="${NW-16}" y="${NH-8}" text-anchor="middle">⤓</text></g>`:'')
       +`</g>`;
     for(const k of n._vis||[])nodes(k);
   };
@@ -83,8 +88,8 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),preset='all',ext
 
 /* Canvas completo: toolbar (presets + zoom + texto) + scroll + fallback + leyenda.
  * fallbackHtml: misma data como árbol de texto (D-7). */
-export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallbackHtml='',legend=k=>k}){
-  const preset=state.preset??'2',collapsed=state.collapsed??new Set(),text=!!state.text;
+export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallbackHtml='',legend=k=>k,defaultPreset='2'}){
+  const preset=state.preset??defaultPreset,collapsed=state.collapsed??new Set(),text=!!state.text;
   const kinds=[...new Set(forest.flatMap(function all(n){return [n.kind,...(n.kids||[]).flatMap(all)]}))].sort((a,b)=>KIND_ORDER.indexOf(a)-KIND_ORDER.indexOf(b));
   return `<div class="mind-wrap" data-mind="${esc(mind)}">
   <div class="mind-tools">
@@ -93,7 +98,7 @@ export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallback
     <button class="btn-icon" data-mind-zoom="in" data-mind="${esc(mind)}" aria-label="${esc(uiText('Acercar'))}">+</button>
     <button class="btn-icon" data-mind-zoom="fit" data-mind="${esc(mind)}" aria-label="${esc(uiText('Reencuadrar al contenido'))}" title="${esc(uiText('Reencuadrar'))}">⤢</button>
     <span class="grow"></span>
-    <span class="mind-hint" aria-hidden="true">${esc(uiText('clic = abrir · +/− = colapsar · arrastrar = mover · Ctrl+rueda = zoom'))}</span>
+    <span class="mind-hint" aria-hidden="true">${esc(uiText('clic en tarjeta = expandir · ↗ = abrir · arrastrar = mover · Ctrl+rueda = zoom'))}</span>
     <button class="btn-ghost" data-mind-text="1" data-mind="${esc(mind)}" aria-pressed="${text}">${esc(text?uiText('Ver mapa'):uiText('Ver como texto'))}</button>
   </div>
   <div class="mind-scroll" data-mind-host${text?' hidden':''}>${mindmapSVG(forest,{label,collapsed,preset,extraEdges,mind})}</div>

@@ -819,6 +819,12 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .mnode .sub{font-size:10px;fill:var(--muted)}
 .mnode.root .sub{fill:var(--muted)}
 .mnode:focus-visible>rect,.mnode:focus>rect{outline:none;stroke:var(--green);stroke-width:2}
+.mnode[data-mind-toggle]:hover>rect{stroke:var(--teal);stroke-width:2}
+.mopen circle{fill:var(--panel);stroke:var(--green);stroke-width:1.4}
+.mopen text{font-size:11px;font-weight:700;fill:var(--green)}
+.mopen:hover circle{fill:var(--cool)}
+.mopen.load circle{stroke:var(--amber)}
+.mopen.load text{fill:var(--amber)}
 .mbadge rect{fill:var(--soft);stroke:var(--line)}
 .mbadge text{font-size:14px;font-weight:700;fill:var(--teal)}
 .mbadge:hover rect{fill:var(--cool)}
