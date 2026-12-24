@@ -22,7 +22,7 @@ from arqux.handlers.workspace import init_workspace
 from arqux.permissions import PermissionContext
 from arqux.session_identity import list_sessions
 from arqux.session_shared import timelog_reference
-from arqux.timelog_store import open_block, parse_document
+from arqux.timelog_store import list_timelogs, open_block, parse_document
 
 
 def _setup(tmp_path: Path):
@@ -95,7 +95,12 @@ def test_timelog_activity_attribution_optional_roundtrip(tmp_path: Path) -> None
 
 
 def _timelog_name(proj: Path, ses: str) -> str:
-    return next(p.name for p in (proj / ".arqux" / "timelog").iterdir() if p.name.startswith(ses + "_"))
+    # iterdir() has no ordering guarantee and the session's .cortex.lock
+    # sidecar (empty, persistent by design) also matches the prefix; when the
+    # filesystem yielded the lock first the test parsed an empty file and
+    # failed with KeyError (flaky on CI). list_timelogs only returns
+    # canonical .cortex names, sorted oldest-first.
+    return next(n for n in list_timelogs(proj) if n.startswith(ses + "_"))
 
 
 def test_assignment_lifecycle_and_permissions(tmp_path: Path) -> None:
