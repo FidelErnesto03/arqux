@@ -841,3 +841,40 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .mind-tree ul{list-style:none;border-left:1px solid var(--line);margin:4px 0 4px 4px;padding-left:14px}
 .mind-tree li{padding:2px 0}
 @media (prefers-reduced-motion: reduce){.mind-scroll{scroll-behavior:auto}}
+
+/* ==== Estados didácticos unificados (§spec.6 · BLP-005) ==== */
+/* loading: skeleton que reserva altura (misma caja antes y después; no desplaza) */
+.state-skeleton{display:grid;gap:10px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:var(--r,12px);background:var(--panel)}
+.sk{position:relative;overflow:hidden;background:var(--soft);border-radius:6px;color:transparent;display:block}
+.sk-line{height:14px}
+.sk::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff66,transparent);animation:sk-sweep 1.2s infinite}
+@keyframes sk-sweep{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion: reduce){.sk::after{animation:none;display:none}}
+/* vacío didáctico: icono + qué es + acción sugerida */
+.empty-state{display:grid;justify-items:center;gap:6px;padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r,12px);background:var(--panel)}
+.empty-state .eico{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--teal);display:grid;place-items:center;font-size:20px}
+.empty-state .empty-title{margin:2px 0 0;font-weight:700;color:var(--ink);font-size:15px}
+.empty-state .empty-what{margin:0;max-width:56ch;font-size:13px}
+.empty-state .btn-secondary{margin-top:6px}
+/* error inline en el panel + reintentar (nunca banner global) */
+.state-error{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--red) 35%,var(--line));border-radius:8px;background:var(--bad);color:var(--red);font-size:13px}
+.state-error .state-ico{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--panel);color:var(--red);border:1px solid currentColor}
+.state-error-body{flex:1;min-width:0}
+.state-error .btn-secondary{flex:none;margin-left:auto}
+/* pill icono+texto (el color nunca es el único canal) */
+.pill-ico{font-size:10px;line-height:1;flex:none}
+.status-ico{font-weight:700}
+
+/* ==== Tour guiado overlay (§spec.10 · BLP-005) ==== */
+.tour-layer{position:fixed;inset:0;z-index:400;pointer-events:none}
+.tour-spot{position:absolute;border:3px solid var(--teal);border-radius:12px;box-shadow:0 0 0 9999px rgba(6,15,24,.5);pointer-events:none;transition:all .15s ease}
+.tour-panel{position:absolute;pointer-events:auto;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 16px 44px #0007}
+.tour-panel.wide{width:min(600px,calc(100vw - 24px))}
+.tour-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tour-panel h2{margin:4px 0 8px;font-size:1.15rem}
+.tour-panel p{margin:0 0 10px;font-size:13.5px;line-height:1.5}
+.tour-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.tour-model{margin:8px 0}
+.tour-model-scroll{height:290px}
+.tour-model .mind-fallback>summary{padding:6px 12px}
+@media (prefers-reduced-motion: reduce){.tour-spot{transition:none}}
