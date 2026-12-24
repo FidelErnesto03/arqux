@@ -37,6 +37,11 @@
 .wb-alert button{flex-shrink:0}
 .app .wb-grid{display:grid;gap:var(--space);margin:0 0 var(--space);align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
 .app .wb-grid.wb-sections{grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr))}
+/* Masonry JS (packSections en widgets.mjs): cada widget va a la columna más
+   corta — sin huecos de fila. .wb-packing lo activa; fuera de él es grid normal. */
+.app .wb-grid.wb-sections.wb-packing{display:block;position:relative}
+.app .wb-grid.wb-sections.wb-packing>*{position:absolute;left:var(--mx,0);top:var(--my,0);width:var(--mw,100%);margin:0}
+.app .wb-grid.wb-sections.wb-packing>.wb-wide,.app .wb-grid.wb-sections.wb-packing>.span-full{width:100%}
 .wb-sections>.wb-unit,.wb-unit .panel{min-width:0;margin-block:0;overflow-wrap:break-word}
 .wb-sections>.panel{padding:var(--pad);overflow:auto}
 .wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.span-full,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child,.wb-sections>[data-widget=knowledge-explorer],.wb-sections>.knowledge-capabilities{grid-column:1/-1}
@@ -60,6 +65,7 @@
 .rail.undefined{background:none;border-bottom:1px dashed var(--edge)}
 .rail i{display:block;height:100%;border-radius:3px;background:var(--action)}
 .wb-detail{padding:var(--pad);border-radius:11px;color:var(--ink);overflow-wrap:anywhere;min-width:0}
+@media(min-width:1000px){.wb-split>.wb-detail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
 .wb-detail h3{font-size:1.1rem;margin:0}
 .wb-detail strong{display:block;margin:7px 0}
 .wb-record{display:flex;flex-direction:column;border-top:1px solid var(--edge);padding:8px 0;width:100%;text-align:left}
@@ -227,3 +233,6 @@ body.focus .top .mobilemenu{display:none}
 .relrow>*{min-width:0}
 .relrow .relname,.relrow span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:495px){.relgroup{margin-left:8px;padding-left:6px}}
+/* Los botones .signal/.blkhead son filas de lista: el texto va a la izquierda */
+button.signal,.signal button,button.blkhead{text-align:left;justify-content:flex-start}
+.signal .grow,.blkact{text-align:left}

@@ -16,6 +16,84 @@ const stableHash=text=>{
   for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
   return (h>>>0).toString(36).slice(0,9)||'x'
 }
+
+/* ==== Empaquetado masonry (sin huecos entre widgets) ====
+ * Las secciones se posicionan en la columna más corta en lugar de alinearse
+ * por filas de grid — la fila fija era la causa de los espacios inutilizados
+ * (un widget alto estiraba toda la fila). .wb-packing activa posición absoluta
+ * vía --mx/--my/--mw; sin JS o con 1 columna el grid CSS normal sigue activo.
+ * Los elementos de ancho completo (wide, charts, context…) cruzan columnas.
+ * El orden del DOM (y del usuario) se conserva: solo cambian las coordenadas. */
+const packFullSel='.wb-wide,.span-full,.wb-grid,.wb-flow,.wb-context,.wb-activity,[data-chart],.sessions,.knowledge-capabilities'
+const packedBound=new WeakSet()
+function packGrid(grid){
+  if(!grid.isConnected)return
+  const kids=[...grid.children].filter(k=>!k.hidden&&k.nodeType===1)
+  const W=grid.clientWidth
+  const gap=parseFloat(getComputedStyle(grid).rowGap)||16
+  const cols=Math.max(1,Math.min(4,Math.floor((W+gap)/(480+gap))))
+  if(cols<2||kids.length<2){
+    grid.classList.remove('wb-packing');grid.style.height=''
+    for(const k of grid.children){k.style.removeProperty('--mx');k.style.removeProperty('--my');k.style.removeProperty('--mw')}
+    return
+  }
+  grid.classList.add('wb-packing')
+  const colW=Math.floor((W-(cols-1)*gap)/cols)
+  const full=k=>kids.length===1||k.matches(packFullSel)||k.dataset.widget==='knowledge-explorer'
+  for(const k of kids){
+    k.style.setProperty('--mw',(full(k)?W:colW)+'px')
+    k.style.setProperty('--mx','0px');k.style.setProperty('--my','0px')
+  }
+  const ys=Array(cols).fill(0),counts=Array(cols).fill(0)
+  const pos=[],colItems=Array.from({length:cols},()=>[])
+  const shortest=()=>{let c=0;for(let i=1;i<cols;i++)if(ys[i]<ys[c]-0.5||(Math.abs(ys[i]-ys[c])<=0.5&&counts[i]<counts[c]))c=i;return c}
+  for(const k of kids){
+    const h=k.offsetHeight
+    if(full(k)){
+      const y=Math.max(...ys)
+      pos.push({k,x:0,y,w:W})
+      ys.fill(y+h+gap)
+    }else{
+      const c=shortest()
+      pos.push({k,x:c*(colW+gap),y:ys[c],w:colW,col:c})
+      ys[c]+=h+gap;counts[c]++;colItems[c].push(pos[pos.length-1])
+    }
+  }
+  /* Backfill del último widget de la cola: si queda un hueco por encima de él
+   * en otra columna (espacio muerto hasta su posición actual), sube a rellenarlo
+   * sin solaparse con nada — el DOM no cambia de orden. */
+  {
+    const last=pos[pos.length-1]
+    if(last&&last.w<W){
+      const h=last.k.offsetHeight,src=last.col
+      for(let c=0;c<cols;c++){
+        if(c===src)continue
+        const colEnd=colItems[c].length?colItems[c][colItems[c].length-1].y+colItems[c][colItems[c].length-1].k.offsetHeight+gap:0
+        if(colEnd<last.y-0.5&&colEnd+h<=last.y+0.5){
+          last.x=c*(colW+gap);last.y=colEnd;last.col=c
+          colItems[src].pop();colItems[c].push(last)
+          ys[src]-=h+gap;ys[c]=colEnd+h+gap
+          break
+        }
+      }
+    }
+  }
+  for(const p of pos){p.k.style.setProperty('--mx',p.x+'px');p.k.style.setProperty('--my',p.y+'px')}
+  grid.style.height=Math.max(0,Math.max(...ys)-gap)+'px'
+}
+function schedulePack(grid){
+  if(typeof requestAnimationFrame==='undefined'){packGrid(grid);return}
+  cancelAnimationFrame(grid._packRaf||0)
+  grid._packRaf=requestAnimationFrame(()=>packGrid(grid))
+}
+function bindPacking(grid){
+  if(typeof ResizeObserver==='undefined'||packedBound.has(grid))return
+  packedBound.add(grid)
+  const ro=new ResizeObserver(()=>schedulePack(grid))
+  ro.observe(grid)
+  for(const k of grid.children)ro.observe(k)
+  schedulePack(grid)
+}
 export function layoutName(st,e){
   const type=e?.scope?.kind==='inventory'?'inventory-'+e.scope.collection:
     st.id.startsWith('p:')?'project':st.id.startsWith('blp:')?'blueprint':st.id.split(':')[0]
@@ -84,6 +162,7 @@ export function widgetController({preferences,onSave,refresh,speak,onExit}){
       const recover=txt('button',tr('Recuperar elementos ocultos','Restore hidden items'),'button wb-wide')
       recover.onclick=()=>open(key);grid.append(recover)
     }
+    if(kind==='sections')bindPacking(grid)
   }
   function mount(root,st,e){
     catalog=[];layout=layoutName(st,e);Object.keys(legacyPrefs).forEach(k=>delete legacyPrefs[k])
