@@ -9,7 +9,6 @@ div[data-go],div[data-ses],div[data-issue]{cursor:pointer;border-radius:6px}
 
 [hidden]{display:none!important}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
-.source-warning{margin:0 0 14px}
 
 /* C1-B V5: expandable + dismissible diagnosis blocks (read-only). */
 .blkhead{display:block;width:100%;text-align:left;padding:0}
@@ -24,8 +23,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 /* C1-B V5: live-refresh controls + frozen-source banner. */
 .livectl{display:flex;align-items:center;gap:4px}
 .livectl select{background:var(--soft);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:12px;padding:5px 6px;cursor:pointer}
-.source-warning.frozen{border-left:3px solid var(--amber);background:#fdf6e8}
-body.dark .source-warning.frozen{background:#2a2114}
 
 /* C1-B V5: artifact content viewer (vendored md subset). */
 .md{font-size:13px;line-height:1.55;color:var(--ink)}
@@ -339,10 +336,6 @@ td .sub{font-size:12px}
 .brain-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:var(--bg);padding:8px;border-radius:6px}
 .brain-empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}
 .brain-more{justify-self:start}
-/* Línea de estado del proyecto con refresco unificado (mismo que la barra superior). */
-.scope-line{display:flex;align-items:center;gap:8px;margin:-2px 0 12px;color:var(--muted)}
-.scope-line span{flex:1}
-.scope-refresh{flex:none}
 /* Evolución por ciclo como selector + BLPs del ciclo; selector de subproyecto. */
 .cycletrack button.sel{background:var(--soft);border-color:var(--teal);color:var(--green);font-weight:750;box-shadow:inset 0 0 0 1px var(--teal)}
 .cycle-picker{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:8px 0 2px}.cycle-picker select{max-width:230px}
@@ -791,3 +784,17 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .identity-prf-card span{display:block;font-size:12px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);font-weight:700}
 .identity-prf-card b{display:block;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 @media(max-width:800px){.identity-form{grid-template-columns:1fr}.identity-prf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* BLP-001 — FreshnessIndicator único (§spec.8). Un solo punto en la topbar con
+ * popover de detalle bajo demanda; el popover es overlay (altura reservada 0),
+ * nunca un bloque que empuje el contenido. Estado nunca solo por color (WCAG):
+ * dot + etiqueta textual. */
+.freshwrap{position:relative;display:inline-block;flex:none}
+.fresh-label{vertical-align:middle}
+.freshpop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:270px;max-width:330px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:13px 14px;font-size:12px;text-align:left}
+.freshpop .fresh-detail>p{margin:0 0 7px}
+.freshpop .fresh-detail>p:last-child{margin-bottom:0}
+.dot.err{background:var(--red)}
+.dot.read{background:var(--blue);animation:freshpulse 1.15s ease-in-out infinite}
+.dot.ok{background:var(--green)}
+@keyframes freshpulse{0%,100%{opacity:1}50%{opacity:.32}}
+@media(prefers-reduced-motion:reduce){.dot.read{animation:none}}
