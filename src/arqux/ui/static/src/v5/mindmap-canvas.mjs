@@ -37,30 +37,37 @@ const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>
 const limitOf=p=>p==='all'?Infinity:Math.max(1,+p||2);
 
 /* Tidy-tree: devuelve y del nodo; asigna n._x/n._y/n._vis (hijos visibles).
- * Determinista: mismo (forest, collapsed, preset) ⇒ mismas posiciones. */
-export function tidyLayout(forest,{collapsed=new Set(),preset='all'}={}){
+ * Determinista: mismo (forest, collapsed, expanded, preset) ⇒ mismas posiciones.
+ *
+ * Colapso (corregido): un nodo con hijos está ABIERTO si
+ *   - su id no está en `collapsed` (cierre manual), y
+ *   - su profundidad < límite del preset, O su id está en `expanded` (apertura
+ *     manual más allá del preset).
+ * Sus hijos visibles son entonces sus kids; un nodo colapsado SIGUE visible
+ * (solo se ocultan sus hijos). */
+export function tidyLayout(forest,{collapsed=new Set(),expanded=new Set(),preset='all'}={}){
   const lim=limitOf(preset),cur={y:PADY};let maxX=0;
+  const isOpen=(n,d)=>!!(n.kids||[]).length&&!collapsed.has(n.id)&&(d<lim||expanded.has(n.id));
   const lay=(n,x,d)=>{
-    const vis=d>=lim?[]:(n.kids||[]).filter(k=>!collapsed.has(kid(k)));
+    const vis=isOpen(n,d)?(n.kids||[]):[];
     if(!vis.length){cur.y+=NH/2;n._y=cur.y;cur.y+=NH/2+GY}
     else{const ys=vis.map(k=>lay(k,x+NW+LX,d+1));n._y=(ys[0]+ys[ys.length-1])/2}
-    n._x=x;n._vis=vis;maxX=Math.max(maxX,x+NW);return n._y;
+    n._x=x;n._vis=vis;n._open=isOpen(n,d);maxX=Math.max(maxX,x+NW);return n._y;
   };
   for(const r of forest)lay(r,PADX,0);
   return {w:maxX+PADX,h:Math.max(200,cur.y+PADY-GY)};
 }
-const kid=k=>k.id??k;
 
 /* SVG del bosque: aristas bezier + tarjetas + badges +/− + aristas extra. */
-export function mindmapSVG(forest,{label='',collapsed=new Set(),preset='all',extraEdges=[],mind=''}={}){
-  const {w,h}=tidyLayout(forest,{collapsed,preset});
+export function mindmapSVG(forest,{label='',collapsed=new Set(),expanded=new Set(),preset='all',extraEdges=[],mind=''}={}){
+  const {w,h}=tidyLayout(forest,{collapsed,expanded,preset});
   const byId=new Map();let g='';
   const edges=n=>{for(const k of n._vis||[]){
     g+=`<path class="medge" d="M ${n._x+NW} ${n._y} C ${n._x+NW+40} ${n._y}, ${k._x-40} ${k._y}, ${k._x} ${k._y}"/>`;edges(k);}};
   const nodes=n=>{
     byId.set(n.id,n);
     const hasKids=(n.kids||[]).length>0||((n.total||0)>(n._vis||[]).length);
-    const open=hasKids&&!(n._vis||[]).length?false:!!(n._vis||[]).length;
+    const open=!!n._open;
     const hidden=(n.kids||[]).length-(n._vis||[]).length;
     const c=KIND_COL[n.kind]||'var(--line)';
     const sub=n.sub||`${esc(n.klabel||n.kind)}${n.slabel?' · '+esc(n.slabel):''}${hidden>0?' · +'+hidden:''}`;
@@ -89,7 +96,7 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),preset='all',ext
 /* Canvas completo: toolbar (presets + zoom + texto) + scroll + fallback + leyenda.
  * fallbackHtml: misma data como árbol de texto (D-7). */
 export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallbackHtml='',legend=k=>k,defaultPreset='2'}){
-  const preset=state.preset??defaultPreset,collapsed=state.collapsed??new Set(),text=!!state.text;
+  const preset=state.preset??defaultPreset,collapsed=state.collapsed??new Set(),expanded=state.expanded??new Set(),text=!!state.text;
   const kinds=[...new Set(forest.flatMap(function all(n){return [n.kind,...(n.kids||[]).flatMap(all)]}))].sort((a,b)=>KIND_ORDER.indexOf(a)-KIND_ORDER.indexOf(b));
   return `<div class="mind-wrap" data-mind="${esc(mind)}">
   <div class="mind-tools">
@@ -101,7 +108,7 @@ export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallback
     <span class="mind-hint" aria-hidden="true">${esc(uiText('clic en tarjeta = expandir · ↗ = abrir · arrastrar = mover · Ctrl+rueda = zoom'))}</span>
     <button class="btn-ghost" data-mind-text="1" data-mind="${esc(mind)}" aria-pressed="${text}">${esc(text?uiText('Ver mapa'):uiText('Ver como texto'))}</button>
   </div>
-  <div class="mind-scroll" data-mind-host${text?' hidden':''}>${mindmapSVG(forest,{label,collapsed,preset,extraEdges,mind})}</div>
+  <div class="mind-scroll" data-mind-host${text?' hidden':''}>${mindmapSVG(forest,{label,collapsed,expanded,preset,extraEdges,mind})}</div>
   <details class="mind-fallback"${text?' open':''}><summary>${esc(uiText('Vista de texto accesible — misma data'))}</summary><div class="mind-fallback-tree" role="list">${fallbackHtml}</div></details>
   <div class="mlegend" aria-hidden="true">${kinds.map(k=>`<span><i style="background:${KIND_COL[k]||'var(--muted)'}"></i>${esc(legend(k))}</span>`).join('')}</div>
 </div>`;

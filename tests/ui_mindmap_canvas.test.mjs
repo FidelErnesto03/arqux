@@ -98,5 +98,18 @@ test('CA-02/CA-03 funcional: svg emite tarjetas por kind, badges y preset clamps
   const clamped=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'1',mind:'m'})
   assert.ok(clamped.split('mnode').length<svg.split('mnode').length,'preset N-1 no recorta')
   const col=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'all',collapsed:new Set(['c:1']),mind:'m'})
-  assert.ok(!col.includes('data-n="b:1"'),'colapso no oculta rama')
+  assert.ok(!col.includes('data-n="b:1"'),'colapso debe ocultar los hijos')
+  assert.ok(col.includes('data-n="c:1"'),'CONTRASTE: el nodo colapsado debe SEGUIR visible (bug: desaparecía)')
+})
+
+test('regresión colapso/expansión: nodo visible; preset N-1 no bloquea la apertura manual',()=>{
+  // nodo colapsado en preset all → sigue en el mapa, hijos ocultos
+  const col=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'all',collapsed:new Set(['c:1']),mind:'m'})
+  assert.ok(col.includes('data-n="c:1"'),'colapsar no debe eliminar la tarjeta pulsada')
+  assert.ok(!col.includes('data-n="b:1"'),'hijos ocultos al colapsar')
+  // preset N-1: por defecto c:1 sin hijos; expanded override los muestra
+  const n1=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'1',mind:'m'})
+  assert.ok(n1.includes('data-n="c:1"')&&!n1.includes('data-n="b:1"'),'N-1 debe mostrar c:1 sin hijos')
+  const exp=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'1',expanded:new Set(['c:1']),mind:'m'})
+  assert.ok(exp.includes('data-n="b:1"'),'expansión manual debe superar el preset N-1')
 })
