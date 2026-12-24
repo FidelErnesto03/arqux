@@ -69,6 +69,7 @@ verified: 2026-11-15   # ISO date of the last check against the code
 | Document | doc_type | Role |
 |---|---|---|
 | `docs/en/README.md` | reference | This document — portal and contract |
+| `docs/en/explicacion/coordinacion-esencial.md` | explanation | Essential coordination — simple session, timelog and evidence from day one; rooms as an optional extension |
 | `docs/en/tutorial/inicio-rapido.md` | tutorial | Zero to governed workspace + MCP agent in ~10 min — verified end-to-end |
 | `docs/en/guias/` (7 docs) | guide | Deployment, agent boot, agent projection, work audit, team sync, evidence & compliance, 0.9.0→1.0.0 upgrade |
 | `docs/en/referencia/` (7 docs) | reference | CLI surface, error catalog, configuration surface, artifact formats, handler guides, tiers, vault |

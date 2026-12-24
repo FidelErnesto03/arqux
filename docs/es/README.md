@@ -85,6 +85,7 @@ verified: 2026-11-15   # fecha ISO del último check contra el código
 |---|---|---|
 | `docs/README.md` | reference | Índice global de la biblioteca |
 | `docs/es/README.md` | reference | Este documento — portal y contrato |
+| `docs/es/explicacion/coordinacion-esencial.md` | explanation | Coordinación esencial — sesión simple, timelog y evidencia desde el primer día; salas como extensión opcional |
 | `docs/es/tutorial/inicio-rapido.md` | tutorial | De cero a workspace gobernado + agente MCP en ~10 min — verificado end-to-end |
 | `docs/en/` completo — espejo 1:1 | espejo | Gemelo EN de todo el corpus ES — tutorial, guías, referencia, explicación, especificación y raíz |
 | `docs/assets/diagrams/` | — | Assets PlantUML/SVG de los documentos |

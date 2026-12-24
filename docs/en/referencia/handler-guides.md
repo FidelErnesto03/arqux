@@ -43,6 +43,8 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `room.close` | FULL | room_canal |
 | `room.create` | FULL | room_canal |
 | `room.list` | FULL | room_canal |
+| `room.message_list` | FULL | room_canal |
+| `room.message_send` | FULL | room_canal |
 | `room.read` | FULL | room_canal |
 | `room.set_mode` | FULL | room_canal |
 | `indicators.coordination` | FULL | coordinacion_ui |

@@ -2033,6 +2033,26 @@ _COORDINATION_ACTIONS: dict[str, str] = {
 def _coordination_target(workspace: Path, raw: Any) -> str:
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         return str(workspace)
+    raw_s = str(raw).strip()
+    # The portal sends the registered project name (S.project.id), while the
+    # project directory may be nested (e.g. ARQUX/subproyectos/PERSONAL-CORE).
+    # Resolve names through the workspace registry before treating raw as a path.
+    try:
+        from .state import find_workspace_root, list_registered_projects
+
+        ws_gov = find_workspace_root(start=str(workspace))
+        if ws_gov is not None:
+            for project in list_registered_projects(ws_gov):
+                if str(project.get("name") or "").casefold() == raw_s.casefold():
+                    candidate = Path(str(project["path"])).resolve()
+                    root = workspace.resolve()
+                    if candidate != root and root not in candidate.parents:
+                        raise _LockError(f"project escapes workspace boundary: {raw_s!r}")
+                    return str(candidate)
+    except _LockError:
+        raise
+    except Exception:
+        pass
     target = _workspace_path(raw, workspace)
     if target is None:
         raise _LockError("coordination target is missing")
@@ -2053,12 +2073,38 @@ def _coordination_state_payload(workspace: Path, params: dict[str, Any], ctx: Pe
     runs = _one("run.list")
     rooms = _one("room.list")
     adapters = _one("adapter.list")
+    room_messages: dict[str, Any] = {}
+    for room in rooms.get("rooms", []):
+        room_id = str(room.get("room_id") or "")
+        if not room_id:
+            continue
+        try:
+            total = int(room.get("message_count") or 0)
+            spec = REGISTRY["room.message_list"]
+            result = spec.fn(
+                room_ref=room_id,
+                since_seq=max(0, total - 50),
+                limit=50,
+                path=target,
+                ctx=ctx,
+            )
+            if getattr(result, "profile", "") != "OUT-WORK":
+                continue
+            fields = _out_fields(result)
+            room_messages[room_id] = {
+                "messages": fields.get("messages", []),
+                "next_cursor": fields.get("next_cursor", 0),
+                "has_more": bool(fields.get("has_more")),
+            }
+        except Exception:
+            continue
     return {
         "indicators": ind,
         "assignments": assignments.get("assignments", []),
         "runs": runs.get("runs", []),
         "rooms": rooms.get("rooms", []),
         "adapters": adapters.get("adapters", []),
+        "room_messages": room_messages,
     }
 
 

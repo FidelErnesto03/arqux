@@ -1209,12 +1209,171 @@ def _room_readable(root: Path, room: dict[str, Any], ctx: PermissionContext) -> 
     return None, _error("NOT_AUTHORIZED", "not a member of this ROOM")
 
 
+def _room_rules(room: dict[str, Any]) -> dict[str, Any]:
+    rules: dict[str, Any] = {}
+    for key, default in coordination_store.ROOM_RULE_DEFAULTS.items():
+        raw = room.get(key, default)
+        if raw in (None, ""):
+            raw = default
+        if key == "addressing":
+            rules[key] = str(raw)
+        else:
+            try:
+                rules[key] = int(raw)
+            except (TypeError, ValueError):
+                rules[key] = int(default)
+    return rules
+
+
+def _validated_room_rules(
+    addressing: str | None = None,
+    max_consecutive: int | None = None,
+    max_hops: int | None = None,
+    max_msgs_per_min: int | None = None,
+    max_body_chars: int | None = None,
+    quiet_after_s: int | None = None,
+    max_total: int | None = None,
+) -> tuple[dict[str, str] | None, CortexOUT | None]:
+    rules = dict(coordination_store.ROOM_RULE_DEFAULTS)
+    if addressing is not None:
+        value = str(addressing).strip()
+        if value not in ("mention_or_reply", "open"):
+            return None, _error("INVALID_ARGS", "addressing must be mention_or_reply or open")
+        rules["addressing"] = value
+    bounds = (
+        ("max_consecutive", max_consecutive, 1, 10),
+        ("max_hops", max_hops, 1, 10),
+        ("max_msgs_per_min", max_msgs_per_min, 1, 120),
+        ("max_body_chars", max_body_chars, 50, 8000),
+        ("quiet_after_s", quiet_after_s, 1, 3600),
+        ("max_total", max_total, 1, 1000),
+    )
+    for name, supplied, low, high in bounds:
+        if supplied is None:
+            continue
+        try:
+            value = int(supplied)
+        except (TypeError, ValueError):
+            return None, _error("INVALID_ARGS", f"{name} must be an integer")
+        if value < low or value > high:
+            return None, _error("INVALID_ARGS", f"{name} must be between {low} and {high}")
+        rules[name] = str(value)
+    return rules, None
+
+
+def _message_header(identity_id: str, session: dict[str, Any], scope: str) -> str:
+    project = str(session.get("project") or "")
+    return f"⬡ {identity_id} | {project} | {scope}"
+
+
+def _message_view(
+    message: dict[str, Any],
+    session: dict[str, Any],
+    by_seq: dict[int, dict[str, Any]],
+) -> dict[str, Any]:
+    view: dict[str, Any] = {key: message.get(key) for key in coordination_store.MSG_FIELDS}
+    view["seq"] = int(message.get("seq") or 0)
+    view["reply_to"] = int(message.get("reply_to") or 0)
+    view["mentions"] = list(message.get("mentions") or [])
+    scope = str(message.get("scope") or session.get("scope") or "")
+    view["scope"] = scope
+    view["header"] = _message_header(str(message.get("identity_id") or ""), session, scope)
+    parent = by_seq.get(view["reply_to"]) if view["reply_to"] else None
+    if parent is not None:
+        parent_scope = str(parent.get("scope") or session.get("scope") or "")
+        view["reply_header"] = _message_header(str(parent.get("identity_id") or ""), session, parent_scope)
+    else:
+        view["reply_header"] = None
+    return view
+
+
+def _normalize_mentions(raw: str | list[str] | None, session: dict[str, Any]) -> tuple[list[str] | None, str | None]:
+    if isinstance(raw, list):
+        parts = [str(part).strip() for part in raw]
+    else:
+        parts = [part.strip() for part in str(raw or "").split(",")]
+    active = {
+        str(p.get("agent") or "").casefold(): str(p.get("agent") or "")
+        for p in parse_participants(session)
+        if p.get("status") == "active"
+    }
+    result: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        if not part:
+            continue
+        cf = part.casefold()
+        if cf not in active:
+            return None, f"mention {part!r} is not an active participant"
+        canonical = active[cf]
+        if canonical not in seen:
+            seen.add(canonical)
+            result.append(canonical)
+    return result, None
+
+
+def _effective_mediator(room: dict[str, Any], session: dict[str, Any]) -> tuple[str, str | None]:
+    raw = str(room.get("mediator") or "").strip()
+    if not raw or raw.casefold() in ("governor", "arquitecto"):
+        return "authority", None
+    for participant in parse_participants(session):
+        if participant.get("status") != "active":
+            continue
+        agent = str(participant.get("agent") or "")
+        if agent.casefold() == raw.casefold():
+            return "member", agent
+    return "invalid", None
+
+
+def _is_mediator(room: dict[str, Any], session: dict[str, Any], ctx: PermissionContext) -> bool:
+    if ctx.role == "governor":
+        return True
+    kind, identity = _effective_mediator(room, session)
+    return kind == "member" and identity is not None and identity.casefold() == ctx.agent_id.casefold()
+
+
+def _handoff_by_mediator(room: dict[str, Any], session: dict[str, Any], message: dict[str, Any]) -> bool:
+    kind, identity = _effective_mediator(room, session)
+    sender = str(message.get("identity_id") or "").casefold()
+    if kind == "member":
+        return identity is not None and sender == identity.casefold()
+    if kind == "authority":
+        # Authority handoff was already admitted at send time to governor/Architect;
+        # the stored handoff is the grant regardless of whether the governor also
+        # appears as an active session participant.
+        return bool(str(message.get("identity_id") or "").strip())
+    return False
+
+
+def _reply_depth(by_seq: dict[int, dict[str, Any]], reply_to: int) -> int | None:
+    depth = 0
+    current = reply_to
+    seen: set[int] = set()
+    while current:
+        if current in seen:
+            return None
+        seen.add(current)
+        parent = by_seq.get(current)
+        if parent is None:
+            return None
+        depth += 1
+        current = int(parent.get("reply_to") or 0)
+    return depth
+
+
 def room_create(
     session_ref: str,
     topic: str = "",
     conversation_mode: str = "collaborative",
     mediator: str = "",
     channel_ref: str = "",
+    addressing: str | None = None,
+    max_consecutive: int | None = None,
+    max_hops: int | None = None,
+    max_msgs_per_min: int | None = None,
+    max_body_chars: int | None = None,
+    quiet_after_s: int | None = None,
+    max_total: int | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
@@ -1228,6 +1387,17 @@ def room_create(
         return _error("NOT_AUTHORIZED", "room.create requires governor/Architect authority")
     if conversation_mode not in ("collaborative", "mediated"):
         return _error("INVALID_ARGS", "conversation_mode must be collaborative or mediated")
+    rules, rules_err = _validated_room_rules(
+        addressing=addressing,
+        max_consecutive=max_consecutive,
+        max_hops=max_hops,
+        max_msgs_per_min=max_msgs_per_min,
+        max_body_chars=max_body_chars,
+        quiet_after_s=quiet_after_s,
+        max_total=max_total,
+    )
+    if rules_err:
+        return rules_err
     session, err_out = _session_ok(root, session_ref)
     if err_out:
         return err_out
@@ -1247,10 +1417,14 @@ def room_create(
         conversation_mode=conversation_mode,
         mediator=mediator.strip(),
         channel_ref=channel_ref.strip(),
+        rules=rules,
         created_by=ctx.agent_id,
     )
+    view = dict(item)
+    view["rules"] = _room_rules(item)
+    view["message_count"] = 0
     event_id = _evidence(root, session_ref, ctx.agent_id, f"room.create {item['room_id']} mode={conversation_mode} mediator={mediator or 'governor'}", kind="room")
-    return CortexOUT.work("room.create ok", room=item, room_id=item["room_id"], event_id=event_id)
+    return CortexOUT.work("room.create ok", room=view, room_id=item["room_id"], event_id=event_id)
 
 
 def room_read(room_ref: str, path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
@@ -1268,6 +1442,8 @@ def room_read(room_ref: str, path: str | None = None, ctx: PermissionContext | N
     view = dict(room)
     view["participants"] = members
     view["roles"] = _room_roles(members)
+    view["rules"] = _room_rules(room)
+    view["message_count"] = len(coordination_store.list_messages(root, room_ref))
     return CortexOUT.work("room.read ok", room=view, room_id=room_ref)
 
 
@@ -1306,6 +1482,8 @@ def room_list(
         members = _room_live_participants(session)
         view["participants"] = members
         view["roles"] = _room_roles(members)
+        view["rules"] = _room_rules(room)
+        view["message_count"] = len(coordination_store.list_messages(root, str(room.get("room_id") or "")))
         views.append(view)
     return CortexOUT.work("room.list ok", rooms=views, count=len(views))
 
@@ -1384,6 +1562,264 @@ def room_close(
     return CortexOUT.work("room.close ok", room=updated, room_id=room_ref, event_id=event_id)
 
 
+def room_message_send(
+    room_ref: str,
+    body: str,
+    client_msg_id: str = "",
+    reply_to: int = 0,
+    mentions: str | list[str] | None = "",
+    kind: str = "message",
+    run_id: str = "",
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    if ctx.role == "auditor":
+        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    try:
+        body_text = coordination_store.normalize_message_body(body)
+    except ValueError as exc:
+        return _error("INVALID_ARGS", str(exc))
+    if not body_text:
+        return _error("INVALID_ARGS", "body is required")
+    client_id = str(client_msg_id or "").strip()
+    if not client_id or len(client_id) > 128:
+        return _error("INVALID_ARGS", "client_msg_id must be non-empty and at most 128 characters")
+    kind_s = str(kind or "message").strip()
+    if kind_s not in ("message", "note", "handoff"):
+        return _error("INVALID_ARGS", "kind must be message, note or handoff")
+    try:
+        reply_to_int = int(reply_to or 0)
+    except (TypeError, ValueError):
+        return _error("INVALID_ARGS", "reply_to must be an integer")
+    if reply_to_int < 0:
+        return _error("INVALID_ARGS", "reply_to must be non-negative")
+    run_id_s = str(run_id or "").strip()
+
+    outcome: dict[str, Any] = {}
+
+    def fail(code: str, message: str) -> bool:
+        outcome["error"] = (code, message)
+        return False
+
+    def mut(doc: dict[str, list[dict[str, Any]]]) -> bool:
+        room = next((r for r in doc.get("rooms", []) if r.get("room_id") == room_ref), None)
+        if room is None:
+            return fail("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
+        if room.get("state") != "open":
+            return fail("ROOM_CLOSED", f"room {room_ref!r} is {room.get('state')}")
+        session = get_session(root, str(room.get("session_id") or ""))
+        if session is None:
+            return fail("SESSION_NOT_FOUND", "ROOM session not found")
+        participants = parse_participants(session)
+        participant = find_participant(participants, ctx.agent_id)
+        if ctx.role != "governor":
+            if participant is None or participant.get("status") != "active":
+                return fail("NOT_AUTHORIZED", "sender is not an active participant")
+            p_role = str(participant.get("role") or "member")
+            if p_role in ("auditor", "observer"):
+                return fail("ROLE_READ_ONLY", f"participant role {p_role} is read-only")
+            if p_role not in ("orchestrator", "member"):
+                return fail("NOT_AUTHORIZED", f"participant role {p_role} cannot send messages")
+        actor = (
+            str(participant.get("agent"))
+            if participant is not None and participant.get("status") == "active"
+            else str(ctx.agent_id or "")
+        )
+        rules = _room_rules(room)
+        if len(body_text) > rules["max_body_chars"]:
+            return fail("ROOM_BODY_TOO_LONG", f"body exceeds max_body_chars={rules['max_body_chars']}")
+        mentions_list, mention_err = _normalize_mentions(mentions, session)
+        if mention_err:
+            return fail("PARTICIPANT_NOT_FOUND", mention_err)
+        if mentions_list is None:  # defensive: _normalize_mentions always returns a list on success
+            return fail("INVALID_ARGS", "mentions normalization failed")
+        existing = next(
+            (
+                m for m in doc.get("messages", [])
+                if m.get("room_id") == room_ref and m.get("client_msg_id") == client_id
+            ),
+            None,
+        )
+        if existing is not None:
+            same = (
+                str(existing.get("identity_id") or "").casefold() == actor.casefold()
+                and str(existing.get("body") or "") == body_text
+                and str(existing.get("kind") or "") == kind_s
+                and list(existing.get("mentions") or []) == mentions_list
+                and int(existing.get("reply_to") or 0) == reply_to_int
+                and str(existing.get("run_id") or "") == run_id_s
+            )
+            if not same:
+                return fail("ROOM_IDEMPOTENCY_CONFLICT", "client_msg_id already used with different payload")
+            outcome["message"] = existing
+            outcome["session"] = session
+            outcome["deduped"] = True
+            return False
+        run: dict[str, Any] | None = None
+        if ctx.role != "governor" or run_id_s:
+            if not run_id_s:
+                return fail("RUN_REQUIRED", "run_id is required for non-governor senders")
+            run = next((r for r in doc.get("runs", []) if r.get("run_id") == run_id_s), None)
+            if run is None:
+                return fail("RUN_NOT_FOUND", f"run {run_id_s!r} not found")
+            if run.get("status") != "active":
+                return fail("RUN_INVALID_TRANSITION", f"RUN status {run.get('status')} is not active")
+            if _lease_expired(run):
+                return fail("RUN_LEASE_EXPIRED", f"RUN {run_id_s!r} lease expired")
+            if str(run.get("identity_id") or "").casefold() != ctx.agent_id.casefold():
+                return fail("NOT_AUTHORIZED", "RUN identity does not match sender")
+            if str(run.get("session_id") or "") != str(room.get("session_id") or "") or str(run.get("room_id") or "") != room_ref:
+                return fail("RUN_ROOM_MISMATCH", "RUN session/ROOM does not match ROOM")
+        room_messages = sorted(
+            (m for m in doc.get("messages", []) if m.get("room_id") == room_ref),
+            key=lambda m: int(m.get("seq") or 0),
+        )
+        by_seq = {int(m.get("seq") or 0): m for m in room_messages}
+        mediator_ok = _is_mediator(room, session, ctx)
+        if kind_s == "handoff":
+            if not mediator_ok:
+                return fail("ROOM_MEDIATED_DENIED", "handoff requires effective mediator or governor")
+            if len(mentions_list) != 1 or mentions_list[0].casefold() == actor.casefold():
+                return fail("ROOM_HANDOFF_TARGET_INVALID", "handoff requires exactly one distinct active recipient")
+            if reply_to_int:
+                return fail("ROOM_HANDOFF_TARGET_INVALID", "handoff cannot carry reply_to")
+        if reply_to_int:
+            parent = by_seq.get(reply_to_int)
+            if parent is None:
+                return fail("INVALID_ARGS", f"reply_to seq {reply_to_int} not found in ROOM")
+            if str(parent.get("identity_id") or "").casefold() == actor.casefold():
+                return fail("INVALID_ARGS", "cannot reply to own message")
+            depth = _reply_depth(by_seq, reply_to_int)
+            if depth is None or depth > rules["max_hops"]:
+                return fail("ROOM_HOP_LIMIT", f"reply chain exceeds max_hops={rules['max_hops']}")
+        if room.get("conversation_mode") == "mediated" and not mediator_ok:
+            last = room_messages[-1] if room_messages else None
+            granted = (
+                last is not None
+                and last.get("kind") == "handoff"
+                and _handoff_by_mediator(room, session, last)
+                and len(list(last.get("mentions") or [])) == 1
+                and str(list(last.get("mentions") or [""])[0]).casefold() == actor.casefold()
+                and int(last.get("seq") or 0) == reply_to_int
+            )
+            if not granted:
+                return fail("ROOM_MEDIATED_DENIED", "mediated ROOM only allows mediator, governor or handoff reply")
+        if (
+            rules["addressing"] == "mention_or_reply"
+            and not mentions_list
+            and reply_to_int == 0
+            and kind_s != "handoff"
+            and room_messages
+        ):
+            return fail("ROOM_ADDRESSING_REQUIRED", "message needs mentions or reply_to unless first message")
+        if room_messages:
+            last = room_messages[-1]
+            if str(last.get("identity_id") or "").casefold() == actor.casefold():
+                consecutive = 0
+                for message in reversed(room_messages):
+                    if str(message.get("identity_id") or "").casefold() == actor.casefold():
+                        consecutive += 1
+                    else:
+                        break
+                if consecutive >= rules["max_consecutive"]:
+                    return fail("ROOM_CONSECUTIVE_LIMIT", f"max_consecutive={rules['max_consecutive']} reached")
+            now_ts = time.time()
+            recent = [
+                m for m in room_messages
+                if now_ts - _parse_ts(str(m.get("ts") or "")) < 60
+            ]
+            if len(recent) >= rules["max_msgs_per_min"]:
+                return fail("ROOM_RATE_LIMITED", f"max_msgs_per_min={rules['max_msgs_per_min']} reached")
+            if len(room_messages) >= rules["max_total"]:
+                return fail("ROOM_FULL", f"ROOM message limit {rules['max_total']} reached")
+        seq = (max(by_seq) if by_seq else 0) + 1
+        message_id = f"{room_ref}-{seq:04d}"
+        scope = str((run or {}).get("scope") or session.get("scope") or "")
+        message = {
+            "message_id": message_id,
+            "room_id": room_ref,
+            "seq": seq,
+            "ts": _now(),
+            "identity_id": actor,
+            "session_id": str(room.get("session_id") or ""),
+            "run_id": run_id_s,
+            "scope": scope,
+            "kind": kind_s,
+            "body": body_text,
+            "mentions": mentions_list,
+            "reply_to": reply_to_int,
+            "client_msg_id": client_id,
+        }
+        doc.setdefault("messages", []).append(message)
+        outcome["message"] = message
+        outcome["session"] = session
+        outcome["deduped"] = False
+        return True
+
+    coordination_store.mutate(root, mut)
+    if outcome.get("error"):
+        code, message = outcome["error"]
+        return _error(code, message)
+    message = outcome.get("message")
+    session = outcome.get("session")
+    if message is None or session is None:
+        return _error("INTERNAL_ERROR", "message was not recorded")
+    room_messages = coordination_store.list_messages(root, room_ref)
+    by_seq = {int(m.get("seq") or 0): m for m in room_messages}
+    view = _message_view(message, session, by_seq)
+    return CortexOUT.work(
+        "room.message_send ok",
+        **view,
+        deduped=bool(outcome.get("deduped")),
+    )
+
+
+def room_message_list(
+    room_ref: str,
+    since_seq: int = 0,
+    limit: int = 50,
+    path: str | None = None,
+    ctx: PermissionContext | None = None,
+) -> CortexOUT:
+    root = _root(path)
+    if root is None:
+        return _error("NOT_FOUND", "no project initialized")
+    ctx = ctx_for(root, ctx)
+    room, err_out = _room_ok(root, room_ref)
+    if err_out:
+        return err_out
+    session, err_out = _room_readable(root, room, ctx)
+    if err_out:
+        return err_out
+    try:
+        since_int = int(since_seq or 0)
+        limit_int = int(limit if limit is not None else 50)
+    except (TypeError, ValueError):
+        return _error("INVALID_ARGS", "since_seq and limit must be integers")
+    if since_int < 0:
+        return _error("INVALID_ARGS", "since_seq must be non-negative")
+    limit_int = max(1, min(100, limit_int))
+    messages = coordination_store.list_messages(root, room_ref)
+    by_seq = {int(m.get("seq") or 0): m for m in messages}
+    filtered = [m for m in messages if int(m.get("seq") or 0) > since_int]
+    selected = filtered[:limit_int]
+    views = [_message_view(m, session or {}, by_seq) for m in selected]
+    next_cursor = int(selected[-1].get("seq") or 0) if selected else since_int
+    return CortexOUT.work(
+        "room.message_list ok",
+        messages=views,
+        next_cursor=next_cursor,
+        has_more=len(filtered) > len(selected),
+        count=len(views),
+        room_id=room_ref,
+        state=str(room.get("state") or ""),
+    )
+
+
 def adapter_list(path: str | None = None, ctx: PermissionContext | None = None) -> CortexOUT:
     root = _root(path)
     if root is None:
@@ -1414,10 +1850,12 @@ handler_schemas = [
     {"name": "run.recover", "fn": run_recover, "description": "Governor/Architect recovery of a stale or lease-expired RUN to active with new lease or lost.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "outcome": {"type": "string", "default": "active"}, "reason": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id", "reason"]}},
     {"name": "run.read", "fn": run_read, "description": "Read one RUN with computed lease_expired/effective_status without mutating.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
     {"name": "run.list", "fn": run_list, "description": "List RUNs with optional session/status/identity filters and computed lease status.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "status": {"type": "string"}, "identity_id": {"type": "string"}, "path": {"type": "string"}}}},
-    {"name": "room.create", "fn": room_create, "description": "Create an open ROOM for a shared session with derived live membership and conversation mode.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "topic": {"type": "string"}, "conversation_mode": {"type": "string", "default": "collaborative"}, "mediator": {"type": "string"}, "channel_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref"]}},
-    {"name": "room.read", "fn": room_read, "description": "Read a ROOM with participants derived live from SES and durable anchors.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
-    {"name": "room.list", "fn": room_list, "description": "List accessible ROOMs with optional session/state/mode filters.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "state": {"type": "string"}, "mode": {"type": "string"}, "path": {"type": "string"}}}},
+    {"name": "room.create", "fn": room_create, "description": "Create an open ROOM for a shared session with derived live membership, conversation mode and optional deterministic rules.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "topic": {"type": "string"}, "conversation_mode": {"type": "string", "default": "collaborative"}, "mediator": {"type": "string"}, "channel_ref": {"type": "string"}, "addressing": {"type": "string"}, "max_consecutive": {"type": "integer"}, "max_hops": {"type": "integer"}, "max_msgs_per_min": {"type": "integer"}, "max_body_chars": {"type": "integer"}, "quiet_after_s": {"type": "integer"}, "max_total": {"type": "integer"}, "path": {"type": "string"}}, "required": ["session_ref"]}},
+    {"name": "room.read", "fn": room_read, "description": "Read a ROOM with participants derived live from SES, durable anchors, rules and message count.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
+    {"name": "room.list", "fn": room_list, "description": "List accessible ROOMs with optional session/state/mode filters, rules and message count.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "state": {"type": "string"}, "mode": {"type": "string"}, "path": {"type": "string"}}}},
     {"name": "room.set_mode", "fn": room_set_mode, "description": "Change collaborative|mediated mode and optional mediator (governor/Architect only) with reason.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "conversation_mode": {"type": "string"}, "mediator": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref", "conversation_mode", "reason"]}},
-    {"name": "room.close", "fn": room_close, "description": "Close an open ROOM preserving metadata and durable anchors.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
+    {"name": "room.close", "fn": room_close, "description": "Close an open ROOM preserving metadata, rules and transcript.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["room_ref"]}},
+    {"name": "room.message_send", "fn": room_message_send, "description": "Append a message to an open ROOM transcript with membership, RUN lease, idempotency and deterministic room rules.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "body": {"type": "string"}, "client_msg_id": {"type": "string"}, "reply_to": {"type": "integer", "default": 0}, "mentions": {"type": "string", "default": ""}, "kind": {"type": "string", "default": "message"}, "run_id": {"type": "string", "default": ""}, "path": {"type": "string"}}, "required": ["room_ref", "body", "client_msg_id"]}},
+    {"name": "room.message_list", "fn": room_message_list, "description": "List ordered ROOM transcript messages after a sequence cursor with membership-scoped read access.", "input_schema": {"type": "object", "properties": {"room_ref": {"type": "string"}, "since_seq": {"type": "integer", "default": 0}, "limit": {"type": "integer", "default": 50}, "path": {"type": "string"}}, "required": ["room_ref"]}},
     {"name": "adapter.list", "fn": adapter_list, "description": "List available coordination adapters with capabilities and restricted flag (read-only).", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}},
 ]

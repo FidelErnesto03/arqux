@@ -63,7 +63,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 174 handlers — generated from REGISTRY + permissions.py -->
+<!-- 176 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `adapter.list` | AUDITOR | no | read |
@@ -176,6 +176,8 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `room.close` | EXECUTOR | no | mutates — auditor denied |
 | `room.create` | EXECUTOR | no | mutates — auditor denied |
 | `room.list` | AUDITOR | no | read |
+| `room.message_list` | AUDITOR | no | read |
+| `room.message_send` | EXECUTOR | no | mutates — auditor denied |
 | `room.read` | AUDITOR | no | read |
 | `room.set_mode` | EXECUTOR | no | mutates — auditor denied |
 | `run.activate` | EXECUTOR | no | mutates — auditor denied |

@@ -17,7 +17,7 @@ verified: 2026-12-23
 
 # Referencia de handlers MCP
 
-Total: **174** handlers en 25 dominios.
+Total: **176** handlers en 25 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -38,7 +38,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Protocol](#protocol) — 5 handlers
 - [Proyectos](#proyectos) — 6 handlers
 - [Registro MCP](#registro-mcp) — 2 handlers
-- [Room](#room) — 5 handlers
+- [Room](#room) — 7 handlers
 - [Run](#run) — 10 handlers
 - [Secret](#secret) — 9 handlers
 - [Sesiones](#sesiones) — 14 handlers
@@ -2051,7 +2051,7 @@ Discover available handlers classified by module, filtered by tier (NANO|LITE|FU
 
 ### `room.close`
 
-Close an open ROOM preserving metadata and durable anchors.
+Close an open ROOM preserving metadata, rules and transcript.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2069,14 +2069,21 @@ Close an open ROOM preserving metadata and durable anchors.
 
 ### `room.create`
 
-Create an open ROOM for a shared session with derived live membership and conversation mode.
+Create an open ROOM for a shared session with derived live membership, conversation mode and optional deterministic rules.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `addressing` | `string` | no | — |  |
 | `channel_ref` | `string` | no | — |  |
 | `conversation_mode` | `string` | no | collaborative |  |
+| `max_body_chars` | `integer` | no | — |  |
+| `max_consecutive` | `integer` | no | — |  |
+| `max_hops` | `integer` | no | — |  |
+| `max_msgs_per_min` | `integer` | no | — |  |
+| `max_total` | `integer` | no | — |  |
 | `mediator` | `string` | no | — |  |
 | `path` | `string` | no | — |  |
+| `quiet_after_s` | `integer` | no | — |  |
 | `session_ref` | `string` | **sí** | — |  |
 | `topic` | `string` | no | — |  |
 
@@ -2090,7 +2097,7 @@ Create an open ROOM for a shared session with derived live membership and conver
 
 ### `room.list`
 
-List accessible ROOMs with optional session/state/mode filters.
+List accessible ROOMs with optional session/state/mode filters, rules and message count.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2107,9 +2114,51 @@ List accessible ROOMs with optional session/state/mode filters.
 
 ---
 
+### `room.message_list`
+
+List ordered ROOM transcript messages after a sequence cursor with membership-scoped read access.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `limit` | `integer` | no | 50 |  |
+| `path` | `string` | no | — |  |
+| `room_ref` | `string` | **sí** | — |  |
+| `since_seq` | `integer` | no | 0 |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `room.message_send`
+
+Append a message to an open ROOM transcript with membership, RUN lease, idempotency and deterministic room rules.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `body` | `string` | **sí** | — |  |
+| `client_msg_id` | `string` | **sí** | — |  |
+| `kind` | `string` | no | message |  |
+| `mentions` | `string` | no |  |  |
+| `path` | `string` | no | — |  |
+| `reply_to` | `integer` | no | 0 |  |
+| `room_ref` | `string` | **sí** | — |  |
+| `run_id` | `string` | no |  |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INTERNAL_ERROR`, `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
 ### `room.read`
 
-Read a ROOM with participants derived live from SES and durable anchors.
+Read a ROOM with participants derived live from SES, durable anchors, rules and message count.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|

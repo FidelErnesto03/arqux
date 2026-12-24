@@ -237,7 +237,7 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "assignment.cancel", "assignment.transfer", "assignment.complete",
     "run.create", "run.activate", "run.heartbeat", "run.pause", "run.resume",
     "run.close", "run.release", "run.recover",
-    "room.create", "room.set_mode", "room.close",
+    "room.create", "room.set_mode", "room.close", "room.message_send",
     "session.retention",
     # project mutations
     "project.bind", "project.unbind", "project.init",

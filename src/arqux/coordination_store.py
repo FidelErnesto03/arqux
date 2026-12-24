@@ -71,15 +71,49 @@ ROOM_FIELDS = (
     "state",
     "channel_ref",
     "anchors",
+    "addressing",
+    "max_consecutive",
+    "max_hops",
+    "max_msgs_per_min",
+    "max_body_chars",
+    "quiet_after_s",
+    "max_total",
     "created_by",
     "created_at",
     "closed_at",
     "revision",
 )
 
+ROOM_RULE_DEFAULTS: dict[str, str] = {
+    "addressing": "mention_or_reply",
+    "max_consecutive": "1",
+    "max_hops": "2",
+    "max_msgs_per_min": "12",
+    "max_body_chars": "4000",
+    "quiet_after_s": "90",
+    "max_total": "200",
+}
+
+MSG_FIELDS = (
+    "message_id",
+    "room_id",
+    "seq",
+    "ts",
+    "identity_id",
+    "session_id",
+    "run_id",
+    "scope",
+    "kind",
+    "body",
+    "mentions",
+    "reply_to",
+    "client_msg_id",
+)
+
 _ASN_LINE_RE = re.compile(r"^ASN:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _RUN_LINE_RE = re.compile(r"^RUN:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _ROOM_LINE_RE = re.compile(r"^ROOM:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
+_MSG_LINE_RE = re.compile(r"^MSG:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _FIELD_RE = re.compile(r'([A-Za-z0-9_]+):"((?:[^"\\]|\\.)*)"')
 _GLOSSARY = """$0
 $0:format{cortex:1.0, encoding:UTF-8}
@@ -88,6 +122,7 @@ $0:format{cortex:1.0, encoding:UTF-8}
 ASN:assignment{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Formal assignment", open:true}
 RUN:run{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Logical RUN instance and lease", open:true}
 ROOM:room{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Conversation room/channel", open:true}
+MSG:message{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"ROOM transcript message", open:true}
 """
 
 
@@ -103,6 +138,14 @@ def _lock_path(path: Path) -> Path:
     return path.with_name(path.name + ".lock")
 
 
+def normalize_message_body(text: Any) -> str:
+    value = "" if text is None else str(text)
+    for char in value:
+        if ord(char) < 32 and char not in "\r\n\t":
+            raise ValueError("control character not allowed in message body")
+    return re.sub(r"\s+", " ", value).strip()
+
+
 def _escape(value: Any) -> str:
     if isinstance(value, (list, tuple)):
         value = ",".join(str(v) for v in value)
@@ -113,6 +156,7 @@ def _serialize(
     assignments: list[dict[str, Any]],
     runs: list[dict[str, Any]] | None = None,
     rooms: list[dict[str, Any]] | None = None,
+    messages: list[dict[str, Any]] | None = None,
 ) -> str:
     lines = [_GLOSSARY.rstrip("\n"), "", "$1: ASSIGNMENTS"]
     for item in assignments:
@@ -128,16 +172,32 @@ def _serialize(
         for item in rooms:
             attrs = ",".join(f'{key}:"{_escape(item.get(key, ""))}"' for key in ROOM_FIELDS)
             lines.append(f'ROOM:{item["room_id"]}{{{attrs}}}')
+    if messages:
+        lines.extend(["", "$4: ROOM_MESSAGES"])
+        for item in messages:
+            attrs = ",".join(f'{key}:"{_escape(item.get(key, ""))}"' for key in MSG_FIELDS)
+            lines.append(f'MSG:{item["message_id"]}{{{attrs}}}')
     return "\n".join(lines) + "\n"
 
 
-def _parse_item(identifier: str, attrs: str, list_field: str | None = None) -> dict[str, Any]:
+def _parse_item(
+    identifier: str,
+    attrs: str,
+    list_field: str | None = None,
+    int_fields: tuple[str, ...] = (),
+) -> dict[str, Any]:
     item: dict[str, Any] = {identifier: ""}
     for key, value in _FIELD_RE.findall(attrs):
         item[key] = value.replace('\\"', '"').replace("\\\\", "\\")
     if list_field is not None:
         raw = str(item.get(list_field) or "")
         item[list_field] = [r.strip() for r in raw.split(",") if r.strip()]
+    for key in int_fields:
+        if key in item:
+            try:
+                item[key] = int(item[key])
+            except (TypeError, ValueError):
+                item[key] = 0
     if "revision" in item:
         try:
             item["revision"] = int(item["revision"])
@@ -147,7 +207,9 @@ def _parse_item(identifier: str, attrs: str, list_field: str | None = None) -> d
 
 
 def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
-    doc: dict[str, list[dict[str, Any]]] = {"assignments": [], "runs": [], "rooms": []}
+    doc: dict[str, list[dict[str, Any]]] = {
+        "assignments": [], "runs": [], "rooms": [], "messages": [],
+    }
     section = ""
     for raw in text.splitlines():
         line = raw.strip()
@@ -159,6 +221,9 @@ def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
             continue
         if line.startswith("$3"):
             section = "rooms"
+            continue
+        if line.startswith("$4"):
+            section = "messages"
             continue
         if line.startswith("$0") or line.startswith("<!--"):
             section = ""
@@ -187,6 +252,12 @@ def _parse_document(text: str) -> dict[str, list[dict[str, Any]]]:
                 roles_raw = str(item.get("roles") or "")
                 item["roles"] = [r.strip() for r in roles_raw.split(",") if r.strip()]
                 doc["rooms"].append(item)
+        elif section == "messages":
+            m = _MSG_LINE_RE.match(line)
+            if m:
+                item = _parse_item("message_id", m.group(2), "mentions", ("seq", "reply_to"))
+                item["message_id"] = m.group(1)
+                doc["messages"].append(item)
     return doc
 
 
@@ -196,7 +267,7 @@ def _parse(text: str) -> list[dict[str, Any]]:
 
 def _load_document(path: Path) -> dict[str, list[dict[str, Any]]]:
     if not path.exists():
-        return {"assignments": [], "runs": [], "rooms": []}
+        return {"assignments": [], "runs": [], "rooms": [], "messages": []}
     return _parse_document(path.read_text(encoding="utf-8"))
 
 
@@ -204,7 +275,12 @@ def _write_document(path: Path, doc: dict[str, list[dict[str, Any]]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     result = cortex_write(
         path,
-        _serialize(doc.get("assignments", []), doc.get("runs", []), doc.get("rooms", [])),
+        _serialize(
+            doc.get("assignments", []),
+            doc.get("runs", []),
+            doc.get("rooms", []),
+            doc.get("messages", []),
+        ),
     )
     if isinstance(result, dict) and result.get("error"):
         raise RuntimeError(str(result["error"]))
@@ -389,6 +465,18 @@ def get_room(project_root: Path | str, room_ref: str) -> dict[str, Any] | None:
     return None
 
 
+def list_messages(project_root: Path | str, room_id: str) -> list[dict[str, Any]]:
+    path = coordination_path(project_root)
+    if not path.exists():
+        return []
+    with reentrant_file_lock(_lock_path(path)):
+        items = _load_document(path)["messages"]
+    return sorted(
+        (item for item in items if item.get("room_id") == room_id),
+        key=lambda item: int(item.get("seq") or 0),
+    )
+
+
 def create_room(
     project_root: Path | str,
     *,
@@ -399,6 +487,7 @@ def create_room(
     conversation_mode: str = "collaborative",
     mediator: str = "",
     channel_ref: str = "",
+    rules: dict[str, Any] | None = None,
     created_by: str = "",
 ) -> tuple[dict[str, Any], bool]:
     path = coordination_path(project_root)
@@ -406,7 +495,7 @@ def create_room(
         doc = _load_document(path)
         rooms = doc["rooms"]
         now = _now()
-        item = {
+        item: dict[str, Any] = {
             "room_id": _next_id(rooms, "room_id", "ROOM"),
             "session_id": session_id,
             "topic": topic,
@@ -422,6 +511,9 @@ def create_room(
             "closed_at": "",
             "revision": 1,
         }
+        supplied = dict(rules or {})
+        for key, default in ROOM_RULE_DEFAULTS.items():
+            item[key] = str(supplied.get(key, default))
         rooms.append(item)
         _write_document(path, doc)
         return item, True

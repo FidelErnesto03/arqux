@@ -2,7 +2,7 @@
 doc_type: explanation
 status: informative
 version: 1.0.2
-verified: 2026-12-23
+verified: 2026-12-24
 ---
 
 <!-- DOC-BRAND -->
@@ -17,12 +17,32 @@ verified: 2026-12-23
 
 # Coordination in the portal and session retention
 
-The **Coordination** view exposes COORDINATION-CORTEX 1.0 state (shared sessions,
-assignments, RUN/leases, ROOM and adapters) without duplicating business logic: it
-reads `indicators.coordination` and handler listings, and runs governed actions via
-`POST /api/coordination_action` with a closed allowlist.
+## 1. Native coordination: session, timelog and evidence
 
-## Security and refresh
+Coordination exists from the simple `SES` session and its native timelog:
+`session.status`, `session.resume`, `timelog.query`, `evidence.list`,
+`evidence.read`, `cortex.checkpoint` and `session.close` sustain continuity,
+verifiable activity and closure without loss of history. The full walkthrough
+from day one and the decision matrix are in
+[essential coordination](./coordinacion-esencial.md).
+
+## 2. Work rooms (additional)
+
+Rooms are an additive, optional extension over that foundation. The
+**Coordination** view lives inside each **project** detail (Coordination tab)
+because coordination is project-scoped. It exposes COORDINATION-CORTEX 1.0 state
+(shared sessions, assignments, RUN/leases, ROOM and adapters) without duplicating
+business logic: it reads `indicators.coordination` and handler listings, and runs
+governed actions via `POST /api/coordination_action` with a closed allowlist using
+the active project's `scope`.
+
+The view also shows `room_messages` for each accessible ROOM (latest 50 messages, with
+`seq`, identity, `run_id`, `reply_to` and body escaped against XSS). Per-ROOM read errors
+are isolated so an inaccessible room does not break the global state; the MVP includes no
+composer or message mutation from the portal. The harness-agnostic worker is documented in
+[room-worker.md](./room-worker.md).
+
+## 3. Security and refresh
 
 - GET is read-only; POST is same-site with token, Origin/Referer and `Sec-Fetch-Site`;
   actor and role are resolved server-side, never from the payload.
@@ -33,13 +53,13 @@ reads `indicators.coordination` and handler listings, and runs governed actions 
   out of `/api/rev` to avoid loops.
 - The auditor/read-only can read, but any mutating action returns `ROLE_READ_ONLY`.
 
-## Attention indicators
+## 4. Attention indicators
 
 `indicators.coordination` is read-only and reports: assignments `requested/open/active/blocked`;
 RUNs `stale/lost` or `active` with expired lease; open ROOMs in `mediated` mode without
 `mediator`; `restricted` adapters; and counts of assignments/runs/rooms/adapters/shared sessions.
 
-## Session retention and archival
+## 5. Session retention and archival
 
 `session.retention` (preview by default) selects only `closed` SES by age or `session_refs`.
 Before applying it checks non-terminal coordination references (`SESSION_HAS_COORDINATION_REFS`).
@@ -51,7 +71,7 @@ The timelog remains intact and resolvable; `next_session_id` never reuses archiv
 `session.status` for an archived SES returns read-only `archived=true`; `session.resume`
 returns `SESSION_ARCHIVED`. There is no automatic pruning or retention job.
 
-## Canonical errors
+## 6. Canonical errors
 
 `SESSION_RETENTION_PREVIEW_REQUIRED`, `SESSION_RETENTION_CONFIRM_MISMATCH`,
 `SESSION_NOT_CLOSED`, `SESSION_NOT_FOUND`, `SESSION_ARCHIVED`,
@@ -60,5 +80,5 @@ returns `SESSION_ARCHIVED`. There is no automatic pruning or retention job.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · Coordination UI and retention · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.0.2 · Coordination UI and retention · verified 2026-12-24 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

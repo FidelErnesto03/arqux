@@ -43,6 +43,8 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `room.close` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `room.create` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `room.list` | room | FULL | todos (lectura) |
+| `room.message_list` | room | FULL | todos (lectura) |
+| `room.message_send` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `room.read` | room | FULL | todos (lectura) |
 | `room.set_mode` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `indicators.coordination` | indicators | FULL | todos (lectura) |

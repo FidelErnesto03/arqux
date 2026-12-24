@@ -303,6 +303,60 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
             click.echo(f"[cycle status unavailable: {e}]", err=True)
 
 
+@main.command("room-worker")
+@click.option("--room", required=True, help="ROOM reference (for example ROOM001).")
+@click.option("--identity", required=True, help="Verified agent identity for this worker.")
+@click.option("--session", required=True, help="Shared session reference (SESxxx).")
+@click.option("--harness-cmd", required=True, help="Harness CLI command (stdin JSON, stdout text).")
+@click.option("--run-id", default="", help="Preexisting requested|active RUN reference.")
+@click.option("--project", default=None, help="Project path (defaults to cwd discovery).")
+@click.option("--cursor-file", default=None, help="Optional cursor file path.")
+@click.option("--once", is_flag=True, help="Run one polling cycle and exit.")
+@click.option("--cycles", default=1, type=int, show_default=True, help="Polling cycles when --once is not set.")
+@click.option("--poll-interval", default=1.0, type=float, show_default=True, help="Idle polling interval in seconds.")
+@click.option("--backoff-max", default=5.0, type=float, show_default=True, help="Maximum idle polling interval.")
+@click.option("--harness-timeout", default=120.0, type=float, show_default=True, help="Harness execution timeout in seconds.")
+@click.option("--lease-seconds", default=900, type=int, show_default=True, help="RUN lease seconds (at least 2x harness timeout).")
+def cmd_room_worker(
+    room: str,
+    identity: str,
+    session: str,
+    harness_cmd: str,
+    run_id: str,
+    project: str | None,
+    cursor_file: str | None,
+    once: bool,
+    cycles: int,
+    poll_interval: float,
+    backoff_max: float,
+    harness_timeout: float,
+    lease_seconds: int,
+):
+    """Run a harness-agnostic ROOM worker using a preexisting RUN."""
+    from .room_worker import WorkerError, run_worker
+
+    try:
+        result = run_worker(
+            room,
+            identity,
+            session,
+            harness_cmd,
+            run_id=run_id,
+            project=project,
+            cursor_file=cursor_file,
+            once=once,
+            cycles=cycles,
+            poll_interval=poll_interval,
+            backoff_max=backoff_max,
+            harness_timeout=harness_timeout,
+            lease_seconds=lease_seconds,
+        )
+    except WorkerError as exc:
+        click.echo(f"ERROR code={exc.code} {exc.message}", err=True)
+        raise SystemExit(1)
+    click.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 @main.command("serve")
 @click.option("--verbose", is_flag=True, help="Verbose startup.")
 def cmd_serve(verbose: bool):

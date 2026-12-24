@@ -29,6 +29,9 @@ assignments, leases, rooms/channels (`ROOM`), durable anchors and adapters.
 
 ## 1. Definition and purpose
 
+Coordination in ArqUX exists from the simple session and its timelog; work rooms are
+an additive, optional extension.
+
 COORDINATION-CORTEX defines how ArqUX coordinates collaborating agent identities without
 depending on the orchestration features of a specific harness. The harness or channel is
 an **execution and transport adapter**; ArqUX owns semantics, work ownership, visibility
@@ -42,6 +45,9 @@ invariant, acceptance criterion or security limit requires it.
 
 ## 2. Guiding principles
 
+0. **Natural coordination before rooms:** the simple session with its timelog and
+   evidence is the default form; a room is opened only when the objective requires
+   concurrent presence or formal handoff, and it never replaces native evidence.
 1. **Harness agnosticism:** the semantic core names no subagent APIs, native chats,
    session formats or harness models.
 2. **Plane separation:** identity (contract), coordination (ArqUX), adapter/channel
@@ -61,16 +67,23 @@ invariant, acceptance criterion or security limit requires it.
 
 ## 3. Conceptual model
 
+**Native base** (exists from the simple session and its timelog):
+
 | Concept | Responsibility | Persistence / owner | Invariant |
 |---|---|---|---|
+| Solo session + timelog | Current session bound to one execution/agent | Existing SES/timelog | Full compatibility; `kind` defaults to solo |
 | Identity | Permanent behavioral contract (IDENTITY-CORTEX) | ArqUX / handlers | Not duplicated; referenced by a RUN |
-| Solo session | Current session bound to one execution/agent | Existing SES/timelog | Full compatibility; `kind` defaults to solo |
+| Durable anchor | Reference to decision/handoff/evidence/assignment | Brain/PULSE/BLP/coordination | A decision never lives only in chat |
+
+**Additional extension** (only when the objective requires concurrent presence or formal handoff):
+
+| Concept | Responsibility | Persistence / owner | Invariant |
+|---|---|---|---|
 | Shared session | Work container with participants and attributed activity | Additive SES extension | Append-only activity; actor per block |
 | RUN instance | Temporary logical occupant of an identity | ArqUX coordination | Active only with lease and heartbeat |
 | Assignment | Formal work with objective, owner, state and evidence | ArqUX coordination | One active owner; acceptance in peer delegation |
 | Lease / heartbeat | Temporary exclusive right over an assignment | ArqUX coordination | Expired => stale/lost; no double lease |
 | ROOM | Room/channel with participants; privacy = membership | ArqUX reference + channel/harness | Single entity; private/group by cardinality |
-| Durable anchor | Reference to decision/handoff/evidence/assignment | Brain/PULSE/BLP/coordination | A decision never lives only in chat |
 | Adapter | Replaceable executor/transport | Local/external implementation | Declares channel capabilities; no semantics |
 
 ```puml
@@ -210,8 +223,36 @@ Rules:
 | state | open\|closed | Room state |
 | channel_ref | opaque text | Reference to harness channel/session |
 | anchors | reference list | Durable anchors (ASN, evidence, handoff, decision) |
+| addressing | mention_or_reply\|open | Addressing rule (default mention_or_reply) |
+| max_consecutive | integer 1..10 | Max consecutive messages from the same sender (default 1) |
+| max_hops | integer 1..10 | Max reply_to depth (default 2) |
+| max_msgs_per_min | integer 1..120 | Message rate limit per minute (default 12) |
+| max_body_chars | integer 50..8000 | Max normalized body characters (default 4000) |
+| quiet_after_s | integer 1..3600 | Worker quiet hint (default 90) |
+| max_total | integer 1..1000 | Max total ROOM messages (default 200) |
 | created_by / created_at / closed_at | actor / timestamps | Traceability |
 
+- **Native ROOM transcript:** `coordination.cortex` stores messages in
+  `$4 ROOM_MESSAGES` (glossary `MSG`), with `message_id`, monotonic per-ROOM `seq`,
+  `ts`, `identity_id`, `session_id`, `run_id`, `scope`, `kind` (`message|note|handoff`),
+  `body`, `mentions`, `reply_to` and `client_msg_id`. `header` and `reply_header` are
+  derived from the message and session. Canonical order is `seq`, never `ts`.
+- **Message handlers:** `room.message_send` and `room.message_list`. All mutable checks
+  (ROOM open, membership/role, RUN/lease, full-payload idempotency, rules,
+  mentions/reply and `seq`) run under the same atomic store lock; the lock never covers
+  harness execution. `auditor` and `observer` are read-only; active `orchestrator|member`
+  participants or `governor` may write. `room.message_send` emits no PULSE per message.
+- **Addressing and limits:** `mention_or_reply` requires a mention or `reply_to` except
+  for the first message or a `handoff`; `max_consecutive`, `max_hops`,
+  `max_msgs_per_min`, `max_body_chars` and `max_total` are enforced. Mentions are
+  normalized to canonical active identities (casefold, deduplicated); the body is
+  normalized to one line and CORTEX-escaped.
+- **Deterministic mediation:** the effective mediator is the active identity in
+  `room.mediator`; if empty or an authority alias (`governor`/`arquitecto`), authority is
+  `governor` resolved from verified context. In `mediated` only the effective mediator or
+  governor publishes; a `handoff` requires exactly one active recipient and no `reply_to`;
+  the recipient may answer once with `reply_to` pointing to the handoff `seq` while that
+  handoff is the latest message.
 - **Privacy by membership:** there is no independent visibility field and no second chat
   implementation. "Private" or "group" derives from participant count/membership.
   Validation happens in the handler, never in the client.
@@ -255,8 +296,18 @@ no native harness group chat is required. Current handoff is a valid adapter.
 | capability: channel_retention | adapter declares | Harness/channel retention/compression policy |
 
 If the adapter cannot expose full/audit read (for example a harness without that
-capability), a **restricted mode** is declared and the guarantee is not promised. ArqUX
-stores no full transcript: only opaque `channel_ref` and durable anchors.
+capability), a **restricted mode** is declared and the guarantee is not promised. The
+native ROOM transcript (`$4 ROOM_MESSAGES`) lives in ArqUX and is the source of truth for
+the conversation; `channel_ref` remains for optional transport adapters.
+
+The harness-agnostic worker (`arqux room-worker`, `src/arqux/room_worker.py`) lets each
+identity participate from its own process/harness using MCP and the ROOM transcript,
+without `identity.switch` or a broker. It requires a verified actor context matching
+`--identity`, a preexisting `requested|active` RUN created by governor/Architect (it never
+creates RUNs), heartbeat/lease, persistent cursor
+`.arqux/room-workers/<identity>.<room_id>.cursor`, CLI harness execution over `stdin`
+JSON / `stdout` text without a shell (`shell=False`), timeout and deterministic publishing
+with `reply_to`/`run_id`.
 
 ---
 
@@ -264,7 +315,10 @@ stores no full transcript: only opaque `channel_ref` and durable anchors.
 
 - All governance state reads/writes go through MCP handlers; no direct file edits.
 - Authenticated identity; actor resolved from session context.
-- Chat, transport, retention and compression live in the harness channel/session.
+- The native ROOM transcript lives in the project's `coordination.cortex`; external
+  channel transport, retention and compression live in the harness/channel when used.
+- Workers require a verified context and a preexisting RUN; roles and RUNs cannot be
+  created by flag; the harness command runs without a shell and with a timeout.
 - Decisions, assignments, handoffs and evidence are recorded in ArqUX; **no decision or
   commitment may exist only in chat**.
 - No secrets/tokens/credentials in messages, anchors or coordination plans.
@@ -299,11 +353,13 @@ final decision.
 - Extensions are additive with defaults; current solo sessions remain intact.
 - Incremental implementation: **BLP-017** shared sessions and assignments; **BLP-018**
   RUN instances and leases; **BLP-019** harness-agnostic adapters and pilot; **BLP-020**
-  UI, observability and hardening.
+  UI, observability and hardening; **BLP-021** native ROOM transcript, deterministic rules
+  and harness-agnostic worker.
 - Any deviation requires an explicit canon update before code changes.
 - Actual references: `src/arqux/session_identity.py`,
-  `src/arqux/handlers/session_handoff.py`, `src/arqux/timelog_store.py`,
-  `IDENTITY-CORTEX 1.0`, and `SKILL-CORTEX 1.1`.
+  `src/arqux/handlers/session_handoff.py`, `src/arqux/coordination_store.py`,
+  `src/arqux/handlers/coordination.py`, `src/arqux/room_worker.py`,
+  `src/arqux/timelog_store.py`, `IDENTITY-CORTEX 1.0`, and `SKILL-CORTEX 1.1`.
 
 ---
 
