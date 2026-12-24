@@ -42,7 +42,17 @@ test('CA-03: presets N-1/N-2/expandir + badges +/− + colapso + pan/zoom/fit pr
   assert.ok(/data-mind-zoom="(in|out|fit)"/.test(markup),'faltan zoom/fit')
   assert.ok(/collapsed/.test(markup)&&/mindState/.test(app),'colapso persistente ausente')
   assert.ok(/hydrateMindmaps/.test(app),'pan/zoom no hidratado')
-  assert.ok(/pointerdown|pointermove/.test(readFileSync(join(STATIC,'src/v5/mindmap-canvas.mjs'),'utf8')),'sin pan por arrastre')
+  const mc=readFileSync(join(STATIC,'src/v5/mindmap-canvas.mjs'),'utf8')
+  assert.ok(/pointerdown|pointermove/.test(mc),'sin pan por arrastre')
+  // navegación real: pan sólo tras umbral — setPointerCapture temprano mataba el click del nodo
+  assert.ok(!/pointerdown[^{]*\{[^}]*setPointerCapture/.test(mc),'captura temprana rompe data-go')
+  assert.ok(/Math\.hypot/.test(mc),'sin umbral de arrastre')
+})
+
+test('regresión humo: nodos navegan (data-go en <g>) y clic no queda capturado',()=>{
+  const svg=mindmapSVG([{id:'p:X',name:'X',kind:'proyecto',go:'p:X',kids:[{id:'c:1',name:'C',kind:'ciclo',go:'c:1'}]}],{label:'t',mind:'m'})
+  assert.ok(svg.includes('data-go="p:X"'),'nodo sin data-go')
+  assert.ok(svg.includes('data-go="c:1"'),'hijo sin data-go')
 })
 
 test('CA-04: TableFallback accesible — <details> con la misma data + role=tree en canvas',()=>{
@@ -57,8 +67,10 @@ test('CA-04: TableFallback accesible — <details> con la misma data + role=tree
 test('CA-05 integración: Relaciones (jerarquía+grafo), Coordinación y Mapa usan el canvas',()=>{
   assert.ok(/mindmapCanvas\(\{mind:'rel-/.test(app),'relations() sin canvas')
   assert.ok(/mindmapCanvas\(\{mind:'coord'/.test(app),'coordinación sin grafo')
-  assert.ok(/mindmapCanvas\(\{mind:'map-/.test(app),'vista Mapa ausente')
-  assert.ok(/\['mapa',uiText\("Mapa"\)\]/.test(app),'tab Mapa no registrado en tabsFor')
+  assert.ok(/mindmapCanvas\(\{mind:'map-/.test(app),'mapa del proyecto ausente')
+  // el mapa vive en la página (Resumen del proyecto), no en una ficha aparte
+  assert.ok(/body\+projectMap\(e\)/.test(app),'mapa no integrado en la vista Resumen')
+  assert.ok(!/\['mapa'/.test(app),'tab Mapa residual — debe ser parte de la página')
   assert.ok(/buildMindGraph\(/.test(app),'grafo no construido')
 })
 

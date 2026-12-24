@@ -21,17 +21,15 @@ import {uiText} from './locale.mjs'
 
 export const NW=186, NH=46, LX=170, GY=14, PADX=20, PADY=16;
 
-/* kind/status → color de acento de tarjeta + leyenda (tokens BLP-003). */
+/* Acento de tarjeta = SOLO kind (§spec.9 leyenda didáctica; el estado va como
+ * texto traducido en la sub-línea — un solo canal de color, fácil de seguir). */
 export const KIND_COL = Object.freeze({
   proyecto:'var(--ink)', workspace:'var(--ink)',
-  activo:'var(--teal)', open:'var(--teal)', 'en curso':'var(--teal)',
-  done:'var(--green)', cerrado:'var(--blue)', closed:'var(--blue)',
-  bloqueado:'var(--amber)', paused:'var(--amber)', pendiente:'var(--line)',
   ciclo:'var(--teal)', blp:'var(--blue)', tarea:'var(--green)',
   evidencia:'var(--muted)', room:'var(--teal)', host:'var(--blue)',
-  rel:'var(--teal)', other:'var(--muted)'
+  run:'var(--green)', asg:'var(--amber)', rel:'var(--teal)', other:'var(--muted)'
 });
-export const KIND_ORDER = ['proyecto','ciclo','blp','tarea','evidencia','room','host','rel','other'];
+export const KIND_ORDER = ['workspace','proyecto','ciclo','blp','tarea','evidencia','room','host','run','asg','rel','other'];
 
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
@@ -64,9 +62,9 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),preset='all',ext
     const hasKids=(n.kids||[]).length>0||((n.total||0)>(n._vis||[]).length);
     const open=hasKids&&!(n._vis||[]).length?false:!!(n._vis||[]).length;
     const hidden=(n.kids||[]).length-(n._vis||[]).length;
-    const c=KIND_COL[n.status]||KIND_COL[n.kind]||'var(--line)';
-    const sub=n.sub||`${esc(n.kind)}${n.status?' · '+esc(n.status):''}${hidden>0?' · +'+hidden:''}`;
-    g+=`<g class="mnode${n.root?' root':''}" data-n="${esc(n.id)}"${n.go?` data-go="${esc(n.go)}" role="link"`:''}${n.load?` data-drill="${esc(n.load)}" data-then="${esc(n.go||n.id)}"`:''} tabindex="0" aria-label="${esc(n.name)} — ${esc(n.kind)}"${hasKids?` aria-expanded="${open}"`:''} transform="translate(${n._x},${n._y-NH/2})">`
+    const c=KIND_COL[n.kind]||'var(--line)';
+    const sub=n.sub||`${esc(n.klabel||n.kind)}${n.slabel?' · '+esc(n.slabel):''}${hidden>0?' · +'+hidden:''}`;
+    g+=`<g class="mnode${n.root?' root':''}${n.current?' current':''}" data-n="${esc(n.id)}"${n.go?` data-go="${esc(n.go)}" role="link"`:''}${n.load?` data-drill="${esc(n.load)}" data-then="${esc(n.go||n.id)}"`:''} tabindex="0" aria-label="${esc(n.name)} — ${esc(n.klabel||n.kind)}${n.slabel?', '+esc(n.slabel):''}"${hasKids?` aria-expanded="${open}"`:''} transform="translate(${n._x},${n._y-NH/2})">`
       +`<rect width="${NW}" height="${NH}" rx="9"></rect><rect class="mk" width="6" height="${NH}" rx="3" fill="${c}"></rect>`
       +`<text x="14" y="20" font-weight="700">${esc(n.name)}</text><text class="sub" x="14" y="35">${sub}</text>`
       +(hasKids?`<g class="mbadge" data-mind-toggle="${esc(n.id)}" data-mind="${esc(mind)}" role="button" tabindex="0" aria-label="${open?esc(uiText('Contraer')):esc(uiText('Expandir'))} ${esc(n.name)}" aria-expanded="${open}"><rect x="${NW-30}" y="${NH/2-11}" width="22" height="22" rx="6"></rect><text x="${NW-19}" y="${NH/2+5}" text-anchor="middle">${open?'−':'+'}</text></g>`:'')
@@ -95,6 +93,7 @@ export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallback
     <button class="btn-icon" data-mind-zoom="in" data-mind="${esc(mind)}" aria-label="${esc(uiText('Acercar'))}">+</button>
     <button class="btn-icon" data-mind-zoom="fit" data-mind="${esc(mind)}" aria-label="${esc(uiText('Reencuadrar al contenido'))}" title="${esc(uiText('Reencuadrar'))}">⤢</button>
     <span class="grow"></span>
+    <span class="mind-hint" aria-hidden="true">${esc(uiText('clic = abrir · +/− = colapsar · arrastrar = mover · Ctrl+rueda = zoom'))}</span>
     <button class="btn-ghost" data-mind-text="1" data-mind="${esc(mind)}" aria-pressed="${text}">${esc(text?uiText('Ver mapa'):uiText('Ver como texto'))}</button>
   </div>
   <div class="mind-scroll" data-mind-host${text?' hidden':''}>${mindmapSVG(forest,{label,collapsed,preset,extraEdges,mind})}</div>
@@ -107,7 +106,7 @@ export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallback
  * idOf(kind,rawId) → portal id navegable (o null). get(id) → {name,status}. */
 export function buildMindGraph(edges,{idOf=(k,id)=>id,get=()=>({}),kindOf=(k)=>k,roots=[]}={}){
   const nodes=new Map(),used=new Set(),extra=[];
-  const N=(k,id)=>{const pid=idOf(k,id);if(!nodes.has(pid)){const meta=get(pid)||{};nodes.set(pid,{id:pid,name:meta.name||id,kind:kindOf(k),status:meta.status||'',sub:'',kids:[],total:0,go:pid});}return nodes.get(pid);};
+  const N=(k,id)=>{const pid=idOf(k,id);if(!nodes.has(pid)){const meta=get(pid)||{};nodes.set(pid,{id:pid,name:meta.name||id,kind:kindOf(k),status:meta.status||'',klabel:meta.klabel||'',slabel:meta.slabel||'',kids:[],total:0,go:pid});}return nodes.get(pid);};
   const adj=new Map(),types=new Map();
   for(const e of edges){
     const a=N(e.from.kind,e.from.id),b=N(e.to.kind,e.to.id);
@@ -139,15 +138,17 @@ export function hydrateMindmaps(root=document){
   for(const host of hosts){
     if(host._mindPZ)continue;
     const svg=host.querySelector('.mind-canvas');if(!svg)continue;
-    let scale=1,x=0,y=0,dragging=false,sx=0,sy=0,ox=0,oy=0;
+    let scale=1,x=0,y=0,pnd=false,dragging=false,sx=0,sy=0,ox=0,oy=0;
     const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
     const apply=()=>{svg.style.transformOrigin='0 0';svg.style.transform=`translate(${x}px,${y}px) scale(${scale})`;};
     const fit=()=>{const cw=+svg.getAttribute('width')||svg.scrollWidth||1,ch=+svg.getAttribute('height')||svg.scrollHeight||1;scale=clamp(Math.min(host.clientWidth/cw,host.clientHeight/ch,1),0.2,8);x=0;y=0;apply();};
     host.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const r=host.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,o=scale;scale=clamp(scale*(e.deltaY<0?1.12:0.89),0.2,8);const k=scale/o;x=mx-k*(mx-x);y=my-k*(my-y);apply();},{passive:false});
-    host.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragging=true;sx=e.clientX;sy=e.clientY;ox=x;oy=y;host.setPointerCapture?.(e.pointerId);host.classList.add('dragging');});
-    host.addEventListener('pointermove',e=>{if(!dragging)return;x=ox+(e.clientX-sx);y=oy+(e.clientY-sy);apply();});
-    const end=()=>{dragging=false;host.classList.remove('dragging');};
-    host.addEventListener('pointerup',end);host.addEventListener('pointerleave',end);
+    /* Pan sólo tras umbral: setPointerCapture en pointerdown retargeteaba el
+     * click al host y rompía data-go/data-mind-toggle (nodo "sin acción"). */
+    host.addEventListener('pointerdown',e=>{if(e.button!==0)return;pnd=true;sx=e.clientX;sy=e.clientY;ox=x;oy=y;});
+    host.addEventListener('pointermove',e=>{if(!pnd)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(!dragging&&Math.hypot(dx,dy)>4){dragging=true;host.setPointerCapture?.(e.pointerId);host.classList.add('dragging');}if(dragging){x=ox+dx;y=oy+dy;apply();}});
+    const end=()=>{pnd=false;dragging=false;host.classList.remove('dragging');};
+    host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);host.addEventListener('pointerleave',end);
     host._mindPZ={fit,zoomIn(){scale=clamp(scale*1.2,0.2,8);apply();},zoomOut(){scale=clamp(scale/1.2,0.2,8);apply();}};
   }
 }
