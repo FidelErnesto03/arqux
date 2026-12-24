@@ -765,9 +765,12 @@ function detailProject(e){let p=e.raw;let ind=projectIndicators(p.id),body='';co
 function projectMap(e){
   const hierLevels=new Set(['project','cycle','blueprint','task','evidence']);
   const kidsOf=id=>children(id).filter(x=>hierLevels.has(levelOf(x.id)));
-  const seen=new Set();const node=id=>{if(seen.has(id))return null;seen.add(id);const en=E.get(id)||{};return {id,name:en.name||id,kind:mindKind(levelOf(id)),status:en.raw?.status||'',sub:'',kids:kidsOf(id).map(k=>node(k.id)).filter(Boolean),total:kidsOf(id).length,go:id,root:id===e.id}};
+  const seen=new Set();const node=id=>{if(seen.has(id))return null;seen.add(id);const en=E.get(id)||{};const kind=mindKind(levelOf(id));
+    const kids=kidsOf(id).map(k=>node(k.id)).filter(Boolean);
+    const ex=withExtraMind(id,kids,false,{total:kids.length});
+    return {id,name:en.name||id,kind,status:en.raw?.status||'',klabel:mindLabel(kind),slabel:(Object.hasOwn(stateLabel,en.raw?.status)?stateLabel[en.raw?.status]:en.raw?.status)||'',sub:'',kids:ex.all,total:ex.total,lazy:ex.lazy,go:id,root:id===e.id,current:id===e.id}};
   const forest=[node(e.id)].filter(Boolean);
-  const treeOf=n=>`<li>${esc(n.name)} <span class="tiny muted">${esc(n.kind)}${n.status?' · '+esc(n.status):''}</span>${(n.kids||[]).length?`<ul>${n.kids.map(treeOf).join('')}</ul>`:''}</li>`;
+  const treeOf=n=>`<li>${esc(n.name)} <span class="tiny muted">${esc(n.klabel||n.kind)}${n.slabel?' · '+esc(n.slabel):''}</span>${(n.kids||[]).length?`<ul>${n.kids.map(treeOf).join('')}</ul>`:''}</li>`;
   const canvas=mindmapCanvas({mind:'map-'+e.id,label:uiText("Mapa del proyecto"),forest,state:mindState('map-'+e.id),defaultPreset:'1',fallbackHtml:`<ul class="mind-tree">${forest.map(treeOf).join('')}</ul>`,legend:mindLabel});
   return namedSection('map',uiText("Mapa del proyecto"),`<p class="small muted">${uiText("Modelo mental del proyecto: proyecto → ciclo → blueprint → tarea → evidencia. Solo contención documentada ya cargada.")}</p>`+canvas);
 }
@@ -780,14 +783,50 @@ function verifiedRelations(e){const scope=relationScope(e);if(!scope)return noti
 /* Estado por lienzo mental: preset de profundidad, colapso y modo texto.
  * Persiste en UI (por sesión) — §spec.9 colapso persistente. */
 const mindState=m=>{UI.mind=UI.mind||{};const s=UI.mind[m]=UI.mind[m]||{};s.collapsed=s.collapsed||new Set();s.expanded=s.expanded||new Set();return s;};
-const toggleMindNode=el=>{const id=el.dataset.mindToggle,s=mindState(el.dataset.mind);const open=el.closest('.mnode[data-n]')?.getAttribute('aria-expanded')==='true';if(open){s.collapsed.add(id);s.expanded.delete(id)}else{s.collapsed.delete(id);s.expanded.add(id)}render()};
+const toggleMindNode=el=>{const id=el.dataset.mindToggle,s=mindState(el.dataset.mind);const open=el.closest('.mnode[data-n]')?.getAttribute('aria-expanded')==='true';if(open){s.collapsed.add(id);s.expanded.delete(id)}else{s.collapsed.delete(id);s.expanded.add(id);const bp=bpParts(id);if(bp&&BD[bp.join('/')]?.state!=='success')blueprintDetail(bp[0],bp[1],bp[2])}render()};
 const MIND_LEGEND={workspace:'Workspace',proyecto:()=>uiText("Proyecto"),ciclo:()=>uiText("Ciclo"),blp:'Blueprint',tarea:()=>uiText("Tarea"),evidencia:()=>uiText("Evidencia"),room:'ROOM',host:'Host',run:'RUN',asg:()=>uiText("Asignación"),rel:()=>uiText("Relación"),other:()=>uiText("Entidad")};
 const MIND_KLABEL={workspace:'Workspace',proyecto:()=>uiText("Proyecto"),ciclo:()=>uiText("Ciclo"),blp:'Blueprint',tarea:()=>uiText("Tarea"),evidencia:()=>uiText("Evidencia"),room:'ROOM',host:'Host',run:'RUN',asg:()=>uiText("Asignación"),other:()=>uiText("Entidad")};
 const mindLabel=k=>{const v=MIND_KLABEL[k]||MIND_LEGEND[k];return v?String(typeof v==='function'?v():v):k};
 const mindKind=l=>({project:'proyecto',cycle:'ciclo',blueprint:'blp',task:'tarea',evidence:'evidencia',workspace:'workspace'}[l]||l);
+/* Enriquecimiento real del árbol (BLP-004): el modelo enlaza BLP→tareas §14
+ * por el cuerpo del contrato (BD, carga perezosa) y tarea/BLP→evidencia por
+ * S.events.task (+cycle). Antes solo se seguía E.parent y esos nodos con datos
+ * quedaban sin acción de expansión. */
+const bpParts=id=>{if(!id.startsWith('blp:'))return null;const a=String(id).slice(4).split('/');return a.length===3?a:null};
+const evMindNode=ev=>({id:'event:'+ev.id,name:ev.id,kind:'evidencia',status:'',klabel:mindLabel('evidencia'),slabel:ev.kind||'',sub:'',kids:[],total:0,go:'event:'+ev.id});
+const mindExtraKids=id=>{
+  const out=[];let lazy=false;const MAX=20;
+  const bp=bpParts(id);
+  if(bp){
+    const key=bp.join('/'),rec=BD[key];
+    if(rec?.state==='success'){
+      const tasks=rec.data?.tasks||[];
+      for(const t of tasks)out.push({id:'bptask:'+key+'/'+t.id,name:t.id,kind:'tarea',status:t.done?'done':(t.state==='in_progress'?'in_progress':'open'),klabel:mindLabel('tarea'),slabel:(Object.hasOwn(stateLabel,t.state)?stateLabel[t.state]:t.state)||'',kids:[],total:0,go:null});
+      if(!tasks.length)out.push({id:'__notasks__:'+key,name:uiText('Sin tareas declaradas en §14'),kind:'other',status:'',klabel:mindLabel('other'),slabel:'',kids:[],total:0,go:null});
+    }else{
+      lazy=true;
+      if(rec?.state==='loading')out.push({id:'__loading__:'+key,name:uiText('Cargando tareas…'),kind:'other',status:'',klabel:mindLabel('other'),slabel:'',kids:[],total:0,go:null});
+      else if(rec?.error)out.push({id:'__error__:'+key,name:uiText('No se pudieron leer las tareas'),kind:'other',status:'blocked',klabel:mindLabel('other'),slabel:'',kids:[],total:0,go:null});
+    }
+    const bid=(E.get(id)?.raw?.id)||bp[2],seen=new Set(out.map(x=>x.id));let n=0;
+    for(const ev of S.events){if(n>=MAX)break;if(ev.task===bid&&!seen.has('event:'+ev.id)){out.push(evMindNode(ev));seen.add('event:'+ev.id);n++}}
+  }
+  if(String(id).startsWith('task:')){
+    const en=E.get(id),raw=en?.raw||{},name=raw.id||String(id).split('/').pop(),cyc=en?.scope?.cycle||raw.cycle||'';
+    const seen=new Set(out.map(x=>x.id));let n=0;
+    for(const ev of S.events){if(n>=MAX)break;if(ev.task===name&&(!cyc||!ev.cycle||ev.cycle===cyc)&&!seen.has('event:'+ev.id)){out.push(evMindNode(ev));seen.add('event:'+ev.id);n++}}
+  }
+  return {kids:out,lazy};
+};
+const withExtraMind=(id,kids,lazy0,meta)=>{
+  const ex=mindExtraKids(id),all=[...kids,...ex.kids];
+  return {all,lazy:ex.lazy||!!lazy0,total:Math.max(all.length,(meta&&meta.total)||0)};
+};
 const toMind=(n,currentId,loadable)=>{
   const e=E.get(n.id)||{};const load=loadable(n.id);const kind=mindKind(n.level);
-  return {id:n.id,name:e.name||n.id,kind,status:e.raw?.status||'',klabel:mindLabel(kind),slabel:(Object.hasOwn(stateLabel,e.raw?.status)?stateLabel[e.raw?.status]:e.raw?.status)||'',kids:(n.kids||[]).map(k=>toMind(k,currentId,loadable)),total:n.total||(n.kids||[]).length,go:(E.has(n.id)||['home','agents'].includes(n.id))?n.id:null,load,root:n.id===(currentId&&chain(currentId).map(x=>x.id)[0]),current:n.id===currentId};
+  const base={id:n.id,name:e.name||n.id,kind,status:e.raw?.status||'',klabel:mindLabel(kind),slabel:(Object.hasOwn(stateLabel,e.raw?.status)?stateLabel[e.raw?.status]:e.raw?.status)||'',kids:(n.kids||[]).map(k=>toMind(k,currentId,loadable)),go:(E.has(n.id)||['home','agents'].includes(n.id))?n.id:null,load,root:n.id===(currentId&&chain(currentId).map(x=>x.id)[0]),current:n.id===currentId};
+  const ex=withExtraMind(n.id,base.kids,false,{total:n.total||0});
+  return {...base,kids:ex.all,total:Math.max(ex.total,ex.all.length),lazy:ex.lazy};
 };
 function relations(e){if(String(e.id).startsWith('identity:'))return identityRelations(e);const path=chain(e.id).map(x=>x.id);if(UI.relInitFor!==e.id){UI.relInitFor=e.id;UI.relExpanded=new Set(path)}const hierLevels=new Set(['project','cycle','blueprint','task','evidence']);const kidsOf=id=>{const ks=children(id).filter(x=>hierLevels.has(levelOf(x.id)));return ks.sort((a,b)=>{const ac=String(a.id).startsWith('cycle:'),bc=String(b.id).startsWith('cycle:');if(ac&&bc){const ao=a.raw?.status==='open',bo=b.raw?.status==='open';if(ao!==bo)return ao?-1:1;return String(b.id).localeCompare(String(a.id))}return 0})};const nodes=buildHierarchy({pathIds:path,childrenOf:kidsOf,maxChildren:6,depth:2});const loadable=id=>{if(!id.startsWith('p:'))return null;const name=id.slice(2);return name!==BASE&&!SCOPED[name]?name:null};const fallback=renderHierarchy(nodes,{expanded:UI.relExpanded,currentId:e.id,get:id=>E.get(id),icon,esc,loadable});const forest=nodes.map(n=>toMind(n,e.id,loadable));const relMap=mindRelMap(e);const mind=mindmapCanvas({mind:'rel-'+e.id,label:uiText("Jerarquía de contención"),forest,extraEdges:relMap.extraEdges,state:mindState('rel-'+e.id),fallbackHtml:fallback,legend:mindLabel});return namedSection('hierarchy',uiText("Jerarquía de contención"),`<p class="small muted">${uiText("Navegación por niveles: proyecto → ciclo → blueprint → tarea → evidencia. Solo contención documentada; un ámbito sin cargar ofrece “Cargar”.")}</p>`+mind,btn(e.parent,uiText("↑ Subir"),'btn-ghost'))+namedSection('relations',uiText("Relaciones verificadas"),verifiedRelations(e))}
 /* Aristas de relaciones verificadas sobre el árbol de contención (mismo canvas). */
@@ -1834,7 +1873,7 @@ function taskIndicators(project,cycleId,taskId){const key=project+'/'+cycleId+'/
 function projectKnowledge(name){const rec=KB[name];if(rec)return rec;if(!token){KB[name]={get error(){return uiText("sin lectura viva")}};return KB[name]}KB[name]={state:'loading'};let path;try{path=projectPath(S.projects,name)+'/.arqux/brain.cortex'}catch(e){KB[name]={error:String(e?.message||e)};return KB[name]}const g=scopeEpoch;(async()=>{try{const counts={};for(const sigil of ['AXM','KNW','LNG','LIM']){const d=await apiCall(token,'cortex_entry_list',{path,sigil,limit:1});counts[sigil]=Number(d?.total??d?.count??(Array.isArray(d?.entries)?d.entries.length:0))||0}
 let other=0;try{const all=await apiCall(token,'cortex_entry_list',{path,limit:1});const total=Number(all?.total??all?.count??0)||0;other=Math.max(0,total-(counts.AXM+counts.KNW+counts.LNG+counts.LIM));}catch{}
 if(g!==scopeEpoch)return;KB[name]={state:'success',counts:{...counts,OTHER:other},at:new Date().toISOString()}}catch(e){if(g!==scopeEpoch)return;KB[name]={error:String(e?.message||e)}}finally{if(g===scopeEpoch)renderSoft()}})();return KB[name]}
-function blueprintDetail(project,cycle,bp){const key=project+'/'+cycle+'/'+bp,rec=BD[key];if(rec)return rec;if(!token){BD[key]={get error(){return uiText("sin lectura viva")}};return BD[key]}BD[key]={state:'loading'};let path;try{path=projectPath(S.projects,project)+'/.arqux'}catch(e){if(g!==scopeEpoch)return;BD[key]={error:String(e?.message||e)};return BD[key]}const g=scopeEpoch;(async()=>{try{const d=await apiCall(token,'blueprint_read',{path,cycle,bp_id:bp,format:'hcortex'});if(typeof d?.content!=='string')throw Error(uiText("cuerpo del contrato no disponible"));if(g!==scopeEpoch)return;BD[key]={state:'success',data:parseBlueprintDetail(d.content),at:new Date().toISOString()}}catch(e){if(g!==scopeEpoch)return;BD[key]={error:String(e?.message||e)}}finally{if(g===scopeEpoch)renderSoft()}})();return BD[key]}
+function blueprintDetail(project,cycle,bp){const key=project+'/'+cycle+'/'+bp,rec=BD[key];if(rec)return rec;if(!token){BD[key]={get error(){return uiText("sin lectura viva")}};return BD[key]}BD[key]={state:'loading'};const g=scopeEpoch;let path;try{path=projectPath(S.projects,project)+'/.arqux'}catch(e){if(g!==scopeEpoch)return;BD[key]={error:String(e?.message||e)};return BD[key]}(async()=>{try{const d=await apiCall(token,'blueprint_read',{path,cycle,bp_id:bp,format:'hcortex'});if(typeof d?.content!=='string')throw Error(uiText("cuerpo del contrato no disponible"));if(g!==scopeEpoch)return;BD[key]={state:'success',data:parseBlueprintDetail(d.content),at:new Date().toISOString()}}catch(e){if(g!==scopeEpoch)return;BD[key]={error:String(e?.message||e)}}finally{if(g===scopeEpoch)renderSoft()}})();return BD[key]}
 function openEvidenceEvent(id){const ev=REL_EV.get(id);if(!ev)return;openZoom(ev.id,`<div class="bp-detail"><p><b>${esc(ev.kind||'evento')}</b> · ${esc(ev.task||'—')} · ${esc(ev.agent||'—')}</p><p class="tiny muted">${esc(ev.ts||'')}${ev.ses_ref?' · '+esc(ev.ses_ref):''}</p><p class="brain-text">${esc(ev.payload||'')}</p></div>`,ev.cycle||'',uiText("Evidencia operativa"))}
 function openBlueprintItem(kind,id){const e=entity();if(!e||!e.id.startsWith('blp:'))return;const key=`${e.scope.project}/${e.scope.cycle}/${e.raw.id}`,det=BD[key],data=det?.state==='success'?det.data:null;if(!data)return toast(uiText("Cuerpo del contrato aún no disponible"));const list=kind==='task'?data.tasks:data.acs,item=list.find(x=>x.id===id);if(!item)return;const stateTxt=item.done?uiText("Resuelta"):(item.state==='in_progress'?uiText("En curso"):uiText("Pendiente")),notes=item.notes.length?item.notes.map(n=>`<p class="brain-text">${esc(n)}</p>`).join(''):notice(uiText("Sin nota de resolución registrada en el contrato."),true);openZoom(`${id} · ${e.raw.id}`,`<div class="bp-detail"><p class="brain-text">${esc(item.text)}</p><p><span class="brain-badge ${item.done?'ok':'warn'}">${stateTxt}</span></p><h3>${uiText("Resolución")}</h3>${notes}</div>`,`${e.scope.project} / ${e.scope.cycle} · ${kind==='task'?uiText("Tarea del contrato"):uiText("Criterio de aceptación")}`,uiText("Detalle del contrato"))}
 

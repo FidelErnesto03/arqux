@@ -113,3 +113,18 @@ test('regresión colapso/expansión: nodo visible; preset N-1 no bloquea la aper
   const exp=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'1',expanded:new Set(['c:1']),mind:'m'})
   assert.ok(exp.includes('data-n="b:1"'),'expansión manual debe superar el preset N-1')
 })
+
+test('todos los nodos con datos expanden: BLP→tareas §14 (lazy) + tarea/BLP→evidencia',()=>{
+  // nodo lazy (BLP con cuerpo no cargado aún) muestra badge + aunque kids=[]
+  const lazy=mindmapSVG([{id:'blp:X/CYCLE-1/BLP-1',name:'BLP-1',kind:'blp',lazy:true,kids:[],total:0,go:'blp:X/CYCLE-1/BLP-1'}],{label:'t',mind:'m'})
+  assert.ok(lazy.includes('data-mind-toggle="blp:X/CYCLE-1/BLP-1"'),'nodo lazy sin acción de expansión')
+  assert.ok(lazy.includes('mbadge'),'nodo lazy sin badge')
+  // enriquecimiento real cableado en app.mjs
+  assert.ok(/mindExtraKids/.test(app)&&/withExtraMind/.test(app),'sin enriquecimiento del árbol')
+  assert.ok(/rec\.data\?\.tasks/.test(app)&&/bptask:/.test(app),'BLP no expande a tareas §14')
+  assert.ok(/S\.events/.test(app)&&/evMindNode/.test(app),'tarea/BLP no expande a evidencia')
+  assert.ok(/blueprintDetail\(bp\[0\],bp\[1\],bp\[2\]\)/.test(app),'expandir BLP no dispara carga §14')
+  // buildHierarchy (relations) y projectMap usan el enriquecimiento
+  assert.ok(/const ex=withExtraMind\(n\.id/.test(app),'toMind (relations) sin extra')
+  assert.ok(/const ex=withExtraMind\(id,kids/.test(app),'projectMap sin extra')
+})

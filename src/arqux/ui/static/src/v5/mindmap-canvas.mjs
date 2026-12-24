@@ -66,7 +66,7 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),expanded=new Set
     g+=`<path class="medge" d="M ${n._x+NW} ${n._y} C ${n._x+NW+40} ${n._y}, ${k._x-40} ${k._y}, ${k._x} ${k._y}"/>`;edges(k);}};
   const nodes=n=>{
     byId.set(n.id,n);
-    const hasKids=(n.kids||[]).length>0||((n.total||0)>(n._vis||[]).length);
+    const hasKids=(n.kids||[]).length>0||((n.total||0)>(n._vis||[]).length)||!!n.lazy;
     const open=!!n._open;
     const hidden=(n.kids||[]).length-(n._vis||[]).length;
     const c=KIND_COL[n.kind]||'var(--line)';
