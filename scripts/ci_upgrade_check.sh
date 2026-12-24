@@ -47,8 +47,12 @@ ok "seeded: cycle + T-001 + E-0001 + identities"
 find . -name '*.cortex' ! -name '*.bak*' -exec sha256sum {} + | sort > "$WORK/hashes_old.txt"
 
 # --- 3. Upgrade in place to the candidate wheel ---------------------------
+# Expected version comes from the candidate wheel filename
+# (arqux-<ver>-py3-none-any.whl) — never a hardcoded constant.
+WHEEL_VER="$(basename "$WHEEL" | sed -n 's/^arqux-\(.*\)-py3-none-any\.whl$/\1/p')"
+[ -n "$WHEEL_VER" ] || fail "cannot parse candidate version from wheel name"
 "$WORK/venv/bin/pip" -q install "$WHEEL"
-"$ARQ" --version | grep -q "1.0.2" || fail "upgrade did not land 1.0.2"
+"$ARQ" --version | grep -q "$WHEEL_VER" || fail "upgrade did not land $WHEEL_VER"
 "$WORK/venv/bin/pip" check >/dev/null || fail "pip check broken after upgrade"
 ok "candidate wheel installed"
 
