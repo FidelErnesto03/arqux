@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {tidyLayout,mindmapSVG,buildMindGraph} from '../src/arqux/ui/static/src/v5/mindmap-canvas.mjs'
+
+/* BLP-004 §10 — MindmapCanvas único (§spec.9/§spec.7): tidy-tree determinista,
+ * presets/badges/colapso/pan-zoom, TableFallback, retirada .reltree/.graph/.graphworld. */
+
+const STATIC=new URL('../src/arqux/ui/static/',import.meta.url).pathname
+const app=readFileSync(join(STATIC,'src/v5/app.mjs'),'utf8')
+const v5=readFileSync(join(STATIC,'styles/workbench-v5.css'),'utf8')
+const v8=readFileSync(join(STATIC,'styles/workbench-v8.css'),'utf8')
+const markup=[...readdirSync(join(STATIC,'src/v5')).filter(f=>f.endsWith('.mjs'))
+  .map(f=>readFileSync(join(STATIC,'src/v5',f),'utf8')),readFileSync(join(STATIC,'index.html'),'utf8')].join('\n')
+
+const TREE={id:'p:X',name:'X',kind:'proyecto',kids:[
+  {id:'c:1',name:'C1',kind:'ciclo',kids:[{id:'b:1',name:'B1',kind:'blp'},{id:'b:2',name:'B2',kind:'blp'}]},
+  {id:'c:2',name:'C2',kind:'ciclo'}]}
+
+test('CA-01: un solo mecanismo — cero .reltree/.graph/.graphworld en superficie viva',()=>{
+  for(const m of markup.matchAll(/[^\n]*\n?/g)){
+    const l=m[0];if(/^\s*(\*|\/\/|\/\*)/.test(l))continue // comentarios no cuentan
+    assert.ok(!/class="reltree|class='reltree|\.reltree\{|class="graphworld|\.graphworld\{|class="graph\b|\.graph\{/.test(l),
+      `mecanismo retirado presente: ${l.trim().slice(0,80)}`)
+  }
+  assert.ok(!/\.reltree\{|\.graphworld\{|\.graph\{/.test(v5+v8),'CSS retirado presente')
+})
+
+test('CA-02: tidy-tree determinista — mismas entradas ⇒ mismas posiciones (padre centrado)',()=>{
+  const a=JSON.parse(JSON.stringify(TREE)),b=JSON.parse(JSON.stringify(TREE))
+  const l1=tidyLayout([a],{}),l2=tidyLayout([b],{})
+  assert.deepEqual({w:l1.w,h:l1.h},{w:l2.w,h:l2.h})
+  assert.equal(a._y,(a._vis[0]._y+a._vis[1]._y)/2,'padre centrado entre hijos')
+  assert.ok(a._vis[0]._y<a._vis[1]._y,'hojas en filas secuenciales')
+  assert.ok(a._x<a._vis[0]._x,'L→R: padre a la izquierda')
+})
+
+test('CA-03: presets N-1/N-2/expandir + badges +/− + colapso + pan/zoom/fit presentes',()=>{
+  assert.ok(/data-mind-preset/.test(markup)&&/\['1','2','all'\]/.test(markup),'faltan presets N-1/N-2/expandir')
+  assert.ok(/data-mind-toggle/.test(markup),'faltan badges +/−')
+  assert.ok(/data-mind-zoom="(in|out|fit)"/.test(markup),'faltan zoom/fit')
+  assert.ok(/collapsed/.test(markup)&&/mindState/.test(app),'colapso persistente ausente')
+  assert.ok(/hydrateMindmaps/.test(app),'pan/zoom no hidratado')
+  assert.ok(/pointerdown|pointermove/.test(readFileSync(join(STATIC,'src/v5/mindmap-canvas.mjs'),'utf8')),'sin pan por arrastre')
+})
+
+test('CA-04: TableFallback accesible — <details> con la misma data + role=tree en canvas',()=>{
+  const svg=mindmapSVG([TREE],{label:'t',collapsed:new Set(),preset:'all',mind:'m'})
+  assert.ok(svg.includes('role="tree"'),'canvas sin role=tree')
+  assert.ok(/<details class="mind-fallback"/.test(readFileSync(join(STATIC,'src/v5/mindmap-canvas.mjs'),'utf8')),'sin <details> fallback')
+  assert.ok(/fallbackHtml/.test(markup),'fallback no alimentado')
+  assert.ok(markup.includes('mind-fallback-tree'),'sin contenedor .mind-fallback-tree')
+  assert.ok(v5.includes('.mind-fallback')&&v5.includes('.mind-tree'),'CSS fallback ausente')
+})
+
+test('CA-05 integración: Relaciones (jerarquía+grafo), Coordinación y Mapa usan el canvas',()=>{
+  assert.ok(/mindmapCanvas\(\{mind:'rel-/.test(app),'relations() sin canvas')
+  assert.ok(/mindmapCanvas\(\{mind:'coord'/.test(app),'coordinación sin grafo')
+  assert.ok(/mindmapCanvas\(\{mind:'map-/.test(app),'vista Mapa ausente')
+  assert.ok(/\['mapa',uiText\("Mapa"\)\]/.test(app),'tab Mapa no registrado en tabsFor')
+  assert.ok(/buildMindGraph\(/.test(app),'grafo no construido')
+})
+
+test('CA-01 funcional: buildMindGraph — bosque de expansión + aristas extra etiquetadas',()=>{
+  const edges=[{from:{kind:'p',id:'X'},to:{kind:'c',id:'C1'},type:'owns'},{from:{kind:'c',id:'C1'},to:{kind:'b',id:'B1'},type:'has'},{from:{kind:'b',id:'B1'},to:{kind:'p',id:'X'},type:'docs'}]
+  const {roots,extraEdges}=buildMindGraph(edges,{idOf:(k,id)=>k+':'+id})
+  assert.equal(roots.length,1,'una raíz de expansión')
+  assert.equal(roots[0].kids[0].kids[0].id,'b:B1','expansión BFS')
+  assert.equal(extraEdges.length,1,'arista extra (back-edge) etiquetada')
+  assert.equal(extraEdges[0].type,'docs')
+})
+
+test('CA-02/CA-03 funcional: svg emite tarjetas por kind, badges y preset clamps',()=>{
+  const svg=mindmapSVG([TREE],{label:'t',collapsed:new Set(),preset:'all',mind:'m'})
+  assert.ok(svg.includes('class="mnode'),'sin tarjetas')
+  assert.ok(svg.includes('mbadge'),'sin badges')
+  assert.ok(svg.includes('class="medge"'),'sin aristas bezier')
+  const clamped=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'1',mind:'m'})
+  assert.ok(clamped.split('mnode').length<svg.split('mnode').length,'preset N-1 no recorta')
+  const col=mindmapSVG([JSON.parse(JSON.stringify(TREE))],{label:'t',preset:'all',collapsed:new Set(['c:1']),mind:'m'})
+  assert.ok(!col.includes('data-n="b:1"'),'colapso no oculta rama')
+})

@@ -274,7 +274,7 @@ td .sub{font-size:12px}
 .chart-tip{font-size:13.5px}
 @media(max-width:700px){h1{font-size:30px}.metric .num{font-size:30px}}
 /* BLP-004 · WP-B · árbol de relaciones jerárquico navegable. */
-.reltree{display:grid;gap:2px}
+
 .relnode{display:grid;gap:2px}
 .relrow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;border:1px solid transparent}
 .relrow:hover,.relrow:focus-within{background:var(--soft);border-color:var(--line)}
@@ -797,3 +797,38 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .packing-grid{display:grid;gap:var(--gap,14px);grid-template-columns:repeat(auto-fit,minmax(min(var(--card-min,300px),100%),1fr))}
 .packing-grid>.span-2{grid-column:span 2}
 .packing-grid>.span-full{grid-column:1/-1}
+
+/* ==== MindmapCanvas (§spec.9 · BLP-004) — un solo mecanismo jerarquía+grafo ==== */
+.mind-wrap{position:relative;border:1px solid var(--line);border-radius:var(--r,12px);background:var(--panel);overflow:hidden}
+.mind-tools{display:flex;gap:6px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)}
+.mind-tools .seg{display:flex;gap:3px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:2px}
+.mind-tools .seg button{padding:4px 9px;border-radius:5px;font-size:12px;color:var(--muted)}
+.mind-tools .seg button.on{background:var(--panel);font-weight:700;color:var(--ink);box-shadow:0 1px 3px #0001}
+.mind-tools .grow{flex:1}
+.mind-scroll{overflow:auto;height:420px;touch-action:none;cursor:grab}
+.mind-scroll.dragging{cursor:grabbing}
+.mind-scroll svg{display:block;user-select:none}
+.mnode{cursor:pointer}
+.mnode>rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.mnode.root>rect{fill:var(--ink);stroke:var(--ink)}
+.mnode.root>text{fill:var(--bg)}
+.mnode text{font-size:12px;fill:var(--ink);pointer-events:none}
+.mnode .sub{font-size:10px;fill:var(--muted)}
+.mnode.root .sub{fill:var(--muted)}
+.mnode:focus-visible>rect,.mnode:focus>rect{outline:none;stroke:var(--green);stroke-width:2}
+.mbadge rect{fill:var(--soft);stroke:var(--line)}
+.mbadge text{font-size:14px;font-weight:700;fill:var(--teal)}
+.mbadge:hover rect{fill:var(--cool)}
+.medge{fill:none;stroke:var(--line);stroke-width:1.6}
+.medge.extra{stroke:var(--teal);stroke-dasharray:5 4;opacity:.75}
+.medgelabel{font-size:9px;fill:var(--muted);paint-order:stroke;stroke:var(--panel);stroke-width:3}
+.mlegend{display:flex;gap:14px;padding:9px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);flex-wrap:wrap}
+.mlegend span{display:flex;align-items:center;gap:6px}
+.mlegend i{width:9px;height:9px;border-radius:2px;flex:none}
+.mind-fallback{border-top:1px solid var(--line)}
+.mind-fallback>summary{padding:8px 14px;font-size:12px;color:var(--muted);cursor:pointer}
+.mind-fallback-tree{display:grid;gap:2px;padding:6px 14px 12px}
+.mind-tree{margin:0;padding-left:18px;font-size:13px}
+.mind-tree ul{list-style:none;border-left:1px solid var(--line);margin:4px 0 4px 4px;padding-left:14px}
+.mind-tree li{padding:2px 0}
+@media (prefers-reduced-motion: reduce){.mind-scroll{scroll-behavior:auto}}
