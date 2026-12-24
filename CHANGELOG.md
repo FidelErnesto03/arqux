@@ -2,6 +2,64 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.1.0] — 2026-12-24
+
+> Release de **coordinación nativa gobernada**: sesiones compartidas, asignaciones,
+> instancias RUN con leases, salas ROOM con transcript nativo, worker
+> harness-agnóstico, host supervisado con sobre de delegación acotado y
+> observabilidad/retención desde el portal — todo demostrado en un piloto
+> end-to-end en vivo. **176 handlers MCP** homologados. **CYCLE-23 + CYCLE-24**
+> (BLP-016..BLP-025) con conformidad verificada por las 5 identidades ArqUX
+> (veredictos `OUT-AUDIT`/`OUT-DSG`/`OUT-DOC`/`OUT-TEC` vía sobre renderizado).
+
+### Added
+
+- **Sesiones compartidas y asignaciones (BLP-017)**: `session.share` y
+  `assignment.*` — trabajo formal multiagente con dueños, estados y evidencia
+  resoluble.
+- **Instancias RUN y leases (BLP-018)**: `run.create/activate/heartbeat/
+  pause/resume/close/release` — ejecución acotada por lease con renovación,
+  heartbeat solo en actividad real y estados derivados honestos
+  (`stale`/`lost`).
+- **Salas ROOM y adaptadores (BLP-019)**: `room.create/close/message_send/
+  message_list` con reglas de sala (membresía, roles de escritura,
+  idempotencia por payload, `addressing`, `max_*`, mediación determinista) y
+  HandoffAdapter declarativo.
+- **Pestaña Coordinación, observabilidad y retención (BLP-020)**: vista por
+  proyecto que lee `indicators.coordination` y ejecuta acciones por allowlist
+  cerrada (`POST /api/coordination_action`, same-site, actor server-side);
+  `session.retention` (preview/apply con `confirm_hash` determinista) archiva
+  SES cerradas preservando timelog e IDs.
+- **Transcript nativo y worker agnóstico (BLP-021/BLP-022)**: mensajes con
+  `seq`, identidad, `run_id`, `reply_to`, `mentions` y `kind` (incl. `handoff`);
+  `arqux room-worker` participa en una ROOM desde su propio proceso con
+  harness CLI por `stdin` JSON → `stdout`, cursor persistente y RUN
+  preexistente (`requested|active|paused`).
+- **RoomHost gobernado y sobre de delegación (BLP-024)**: `arqux room-host
+  start|status|stop|collect` con prevalidación (RUN propio, identidad
+  verificada), hijo con env aislado (`ARQUX_AGENT_ID`/`ARQUX_AGENT_ROLE`/
+  `ARQUX_EXECUTION_KEY` fresca, nunca hereda la del gobernador), sobre de
+  gobierno acotado de 11 campos entregado por `ARQUX_ENVELOPE_PATH` (0600),
+  parada SIGTERM→gracia→SIGKILL con `run_residual`, estado en
+  `.arqux/room-hosts/` (0700/0600) y saneamiento total (nunca PID/ruta/secreto).
+- **Piloto vivo y panel de hosts (BLP-025)**: `tests/test_room_host_pilot.py`
+  demuestra el ciclo real — CLI real, worker real, conversación con
+  `reply_to`, `stop` sobre proceso vivo, idempotencia y degradación honesta
+  del monociclo — y la pestaña Coordinación proyecta `indicators.room_hosts`
+  (métrica, chip `hosts`, tabla read-only). `room-host start` forwardea
+  `--cycles/--once/--poll-interval/--backoff-max/--context-window` al worker;
+  `room-worker` gana `--context-window`.
+- **Homologación de skills e identidades (CYCLE-24)**: skills desplegables con
+  paridad byte-exacta workspace↔paquete, contratos de identidad CRUD en el
+  portal y refresco natural sin perder scroll/foco/edición.
+
+### Fixed
+
+- Dedupe por `session_id` en preview/apply de `session.retention`.
+- Lifecycle del worker documentado con precisión: `cycles` por defecto 1
+  (monociclo), sleep ocioso `min(poll_interval, backoff_max)`, heartbeat solo
+  en iteraciones con trigger.
+
 ## [1.0.2] — 2026-12-21
 
 ### Added

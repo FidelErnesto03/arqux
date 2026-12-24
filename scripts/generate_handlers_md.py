@@ -117,10 +117,24 @@ def _domain(name: str) -> str:
     return _DOMAIN_TITLES.get(first, first.replace("_", " ").title())
 
 
+def _repo_version() -> str:
+    """Version source of truth: pyproject [project].version (same contract as
+    scripts/format_docs.py and scripts/check_surfaces.py)."""
+    m = re.search(
+        r'^version\s*=\s*"([^"]+)"',
+        (REPO / "pyproject.toml").read_text(encoding="utf-8"),
+        re.M,
+    )
+    if not m:
+        raise SystemExit("pyproject.toml: no [project].version found")
+    return m.group(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate HANDLERS.md from registry")
     parser.add_argument("--output", default="HANDLERS.md", help="Output file path")
     args = parser.parse_args()
+    version = _repo_version()
 
     domains: dict[str, list[str]] = {}
     for name, spec in sorted(REGISTRY.items()):
@@ -130,7 +144,7 @@ def main() -> None:
     lines.append("---")
     lines.append("doc_type: reference")
     lines.append("status: informative")
-    lines.append("version: 1.0.2")
+    lines.append(f"version: {version}")
     lines.append(f"verified: {date.today().isoformat()}")
     lines.append("---")
     lines.append("")
@@ -143,7 +157,7 @@ def main() -> None:
     lines.append('    <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">')
     lines.append("  </picture>")
     lines.append("</p>")
-    lines.append('<p align="center"><sub>Referencia · Informativo · ArqUX 1.0.2</sub></p>')
+    lines.append(f'<p align="center"><sub>Referencia · Informativo · ArqUX {version}</sub></p>')
     lines.append("<!-- /DOC-BRAND -->")
     lines.append("")
     lines.append("# Referencia de handlers MCP")
@@ -197,7 +211,7 @@ def main() -> None:
     lines.append("<!-- DOC-FOOT -->")
     lines.append("<hr>")
     lines.append(
-        f'<p align="center"><sub>ArqUX 1.0.2 · verificado {date.today().isoformat()} · '
+        f'<p align="center"><sub>ArqUX {version} · verificado {date.today().isoformat()} · '
         '<a href="./docs/es/README.md">índice de documentación</a></sub></p>'
     )
     lines.append("<!-- /DOC-FOOT -->")

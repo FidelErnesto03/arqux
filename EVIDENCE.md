@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: normative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-11-15
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-11-15
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reporte · Normativo · ArqUX 1.0.2</sub></p>
+<p align="center"><sub>Reporte · Normativo · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Modelo de evidencia de ArqUX
 
-Qué constituye evidencia en ArqUX 1.0.2, con qué campos reales, quién la escribe, quién la verifica y qué queda explícitamente fuera. Documento para auditor: cada afirmación es verificable contra el código o un artefacto generable.
+Qué constituye evidencia en ArqUX 1.1.0, con qué campos reales, quién la escribe, quién la verifica y qué queda explícitamente fuera. Documento para auditor: cada afirmación es verificable contra el código o un artefacto generable.
 
 ## Qué es evidencia en ArqUX
 
@@ -102,5 +102,5 @@ Declarado explícitamente para que el auditor no infiera de más:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

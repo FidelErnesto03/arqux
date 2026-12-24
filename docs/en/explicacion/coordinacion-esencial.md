@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-12-24
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-24
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.0.2</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Essential coordination: simple session, timelog and evidence
@@ -97,5 +97,5 @@ pre-existing RUN created by the governing authority and a verified actor context
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · Essential coordination · verified 2026-12-24 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verified 2026-12-24 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

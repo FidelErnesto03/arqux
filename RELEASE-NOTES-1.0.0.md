@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-12-17
 ---
 
@@ -12,6 +12,7 @@ verified: 2026-12-17
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
+<p align="center"><sub>Reporte · Informativo · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX 1.0.0.post3
@@ -138,5 +139,5 @@ full guide:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.0.post3 · UI v0.7 · verificado 2026-12-17 · <a href="https://arqux.ai/">arqux.ai</a> · <a href="https://github.com/FidelErnesto03/arqux/blob/master/docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-17 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

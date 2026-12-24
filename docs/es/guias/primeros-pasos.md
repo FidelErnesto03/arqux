@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-12-18
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-18
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guía · Normativo · ArqUX 1.0.2</sub></p>
+<p align="center"><sub>Guía · Normativo · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Primeros pasos con ArqUX
@@ -86,5 +86,5 @@ El portal local (`http://127.0.0.1:43100/`) es de solo lectura. `/api/tour` expo
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-12-18 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-18 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

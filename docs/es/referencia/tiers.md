@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.0.2</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Matriz tier × rol de handlers
@@ -200,5 +200,5 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.2 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

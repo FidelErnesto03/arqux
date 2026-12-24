@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.0.2
+version: 1.1.0
 verified: 2026-12-21
 ---
 
@@ -12,6 +12,7 @@ verified: 2026-12-21
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
+<p align="center"><sub>Reporte · Informativo · ArqUX 1.1.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX 1.0.1
@@ -77,5 +78,5 @@ certificados por Heimdall.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.0.1 · verificado 2026-12-21 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-21 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
