@@ -54,6 +54,19 @@ test('workspaceControls implementa jump/top/exit + foco devuelto',()=>{
   assert.ok(/focus/.test(wc),'sin modo concentración')
 })
 
+test('toggle claro/oscuro visible en la topbar (#theme9) con estado aria',()=>{
+  for(const f of ['index.html','workbench.html']){
+    const h=rd(f)
+    assert.ok(h.includes('id="theme9"'),f+' sin #theme9')
+    assert.ok(/id="theme9"[^>]*data-act="theme"|data-act="theme"[^>]*id="theme9"/.test(h),'#theme9 sin data-act=theme')
+    assert.ok(h.includes('aria-pressed'),'#theme9 sin aria-pressed')
+  }
+  const css=rd('styles/workbench-v9.css')
+  assert.ok(/#theme9 \.th-sun/.test(css)&&/#theme9 \.th-moon/.test(css),'sin alternancia sol/luna')
+  const app=readFileSync(join(STATIC,'src/v5/app.mjs'),'utf8')
+  assert.ok(/\$\('theme9'\)/.test(app),'applyPrefs no sincroniza #theme9')
+})
+
 test('mindmap-canvas: zoom con scroll y dispose/restore (V9)',()=>{
   const mm=readFileSync(join(STATIC,'src/v5/mindmap-canvas.mjs'),'utf8')
   assert.ok(/scrollLeft/.test(mm)&&/scrollTop/.test(mm),'zoom sin compensar scroll')

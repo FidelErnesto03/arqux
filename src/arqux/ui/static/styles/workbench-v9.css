@@ -102,3 +102,11 @@ html:has(.app #jump9),body:has(.app #jump9){height:100%;overflow:hidden}
  .app .top .btn-icon,.app .btn-primary,.app .btn-secondary,.dialog button,.app #tabs .close{min-width:44px;min-height:44px}
  body[data-density=compact] .sidebar .navbtn{min-height:44px}
 }
+
+/* Toggle claro/oscuro en la topbar (#theme9): sol = pasar a claro, luna = pasar a oscuro */
+.app .top #theme9 .th-sun{display:none}
+.app .top #theme9 .th-moon{display:inline}
+body.dark .app .top #theme9 .th-sun{display:inline}
+body.dark .app .top #theme9 .th-moon{display:none}
+.app .top #theme9[aria-pressed=true]{border-color:var(--amber,#E28A09)}
+@media(max-width:500px){.app .top #theme9{min-width:38px;padding-inline:8px}}
