@@ -891,3 +891,7 @@ body.wb-dragging .wb-drag-handle{cursor:grabbing}
 .sm-fact.bad{color:var(--red)}
 .sm-fact.ok{color:var(--green)}
 @media (prefers-reduced-motion: reduce){.sm-ring{transition:none}}
+
+/* Confirmación inline de acciones gobernadas (BLP-007 T05) */
+.coord-confirm{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:8px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.coord-confirm .tiny{max-width:44ch}

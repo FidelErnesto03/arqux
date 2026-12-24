@@ -1,4 +1,4 @@
-import {uiText} from './locale.mjs'
+import {tr} from './locale.mjs'
 import {mindmapSVG, KIND_COL} from './mindmap-canvas.mjs'
 
 /* Tour de onboarding — BLP-005 · §spec.10 / D-6.
@@ -12,23 +12,23 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 /* Proyecto sintético del propio portal (no un dominio ajeno). */
 export function modelForest(){
-  const ev={id:'ev:demo',name:'Evidencia',kind:'evidencia',klabel:uiText('Evidencia'),slabel:uiText('prueba de cierre'),kids:[],total:0,go:null};
-  const task={id:'task:demo',name:'T-1.1',kind:'tarea',klabel:uiText('Tarea'),slabel:uiText('paso del plan'),kids:[ev],total:1,go:null};
-  const blp={id:'blp:demo',name:'BLP-001',kind:'blp',klabel:'Blueprint',slabel:uiText('plan con tareas'),kids:[task],total:1,go:null};
-  const cyc={id:'cycle:demo',name:'CICLO-01',kind:'ciclo',klabel:uiText('Ciclo'),slabel:uiText('periodo de trabajo'),kids:[blp],total:1,go:null};
-  return [{id:'proj:demo',name:'mi-proyecto',kind:'proyecto',klabel:uiText('Proyecto'),slabel:uiText('espacio de trabajo'),kids:[cyc],total:1,go:null,root:true}];
+  const ev={id:'ev:demo',name:'Evidencia',kind:'evidencia',klabel:tr('Evidencia','Evidence'),slabel:tr('prueba de cierre','closing proof'),kids:[],total:0,go:null};
+  const task={id:'task:demo',name:'T-1.1',kind:'tarea',klabel:tr('Tarea','Task'),slabel:tr('paso del plan','plan step'),kids:[ev],total:1,go:null};
+  const blp={id:'blp:demo',name:'BLP-001',kind:'blp',klabel:'Blueprint',slabel:tr('plan con tareas','plan with tasks'),kids:[task],total:1,go:null};
+  const cyc={id:'cycle:demo',name:'CICLO-01',kind:'ciclo',klabel:tr('Ciclo','Cycle'),slabel:tr('periodo de trabajo','work period'),kids:[blp],total:1,go:null};
+  return [{id:'proj:demo',name:'mi-proyecto',kind:'proyecto',klabel:tr('Proyecto','Project'),slabel:tr('espacio de trabajo','workspace'),kids:[cyc],total:1,go:null,root:true}];
 }
 
-export function modelSvg(label=uiText('Modelo mental ArqUX')){return mindmapSVG(modelForest(),{label,preset:'all',mind:'tour'})}
+export function modelSvg(label=tr('Modelo mental ArqUX','ArqUX mental model')){return mindmapSVG(modelForest(),{label,preset:'all',mind:'tour'})}
 
 export function modelLegend(){
   const kinds=['proyecto','ciclo','blp','tarea','evidencia']
-  const names={proyecto:()=>uiText('Proyecto'),ciclo:()=>uiText('Ciclo'),blp:'Blueprint',tarea:()=>uiText('Tarea'),evidencia:()=>uiText('Evidencia')}
+  const names={proyecto:()=>tr('Proyecto','Project'),ciclo:()=>tr('Ciclo','Cycle'),blp:'Blueprint',tarea:()=>tr('Tarea','Task'),evidencia:()=>tr('Evidencia','Evidence')}
   return kinds.map(k=>`<span><i style="background:${KIND_COL[k]}"></i>${esc(String(typeof names[k]==='function'?names[k]():names[k]))}</span>`).join('')
 }
 
 export function modelFallback(){
-  return `<details class="mind-fallback"><summary>${esc(uiText('Vista de texto accesible — modelo mental'))}</summary><ul class="mind-tree"><li>mi-proyecto (${esc(uiText('Proyecto'))})<ul><li>CICLO-01 (${esc(uiText('Ciclo'))})<ul><li>BLP-001 (Blueprint)<ul><li>T-1.1 (${esc(uiText('Tarea'))})<ul><li>${esc(uiText('Evidencia'))}</li></ul></li></ul></li></ul></li></ul></li></ul></details>`
+  return `<details class="mind-fallback"><summary>${esc(tr('Vista de texto accesible — modelo mental','Accessible text view — mental model'))}</summary><ul class="mind-tree"><li>mi-proyecto (${esc(tr('Proyecto','Project'))})<ul><li>CICLO-01 (${esc(tr('Ciclo','Cycle'))})<ul><li>BLP-001 (Blueprint)<ul><li>T-1.1 (${esc(tr('Tarea','Task'))})<ul><li>${esc(tr('Evidencia','Evidence'))}</li></ul></li></ul></li></ul></li></ul></li></ul></details>`
 }
 
 export function modelBlock(){
@@ -38,21 +38,21 @@ export function modelBlock(){
 /* 5 pasos del tour. `anchor` selectores estables del portal; `fallback` si falta. */
 export function tourSteps(){
   return [
-    {id:'proyecto',title:()=>uiText('Qué es el espacio de trabajo'),body:()=>uiText('Cada proyecto es un espacio de trabajo con su gobierno: ciclos, blueprints (BLP), tareas y evidencia. La barra lateral te lleva por las secciones del portal.'),anchor:'#sidebar'},
-    {id:'modelo',title:()=>uiText('El modelo mental'),body:()=>uiText('Todo ArqUX se lee igual: un proyecto contiene ciclos; un ciclo contiene blueprints (planes); un blueprint contiene tareas; una tarea se cierra con evidencia.'),anchor:'#content',mind:true,wide:true},
-    {id:'estado',title:()=>uiText('Qué ves aquí'),body:()=>uiText('Cada entidad muestra su estado con icono + texto (nunca solo color) y la frescura de la lectura vive en un único indicador en la barra superior.'),anchor:'#sourceBadge'},
-    {id:'solo-lectura',title:()=>uiText('Solo lectura'),body:()=>uiText('El portal observa y consulta; no modifica el gobierno. Las acciones de escritura se hacen desde ArqUX con autorización.'),anchor:'#inspector'},
-    {id:'ayuda',title:()=>uiText('Dónde pedir ayuda'),body:()=>uiText('Abre Ayuda (?) para atajos y navegación, o vuelve a la guía de primeros pasos y a este tour cuando quieras.'),anchor:'[data-act="help"]'}
+    {id:'proyecto',title:()=>tr('Qué es el espacio de trabajo','What the workspace is'),body:()=>tr('Cada proyecto es un espacio de trabajo con su gobierno: ciclos, blueprints (BLP), tareas y evidencia. La barra lateral te lleva por las secciones del portal.','Each project is a workspace with its own governance: cycles, blueprints (BLP), tasks and evidence. The sidebar walks you through the portal sections.'),anchor:'#sidebar'},
+    {id:'modelo',title:()=>tr('El modelo mental','The mental model'),body:()=>tr('Todo ArqUX se lee igual: un proyecto contiene ciclos; un ciclo contiene blueprints (planes); un blueprint contiene tareas; una tarea se cierra con evidencia.','All of ArqUX reads the same way: a project contains cycles; a cycle contains blueprints (plans); a blueprint contains tasks; a task is closed with evidence.'),anchor:'#content',mind:true,wide:true},
+    {id:'estado',title:()=>tr('Qué ves aquí','What you see here'),body:()=>tr('Cada entidad muestra su estado con icono + texto (nunca solo color) y la frescura de la lectura vive en un único indicador en la barra superior.','Every entity shows its state with icon + text (never color alone) and reading freshness lives in a single indicator in the top bar.'),anchor:'#sourceBadge'},
+    {id:'solo-lectura',title:()=>tr('Solo lectura','Read and governed actions'),body:()=>tr('El portal observa y consulta; no modifica el gobierno. Las acciones de escritura se hacen desde ArqUX con autorización.','The portal reads and queries; some governed actions (runs, rooms, identities, permissions) are available only with authorization and confirmation. The tour no longer claims read-only.'),anchor:'#inspector'},
+    {id:'ayuda',title:()=>tr('Dónde pedir ayuda','Where to ask for help'),body:()=>tr('Abre Ayuda (?) para atajos y navegación, o vuelve a la guía de primeros pasos y a este tour cuando quieras.','Open Help (?) for shortcuts and navigation, or return to the getting-started guide and this tour anytime.'),anchor:'[data-act="help"]'}
   ]
 }
 
 let state=null
 
 function panelHtml(step,i,total){
-  return `<div class="tour-head"><div class="eyebrow">${esc(uiText('Tour guiado'))} · ${esc(uiText('Paso'))} ${i+1}/${total}</div><button class="btn-icon" data-tour-act="close" aria-label="${esc(uiText('Cerrar'))}" type="button">×</button></div>`
+  return `<div class="tour-head"><div class="eyebrow">${esc(tr('Tour guiado','Guided tour'))} · ${esc(tr('Paso','Step'))} ${i+1}/${total}</div><button class="btn-icon" data-tour-act="close" aria-label="${esc(tr('Cerrar','Close'))}" type="button">×</button></div>`
     +`<h2 id="tourTitle">${esc(step.title())}</h2><p>${esc(step.body())}</p>`
     +(step.mind?modelBlock():'')
-    +`<div class="tour-actions"><button class="btn-ghost" data-tour-act="prev" type="button" ${i===0?'disabled':''}>${esc(uiText('Anterior'))}</button><span class="tiny muted">${i+1} / ${total}</span><button class="btn-primary" data-tour-act="next" type="button">${esc(i===total-1?uiText('Terminar'):uiText('Siguiente'))}</button></div>`
+    +`<div class="tour-actions"><button class="btn-ghost" data-tour-act="prev" type="button" ${i===0?'disabled':''}>${esc(tr('Anterior','Previous'))}</button><span class="tiny muted">${i+1} / ${total}</span><button class="btn-primary" data-tour-act="next" type="button">${esc(i===total-1?tr('Terminar','Finish'):tr('Siguiente','Next'))}</button></div>`
 }
 
 function place(){

@@ -95,12 +95,13 @@ export function mindmapSVG(forest,{label='',collapsed=new Set(),expanded=new Set
 
 /* Canvas completo: toolbar (presets + zoom + texto) + scroll + fallback + leyenda.
  * fallbackHtml: misma data como árbol de texto (D-7). */
-export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallbackHtml='',legend=k=>k,defaultPreset='2'}){
+export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallbackHtml='',legend=k=>k,defaultPreset='2',presetLabels=null}){
   const preset=state.preset??defaultPreset,collapsed=state.collapsed??new Set(),expanded=state.expanded??new Set(),text=!!state.text;
+  const plabel=(p,v)=>presetLabels&&presetLabels[p]?presetLabels[p]:(v==='all'?uiText('Expandir'):'N-'+p);
   const kinds=[...new Set(forest.flatMap(function all(n){return [n.kind,...(n.kids||[]).flatMap(all)]}))].sort((a,b)=>KIND_ORDER.indexOf(a)-KIND_ORDER.indexOf(b));
   return `<div class="mind-wrap" data-mind="${esc(mind)}">
   <div class="mind-tools">
-    <div class="seg" role="group" aria-label="${esc(uiText('Profundidad del mapa'))}">${['1','2','all'].map(p=>`<button data-mind-preset="${p}" data-mind="${esc(mind)}" class="${String(preset)===p?'on':''}" aria-pressed="${String(preset)===p}">${p==='all'?esc(uiText('Expandir')):'N-'+p}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="${esc(uiText('Profundidad del mapa'))}">${['1','2','all'].map(p=>`<button data-mind-preset="${p}" data-mind="${esc(mind)}" class="${String(preset)===p?'on':''}" aria-pressed="${String(preset)===p}">${esc(plabel(p,String(p)))}</button>`).join('')}</div>
     <button class="btn-icon" data-mind-zoom="out" data-mind="${esc(mind)}" aria-label="${esc(uiText('Alejar'))}">−</button>
     <button class="btn-icon" data-mind-zoom="in" data-mind="${esc(mind)}" aria-label="${esc(uiText('Acercar'))}">+</button>
     <button class="btn-icon" data-mind-zoom="fit" data-mind="${esc(mind)}" aria-label="${esc(uiText('Reencuadrar al contenido'))}" title="${esc(uiText('Reencuadrar'))}">⤢</button>
@@ -116,8 +117,9 @@ export function mindmapCanvas({mind,label,forest,extraEdges=[],state={},fallback
 
 /* Construye bosque de expansión desde aristas {from,to,type} + extraEdges.
  * idOf(kind,rawId) → portal id navegable (o null). get(id) → {name,status}. */
-export function buildMindGraph(edges,{idOf=(k,id)=>id,get=()=>({}),kindOf=(k)=>k,roots=[]}={}){
+export function buildMindGraph(edges,{idOf=(k,id)=>id,get=()=>({}),kindOf=(k)=>k,roots=[],isolated=[]}={}){
   const nodes=new Map(),used=new Set(),extra=[];
+  for(const sd of isolated||[]){if(!sd||!sd.id)continue;if(!nodes.has(sd.id))nodes.set(sd.id,{id:sd.id,name:sd.name||sd.id,kind:sd.kind||'other',status:sd.status||'',klabel:sd.klabel||'',slabel:sd.slabel||'',kids:[],total:0,go:sd.go??null});}
   const N=(k,id)=>{const pid=idOf(k,id);if(!nodes.has(pid)){const meta=get(pid)||{};nodes.set(pid,{id:pid,name:meta.name||id,kind:kindOf(k),status:meta.status||'',klabel:meta.klabel||'',slabel:meta.slabel||'',kids:[],total:0,go:pid});}return nodes.get(pid);};
   const adj=new Map(),types=new Map();
   for(const e of edges){
