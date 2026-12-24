@@ -79,7 +79,7 @@ export function renderHierarchy(nodes, { expanded, currentId, get, icon, esc, lo
         : '<span class="relspacer" aria-hidden="true"></span>')
       + `<button class="rellink" data-go="${esc(n.id)}">${icon(e.type || 'file')}<b>${esc(e.name || n.id)}</b><span class="tiny muted">${label(n.id)}</span></button>`
       + (more > 0 ? `<span class="tiny muted relmore" title="${uiText("Más entidades de este nivel")}">+${more}</span>` : '')
-      + (load ? `<button class="button" data-drill="${esc(load)}" data-then="${esc(n.id)}">${uiText("Cargar")}</button>` : '')
+      + (load ? `<button class="btn-secondary" data-drill="${esc(load)}" data-then="${esc(n.id)}">${uiText("Cargar")}</button>` : '')
       + '</div>'
       + (open && hasKids
         ? `<div class="relgroup" role="list">${n.kids.map(row).join('') || `<p class="tiny muted">${uiText("Sin entidades cargadas.")}</p>`}</div>`

@@ -25,10 +25,10 @@ body[data-density=compact]{--pad:11px;--space:9px}
 .app .tabs{height:44px;padding:0 14px}
 .tabs .tab{flex-shrink:0}
 #tabs .close{min-width:28px;min-height:29px}
-.app .snapshot,.app .iconbtn,.app select,.app .button,.app input:not([type=checkbox]),.wg-row button,.wg-row select,.wg-footer .button{min-height:36px}
-.app .iconbtn,.wg-row button{min-width:36px}
-.app .link,.app .linkbtn,.app .tiny,.app .note{font-size:max(12px,.81rem)}
-.app .link,.app .linkbtn,.wg-footer .link{color:var(--action);font-weight:650;min-height:30px}
+.app .snapshot,.app .btn-icon,.app select,.app .btn-secondary,.app input:not([type=checkbox]),.wg-row button,.wg-row select,.wg-footer .btn-secondary{min-height:36px}
+.app .btn-icon,.wg-row button{min-width:36px}
+.app .btn-ghost,.app .tiny,.app .note{font-size:max(12px,.81rem)}
+.app .btn-ghost,.wg-footer .btn-ghost{color:var(--action);font-weight:650;min-height:30px}
 .app select,.app input:not([type=checkbox]),#arrange select{border:1px solid var(--edge);border-radius:8px;padding:6px 9px;max-width:100%;background:var(--panel)}
 .wb-alert{border:1px solid var(--line);border-left:4px solid var(--action);background:var(--panel);padding:11px var(--pad);margin-bottom:var(--space);border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:9px}
 .wb-alert.attention-active{border-left-color:#bf6b00}
@@ -84,7 +84,7 @@ body[data-density=compact]{--pad:11px;--space:9px}
 .wg-options label{display:inline-flex;align-items:center;min-height:40px;padding:2px 5px;cursor:pointer;gap:6px}
 .wg-options input{width:17px;height:17px;accent-color:var(--action)}
 .wg-footer{justify-content:flex-end;border-top:1px solid var(--line)}
-.wg-footer .link{margin-right:auto}
+.wg-footer .btn-ghost{margin-right:auto}
 .app .navitem .count,.app .navcount,.app .warntext,.app .home .eyebrow,.app .nav .count{color:var(--strong)}
 :focus{outline:3px solid var(--focus);outline-offset:-3px}
 :focus:not(:focus-visible){outline:none}
@@ -114,7 +114,7 @@ body :focus-visible{outline:3px solid var(--focus)!important;outline-offset:-3px
  .wb-alert{padding:10px}
  .app .top button{margin:0;padding:5px 8px;font-size:13px}
  .app #sourceBadge{display:inline-flex;margin-left:auto}
- .app .top .iconbtn{min-width:36px;font-size:17px}
+ .app .top .btn-icon{min-width:36px;font-size:17px}
  .wb-grid .metric{padding:11px}
  .app .viewbar{padding:0;max-width:100%}
  .app .tabs{padding-left:7px}
@@ -125,11 +125,11 @@ body :focus-visible{outline:3px solid var(--focus)!important;outline-offset:-3px
  .app .top #tools{flex:1}
  .wb-alert span{font-size:12px}
  .wb-alert strong{font-size:14px}
- .wb-alert .button svg{display:none}
- .app .wb-alert .button{padding:5px 7px}
+ .wb-alert .btn-secondary svg{display:none}
+ .app .wb-alert .btn-secondary{padding:5px 7px}
  .app .home .head{display:flex;align-items:center;justify-content:space-between}
  .home .head .eyebrow{display:none}
- .app .home .head .button{font-size:12px;padding:4px 7px}
+ .app .home .head .btn-secondary{font-size:12px;padding:4px 7px}
  .app .head .row{max-width:100%}
  .wb-activity .row{flex-wrap:wrap}
  .projectbar{padding:8px 6px;gap:7px}
@@ -151,7 +151,7 @@ body.focus .top .mobilemenu{display:none}
 .app .wb-grid.wb-sections .wb-unit.wb-flow{grid-column:1/-1}
 .app .wb-grid.wb-sections>.wb-unit:not(.wb-grid):not(.wb-context):not(.wb-flow):not(.sessions):not(.wb-activity):not([data-chart]){max-width:100%}
 .app .wb-grid.wb-metrics>.wb-unit{min-width:0;max-width:100%}
-.app .wb-detail .button{color:var(--ink)}
+.app .wb-detail .btn-secondary{color:var(--ink)}
 @media(min-width:801px){.app .wb-grid.donuts{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}}
 @media(max-width:495px){.app .wb-grid.donuts{grid-template-columns:minmax(0,1fr)}.wb-activity select{min-width:130px}}
 @media(min-width:1180px){
@@ -163,7 +163,7 @@ body.focus .top .mobilemenu{display:none}
  .arranging .wg-options{font-size:13px;gap:5px}
 }
 .app .wb-jumps h2{margin-bottom:12px}
-.wb-jumps .button{justify-content:center;min-height:42px}
+.wb-jumps .btn-secondary{justify-content:center;min-height:42px}
 .wb-activity .projectbar span:first-child{overflow-wrap:anywhere}
 @media(max-width:495px){.projectbar{grid-template-columns:minmax(112px,43%) minmax(32px,1fr) auto}.app .viewbar button{padding-inline:10px}}
 /* Ergonomics: facts are definition rows, not auto-fit metric cells; provenance stacks label above value. */

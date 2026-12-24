@@ -72,7 +72,7 @@ export function renderSkillSummary(entity = {}, info = {}) {
     ${desc ? `<div class="k-detail-fields">${desc}</div>` : ''}
     ${meta}
     ${list}
-    <div class="row" style="margin-top:12px"><button class="button" data-view="content">${uiText("Ver contenido completo")}</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn-ghost" data-view="content">${uiText("Ver contenido completo")}</button></div>
   </section>`;
 }
 

@@ -143,7 +143,7 @@ function nav() {
   $('forward').disabled = tab().pos === tab().stack.length - 1;
   mount($('tabs'), raw(UI.tabs.map((t) =>
     `<div class="tab ${UI.active === t.id ? 'active' : ''}"><button data-tab="${t.id}" style="display:flex;gap:7px;align-items:center;padding:0">${icon(D[t.stack[t.pos].id].icon || '')}${esc(D[t.stack[t.pos].id].name)}</button>${UI.tabs.length > 1 ? `<button class="tabclose" data-close-tab="${t.id}" aria-label="Cerrar pestaña">×</button>` : ''}</div>`).join('')
-    + `<button class="iconbtn" data-act="new-tab" aria-label="Nueva pestaña" title="Nueva pestaña">+</button>`));
+    + `<button class="btn-icon" data-act="new-tab" aria-label="Nueva pestaña" title="Nueva pestaña">+</button>`));
 }
 
 /* ---------- Render -------------------------------------------------------- */

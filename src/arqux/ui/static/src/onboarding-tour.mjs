@@ -111,7 +111,7 @@ function renderError(lang, err) {
   const message = err && err.status === 401 ? t.unauthorized : `${t.error} (${err && err.message ? err.message : "unknown"})`;
   section.appendChild(el("p", message, "ob-muted"));
   const actions = el("div", null, "ob-actions");
-  const retry = el("button", t.retry, "ob-button");
+  const retry = el("button", t.retry, "ob-button btn-secondary");
   retry.type = "button";
   retry.addEventListener("click", () => load(lang));
   actions.appendChild(retry);
@@ -132,7 +132,7 @@ function render(data) {
 
   const langBox = el("div", null, "ob-lang");
   for (const code of ["es", "en"]) {
-    const button = el("button", code.toUpperCase(), "ob-button");
+    const button = el("button", code.toUpperCase(), "ob-button btn-secondary");
     button.type = "button";
     button.setAttribute("aria-pressed", code === lang ? "true" : "false");
     button.addEventListener("click", () => load(code));

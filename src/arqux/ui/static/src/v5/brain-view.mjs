@@ -133,7 +133,7 @@ export function renderBrainView(artifact, { filter = {}, q = '', expanded = {}, 
 
   const chips = sigils.map(([sig, n]) => `<button class="brain-chip-btn${active.has(sig) ? ' active' : ''}" data-brain-filter="${bvEsc(sig)}" aria-pressed="${active.has(sig)}"><b>${bvEsc(sig)}</b> ${n}</button>`).join('');
   const layerText = Object.entries(layers).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${bvEsc(k)} ${n}`).join(' · ');
-  const clear = (active.size || ql) ? `<button class="button" data-brain-clear="1">${uiText("Limpiar filtros")}</button>` : '';
+  const clear = (active.size || ql) ? `<button class="btn-ghost" data-brain-clear="1">${uiText("Limpiar filtros")}</button>` : '';
 
   const toc = sections.filter(s => (s.entries || []).length).map(s => {
     const n = (s.entries || []).filter(e => bvMatches(e, ql, active)).length;
@@ -148,7 +148,7 @@ export function renderBrainView(artifact, { filter = {}, q = '', expanded = {}, 
     const more = list.length - shown.length;
     return `<section class="brain-sec" id="brain-sec-${bvEsc(s.id)}"><div class="brain-sec-head"><h2>${bvEsc(s.title || s.id)}</h2><span class="brain-count">${list.length} entrada${list.length === 1 ? '' : 's'}</span></div>`
       + `<div class="brain-entries">${shown.map(bvEntry).join('')}</div>`
-      + (more > 0 ? `<button class="button brain-more" data-brain-expand="${bvEsc(s.id)}">${uiText("Ver")} ${more} ${uiText("más de")} ${bvEsc(s.title || s.id)}</button>` : '')
+      + (more > 0 ? `<button class="btn-ghost brain-more" data-brain-expand="${bvEsc(s.id)}">${uiText("Ver")} ${more} ${uiText("más de")} ${bvEsc(s.title || s.id)}</button>` : '')
       + `</section>`;
   }).join('');
 

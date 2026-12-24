@@ -168,7 +168,7 @@ export function modeToggle(attr, mode, options = [['hcortex', 'HCORTEX'], ['cort
 
 /** Botón de filtros: herramienta de la barra, cerrado por defecto. */
 export function filtersToggle(open, count) {
-  return `<button type="button" class="button tinybtn btn-filter" data-act="contract-filters-toggle"`
+  return `<button type="button" class="btn-ghost filter-toggle" data-act="contract-filters-toggle"`
     + ` aria-expanded="${open ? 'true' : 'false'}" aria-controls="contractFilters"`
     + ` title="${uiText("Mostrar u ocultar filtros")}">${uiText("Filtros")}${count ? ` · ${count}` : ''}</button>`;
 }
@@ -215,7 +215,7 @@ export function contractBody(o) {
     + (options(e => e.risk).length ? sel('risk', uiText("Riesgo"), options(e => e.risk), v => RISK_LABEL[v] || v) : '')
     + (options(e => e.layer).length ? sel('layer', uiText("Capa"), options(e => e.layer)) : '')
     + `<label>${uiText("Texto")}<input type="search" id="contractQ" value="${esc(filters.q || '')}" placeholder="${uiText("Nombre, cuerpo o atributo…")}" aria-label="${uiText("Filtrar entradas del contrato")}"></label>`
-    + `<button class="button" data-contract-reset="1">${uiText("Limpiar")}</button>`
+    + `<button class="btn-ghost" data-contract-reset="1">${uiText("Limpiar")}</button>`
     + `<span class="tiny muted">${kept.length} ${uiText("visibles /")} ${all.length} declaradas</span>`
     + '</div></div>';
 
