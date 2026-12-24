@@ -1,0 +1,30 @@
+@startuml component
+' @name: blp026_s8_component_model
+' @description: Homologated component contract - vocabulary+packing+freshness+mindmap
+' @category: ux-spec
+' @tags: components,contract,layout
+' @version: 1.0.0
+!theme plain
+title Modelo de componentes homologado
+
+[Sidebar nav] as NAV
+[Breadcrumb] as CRUMB
+[EntityHead: primary+secondary+ghost] as HEAD
+[ViewTabs unico] as TABS
+[PackingGrid auto-fit] as GRID
+[FreshnessIndicator unico] as FRESH
+[MindmapCanvas tidy-tree] as MIND
+[StateMap] as SMAP
+[EmptyState didactico] as EMPTY
+[TableFallback] as TBL
+
+NAV --> CRUMB
+CRUMB --> HEAD
+HEAD --> TABS
+TABS --> GRID
+GRID --> MIND
+GRID --> SMAP
+GRID --> EMPTY
+GRID --> TBL
+HEAD --> FRESH
+@enduml

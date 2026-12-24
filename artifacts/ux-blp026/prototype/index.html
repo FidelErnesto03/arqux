@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE · ArqUX v5 homologado (spec BLP-026)</title>
+<style>
+/* ==== tokens.css (fuente única) ==== */
+:root{
+  --bg:#f5f6f3; --panel:#fff; --side:#eef1ed; --ink:#142631; --muted:#5f6b71;
+  --line:#dce3df; --green:#167a55; --teal:#2e9c8b; --soft:#e5f1eb;
+  --amber:#8a4b00; --warn:#fff4df; --red:#a83c42; --bad:#fbeaec; --blue:#477c9d;
+  --r:12px; --gap:14px; --card-min:300px;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.proto-banner{position:sticky;top:0;z-index:60;background:#142631;color:#eaf5ef;font-size:12px;letter-spacing:.4px;padding:6px 16px;display:flex;gap:10px;align-items:center}
+.proto-banner b{color:#61d9b6}.proto-banner .tag{background:#2e9c8b;color:#fff;border-radius:5px;padding:1px 8px;font-weight:700}
+
+/* ==== shell ==== */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);height:calc(100dvh - 26px)}
+.sidebar{background:var(--side);border-right:1px solid var(--line);padding:18px 13px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.brand{font-size:22px;font-weight:750;letter-spacing:-1px;text-align:left;padding:0 9px 8px}
+.brand small{display:block;font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;font-weight:600}
+.navlabel{font-size:11px;letter-spacing:1.4px;color:var(--muted);font-weight:700;padding:0 10px;text-transform:uppercase}
+.navbtn{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border-radius:7px;text-align:left;font-weight:550}
+.navbtn.active{background:var(--soft);font-weight:700;box-shadow:inset 3px 0 0 var(--teal)}
+.navbtn .n{margin-left:auto;font-size:11px;color:var(--amber)}
+.main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.top{height:54px;display:flex;align-items:center;gap:7px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}
+.crumb{display:flex;align-items:center;gap:4px;font-size:12px;min-width:0;overflow:auto;white-space:nowrap}
+.crumb button{padding:4px 5px;border-radius:5px;color:var(--muted)}
+.crumb span{color:var(--muted)}
+.grow{flex:1}
+
+/* ==== FreshnessIndicator ÚNICO (§spec.8) ==== */
+.fresh{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:20px;padding:4px 11px;font-size:12px;color:var(--muted);position:relative}
+.fresh .dot{width:8px;height:8px;border-radius:50%;background:var(--green);transition:background .3s}
+.fresh[data-state="reading"] .dot{background:var(--amber);animation:pulse 1s infinite}
+.fresh[data-state="stale"] .dot{background:var(--amber)}
+.fresh[data-state="error"] .dot{background:var(--red)}
+@keyframes pulse{50%{opacity:.4}}
+.fresh .pop{position:absolute;top:calc(100% + 6px);right:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px #102b2620;padding:10px 12px;width:230px;display:none;font-size:12px;z-index:20}
+.fresh:hover .pop,.fresh:focus .pop{display:block}
+
+/* ==== ViewTabs ÚNICO (§spec.2) ==== */
+.viewbar{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:17px;overflow:auto}
+.viewbar button{padding:9px 2px 10px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.viewbar button.active{color:var(--green);border-color:var(--green);font-weight:700}
+
+/* ==== vocabulario 5 botones (§spec.1) ==== */
+.btn-primary{background:var(--green);color:#fff;border-radius:10px;padding:10px 14px;font-weight:650;min-height:40px;display:inline-flex;align-items:center;gap:7px}
+.btn-primary:hover{background:#126848}
+.btn-secondary{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 14px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;gap:7px}
+.btn-ghost{color:var(--green);font-weight:650;padding:8px 4px;display:inline-flex;align-items:center;gap:6px}
+.btn-icon{width:36px;height:36px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.btn-icon:hover{background:var(--soft);color:var(--ink)}
+.btn-danger{border:1px solid color-mix(in srgb,var(--red) 40%,var(--line));color:var(--red);border-radius:10px;padding:9px 13px;font-weight:600}
+
+/* ==== packing-grid por empaquetado (§spec.3) ==== */
+.packing-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(var(--card-min),1fr))}
+.packing-grid>.span-2{grid-column:span 2}
+.packing-grid>.span-full{grid-column:1/-1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.card.flush{padding:0;overflow:hidden}
+.card h2{font-size:16px;margin-bottom:10px}
+.card h3{font-size:13px;margin-bottom:6px}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+
+/* ==== StateMap (§spec.7) ==== */
+.statemap{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.ring{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:conic-gradient(var(--green) calc(var(--p)*1%), var(--soft) 0)}
+.ring i{width:64px;height:64px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-weight:700;font-size:18px;font-style:normal}
+.legend{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+/* ==== MindmapCanvas (§spec.9) ==== */
+.mind-wrap{position:relative;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
+.mind-tools{display:flex;gap:6px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)}
+.mind-tools .seg{display:flex;gap:3px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:2px}
+.mind-tools .seg button{padding:4px 9px;border-radius:5px;font-size:12px;color:var(--muted)}
+.mind-tools .seg button.on{background:var(--panel);font-weight:700;color:var(--ink);box-shadow:0 1px 3px #0001}
+.mind-scroll{overflow:auto;height:420px}
+.mind-scroll svg{display:block}
+.mnode{cursor:pointer}
+.mnode rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5;rx:9}
+.mnode.root rect{fill:#183d35;stroke:#183d35}
+.mnode.root text{fill:#fff}
+.mnode text{font-size:12px;fill:var(--ink)}
+.mnode .sub{font-size:10px;fill:var(--muted)}
+.mnode.root .sub{fill:#aadcc6}
+.mnode .badge{font-weight:700;fill:var(--teal)}
+.medge{fill:none;stroke:var(--line);stroke-width:1.6}
+.mlegend{display:flex;gap:14px;padding:9px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);flex-wrap:wrap}
+.mlegend span{display:flex;align-items:center;gap:6px}.mlegend i{width:9px;height:9px;border-radius:2px}
+
+/* ==== EmptyState didáctico (§spec.6) ==== */
+.empty{display:grid;place-items:center;gap:8px;padding:30px;text-align:center;color:var(--muted)}
+.empty .eico{width:44px;height:44px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:20px}
+.empty .btn-secondary{margin-top:4px}
+
+/* ==== skeleton loading (sin desplazar) ==== */
+.sk{position:relative;overflow:hidden;background:var(--soft);border-radius:6px;color:transparent}
+.sk::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff80,transparent);animation:sw 1.2s infinite}
+@keyframes sw{to{transform:translateX(100%)}}
+
+/* ==== pill estado (icono+texto, no solo color) ==== */
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:650;background:var(--bg);color:var(--muted)}
+.pill.ok{color:var(--green);background:var(--soft)}.pill.warn{color:var(--amber);background:var(--warn)}.pill.bad{color:var(--red);background:var(--bad)}
+
+/* ==== misc ==== */
+.inner{max-width:1180px;margin:auto;padding:24px 30px 40px;overflow:auto;flex:1}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px}
+.eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:750;color:var(--blue)}
+h1{font-size:28px;letter-spacing:-1px;font-weight:720;margin:4px 0}
+.sub{color:var(--muted);font-size:13px}
+.metric{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;min-height:96px}
+.metric .num{font-size:27px;font-weight:720;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.metric .lbl{font-weight:650;font-size:12px}.metric .note{color:var(--muted);font-size:11px}
+.bar{height:8px;background:var(--bg);border-radius:5px;overflow:hidden;display:flex;gap:2px}
+.bar i{height:100%;display:block}
+.bp{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:9px;padding:11px 13px;background:var(--panel);margin-bottom:7px}
+.bp b{font-size:13px}
+.kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+.kv:last-child{border-bottom:0}.kv span:first-child{color:var(--muted)}
+.ticker{font-size:11px;color:var(--muted)}
+[data-view]{display:none}[data-view].on{display:block}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="proto-banner"><span class="tag">PROTOTYPE</span><b>BLP-026 · spec homologada</b><span>portal ArqUX v5 · datos sintéticos · sin backend · demuestra CA-01..CA-12</span><span class="grow"></span><span id="clock" class="ticker"></span></div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">ArqUX<small>Workspace · prototipo</small></div>
+    <div>
+      <div class="navlabel">Dominio</div>
+      <button class="navbtn active">Inicio</button>
+      <button class="navbtn">Proyectos <span class="n">3</span></button>
+      <button class="navbtn">Coordinación</button>
+      <button class="navbtn">Agentes</button>
+      <button class="navbtn">Incidencias <span class="n">2</span></button>
+      <button class="navbtn">Ajustes</button>
+    </div>
+    <div style="margin-top:auto" class="ticker">UI v5-homologada · prototipo</div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <button class="btn-icon" aria-label="Atrás" title="Atrás">←</button>
+      <button class="btn-icon" aria-label="Adelante" title="Adelante">→</button>
+      <nav class="crumb"><button>Espacio</button><span>›</span><button>Proyecto</button><span>›</span><b>ARQUX</b></nav>
+      <div class="grow"></div>
+      <!-- FreshnessIndicator ÚNICO — sustituye banners dispersos -->
+      <button class="fresh" id="fresh" data-state="live" aria-live="polite" title="Frescura de datos">
+        <span class="dot"></span><span id="freshTxt">Vivo · ahora</span>
+        <span class="pop" id="freshPop"><b id="freshDetail">Lectura viva</b><br><span class="ticker" id="freshWhen">generado hace 0 s</span><br><span class="ticker">Único indicador — sin banners. Click = actualizar en sitio.</span></span>
+      </button>
+      <button class="btn-icon" data-act="refresh" aria-label="Actualizar" title="Actualizar (en sitio, sin salto)">↻</button>
+      <button class="btn-icon" aria-label="Tema" title="Tema">◐</button>
+      <button class="btn-icon" aria-label="Ayuda" title="Ayuda">?</button>
+    </header>
+
+    <div class="inner">
+      <!-- ENTITY HEAD con jerarquía de acciones (§spec.1) -->
+      <div class="head">
+        <div>
+          <div class="eyebrow">Proyecto</div>
+          <h1>ARQUX</h1>
+          <p class="sub">MCP de gobernanza de agentes · lectura viva</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-primary">↗ Abrir ciclo activo</button>
+          <button class="btn-secondary">⧉ Copiar contexto</button>
+          <button class="btn-ghost">☆ Favorito</button>
+          <button class="btn-icon" aria-label="Más acciones" title="Más">⋯</button>
+        </div>
+      </div>
+
+      <!-- ViewTabs ÚNICO (§spec.2) — un solo conmutador por entidad -->
+      <div class="viewbar" role="tablist" aria-label="Vistas del proyecto">
+        <button role="tab" class="active" data-tab="resumen">Resumen</button>
+        <button role="tab" data-tab="coordinacion">Coordinación</button>
+        <button role="tab" data-tab="relaciones">Mapa / Relaciones</button>
+        <button role="tab" data-tab="contenido">Contenido</button>
+      </div>
+
+      <!-- ============ VISTA: RESUMEN ============ -->
+      <section data-view="resumen" class="on">
+        <!-- packing-grid: sin huecos — auto-fit por contenido -->
+        <div class="packing-grid">
+          <div class="card metric"><div class="num" data-live="kpi1">24</div><div class="lbl">Blueprints</div><div class="note">del ciclo activo</div></div>
+          <div class="card metric"><div class="num" data-live="kpi2">3</div><div class="lbl">En progreso</div><div class="note">trabajo en curso</div></div>
+          <div class="card metric"><div class="num warn" data-live="kpi3" style="color:var(--amber)">1</div><div class="lbl">Bloqueos</div><div class="note">requieren atención</div></div>
+          <div class="card metric"><div class="num" data-live="kpi4">96%</div><div class="lbl">Salud</div><div class="note">cobertura de lectura</div></div>
+
+          <div class="card span-2">
+            <h2>Estado del ciclo — StateMap</h2>
+            <div class="statemap">
+              <div class="ring" style="--p:83"><i><span data-live="pct">83</span>%</i></div>
+              <div class="legend">
+                <span><i style="background:var(--green)"></i>Hecho · 20</span>
+                <span><i style="background:var(--teal)"></i>En curso · 3</span>
+                <span><i style="background:var(--amber)"></i>Bloqueado · 1</span>
+                <span><i style="background:var(--line)"></i>Pendiente · 0</span>
+                <span class="pill ok">✓ consistente</span> <span class="pill warn">! 1 revisión</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Actividad</h2>
+            <div class="kv"><span>BLPs completados</span><b data-live="a1">20</b></div>
+            <div class="kv"><span>Evidencias nuevas</span><b data-live="a2">+7</b></div>
+            <div class="kv"><span>Última escritura</span><b data-live="a3">hace 2 min</b></div>
+          </div>
+
+          <div class="card span-full">
+            <h2>Blueprints del ciclo</h2>
+            <div class="bp"><b>BLP-024</b> · coordinación nativa <span class="pill ok">✓ done</span><span class="grow"></span><button class="btn-ghost">Abrir →</button></div>
+            <div class="bp"><b>BLP-025</b> · room_hosts en portal <span class="pill ok">✓ done</span><span class="grow"></span><button class="btn-ghost">Abrir →</button></div>
+            <div class="bp"><b>BLP-026</b> · auditoría UX + spec + prototipo <span class="pill warn">● en curso</span><span class="grow"></span><button class="btn-ghost">Abrir →</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VISTA: MAPA / RELACIONES (mapa mental) ============ -->
+      <section data-view="relaciones">
+        <div class="mind-wrap">
+          <div class="mind-tools">
+            <span class="eyebrow" style="margin-right:auto">Mapa mental · proyecto→ciclo→BLP→tarea→evidencia</span>
+            <div class="seg" role="group" aria-label="Nivel de detalle">
+              <button data-preset="1">N-1</button>
+              <button data-preset="2" class="on">N-2</button>
+              <button data-preset="9">Expandir</button>
+            </div>
+            <button class="btn-icon" id="fit" title="Reencuadrar" aria-label="Reencuadrar">⤢</button>
+            <button class="btn-icon" title="Zoom +" aria-label="Zoom +">＋</button>
+            <button class="btn-icon" title="Zoom −" aria-label="Zoom −">－</button>
+          </div>
+          <div class="mind-scroll" id="mindScroll"><svg id="mind" width="900" height="420" role="img" aria-label="Mapa mental de la jerarquía"></svg></div>
+          <div class="mlegend">
+            <span><i style="background:var(--green)"></i>hecho</span>
+            <span><i style="background:var(--teal)"></i>en curso</span>
+            <span><i style="background:var(--amber)"></i>bloqueado</span>
+            <span><i style="background:var(--line)"></i>pendiente</span>
+            <span>badge +/− expande/colapsa · clic = foco · posiciones por proximidad (tidy-tree), no absolutas</span>
+          </div>
+        </div>
+        <p class="ticker" style="margin-top:10px">TableFallback para accesibilidad — la misma jerarquía como árbol de texto (ver código).</p>
+      </section>
+
+      <!-- ============ VISTA: COORDINACIÓN ============ -->
+      <section data-view="coordinacion">
+        <div class="packing-grid">
+          <div class="card metric"><div class="num" data-live="rooms">4</div><div class="lbl">Rooms activos</div><div class="note">coordinación viva</div></div>
+          <div class="card metric"><div class="num" data-live="hosts">2</div><div class="lbl">Hosts ROOM</div><div class="note">workers vivos</div></div>
+          <div class="card metric"><div class="num warn" style="color:var(--amber)" data-live="pend">1</div><div class="lbl">Handoffs</div><div class="note">pendientes</div></div>
+          <div class="card span-full">
+            <div class="card-head"><h2>Transcript</h2><span class="ticker" data-live="transcript-tick">0 mensajes</span></div>
+            <div id="transcript" style="padding:8px 16px;max-height:230px;overflow:auto"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VISTA: CONTENIDO (vacío didáctico + skeleton) ============ -->
+      <section data-view="contenido">
+        <div class="packing-grid">
+          <div class="card" id="docCard"><h2>Documento</h2><div id="docBody"></div></div>
+          <div class="card">
+            <h2>Sin evidencias aún</h2>
+            <div class="empty">
+              <div class="eico">🗂</div>
+              <div><b>Evidencia</b> es un registro verificable de trabajo.</div>
+              <div class="ticker">Aparece cuando un agente escribe un timelog o un artefacto.</div>
+              <button class="btn-secondary">Ver cómo se genera evidencia</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ====== PROTOTYPE — datos sintéticos + demostración del contrato de refresco ====== */
+const $=id=>document.getElementById(id);
+const state={ tick:0, a1:20, a2:7, pend:1, transcript:[{t:'heimdall → alfred',m:'OUT-AUDIT APTO confección'},{t:'alfred → hypatia',m:'Sobre de ejecución BLP-026'}] };
+
+/* ViewTabs — un solo conmutador */
+document.querySelectorAll('.viewbar button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.viewbar button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('[data-view]').forEach(v=>v.classList.toggle('on',v.dataset.view===b.dataset.tab));
+});
+
+/* === FreshnessIndicator ÚNICO === */
+function setFresh(st,txt,detail){const f=$('fresh');f.dataset.state=st;$('freshTxt').textContent=txt;$('freshDetail').textContent=detail;$('freshWhen').textContent='generado '+new Date().toLocaleTimeString();}
+
+/* === Contrato de refresco ESTABLE — patch en sitio, nunca rebuild (§spec.8) ===
+   Solo actualizamos los nodos [data-live] cuyo valor cambió. Nada de innerHTML total:
+   scroll, foco y <details> abiertos se preservan. */
+function patch(key,val){const el=document.querySelector(`[data-live="${key}"]`);if(el&&String(el.textContent)!==String(val)){el.textContent=val;el.style.transition='color .3s';}}
+function refresh(){
+  setFresh('reading','Leyendo…','Consultando fuente viva');
+  setTimeout(()=>{ /* simula lectura; en producto sería fetch */
+    state.tick++;state.a2+=Math.random()<.5?1:0;state.a1+=Math.random()<.25?1:0;
+    patch('kpi1',24); patch('kpi2',3); patch('kpi3',state.pend); patch('kpi4','96%');
+    patch('pct',83); patch('a1',state.a1); patch('a2','+'+state.a2); patch('a3','hace '+(state.tick*3)+' s');
+    patch('rooms',4); patch('hosts',2); patch('pend',state.pend);
+    if(state.tick%2===0){state.transcript.push({t:'sistema',m:'refresh estable #'+state.tick+' — datos nuevos sin reconstruir la vista'});
+      const div=document.createElement('div');div.className='bp';div.innerHTML='<b>'+state.transcript.at(-1).t+'</b> · '+state.transcript.at(-1).m;
+      $('transcript').appendChild(div);$('transcript').scrollTop=$('transcript').scrollHeight;}
+    patch('transcript-tick',state.transcript.length+' mensajes');
+    setFresh('live','Vivo · ahora','Lectura viva — actualizado en sitio');
+  }, 450);
+}
+document.querySelector('[data-act="refresh"]').onclick=refresh;
+$('fresh').onclick=refresh;
+setInterval(refresh, 3000); // refresco periódico estable: NO saltos, NO scroll loss
+
+/* === MindmapCanvas — layout tidy-tree (posiciones por proximidad) === */
+const TREE={n:'ARQUX',k:'proyecto',s:'governance',c:[
+  {n:'CYCLE-24',k:'ciclo',s:'activo',c:[
+    {n:'BLP-024',k:'blp',s:'done',c:[{n:'T-1',k:'tarea',s:'done'},{n:'T-2',k:'tarea',s:'done'}]},
+    {n:'BLP-025',k:'blp',s:'done',c:[{n:'T-1',k:'tarea',s:'done'}]},
+    {n:'BLP-026',k:'blp',s:'en curso',c:[{n:'T-1.x auditoría',k:'tarea',s:'done'},{n:'T-3.x spec',k:'tarea',s:'done'},{n:'T-4.x prototipo',k:'tarea',s:'en curso'}]},
+    {n:'BLP-027',k:'blp',s:'pendiente',c:[]}
+  ]},
+  {n:'CYCLE-23',k:'ciclo',s:'cerrado',c:[{n:'BLP-0xx',k:'blp',s:'done',c:[]}]}
+]};
+const COL={done:'var(--green)','en curso':'var(--teal)',bloqueado:'var(--amber)',pendiente:'var(--line)',cerrado:'var(--blue)',activo:'var(--teal)',proyecto:'#183d35'};
+const NW=186,NH=46,LX=170,GY=14;
+let preset=2, collapsed=new Set();
+function depth(n){return n.c.length?1+Math.max(...n.c.map(depth)):0}
+function clampDepth(n,lim,d=0){ if(d>=lim)return {...n,c:[]}; return {...n,c:n.c.map(x=>clampDepth(x,lim,d+1))}; }
+function layout(n,x,cur){
+  const kids=n.c.filter(k=>!collapsed.has(k.n));
+  let ys=[]; if(!kids.length){cur.y+=NH/2;ys=[cur.y];cur.y+=NH/2+GY;}
+  else{kids.forEach(k=>ys.push(layout(k,x+NW+LX,cur)));}
+  n._x=x;n._y=(ys[0]+ys[ys.length-1])/2;n._kids=kids;return n._y;
+}
+function draw(){
+  const svg=$('mind');svg.innerHTML='';
+  const data=clampDepth(TREE,preset);
+  const cur={y:16};layout(data,20,cur);
+  let g='';
+  function edges(n){(n._kids||[]).forEach(k=>{
+    g+=`<path class="medge" d="M ${n._x+NW} ${n._y} C ${n._x+NW+40} ${n._y}, ${k._x-40} ${k._y}, ${k._x} ${k._y}"/>`;edges(k);});}
+  function nodes(n){
+    const c=COL[n.s]||'var(--line)', has=(n.c&&n.c.length), open=collapsed.has(n.n)?false:has;
+    g+=`<g class="mnode ${n.k==='proyecto'?'root':''}" data-n="${n.n}" transform="translate(${n._x},${n._y-NH/2})">
+      <rect width="${NW}" height="${NH}"></rect>
+      <rect x="0" y="0" width="6" height="${NH}" fill="${c}" rx="3"></rect>
+      <text x="14" y="20" font-weight="700">${n.n}</text><text class="sub" x="14" y="35">${n.k} · ${n.s}</text>
+      ${has?`<text class="badge" x="${NW-22}" y="${NH/2+5}" data-tg="${n.n}">${collapsed.has(n.n)?'+':'−'}</text>`:''}
+    </g>`;
+    (n._kids||[]).forEach(nodes);}
+  edges(data);nodes(data);svg.innerHTML=g;
+  svg.querySelectorAll('.mnode').forEach(el=>el.addEventListener('click',e=>{
+    const tg=e.target.closest('[data-tg]');
+    if(tg){const id=tg.dataset.tg;collapsed.has(id)?collapsed.delete(id):collapsed.add(id);draw();}
+  }));
+  const bb=svg.getBBox();svg.setAttribute('height',Math.max(200,bb.height+30));
+}
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{preset=+b.dataset.preset;document.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('on',x===b));collapsed.clear();draw();});
+$('fit').onclick=draw; draw();
+
+/* skeleton→content (sin desplazar: misma altura reservada) */
+setTimeout(()=>{$('docBody').innerHTML='<p class="sub">Contrato CORTEX del proyecto. El lector reserva altura (skeleton) — el contenido aparece sin empujar nada.</p>'},600);
+$('docBody').innerHTML='<div class="sk" style="height:120px"></div>';
+
+setInterval(()=>{$('clock').textContent=new Date().toLocaleTimeString()},1000);
+setFresh('live','Vivo · ahora','Lectura viva');
+</script>
+</body>
+</html>

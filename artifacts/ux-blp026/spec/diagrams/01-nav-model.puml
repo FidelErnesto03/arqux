@@ -1,0 +1,29 @@
+@startuml state
+' @name: blp026_s8_nav_model
+' @description: Homologated navigation model - one switching pattern per level
+' @category: ux-spec
+' @tags: navigation,tabs,hierarchy
+' @version: 1.0.0
+!theme plain
+title Modelo de navegación homologado - portal v5
+
+state "Dominio sidebar" as HOME
+state "Proyecto" as PROJ
+state "Ciclo" as CYC
+state "Blueprint" as BLP
+state "Tarea" as TSK
+state "Evidencia" as EVD
+
+[*] --> HOME : sidebar / buscar
+HOME --> PROJ : breadcrumb / tabla
+PROJ --> CYC : contenedor
+CYC --> BLP : contenedor
+BLP --> TSK : contenedor
+TSK --> EVD : contenedor
+
+note right of PROJ
+  UN patron de conmutacion por nivel:
+  dominio -> sidebar | entidad -> breadcrumb | pestañas -> viewTabs
+  filtro dentro de vista -> select/seg (no conmuta vista)
+end note
+@enduml
