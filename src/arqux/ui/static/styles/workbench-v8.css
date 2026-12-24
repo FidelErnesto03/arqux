@@ -1,9 +1,9 @@
 /* Workbench 0.8.0 · layout order follows the DOM even on narrow screens */
 [hidden],.starting .app{display:none!important}
 #splash,.recovery{max-width:34rem;padding:2rem;margin:14vh auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
-body{--action:#075d59;--marked:#dfeee9;--strong:#865008;--focus:#075e9c;--edge:#788784;--pad:18px;--space:16px}
-body.dark{--action:#8ce8d8;--marked:#183c39;--strong:#ffd18c;--focus:#99dcff;--edge:#8fa7b3;--muted:#b8cbd2}
-body[data-density=compact]{--pad:11px;--space:9px}
+
+
+
 .app{height:100vh;height:100dvh}
 .app .inner{padding:var(--pad) clamp(12px,2vw,34px) 50px;margin:auto;max-width:1580px}
 .inner .head,.inner .viewbar{margin-bottom:var(--space)}
@@ -36,10 +36,10 @@ body[data-density=compact]{--pad:11px;--space:9px}
 .wb-alert span,.wb-context h2,#wg-hint{color:var(--muted);font-size:.84rem}
 .wb-alert button{flex-shrink:0}
 .app .wb-grid{display:grid;gap:var(--space);margin:0 0 var(--space);align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
-.app .wb-grid.wb-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app .wb-grid.wb-sections{grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr))}
 .wb-sections>.wb-unit,.wb-unit .panel{min-width:0;margin-block:0;overflow-wrap:anywhere}
 .wb-sections>.panel{padding:var(--pad);overflow:auto}
-.wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child,.wb-sections>[data-widget=knowledge-explorer],.wb-sections>.knowledge-capabilities{grid-column:1/-1}
+.wb-sections>.wb-grid,.wb-sections>.wb-flow,.wb-sections>.wb-context,.wb-sections>.wb-activity,.wb-wide,.span-full,.wb-sections>[data-chart],.wb-sections>.sessions,.wb-sections>.wb-unit:only-child,.wb-sections>[data-widget=knowledge-explorer],.wb-sections>.knowledge-capabilities{grid-column:1/-1}
 .app .wb-metrics{align-items:stretch}
 .wb-unit .metric,.wb-metrics>.metric,.wb-resume{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;border-radius:11px;border:1px solid var(--line);padding:var(--pad);background:var(--panel);min-width:0;overflow-wrap:anywhere}
 .wb-metrics .metric .label{order:-1;font-size:.87rem;color:var(--muted);font-weight:600}
@@ -105,7 +105,7 @@ body :focus-visible{outline:3px solid var(--focus)!important;outline-offset:-3px
  .top .crumb,.top .grow{display:none}
  .app .top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;height:auto}
  .app .inner{padding:12px}
- .app .wb-grid.wb-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app .wb-grid.wb-metrics{grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
  .app .wb-grid[data-indicators=comparison]{grid-template-columns:minmax(0,1fr)}
  [data-indicators=comparison]>.summaryrow{grid-template-columns:1fr 1fr!important}
  [data-indicators=comparison]>.summaryrow>b{grid-column:1/-1}

@@ -109,7 +109,7 @@ export function renderSessionsPanel(stats, opts = {}) {
   const legend = stats.buckets.map(b => `<span><i class="${b.id}"></i>${sessEsc(b.label)} <b>${b.count}</b></span>`).join('');
   const partial = opts.failed ? `<div class="notice neutral">${uiText("Agregado parcial:")} ${opts.failed} proyecto${opts.failed === 1 ? '' : 's'} ${uiText("con timelog no se pudo leer.")}</div>` : '';
   const openNote = stats.openCount ? `${stats.openCount} abierta${stats.openCount === 1 ? '' : 's'} ${uiText("· ventanas no productivas")}` : uiText("sin sesiones abiertas");
-  const head = `<div class="sessionref">
+  const head = `<div class="packing-grid sessionref">
     <div class="sref" data-widget="sessions-count"><b>${stats.count}</b><span>${uiText("sesiones ·")} ${stats.closedCount} ${uiText("cerradas ·")} ${stats.openCount} abiertas</span></div>
     <div class="sref" data-widget="sessions-closed-time"><b>${formatDuration(stats.closedSeconds)}</b><span>${uiText("tiempo cerrado")}</span></div>
     <div class="sref" data-widget="sessions-median"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>${uiText("mediana por sesión")}</span></div>

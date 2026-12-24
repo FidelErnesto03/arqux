@@ -1,1 +1,32 @@
-/* Tokens folded into app.css (prototype v4 palette is normative). */
+/* tokens.css — fuente única de tokens (§spec.11, BLP-003).
+ * workbench-v5.css y workbench-v8.css consumen estas variables; ninguna vista
+ * redeclara :root/body{--*}. Consolidado verbatim desde workbench-v5.css:2,
+ * :237, :689-690, :727-… y workbench-v8.css:4-6. app.css (v4) queda fuera.
+ */
+:root{--bg:#f5f6f3;--panel:#fff;--side:#eef1ed;--ink:#142631;--muted:#5f6b71;--line:#dce3df;--green:#167a55;--teal:#2e9c8b;--soft:#e5f1eb;--amber:#8a4b00;--warn:#fff4df;--red:#a83c42;--bad:#fbeaec;--blue:#477c9d;--shadow:0 10px 30px #102b2610;--r:12px;color-scheme:light}
+body.dark{--bg:#0a1420;--panel:#101f2c;--side:#0e1b26;--ink:#e9f0ed;--muted:#a9bbc2;--line:#293c49;--green:#61d9b6;--teal:#61d9c6;--soft:#173b35;--amber:#ffb547;--warn:#382c1b;--red:#ff9ba0;--bad:#39252d;--blue:#8ebbd4;--shadow:0 10px 30px #0002;color-scheme:dark}
+:root{--fs-body:18px;--fs-sm:16px;--fs-xs:14.5px;--fs-label:14.5px}
+:root{--bg:#f6f9fc;--panel:#fff;--side:#eff4f9;--ink:#0b1d31;--mid:#41596f;--muted:#41596f;--line:#dae3eb;--green:#17654e;--teal:#386484;--blue:#386484;--soft:#eff4f9;--cool:#e6f6ef;--amber:#a44d00;--orange:#a44d00;--warn:#fff1dd;--warm:#fff1dd;--red:#9a2938;--bad:#ffedf0;--rose:#ffedf0;--flow:#e28a09;--p:#fff;--on:#fff;--cta:#0b1d31;--focus:#2384ca;--shadow:0 8px 30px #132d4510}
+body.dark{--bg:#0b1625;--panel:#122237;--side:#0e1b2b;--ink:#f4f7fa;--mid:#b2c4d4;--muted:#b2c4d4;--line:#32455a;--green:#8bddbf;--teal:#a5ccec;--blue:#a5ccec;--soft:#17283a;--cool:#173b35;--amber:#ffc583;--warn:#492e16;--warm:#492e16;--red:#ffb2ba;--bad:#482435;--rose:#482435;--flow:#ffc583;--p:#122237;--on:#0b1d31;--cta:#edf3fa;--focus:#9ed2ff;--shadow:0 8px 30px #0005}
+:root{
+  --paper:#FAF9F5;--paper-200:#F3F1EA;--mist:#DCE2E3;--slate:#596772;
+  --bg:#FAF9F5;--panel:#FFFFFF;--side:#F3F1EA;--soft:#F3F1EA;--cool:#F0F7F4;
+  --ink:#0A1420;--muted:#596772;--line:rgba(10,20,32,.12);
+  --green:#167A55;--teal:#2E9C8B;--amber:#D77A00;--orange:#D77A00;
+  --red:#A83C42;--bad:#FBEBEC;--warn:#FFF4DF;--warm:#FFF4DF;
+  --max:none;--radius:18px;--header-height:72px;--gutter:12px;--section-y:32px;
+  --sans:"IBM Plex Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono","JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+body.dark{
+  --paper:#0A1420;--paper-200:#101F2C;--mist:#DCE2E3;--slate:#B6C0C5;
+  --bg:#0A1420;--panel:#101F2C;--side:#0E1B26;--soft:#173B35;--cool:#173B35;
+  --ink:#F4F7FA;--muted:#B6C0C5;--line:rgba(220,226,227,.14);
+  --green:#61D9B6;--teal:#61D9C6;--amber:#FFB547;--orange:#FFB547;
+  --red:#FF9BA0;--bad:#39252D;--warn:#382C1B;--warm:#382C1B;
+}
+body{--action:#075d59;--marked:#dfeee9;--strong:#865008;--focus:#075e9c;--edge:#788784;--pad:18px;--space:16px}
+body.dark{--action:#8ce8d8;--marked:#183c39;--strong:#ffd18c;--focus:#99dcff;--edge:#8fa7b3;--muted:#b8cbd2}
+body[data-density=compact]{--pad:11px;--space:9px}
+/* Packing-grid canonical (§spec.3): auto-fit por contenido. */
+:root{--gap:14px;--card-min:300px}
