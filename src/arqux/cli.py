@@ -357,6 +357,92 @@ def cmd_room_worker(
     click.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+@main.command("room-host")
+@click.argument("sub", required=True)
+@click.option("--room", default="", help="ROOM reference (for example ROOM001).")
+@click.option("--identity", default="", help="Verified agent identity for the worker.")
+@click.option("--session", default="", help="Shared session reference (derived from the RUN if omitted).")
+@click.option("--run-id", default="", help="Preexisting requested|active RUN reference.")
+@click.option("--harness-cmd", default="", help="Harness CLI command (stdin JSON, stdout text).")
+@click.option("--envelope", default="", help="Delegation envelope fields as JSON or @file.")
+@click.option("--lease-seconds", default=900, type=int, show_default=True, help="RUN lease seconds (at least 2x harness timeout).")
+@click.option("--harness-timeout", default=120.0, type=float, show_default=True, help="Harness execution timeout in seconds.")
+@click.option("--stop-grace", default=10.0, type=float, show_default=True, help="Grace seconds between SIGTERM and SIGKILL on stop.")
+@click.option("--force", is_flag=True, help="Override non-terminal assignment blockers on stop.")
+@click.option("--project", default=None, help="Project path (defaults to cwd discovery).")
+def cmd_room_host(
+    sub: str,
+    room: str,
+    identity: str,
+    session: str,
+    run_id: str,
+    harness_cmd: str,
+    envelope: str,
+    lease_seconds: int,
+    harness_timeout: float,
+    stop_grace: float,
+    force: bool,
+    project: str | None,
+):
+    """Governed ROOM host: start|status|stop|collect a room worker."""
+    from .delegation import DelegationError
+    from .room_host import HostError, collect, start, status, stop
+
+    action = str(sub or "").strip().casefold()
+    try:
+        if action == "start":
+            if not room or not identity:
+                raise HostError("INVALID_ARGS", "start requires --room and --identity")
+            if not harness_cmd:
+                raise HostError("INVALID_ARGS", "start requires --harness-cmd")
+            envelope_fields: dict[str, Any] = {}
+            if envelope:
+                raw = envelope
+                try:
+                    if raw.startswith("@"):
+                        raw = Path(raw[1:]).read_text(encoding="utf-8")
+                    parsed = json.loads(raw)
+                except (OSError, ValueError) as exc:
+                    raise HostError(
+                        "INVALID_ARGS", f"--envelope is not valid JSON or @file: {exc}"
+                    ) from exc
+                if not isinstance(parsed, dict):
+                    raise HostError("INVALID_ARGS", "--envelope must be a JSON object")
+                envelope_fields = parsed
+            result = start(
+                room,
+                identity,
+                harness_cmd,
+                run_id=run_id,
+                session=session,
+                envelope_fields=envelope_fields or None,
+                lease_seconds=lease_seconds,
+                harness_timeout=harness_timeout,
+                stop_grace=stop_grace,
+                project=project,
+            )
+        elif action == "status":
+            if not room or not identity:
+                raise HostError("INVALID_ARGS", "status requires --room and --identity")
+            result = status(room, identity, project=project)
+        elif action == "stop":
+            if not room or not identity:
+                raise HostError("INVALID_ARGS", "stop requires --room and --identity")
+            result = stop(room, identity, run_id=run_id, force=force, project=project)
+        elif action == "collect":
+            if not room or not identity:
+                raise HostError("INVALID_ARGS", "collect requires --room and --identity")
+            result = collect(room, identity, project=project)
+        else:
+            raise HostError(
+                "INVALID_ARGS", "sub must be one of start|status|stop|collect"
+            )
+    except (HostError, DelegationError) as exc:
+        click.echo(f"ERROR code={exc.code} {exc.message}", err=True)
+        raise SystemExit(1)
+    click.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 @main.command("serve")
 @click.option("--verbose", is_flag=True, help="Verbose startup.")
 def cmd_serve(verbose: bool):

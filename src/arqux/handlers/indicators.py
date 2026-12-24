@@ -242,12 +242,20 @@ def coordination(path: str | None = None, ctx: PermissionContext | None = None) 
     for r in rooms:
         m = str(r.get("conversation_mode") or "collaborative")
         by_mode[m] = by_mode.get(m, 0) + 1
+    room_hosts: list[dict[str, Any]] = []
+    try:
+        from ..room_host import list_hosts
+
+        room_hosts = list_hosts(root)
+    except Exception:  # noqa: BLE001 — host module unavailable/corrupt: degrade, never break indicators
+        room_hosts = []
     data = {
         "assignments": {"total": len(assignments), "counts": a_counts},
         "runs": {"total": len(runs), "counts": r_counts, "lease_expired": expired_runs},
         "rooms": {"total": len(rooms), "open": open_rooms, "closed": closed_rooms, "by_mode": by_mode},
         "adapters": {"total": len(adapters), "adapters": adapters, "restricted": restricted},
         "sessions": {"total": len(sessions), "shared": sum(1 for s in sessions if s.get("kind") == "shared")},
+        "room_hosts": {"total": len(room_hosts), "hosts": room_hosts},
         "attention": attention,
     }
     return CortexOUT.work("coordination indicators", **data)

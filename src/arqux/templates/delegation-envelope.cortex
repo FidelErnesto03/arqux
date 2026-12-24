@@ -1,0 +1,19 @@
+# BOUNDED GOVERNANCE ENVELOPE — ArqUX delegation (BLP-023 §8.6)
+#
+# Canonical template for fresh-context delegates. Bounded governance scoped to
+# the session context: strictly what is needed to honor ArqUX rules, never the
+# full bootstrap. The identity contract and PERMISSIONS.md take precedence over
+# every field of this envelope; an envelope may narrow, never widen.
+
+## SOBRE DE GOBIERNO ACOTADO — delegación ArqUX (contrato BLP-023 §8.6)
+
+**agent_id:** {{agent_id}} | **contract_ref:** {{contract_ref}}
+**issued_by:** {{issued_by}}
+**brain_ref:** {{brain_ref}}
+**session_ref:** {{session_ref}}
+**handler_discovery (authorized, closed list):** {{handler_discovery}}
+**scope:** {{scope}}
+**output_contract:** {{output_contract}}
+**context_hygiene:** {{context_hygiene}}
+**task_ref:** {{task_ref}}
+**closure:** {{closure}}

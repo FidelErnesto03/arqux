@@ -65,6 +65,33 @@ answers the `handoff` addressed to its identity while that handoff is the latest
 See the [coordination canon](../especificacion/coordinacion-canon.md) and
 [coordination UI](./coordinacion-ui.md).
 
+## Governed host (`arqux room-host`)
+
+`arqux room-host` starts, supervises and stops workers under prior authority:
+
+```bash
+arqux room-host start  --room ROOM001 --identity jarvis --run-id RUN001 \
+    --harness-cmd "my-harness --mode room" --lease-seconds 900 --harness-timeout 120
+arqux room-host status  --room ROOM001 --identity jarvis
+arqux room-host stop    --room ROOM001 --identity jarvis --run-id RUN001
+arqux room-host collect --room ROOM001 --identity jarvis
+```
+
+- **Authority, never creation:** requires a preexisting `requested|active` `RUN` and a
+  verified identity; the host creates no `RUN`s, no `ROOM`s, and grants no roles.
+- **Isolated child process:** the worker receives `ARQUX_AGENT_ID`/`ARQUX_AGENT_ROLE`
+  for its own identity plus a fresh execution key — it never inherits the identity or
+  role of the governor that launched it.
+- **Delegation envelope:** launch renders the bounded-governance envelope
+  (`delegation-envelope.cortex`, 9 mandatory fields); incomplete →
+  `DELEGATION_ENVELOPE_INCOMPLETE`. `--envelope` accepts JSON or `@file`.
+- **Bounded stop:** `SIGTERM` → grace (`--stop-grace`, 10 s) → `SIGKILL`; preserves
+  cursor, `RUN` and anchors, and reports the residual with its `lease_until`
+  (expires on its own).
+- **State:** `.arqux/room-hosts/<identity>.<room>.state` (dir `0700`, files `0600`);
+  `status`/`collect`/`indicators.coordination` (`room_hosts`) never expose PIDs,
+  paths or secrets.
+
 <!-- DOC-FOOT -->
 <hr>
 <p align="center"><sub>ArqUX 1.0.2 · ROOM worker · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
