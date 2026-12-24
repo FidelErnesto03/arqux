@@ -42,6 +42,12 @@ are isolated so an inaccessible room does not break the global state; the MVP in
 composer or message mutation from the portal. The harness-agnostic worker is documented in
 [room-worker.md](./room-worker.md).
 
+The **Hosts** section projects `indicators.room_hosts`: a total metric plus a read-only
+table per host (`room_id`, identity, `run_id`, derived state, `lease_until`,
+`cursor_seq`, `last_error`). There are no host actions in the portal because no
+`room-host.*` handlers exist over the API: the lifecycle is governed with
+`arqux room-host` from the CLI.
+
 ## 3. Security and refresh
 
 - GET is read-only; POST is same-site with token, Origin/Referer and `Sec-Fetch-Site`;
@@ -57,7 +63,7 @@ composer or message mutation from the portal. The harness-agnostic worker is doc
 
 `indicators.coordination` is read-only and reports: assignments `requested/open/active/blocked`;
 RUNs `stale/lost` or `active` with expired lease; open ROOMs in `mediated` mode without
-`mediator`; `restricted` adapters; and counts of assignments/runs/rooms/adapters/shared sessions.
+`mediator`; `restricted` adapters; and counts of assignments/runs/rooms/adapters/room_hosts/shared sessions.
 
 ## 5. Session retention and archival
 

@@ -315,6 +315,7 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
 @click.option("--cycles", default=1, type=int, show_default=True, help="Polling cycles when --once is not set.")
 @click.option("--poll-interval", default=1.0, type=float, show_default=True, help="Idle polling interval in seconds.")
 @click.option("--backoff-max", default=5.0, type=float, show_default=True, help="Maximum idle polling interval.")
+@click.option("--context-window", default=30, type=int, show_default=True, help="Messages window sent to the harness.")
 @click.option("--harness-timeout", default=120.0, type=float, show_default=True, help="Harness execution timeout in seconds.")
 @click.option("--lease-seconds", default=900, type=int, show_default=True, help="RUN lease seconds (at least 2x harness timeout).")
 def cmd_room_worker(
@@ -329,6 +330,7 @@ def cmd_room_worker(
     cycles: int,
     poll_interval: float,
     backoff_max: float,
+    context_window: int,
     harness_timeout: float,
     lease_seconds: int,
 ):
@@ -350,6 +352,7 @@ def cmd_room_worker(
             backoff_max=backoff_max,
             harness_timeout=harness_timeout,
             lease_seconds=lease_seconds,
+            context_window=context_window,
         )
     except WorkerError as exc:
         click.echo(f"ERROR code={exc.code} {exc.message}", err=True)
@@ -367,6 +370,11 @@ def cmd_room_worker(
 @click.option("--envelope", default="", help="Delegation envelope fields as JSON or @file.")
 @click.option("--lease-seconds", default=900, type=int, show_default=True, help="RUN lease seconds (at least 2x harness timeout).")
 @click.option("--harness-timeout", default=120.0, type=float, show_default=True, help="Harness execution timeout in seconds.")
+@click.option("--cycles", default=1, type=int, show_default=True, help="Worker polling cycles (forwarded to room-worker).")
+@click.option("--once", is_flag=True, help="Forward --once to the worker (single polling cycle).")
+@click.option("--poll-interval", default=1.0, type=float, show_default=True, help="Worker idle polling interval in seconds.")
+@click.option("--backoff-max", default=5.0, type=float, show_default=True, help="Worker maximum idle polling interval.")
+@click.option("--context-window", default=30, type=int, show_default=True, help="Worker messages window sent to the harness.")
 @click.option("--stop-grace", default=10.0, type=float, show_default=True, help="Grace seconds between SIGTERM and SIGKILL on stop.")
 @click.option("--force", is_flag=True, help="Override non-terminal assignment blockers on stop.")
 @click.option("--project", default=None, help="Project path (defaults to cwd discovery).")
@@ -380,6 +388,11 @@ def cmd_room_host(
     envelope: str,
     lease_seconds: int,
     harness_timeout: float,
+    cycles: int,
+    once: bool,
+    poll_interval: float,
+    backoff_max: float,
+    context_window: int,
     stop_grace: float,
     force: bool,
     project: str | None,
@@ -419,6 +432,11 @@ def cmd_room_host(
                 lease_seconds=lease_seconds,
                 harness_timeout=harness_timeout,
                 stop_grace=stop_grace,
+                cycles=cycles,
+                once=once,
+                poll_interval=poll_interval,
+                backoff_max=backoff_max,
+                context_window=context_window,
                 project=project,
             )
         elif action == "status":

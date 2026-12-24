@@ -28,10 +28,10 @@ real concurrency and the ROOM `seq` fixes the canonical order.
   (MCP/host bridge or active identity) and requires `--identity` to match. It rejects
   `--role` or privilege escalation by flag.
 - **Preexisting RUN:** the worker never creates RUNs (`run.create` remains
-  governor/Architect authority). It requires `--run-id` of a `requested|active` RUN for
-  its identity/session/ROOM; `requested` is activated and `active` is reused. Missing RUN
-  fails with `RUN_REQUIRED`; another active RUN for the same identity fails with
-  `RUN_IDENTITY_BUSY`.
+  governor/Architect authority). It requires `--run-id` of a `requested|active|paused`
+  RUN for its identity/session/ROOM; `requested` is activated and `active`/`paused` is
+  reused. Missing RUN fails with `RUN_REQUIRED`; another active RUN for the same identity
+  fails with `RUN_IDENTITY_BUSY`.
 - **Lease and heartbeat:** it renews the lease with `run.heartbeat`; `--lease-seconds`
   must be at least twice `--harness-timeout`. If the lease expired, it does not publish.
 - **Cursor:** it persists the last processed `seq` in
@@ -51,9 +51,11 @@ arqux room-worker \
   --harness-cmd "my-harness-cli --mode room" --once
 ```
 
-For continuous mode use `--cycles` or omit `--once`; polling uses bounded backoff. A
+For continuous mode pass `--cycles N` (default 1: without it, with or without `--once`,
+the worker runs a single iteration and exits); polling uses bounded backoff. A
 reproducible pilot may use a stub harness that reads JSON from `stdin` and prints a reply
-to `stdout`.
+to `stdout` — the live e2e pilot `tests/test_room_host_pilot.py` uses exactly that
+pattern (`tests/room_echo_harness.py`) against the real worker.
 
 ## Room rules
 
@@ -71,7 +73,8 @@ See the [coordination canon](../especificacion/coordinacion-canon.md) and
 
 ```bash
 arqux room-host start  --room ROOM001 --identity jarvis --run-id RUN001 \
-    --harness-cmd "my-harness --mode room" --lease-seconds 900 --harness-timeout 120
+    --harness-cmd "my-harness --mode room" --lease-seconds 900 --harness-timeout 120 \
+    --cycles 60 --poll-interval 0.5
 arqux room-host status  --room ROOM001 --identity jarvis
 arqux room-host stop    --room ROOM001 --identity jarvis --run-id RUN001
 arqux room-host collect --room ROOM001 --identity jarvis
@@ -79,18 +82,23 @@ arqux room-host collect --room ROOM001 --identity jarvis
 
 - **Authority, never creation:** requires a preexisting `requested|active` `RUN` and a
   verified identity; the host creates no `RUN`s, no `ROOM`s, and grants no roles.
+- **Worker lifecycle:** `start` forwards `--cycles`, `--once`, `--poll-interval`,
+  `--backoff-max` and `--context-window` to the worker (same defaults as
+  `room-worker`). Without `--cycles` the child runs a single iteration and exits:
+  the host reports it as `degraded` (dead pid) — honest semantics, not a failure.
 - **Isolated child process:** the worker receives `ARQUX_AGENT_ID`/`ARQUX_AGENT_ROLE`
   for its own identity plus a fresh execution key — it never inherits the identity or
   role of the governor that launched it.
 - **Delegation envelope:** launch renders the bounded-governance envelope
-  (`delegation-envelope.cortex`, 9 mandatory fields); incomplete →
+  (`delegation-envelope.cortex`, 11 mandatory fields); incomplete →
   `DELEGATION_ENVELOPE_INCOMPLETE`. `--envelope` accepts JSON or `@file`.
 - **Bounded stop:** `SIGTERM` → grace (`--stop-grace`, 10 s) → `SIGKILL`; preserves
   cursor, `RUN` and anchors, and reports the residual with its `lease_until`
   (expires on its own).
 - **State:** `.arqux/room-hosts/<identity>.<room>.state` (dir `0700`, files `0600`);
   `status`/`collect`/`indicators.coordination` (`room_hosts`) never expose PIDs,
-  paths or secrets.
+  paths or secrets. The portal's Coordination tab shows this list in the **Hosts**
+  section, always read-only.
 
 <!-- DOC-FOOT -->
 <hr>

@@ -105,3 +105,68 @@ def test_coordination_state_includes_room_messages_read_only(tmp_path: Path) -> 
     assert "has_more" in state["room_messages"][rid]
     app = (ROOT / "src/arqux/ui/static/src/v5/app.mjs").read_text(encoding="utf-8")
     assert "esc(x.body)" in app
+
+
+def test_coordination_state_includes_room_hosts_sanitized(tmp_path: Path) -> None:
+    """BLP-025: indicators.room_hosts reaches the coordination_state payload
+    sanitized — no pid, no project path, no harness/envelope secrets."""
+    import json
+    import sys
+
+    from arqux import room_host
+    from arqux.delegation import default_envelope_fields
+
+    proj, ses, gov = setup(tmp_path)
+    ws = tmp_path
+    jarvis = PermissionContext(agent_id="jarvis", role="executor")
+    room = room_create(ses, topic="hosts", path=str(proj), ctx=gov)
+    rid = room.fields["room_id"]
+    run = run_create(ses, "jarvis", room_id=rid, scope="hosts", path=str(proj), ctx=gov)
+    run_id = run.fields["run_id"]
+
+    sleeper = tmp_path / "sleeper.py"
+    sleeper.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    envelope = default_envelope_fields(
+        "jarvis",
+        issued_by="alfred",
+        session=ses,
+        room=rid,
+        run_id=run_id,
+        task_ref="BLP-025 payload",
+        context_hygiene="switch resolved in delegate context",
+        handler_discovery=list(room_host._WORKER_AUTHORITY),
+        scope={"paths_read": ["."], "paths_write": [], "read_only": False, "cotas": "test"},
+        output_contract="OUT-WORK",
+        closure="checkpoint before exit",
+        brain_ref="WRK:current + decisions",
+    )
+    try:
+        started = room_host.start(
+            rid,
+            "jarvis",
+            "true",
+            run_id=run_id,
+            envelope_fields=envelope,
+            worker_argv=[sys.executable, str(sleeper)],
+            path=str(proj),
+            ctx=jarvis,
+        )
+        assert started.get("run_id") == run_id
+        state = _coordination_state_payload(ws, {"scope": "proj"}, gov)
+        hosts = ((state.get("indicators") or {}).get("room_hosts") or {})
+        assert hosts.get("total", 0) >= 1
+        entries = [h for h in hosts.get("hosts") or [] if h.get("run_id") == run_id]
+        assert entries, "host ausente en indicators.room_hosts"
+        host = entries[0]
+        assert host.get("room_id") == rid
+        assert host.get("identity") == "jarvis"
+        assert host.get("state") in ("starting", "active", "degraded")
+        blob = json.dumps(host)
+        assert "pid" not in blob
+        assert str(tmp_path) not in blob
+        assert "envelope" not in blob
+    finally:
+        import contextlib
+
+        with contextlib.suppress(Exception):  # cleanup must never fail the test
+            room_host.stop(rid, "jarvis", run_id=run_id, path=str(proj), ctx=jarvis)

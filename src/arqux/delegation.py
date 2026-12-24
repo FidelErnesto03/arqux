@@ -232,7 +232,7 @@ def default_envelope_fields(
     closure: str,
     brain_ref: str = "pre-resolved by governor",
 ) -> dict[str, Any]:
-    """Convenience builder producing all nine fields with explicit values.
+    """Convenience builder producing all eleven envelope keys with explicit values.
 
     The caller (governor/host) supplies the session-scoped content; nothing
     is invented silently — every field is a parameter.

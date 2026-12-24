@@ -42,6 +42,12 @@ lectura se aíslan por ROOM para que una sala inaccesible no rompa el estado glo
 MVP no incluye composer ni mutación de mensajes desde el portal. El worker harness-agnóstico
 se documenta en [room-worker.md](./room-worker.md).
 
+La sección **Hosts** proyecta `indicators.room_hosts`: una métrica con el total y una
+tabla read-only por host (`room_id`, identidad, `run_id`, estado derivado, `lease_until`,
+`cursor_seq`, `last_error`). No hay acciones de host en el portal porque no existen
+handlers `room-host.*` por API: el ciclo de vida se gobierna con `arqux room-host`
+desde la CLI.
+
 ## 3. Seguridad y refresco
 
 - GET sólo lectura; POST same-site con token, Origin/Referer y `Sec-Fetch-Site`;
@@ -58,7 +64,7 @@ se documenta en [room-worker.md](./room-worker.md).
 
 `indicators.coordination` es read-only y reporta: asignaciones `requested/open/active/blocked`;
 RUNs `stale/lost` o `active` con lease vencido; ROOMs abiertas en modo `mediated`
-sin `mediator`; adaptadores `restricted`; y conteos de assignments/runs/rooms/adapters/sesiones shared.
+sin `mediator`; adaptadores `restricted`; y conteos de assignments/runs/rooms/adapters/room_hosts/sesiones shared.
 
 ## 5. Retención y archivo de sesiones
 

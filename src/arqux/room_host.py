@@ -314,6 +314,11 @@ def start(
     lease_seconds: int = 900,
     harness_timeout: float = 120.0,
     stop_grace: float = DEFAULT_STOP_GRACE_SECONDS,
+    cycles: int = 1,
+    once: bool = False,
+    poll_interval: float = 1.0,
+    backoff_max: float = 5.0,
+    context_window: int = 30,
     project: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
@@ -368,7 +373,17 @@ def start(
         str(lease_seconds),
         "--harness-timeout",
         str(harness_timeout),
+        "--cycles",
+        str(cycles),
+        "--poll-interval",
+        str(poll_interval),
+        "--backoff-max",
+        str(backoff_max),
+        "--context-window",
+        str(context_window),
     ]
+    if once:
+        argv.append("--once")
     state: dict[str, Any] = {
         "room_id": room,
         "identity": identity,
