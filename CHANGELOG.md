@@ -2,6 +2,85 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.2.0] — 2026-12-25
+
+> Release del **portal gobernado homologado** (CYCLE-25, BLP-001..009) más el
+> **fortalecimiento del ensemble de identidades** (BLP-010): cada identidad
+> opera su canon completo y nada más — permisos por canon, contratos
+> coherentes y una separación formal entre personas y perfiles de rol.
+
+### Added
+
+- **Contrato de refresco estable (BLP-001)**: `FreshnessIndicator` único
+  (vivo/obsoleto/error/leyendo) que reemplaza banners dispersos; re-render
+  preservador sin layout-shift.
+- **Vocabulario de acciones y conmutación única (BLP-002)**: 5 clases de
+  botón (`.btn-primary/secondary/ghost/icon/danger`) con helper único; un
+  mecanismo de conmutación por nivel (sidebar + breadcrumb + viewTabs).
+- **Packing-grid y tokens únicos (BLP-003)**: `packing-grid` auto-fit por
+  contenido elimina los huecos de `repeat(N)`; `tokens.css` como fuente única
+  de tokens; CSS dormido eliminado.
+- **MindmapCanvas (BLP-004)**: un único canvas tidy-tree para jerarquía
+  (proyecto→ciclo→BLP→tarea→evidencia) y grafo de relaciones; tabla como
+  fallback accesible.
+- **Estados didácticos y tour (BLP-005)**: skeleton / vacío didáctico / error
+  inline / pill icono+texto (nunca solo color); tour que enseña el modelo
+  mental proyecto→ciclo→BLP→tarea→evidencia.
+- **Evaluación no-experta (BLP-006)**: checklist de 6 tareas con informe de
+  evidencia.
+- **Integridad, intervención y continuidad (BLP-007)**: lecturas aisladas por
+  proyecto/revisión/solicitud, relación de evidencia unificada, freshness por
+  la misma respuesta, alcance/confirmación de acciones y flujo de
+  intervención caso→evidencia→retorno.
+- **ArqUX-UI 0.9.0-Alfred (BLP-008)**: ayudas de lectura, identidad visual,
+  toggle claro/oscuro en la topbar.
+- **i18n extensible (BLP-009)**: registry con fallback `lang→en→es`, un
+  archivo por idioma; la elección del usuario persiste.
+
+### Changed — Identidades (BLP-010)
+
+- **`IDENTITY_AUDITOR_ALLOW`**: mutaciones acotadas por identidad auditora —
+  heimdall (`evidence.record`, `issue.create/update`, `session.context.set`),
+  seshat e hypatia (`cortex.entry.add`, `evidence`, `session`); el auditor
+  puro sigue sellado. **Hypatia** ahora resuelve el rol AUDITOR
+  explícitamente (antes dependía del env del transporte).
+- **`identity.switch` universal**: callable desde cualquier rol; el riesgo de
+  escalada queda aceptado por el Arquitecto y auditado en PULSE.
+- **Sello `edit:false` con override de gobernador**: executor/auditor son
+  rechazados; solo el rol GOVERNOR puede editar contratos sellados
+  (auditado como `seal_override=governor`).
+- **`identity.elevate replaces=[...]`**: las entradas elevadas marcan al
+  predecesor `status:"deprecated"` + `superseded_by` bajo el gate
+  `confirm_hash`; los `LIM` llevan `limit/scope/severity` conformes.
+- **Identidad vs perfil**: `usage:"profile"` (nuevo `ArtifactUsage.PROFILE`)
+  para los contratos baseline de rol (governor/executor/auditor); las
+  personas declaran `profile:"<rol>"` en `IDN` — cadena persona→perfil→ACL.
+
+### Security
+
+- **`identity.edit` → `MUTATING_HANDLERS`**: el tuple condicional
+  `(content, create)` permitía a un auditor reescribir contratos existentes
+  por la vía "solo contenido"; cerrado.
+- **`ARQUX_STRICT_ROLES=1` documentado y recomendado**: sin modo estricto la
+  denylist de auditores no se exige (solo `GOVERNOR_ONLY`) — hallazgo
+  registrado como lección `legacy_roles_silent_bypass`.
+- **`ctx.active_agent`**: la allowlist se resuelve sobre la identidad activa
+  del puntero de sesión mientras `agent_id` sigue siendo el actor
+  autenticado del transporte — las conmutaciones dejan de romper los checks
+  de `--identity` del host.
+- **8 contratos .cortex reforzados** (verify 8/8) con especialización por
+  canon: heimdall (pensamiento adversarial + canon de hallazgos), seshat
+  (oficio editorial), hypatia (honestidad epistémica), alfred/jarvis/
+  executor/governor (rasgos de carácter por rol), auditor (línea base
+  sellada, protocolo de revisión).
+
+### Tests
+
+- `tests/test_identity_allowlist.py` (61 tests) fija la matriz por
+  identidad; `test_identity_vs_profile_declared` fija el enlace
+  usage↔profile; suite completa 3881 pytest + 86 `node:test` +
+  `check_surfaces` verde.
+
 ## [1.1.0] — 2026-12-24
 
 > Release de **coordinación nativa gobernada**: sesiones compartidas, asignaciones,

@@ -19,7 +19,7 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.1.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.8.0-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
@@ -42,7 +42,7 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 ```bash
 pip install arqux
-arqux --version            # → arqux 1.1.0
+arqux --version            # → arqux 1.2.0
 ```
 
 **Evalúalo:** [ejecuta una prueba de relevo](examples/handoff-evaluation/README.md#español)
@@ -469,7 +469,7 @@ cadena Rust → Go → Python → Node.
 
 | Calidad | Seguridad |
 |---|---|
-| **3721 tests Python** (suite completa en CI Linux; smoke de portabilidad + `arqux init` en Windows y macOS) + **63 JS** en el portal — [notas 1.1.0](https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-NOTES-1.1.0.md) | Loopback, token 0600 y cookie `SameSite=Strict` |
+| **3881 tests Python** (suite completa en CI Linux; smoke de portabilidad + `arqux init` en Windows y macOS) + **86 JS** en el portal — [notas 1.1.0](https://github.com/FidelErnesto03/arqux/blob/master/RELEASE-NOTES-1.1.0.md) | Loopback, token 0600 y cookie `SameSite=Strict` |
 | CI en Python **3.10–3.12** con `pytest`, cobertura mínima **65 %** (actual **74 %**) y `ruff` | Allowlist disjunta de handlers mutantes |
 | E2E del portal (CI interno): navegación, búsqueda, atención, móvil, teclado, evidencia y zoom | Rutas ancladas al workspace y CSP estricto |
 | Validaciones de gobernanza en CI: init, conteo, hashes y permisos | Sin tráfico externo ni telemetría por defecto |
@@ -497,5 +497,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
