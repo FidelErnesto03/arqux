@@ -64,6 +64,21 @@ def canonical_version() -> str:
     return m.group(1)
 
 
+def canonical_ui_version() -> str:
+    """UI-VERSION.json is the single source for the portal's own version.
+
+    BLP-010/1.2.0: the README UI badge said 0.8.0 while index/workbench and
+    serve_ui served 0.9.0 — exactly the class of drift this script exists to
+    catch, on a surface that simply was not listed.
+    """
+    path = ROOT / "src/arqux/ui/static/UI-VERSION.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise SystemExit("UI-VERSION.json missing or invalid")
+    return str(data.get("ui_version") or "")
+
+
 # (relative path, regex with one capture group, description, optional)
 COUNT_SURFACES = [
     ("HANDLERS.md", r"Total:\s*\*\*(\d+)\*\*\s*handlers", "HANDLERS.md total", False),
@@ -100,6 +115,18 @@ FACT_SURFACES = [
 # claim more than the suite actually measures.
 MIN_ADVERTISED_COVERAGE = 60
 
+# UI surfaces: every place that advertises the portal's own version must
+# agree with UI-VERSION.json::ui_version. The README badge was the drift
+# that proved this list was needed.
+UI_VERSION_SURFACES = [
+    ("README.md", r"badge/UI-v([0-9A-Za-z.\-]+)-", "README UI badge"),
+    ("src/arqux/serve_ui.py", r"Local Workbench UI ([0-9A-Za-z.\-]+)\.", "serve_ui docstring"),
+    ("src/arqux/serve_ui.py", r"UI/([0-9A-Za-z.\-]+)\"\n", "serve_ui server_version"),
+    ("src/arqux/ui/static/index.html", r"UI v([0-9A-Za-z.\-]+)", "index.html UI version"),
+    ("src/arqux/ui/static/workbench.html", r"UI v([0-9A-Za-z.\-]+)", "workbench.html UI version"),
+    ("src/arqux/ui/static/UI-VERSION.json", r'"ui_version":\s*"([^"]+)"', "UI-VERSION.json (self)"),
+]
+
 # .cortex surfaces that must carry the ArqUX version. Optional: absent in a
 # CI checkout (the governance tree is not version-controlled).
 CORTEX_VERSION_SURFACES = [
@@ -125,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if "--print-expected-version" in argv:
         print(canonical_version())
+        return 0
+    if "--print-expected-ui-version" in argv:
+        print(canonical_ui_version())
         return 0
 
     count = str(canonical_handler_count())
@@ -188,6 +218,18 @@ def main(argv: list[str] | None = None) -> int:
             candidate = found[0]
         if candidate != version:
             problems.append(f"{desc}: expected {version}, found {candidate}")
+
+    ui_version = canonical_ui_version()
+    for rel, pattern, desc in UI_VERSION_SURFACES:
+        found = _scan(rel, pattern)
+        if not found:
+            problems.append(f"{desc}: no ui_version found")
+            continue
+        bad = sorted({v for v in found if v != ui_version})
+        if bad:
+            problems.append(
+                f"{desc}: expected {ui_version} (UI-VERSION.json), found {bad}"
+            )
 
     for rel, pattern, desc in CORTEX_VERSION_SURFACES:
         found = _scan(rel, pattern)
@@ -260,9 +302,9 @@ def main(argv: list[str] | None = None) -> int:
         print("SURFACE HOMOLOGATION FAILED:")
         for problem in problems:
             print(f"  - {problem}")
-        print(f"\nCanonical: handlers={count}, version={version}")
+        print(f"\nCanonical: handlers={count}, version={version}, ui_version={ui_version}")
         return 1
-    print(f"surface homologation OK (handlers={count}, version={version})")
+    print(f"surface homologation OK (handlers={count}, version={version}, ui_version={ui_version})")
     return 0
 
 
