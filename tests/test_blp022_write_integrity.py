@@ -439,11 +439,13 @@ def test_active_identity_role_follows_the_switch(arqux_env):
     assert resolve_active_role(path=str(arqux_env.ws_root)) == "auditor"
 
     # El default del transporte (governor) es sobrescrito por la identidad activa.
+    # BLP-010: heimdall tiene grants por canon (evidence.record entre ellos) —
+    # la mutación prohibida se prueba con un handler fuera de su allowlist.
     ctx = PermissionContext(agent_id="heimdall", role="governor")
-    apply_active_identity_role(ctx, handler="evidence.record", path=str(arqux_env.ws_root))
+    apply_active_identity_role(ctx, handler="blueprint.update", path=str(arqux_env.ws_root))
     assert ctx.role == "auditor"
     with pytest.raises(PermissionDenied):
-        ctx.check("evidence.record")
+        ctx.check("blueprint.update")
 
     # El handler de control de rol sigue siendo invocable desde cualquier rol.
     control = PermissionContext(agent_id="heimdall", role="governor")

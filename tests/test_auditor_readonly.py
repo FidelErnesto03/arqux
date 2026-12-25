@@ -17,6 +17,7 @@ from arqux.permissions import (
     MUTATING_HANDLERS,
     PermissionContext,
     PermissionDenied,
+    auditor_allow_for,
 )
 
 
@@ -51,7 +52,10 @@ class TestMutatingHandlersSet:
             "evidence.record",
             "session.context.set", "session.close",
             "project.bind", "project.unbind",
-            "identity.record", "identity.switch",
+            "identity.record",
+            # BLP-010 (Architect 2026-12-25): identity.switch is universal —
+            # any role may commute identities; the .cortex contract is the
+            # behavioral guardrail, so it left MUTATING_HANDLERS.
             "cycle.create", "cycle.close",
             # T-020: residual auditor-callable mutators reconciled
             "session.bootstrap", "session.handoff", "session.pulse.compact",
@@ -91,13 +95,33 @@ class TestMutatingHandlersSet:
 
 
 class TestAuditorCannotMutate:
-    """P0-B: Auditor must not be able to call mutating handlers."""
+    """P0-B: Auditor must not be able to call mutating handlers.
+
+    BLP-010: the role keeps its denylist, but per-identity canon grants
+    (IDENTITY_AUDITOR_ALLOW) carve out the minimum mutating handlers of
+    each auditor identity's contract — heimdall may record evidence and
+    open issues; the pure `auditor` identity keeps zero grants.
+    """
 
     @pytest.mark.parametrize("handler", sorted(MUTATING_HANDLERS))
-    def test_auditor_cannot_mutate(self, handler: str) -> None:
+    def test_pure_auditor_cannot_mutate(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="auditor", role=ROLE_AUDITOR, verified=True)
+        with pytest.raises(PermissionDenied, match="mutating|governor-only"):
+            ctx.check(handler)
+
+    @pytest.mark.parametrize(
+        "handler",
+        sorted(MUTATING_HANDLERS - auditor_allow_for("heimdall")),
+    )
+    def test_heimdall_denied_outside_canon(self, handler: str) -> None:
         ctx = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR, verified=True)
         with pytest.raises(PermissionDenied, match="mutating|governor-only"):
             ctx.check(handler)
+
+    @pytest.mark.parametrize("handler", sorted(auditor_allow_for("heimdall")))
+    def test_heimdall_allowed_inside_canon(self, handler: str) -> None:
+        ctx = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR, verified=True)
+        ctx.check(handler)
 
     def test_auditor_cannot_cancel_blueprint(self) -> None:
         ctx = PermissionContext(agent_id="heimdall", role=ROLE_AUDITOR)

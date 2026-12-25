@@ -44,7 +44,11 @@ def test_anonymous_keeps_read_access():
 
 def test_named_actor_keeps_its_role():
     assert _ctx("alfred").can("issue.update")
-    assert not _ctx("heimdall", ROLE_AUDITOR).can("issue.update")
+    # BLP-010: heimdall's canon grant includes issue.* — plan mutations
+    # stay denied; the pure auditor identity keeps zero grants.
+    assert _ctx("heimdall", ROLE_AUDITOR).can("issue.update")
+    assert not _ctx("heimdall", ROLE_AUDITOR).can("blueprint.update")
+    assert not _ctx("auditor", ROLE_AUDITOR).can("issue.update")
     assert _ctx("robot", ROLE_EXECUTOR).can("task.create")
 
 

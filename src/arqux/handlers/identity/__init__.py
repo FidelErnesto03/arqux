@@ -74,9 +74,11 @@ handler_schemas = [
         "fn": edit_identity,
         "description": (
             "Governed read/create/edit for agent identity contracts (BLP-015): "
-            "read by agent_id; create from identity template; edit only $7 PRF "
-            "with validation, atomic backup and evidence; rejects AXM/LIM/IDN/KNW "
-            "core changes and edit:false identities."
+            "read by agent_id; create from identity template; edit $1/$2/$5/$7 "
+            "sections and IDN/DESC/KNW/PRF entries with validation, atomic "
+            "backup and evidence; AXM/LIM go through identity.elevate; "
+            "edit:false seals the contract against executor/auditor — "
+            "the governor role may override the seal (BLP-010, PULSE-audited)."
         ),
         "input_schema": {
             "type": "object",
@@ -122,6 +124,15 @@ handler_schemas = [
                 "confirm_hash": {
                     "type": "string",
                     "description": "preview_hash from the dry-run proposal.",
+                },
+                "replaces": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": (
+                        "BLP-010: existing 'AXM:name'/'LIM:name' entries this "
+                        "elevation supersedes — they are marked "
+                        "status:deprecated + superseded_by on apply."
+                    ),
                 },
                 "path": {"type": "string", "description": "Path to project root."},
             },

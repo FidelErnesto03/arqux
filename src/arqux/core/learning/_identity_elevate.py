@@ -99,6 +99,7 @@ def elevate_lesson_to_identity(
     *,
     dry_run: bool = True,
     confirm_hash: str | None = None,
+    replaces: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Elevate a brain ``$8`` LNG lesson into an agent identity contract.
 
@@ -150,6 +151,23 @@ def elevate_lesson_to_identity(
         }
     identity_path = identities_dir / f"{agent}.cortex"
 
+    # BLP-010: validate replaces refs BEFORE the dry-run preview — a
+    # supersession must be reviewable, and a missing/malformed target must
+    # surface as an error, never as a half-applied write.
+    replaces = [str(r).strip() for r in (replaces or ()) if str(r).strip()]
+    for ref in replaces:
+        if not re.match(r"^(AXM|LIM):[A-Za-z0-9_.-]+$", ref):
+            return {
+                "error": f"replaces reference must be 'AXM:name' or 'LIM:name'; got {ref!r}",
+                "code": "INVALID_ARGS",
+            }
+        r_sig, r_name = ref.split(":", 1)
+        if not _identity_has_contract(identity_path, r_sig, r_name):
+            return {
+                "error": f"replaces target {ref} not found in {agent}.cortex",
+                "code": "NOT_FOUND",
+            }
+
     evidence_ref = f"brain:$8/LNG:{lesson_id}"
     proposal = {
         "agent": agent,
@@ -160,8 +178,11 @@ def elevate_lesson_to_identity(
         "source_lesson": lesson_id,
         "evidence_ref": evidence_ref,
     }
+    if replaces:
+        proposal["replaces"] = list(replaces)
     canonical = "|".join(
         [agent, f"{sigil}:{lesson_id}", body, evidence_ref]
+        + [f"replaces:{ref}" for ref in replaces]
     )
     preview = _preview_hash(canonical)
 
@@ -205,6 +226,7 @@ def elevate_lesson_to_identity(
             contract_type=contract_norm,
             pattern=body,
             evidence_ref=evidence_ref,
+            replaces=replaces,
         )
     except (IdentityNotFoundError, InvalidContractTypeError) as exc:
         return {"error": str(exc), "code": "ELEVATE_ERROR"}
@@ -218,6 +240,16 @@ def elevate_lesson_to_identity(
             "error": f"post-write verification failed: {sigil}:{lesson_id} absent from {identity_path}",
             "code": "VERIFY_FAILED",
         }
+    for ref in replaces:
+        r_sig, r_name = ref.split(":", 1)
+        written = identity_path.read_text(encoding="utf-8")
+        if not re.search(
+            rf"{r_sig}:{re.escape(r_name)}\{{[^}}]*superseded_by\s*:", written
+        ):
+            return {
+                "error": f"post-write verification failed: {ref} not marked superseded in {identity_path}",
+                "code": "VERIFY_FAILED",
+            }
 
     try:
         from ...pulse import record_pulse

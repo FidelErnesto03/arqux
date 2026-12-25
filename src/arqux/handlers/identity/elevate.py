@@ -19,6 +19,7 @@ def elevate(
     path: str | None = None,
     apply: bool = False,
     confirm_hash: str | None = None,
+    replaces: list[str] | None = None,
     ctx=None,
 ) -> CortexOUT:
     result = elevate_lesson_to_identity(
@@ -28,6 +29,7 @@ def elevate(
         contract_type,
         dry_run=not apply,
         confirm_hash=confirm_hash,
+        replaces=replaces or (),
     )
     if "error" in result:
         return CortexOUT.error(

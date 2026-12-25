@@ -111,7 +111,8 @@ def test_identity_edit_payload_updates_prf_and_blocks_core(workspace: Path) -> N
             "text": "changed", "expected_sha256": after["sha256"], "confirm": True,
         }, ctx)
 
-    # Read-only identity rejects PRF edit.
+    # Sealed identity (edit:false): executor is rejected; the governor role
+    # may override the seal (BLP-010, PULSE-audited seal_override).
     hbefore = _identity_contract_payload(workspace, {"agent_id": "heimdall"}, ctx)
     hprf = next(e for e in hbefore["entries"] if e["sigil"] == "PRF")
     hattrs = dict(hprf["attrs"])
@@ -124,7 +125,15 @@ def test_identity_edit_payload_updates_prf_and_blocks_core(workspace: Path) -> N
             "content": hbody,
             "expected_sha256": hbefore["sha256"],
             "confirm": True,
-        }, ctx)
+        }, PermissionContext(agent_id="jarvis", role="executor"))
+    h_written = _identity_edit_payload(workspace, {
+        "agent_id": "heimdall",
+        "section": "$7",
+        "content": hbody,
+        "expected_sha256": hbefore["sha256"],
+        "confirm": True,
+    }, ctx)
+    assert h_written.get("status") == "section_written"
 
 
 def test_identity_edit_payload_crud_and_archive(workspace: Path) -> None:
@@ -158,10 +167,11 @@ def test_identity_edit_payload_crud_and_archive(workspace: Path) -> None:
     assert not target.exists()
     assert Path(archived["archive_path"]).exists()
 
+    # Sealed archive: executor rejected; governor may override (BLP-010).
     with pytest.raises(_LockError):
         _identity_edit_payload(workspace, {
             "agent_id": "heimdall", "archive": True, "confirm": True,
-        }, ctx)
+        }, PermissionContext(agent_id="jarvis", role="executor"))
 
 
 def test_identity_edit_payload_standard_entry(workspace: Path) -> None:

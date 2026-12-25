@@ -122,6 +122,47 @@ def _extract_contracts(payload: str) -> list[dict[str, str]]:
     return contracts
 
 
+def _deprecate_entry(
+    content: str, ref: str, *, successor: str, path: Path,
+) -> str:
+    """Flip one ``SIGIL:name`` contract entry to deprecated + superseded.
+
+    BLP-010: when an elevation supersedes a previous AXM/LIM entry, the old
+    contract keeps its audit body but is marked ``status:"deprecated"`` and
+    ``superseded_by:"<successor>"``. Raises ``InvalidContractTypeError`` when
+    the referenced entry is absent — a supersession must never land without
+    its predecessor marked (no silent half-applied writes).
+    """
+    m = re.match(r"^\s*(AXM|LIM):([A-Za-z0-9_.-]+)\s*$", ref)
+    if not m:
+        raise InvalidContractTypeError(
+            f"replaces reference must be 'AXM:name' or 'LIM:name'; got {ref!r}"
+        )
+    sigil, name = m.group(1), m.group(2)
+    entry_re = re.compile(
+        rf"{sigil}:{re.escape(name)}\{{(?P<attrs>[^}}]*)\}}"
+    )
+    em = entry_re.search(content)
+    if em is None:
+        raise IdentityNotFoundError(
+            f"replaces target {sigil}:{name} not found in {path}"
+        )
+    attrs = em.group("attrs")
+    if 'superseded_by' in attrs:
+        return content  # already superseded — idempotent replay
+    if re.search(r'\bstatus\s*:\s*"?deprecated"?', attrs):
+        new_attrs = attrs
+    elif re.search(r'\bstatus\s*:', attrs):
+        new_attrs = re.sub(
+            r'\bstatus\s*:\s*("(?:[^"\\]|\\.)*"|[^,}\s]+)',
+            'status:"deprecated"', attrs, count=1,
+        )
+    else:
+        new_attrs = attrs + ', status:"deprecated"'
+    new_attrs = new_attrs + f', superseded_by:"{successor}"'
+    return content[:em.start()] + f"{sigil}:{name}{{{new_attrs}}}" + content[em.end():]
+
+
 # --- IdentityManager -------------------------------------------------------
 
 #: Default agent when no ``--agent`` is specified.
@@ -250,6 +291,9 @@ class IdentityManager:
         pattern: str = "",
         evidence_ref: str = "",
         body: str | None = None,
+        replaces: tuple[str, ...] | list[str] = (),
+        scope: str = "workspace",
+        severity: str = "blocking",
     ) -> dict[str, Any]:
         """Inject an AXM or LIM sigil into ``<agent>.cortex`` (BLP-039 §10).
 
@@ -318,9 +362,19 @@ class IdentityManager:
         attrs_parts = [
             f"name:{_escape_string(lesson_id)}",
             'status:"current"',
-            f"body:{_escape_string(body_text)}",
-            f"source_lesson:{_escape_string(lesson_id)}",
         ]
+        # BLP-010: LIM entries carry the contract fields (limit/scope/
+        # severity) so an elevated limit is indistinguishable from an
+        # authored one; AXM keeps the behavioral body field.
+        if sigil == "LIM":
+            attrs_parts += [
+                f"limit:{_escape_string(body_text)}",
+                f"scope:{_escape_string(scope)}",
+                f"severity:{_escape_string(severity)}",
+            ]
+        else:
+            attrs_parts.append(f"body:{_escape_string(body_text)}")
+        attrs_parts.append(f"source_lesson:{_escape_string(lesson_id)}")
         if evidence_ref:
             attrs_parts.append(f"evidence_ref:{_escape_string(evidence_ref)}")
         attrs_body = ", ".join(attrs_parts)
@@ -332,6 +386,15 @@ class IdentityManager:
         new_content = self._inject_into_section(
             content, target_section, new_entry, fallback_section="$1",
         )
+
+        # BLP-010: supersede previous AXM/LIM entries declared in
+        # ``replaces`` — they keep their audit body but flip to
+        # status:"deprecated" + superseded_by:<lesson_id>. Missing entries
+        # abort the write (no silent half-applied supersession).
+        for ref in replaces:
+            new_content = _deprecate_entry(
+                new_content, str(ref), successor=lesson_id, path=path,
+            )
 
         # Atomic write with .bak backup (tmp + fsync + rename).
         try:

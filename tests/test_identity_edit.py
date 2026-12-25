@@ -66,13 +66,28 @@ def test_edit_other_section_protected(workspace: Path) -> None:
     assert path.read_text(encoding="utf-8") == before
 
 
-def test_edit_heimdall_read_only(workspace: Path) -> None:
+def test_edit_heimdall_sealed_against_non_governor(workspace: Path) -> None:
+    """edit:false seals the contract for executor/auditor roles."""
+    path = workspace / ARQUX_DIR / "identities" / "heimdall.cortex"
+    before = path.read_text(encoding="utf-8")
+    new = before.replace('tone:"formal, precise"', 'tone:"quiet"')
+    for role in ("executor", "auditor"):
+        r = edit_identity(
+            "heimdall", content=new, path=str(workspace),
+            ctx=PermissionContext(agent_id="jarvis", role=role),
+        )
+        assert r.fields.get("code") == "IDENTITY_READ_ONLY"
+        assert path.read_text(encoding="utf-8") == before
+
+
+def test_governor_overrides_edit_false_seal(workspace: Path) -> None:
+    """BLP-010: the governor role may edit a sealed identity (PULSE-audited)."""
     path = workspace / ARQUX_DIR / "identities" / "heimdall.cortex"
     before = path.read_text(encoding="utf-8")
     new = before.replace('tone:"formal, precise"', 'tone:"quiet"')
     r = edit_identity("heimdall", content=new, path=str(workspace), ctx=CTX)
-    assert r.fields.get("code") == "IDENTITY_READ_ONLY"
-    assert path.read_text(encoding="utf-8") == before
+    assert r.fields.get("status") == "written"
+    assert 'tone:"quiet"' in path.read_text(encoding="utf-8")
 
 
 def test_edit_prf_invalid_enum(workspace: Path) -> None:
@@ -146,7 +161,11 @@ def test_archive_workspace_identity(workspace: Path) -> None:
 def test_archive_protected_identities(workspace: Path) -> None:
     r_default = edit_identity("alfred", path=str(workspace), ctx=CTX, archive=True)
     assert r_default.fields.get("code") == "IDENTITY_PROTECTED"
-    r_ro = edit_identity("heimdall", path=str(workspace), ctx=CTX, archive=True)
+    # Sealed identity: archive denied for executor, governor may proceed.
+    r_ro = edit_identity(
+        "heimdall", path=str(workspace), archive=True,
+        ctx=PermissionContext(agent_id="jarvis", role="executor"),
+    )
     assert r_ro.fields.get("code") == "IDENTITY_READ_ONLY"
 
 

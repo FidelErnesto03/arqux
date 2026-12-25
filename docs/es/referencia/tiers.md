@@ -113,7 +113,7 @@ Generada de `handlers/handler.py` + `permissions.py`. Verificada por `tests/test
 | `handler.how_to` | handler | FULL | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |
-| `identity.edit` | identity | FULL | todos (mutación condicional por flag) |
+| `identity.edit` | identity | FULL | governor+executor (auditor: solo lectura vía identity.get) |
 | `identity.get` | identity | FULL | todos (lectura) |
 | `identity.record` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `identity.switch` | identity | FULL | governor+executor (auditor: solo lectura/dry-run) |

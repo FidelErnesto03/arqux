@@ -142,10 +142,13 @@ def test_context_from_another_project_is_not_borrowed(tmp_path: Path, monkeypatc
 def test_auditor_role_is_derived_from_active_identity(tmp_path: Path, monkeypatch):
     ws, proj = _bootstrap(tmp_path, agent="heimdall")
     ctx = _external_ctx(monkeypatch)
-    resolved = resolve_effective_identity(ctx, handler="issue.update", path=str(proj))
+    resolved = resolve_effective_identity(ctx, handler="blueprint.update", path=str(proj))
     assert resolved.agent_id.casefold() == "heimdall"
     assert resolved.role == ROLE_AUDITOR
-    assert not resolved.can("issue.update")
+    # BLP-010: heimdall keeps canon grants (issue.update incl.) but the
+    # derived auditor role still blocks plan mutations.
+    assert not resolved.can("blueprint.update")
+    assert resolved.can("issue.update")
     assert resolved.can("issue.list")
 
 

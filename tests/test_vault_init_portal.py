@@ -198,6 +198,7 @@ def test_portal_ui_exposes_grant_surface() -> None:
         "Uso abierto",
     ):
         assert marker in text, f"missing UI grant surface marker: {marker}"
-    locale = (base / "locale.mjs").read_text(encoding="utf-8")
+    # BLP-009: dictionaries moved from locale.mjs to the per-language packs.
+    locale = (base / "i18n" / "en.mjs").read_text(encoding="utf-8")
     assert '"Autorizaciones": "Authorizations"' in locale
     assert "Open use (any non-shell binary)" in locale

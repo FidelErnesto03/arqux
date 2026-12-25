@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ...constants import ROLE_GOVERNOR
 from ...cortex.atomic import atomic_write_text
 from ...cortex.codec_compat import verify_text
 from ...cortex_out import CortexOUT
@@ -130,6 +131,17 @@ def _is_read_only(text: str) -> bool:
     body = text.split("$1:", 1)[1] if "$1:" in text else text
     m = re.search(r"IDN:[A-Za-z0-9_.-]+\{([^}]*)\}", body)
     return bool(m and re.search(r"\bedit:\s*false\b", m.group(1)))
+
+
+def _governor_seal_override(ctx: PermissionContext | None) -> bool:
+    """BLP-010: GOVERNOR may edit a sealed (``edit:false``) identity.
+
+    The seal keeps vetting executor/auditor roles; only the governor role —
+    already scoped by the permissions layer and recorded in the PULSE
+    evidence of the write — may override it. This is the sanctioned path
+    for updating sealed contracts (e.g. heimdall's canon strengthening).
+    """
+    return bool(ctx is not None and getattr(ctx, "role", None) == ROLE_GOVERNOR)
 
 
 def _apply_metadata(text: str, metadata: dict[str, Any]) -> str:
@@ -262,7 +274,7 @@ def edit_identity(
                 "native packaged identity is protected; archive only workspace/project identities",
                 code="IDENTITY_PROTECTED",
             )
-        if _is_read_only(current):
+        if _is_read_only(current) and not _governor_seal_override(ctx):
             return CortexOUT.error(
                 f"identity {agent_id!r} is read-only (edit:false)", code="IDENTITY_READ_ONLY"
             )
@@ -331,7 +343,7 @@ def edit_identity(
             return CortexOUT.error("identity not found", code="NOT_FOUND")
         target = existing_path
         current = existing_content or target.read_text(encoding="utf-8")
-        if _is_read_only(current):
+        if _is_read_only(current) and not _governor_seal_override(ctx):
             return CortexOUT.error(
                 f"identity {agent_id!r} is read-only (edit:false)",
                 code="IDENTITY_READ_ONLY",
@@ -420,6 +432,7 @@ def edit_identity(
             code="WRITE_VERIFY_FAILED",
         )
     event_id = None
+    seal_overridden = existing_path is not None and _is_read_only(current)
     try:
         from ...pulse import record_pulse
         from ...state import find_project_root as _fpr
@@ -430,7 +443,11 @@ def edit_identity(
                 task_id="BLP-015",
                 kind="identity_edit",
                 agent=(ctx.agent_id if ctx else "alfred"),
-                payload=f"identity.edit agent={agent_id} section=${section or 'full'} bytes={len(candidate)}",
+                payload=(
+                    f"identity.edit agent={agent_id} section=${section or 'full'} "
+                    f"bytes={len(candidate)}"
+                    + (" seal_override=governor" if seal_overridden else "")
+                ),
             )
     except Exception:  # noqa: BLE001 - pulse is best-effort evidence
         event_id = None

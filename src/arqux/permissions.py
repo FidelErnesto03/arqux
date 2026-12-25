@@ -127,7 +127,42 @@ _AGENT_ROLE_BY_NAME: dict[str, str] = {
     "heimdall": ROLE_AUDITOR,
     "seshat": ROLE_AUDITOR,
     "auditor": ROLE_AUDITOR,
+    # BLP-010: hypatia is declared AUDITOR + scoped allowlist — not
+    # executor (her LIM no_governance_mutation/scope_bound demand it)
+    # and never the transport fallback (inconsistent per session).
+    "hypatia": ROLE_AUDITOR,
 }
+
+# BLP-010 — Canon over role: per-identity mutation allowlist layered on the
+# AUDITOR role. Each set encodes the identity's behavioral contract (.cortex):
+# every granted handler must be justifiable by an AXM/KNW section. The pure
+# `auditor` identity keeps NOTHING — it remains the sealed compliance
+# baseline. Approved by the Architect 2026-12-25.
+IDENTITY_AUDITOR_ALLOW: dict[str, frozenset[str]] = {
+    # Security canon: record findings and open/track security issues,
+    # join sessions — never plans, cycles, identities or cortex writes.
+    "heimdall": frozenset({
+        "evidence.record", "issue.create", "issue.update",
+        "session.context.set",
+    }),
+    # Documentation canon: write entries into brains (docs live there),
+    # record evidence, join sessions — never issues or governance plan.
+    "seshat": frozenset({
+        "cortex.entry.add", "evidence.record", "session.context.set",
+    }),
+    # Research canon: write research findings into brains, record
+    # evidence, join sessions — never issues or governance plan.
+    "hypatia": frozenset({
+        "cortex.entry.add", "evidence.record", "session.context.set",
+    }),
+}
+
+
+def auditor_allow_for(agent_id: str | None) -> frozenset[str]:
+    """Mutating handlers granted to *agent_id* on top of the AUDITOR role."""
+    return IDENTITY_AUDITOR_ALLOW.get(
+        str(agent_id or "").strip().casefold(), frozenset()
+    )
 
 
 def role_for_identity(agent_id: str | None) -> str | None:
@@ -247,10 +282,19 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     "protocol.onboard",
     # identity mutations
     "identity.record",
+    # BLP-010: identity.edit is unconditionally mutating — editing an
+    # existing contract (content/section/entry/metadata/archive) is a
+    # write even when create=False; the previous ("content", "create")
+    # tuple let auditors rewrite identities via the content-only path.
+    # Reads stay available through identity.get.
+    "identity.edit",
     # BLP-011 retrospective: identity.switch validates the target, writes
     # the handoff file + a PULSE event and updates the session context —
     # unconditional writes, so the auditor must be denied.
-    "identity.switch",
+    # BLP-010 (Architect, 2026-12-25): switch is now UNIVERSAL — any role
+    # may commute identities. The escalation surface (auditor→governor)
+    # is accepted and auditable via the switch PULSE + timelog; the
+    # identity .cortex contract, not the ACL, is the behavioral guardrail.
     # skill mutations (T-020: install writes originals/ + brain SKL entry
     # + PULSE by default; evolve/edit moved to CONDITIONAL_MUTATING for
     # their dry-run/read gates)
@@ -307,7 +351,6 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     # apply=False (default) previews the AXM/LIM proposal; apply=True
     # mutates the agent identity contract (requires confirm_hash).
     "identity.elevate": ("apply",),
-    "identity.edit": ("content", "create"),
     # fix=False (default) only reports duplicates; fix=True renames them
     # via atomic rewrite.
     "cortex.file.validate": ("fix",),
@@ -448,6 +491,11 @@ class PermissionContext:
     is_verified_identity: bool = True
     # BLP-006: declared source of the effective actor (env / session_context).
     identity_source: str | None = None
+    # BLP-010: the *active* identity named by the session-context pointer.
+    # ``agent_id`` stays the authenticated transport actor (identity checks
+    # compare it); the canon allowlist resolves on this field instead so a
+    # switched auditor keeps its grants without impersonating the actor.
+    active_agent: str | None = None
 
     @staticmethod
     def _normalize_project_root(root: str | Path) -> Path:
@@ -678,14 +726,20 @@ class PermissionContext:
                 )
             return
 
-        # P0-B FIX: Auditor is STRICTLY read-only.
+        # P0-B FIX: Auditor is read-only — except per-identity canon grants.
+        # BLP-010: IDENTITY_AUDITOR_ALLOW concedes the minimum mutating
+        # handlers of each auditor identity's behavioral contract
+        # (heimdall→evidence+issues+session, seshat/hypatia→cortex.entry+
+        # evidence+session). GOVERNOR_ONLY is never overridable by the
+        # allowlist — evaluated first.
         if self.role == ROLE_AUDITOR:
             if handler_name in GOVERNOR_ONLY:
                 raise PermissionDenied(
                     self.agent_id, self.role, handler_name,
                     "governor-only handler; auditor cannot call",
                 )
-            if handler_name in MUTATING_HANDLERS:
+            allow = auditor_allow_for(self.active_agent or self.agent_id)
+            if handler_name in MUTATING_HANDLERS and handler_name not in allow:
                 raise PermissionDenied(
                     self.agent_id, self.role, handler_name,
                     "mutating handler; auditor is read-only",
@@ -693,7 +747,7 @@ class PermissionContext:
             # T-020: param-conditional mutators — deny only when this
             # invocation actually mutates (all gate flags truthy AND
             # dry_run falsy); previews/read modes stay allowed.
-            if handler_name in CONDITIONAL_MUTATING and _is_mutating_invocation(
+            if handler_name in CONDITIONAL_MUTATING and handler_name not in allow and _is_mutating_invocation(
                 handler_name, _resolve_call_kwargs(handler_name, call_kwargs)
             ):
                 raise PermissionDenied(
@@ -805,6 +859,14 @@ def resolve_active_role(path: str | None = None) -> str | None:
     return _AGENT_ROLE_BY_NAME.get(agent)
 
 
+def _resolve_active_identity(path: str | None = None) -> tuple[str, str] | None:
+    """(agent, role) of the active identity from the context pointer."""
+    fields = _context_fields_from_pointer(path=path)
+    agent = str(fields.get("agent", "")).casefold()
+    role = _AGENT_ROLE_BY_NAME.get(agent)
+    return (agent, role) if role else None
+
+
 def apply_active_identity_role(
     ctx: PermissionContext,
     *,
@@ -816,12 +878,16 @@ def apply_active_identity_role(
     ``ROLE_CONTROL_HANDLERS`` are exempt so the active identity can always be
     changed. When the pointer is absent or the agent is unknown, the ctx keeps
     the role it already had.
+
+    BLP-010: the active identity is recorded in ``ctx.active_agent`` — the
+    canon allowlist (IDENTITY_AUDITOR_ALLOW) is keyed on the *active*
+    identity while ``agent_id`` stays the authenticated transport actor.
     """
     if handler in ROLE_CONTROL_HANDLERS:
         return ctx
-    role = resolve_active_role(path)
-    if role:
-        ctx.role = role
+    active = _resolve_active_identity(path)
+    if active:
+        ctx.active_agent, ctx.role = active
     return ctx
 
 

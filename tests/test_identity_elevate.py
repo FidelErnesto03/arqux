@@ -7,6 +7,7 @@ elevation path (dry-run preview → confirm_hash → verified write).
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,52 @@ class TestCoreElevation:
         assert second.get("skip") is True
         text = _identity_file(project).read_text()
         assert text.count("AXM:verify_write{") == 1
+
+    def test_replaces_supersedes_previous_contract(self, project: Path) -> None:
+        """BLP-010: replaces marks the predecessor deprecated+superseded."""
+        # First elevation: the old axiom that will be superseded.
+        p1 = elevate_lesson_to_identity(
+            project, "verify_write", "alfred", "AXIOM", dry_run=True,
+        )
+        elevate_lesson_to_identity(
+            project, "verify_write", "alfred", "AXIOM",
+            dry_run=False, confirm_hash=p1["preview_hash"],
+        )
+        # Second elevation supersedes it.
+        p2 = elevate_lesson_to_identity(
+            project, "hard_limit", "alfred", "AXIOM",
+            dry_run=True, replaces=["AXM:verify_write"],
+        )
+        assert p2["proposal"]["replaces"] == ["AXM:verify_write"]
+        result = elevate_lesson_to_identity(
+            project, "hard_limit", "alfred", "AXIOM",
+            dry_run=False, confirm_hash=p2["preview_hash"],
+            replaces=["AXM:verify_write"],
+        )
+        assert result["mode"] == "applied"
+        text = _identity_file(project).read_text()
+        assert "AXM:hard_limit{" in text
+        assert re.search(
+            r'AXM:verify_write\{[^}]*status:"deprecated"[^}]*superseded_by:"hard_limit"',
+            text,
+        )
+
+    def test_replaces_missing_target_fails_before_write(self, project: Path) -> None:
+        result = elevate_lesson_to_identity(
+            project, "hard_limit", "alfred", "AXIOM",
+            dry_run=True, replaces=["AXM:nonexistent"],
+        )
+        assert "error" in result
+        assert result["code"] == "NOT_FOUND"
+        assert "AXM:hard_limit" not in _identity_file(project).read_text()
+
+    def test_replaces_malformed_ref_rejected(self, project: Path) -> None:
+        result = elevate_lesson_to_identity(
+            project, "hard_limit", "alfred", "AXIOM",
+            dry_run=True, replaces=["KNW:verify_write"],
+        )
+        assert "error" in result
+        assert result["code"] == "INVALID_ARGS"
 
     def test_wrong_hash_on_applied_is_error_not_skip(self, project: Path) -> None:
         """confirm_hash is validated BEFORE the idempotent skip.
