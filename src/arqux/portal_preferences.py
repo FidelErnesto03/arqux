@@ -17,9 +17,12 @@ _LOCK = threading.RLock()
 _TOP = {"schema_version", "tabs", "active", "next", "favorites", "recent", "compare", "showHidden", "prefs", "saved_at"}
 _PREF = {"palette", "accent", "scale", "family", "ink", "muted", "theme", "workbench"}
 _ENUMS = {
-    "locale": ("en", "es"), "density": ("compact", "comfortable"),
+    "density": ("compact", "comfortable"),
     "motion": ("system", "reduce"), "interval": (0, 15000, 30000, 60000, 300000),
 }
+# BLP-009: locale accepts any short BCP-47-like pack code (i18n/<code>.mjs);
+# the registry, not this validator, knows the available languages.
+_LOCALE = re.compile(r"[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}")
 _ROUTES = {"id", "project", "view", "filter", "scroll", "page", "tracePage", "traceTab", "knowledgeTab", "selCycle", "issueProject", "issueStatus", "issueSeverity", "selIssue", "traceEvent", "traceIssue", "compare", "brainMode", "contractViewMode", "identityMode", "knowledgeCapMode", "portfolioMode", "portfolioId", "portfolioMetric", "portfolioLimit", "sourceOpen"}
 
 
@@ -28,13 +31,17 @@ def _key(value: Any) -> bool:
 
 
 def _workbench(w: Any) -> bool:
-    if not isinstance(w, dict) or set(w) - {*_ENUMS, "groups", "version"}:
+    if not isinstance(w, dict) or set(w) - {*_ENUMS, "locale", "groups", "version"}:
         return False
     if type(w.get("version")) is not int or w["version"] != 1:
         return False
     for name, allowed in _ENUMS.items():
         if name in w and (type(w[name]) is not type(allowed[0]) or w[name] not in allowed):
             return False
+    if "locale" in w and not (
+        isinstance(w["locale"], str) and _LOCALE.fullmatch(w["locale"])
+    ):
+        return False
     groups = w.get("groups", {})
     if not isinstance(groups, dict) or len(groups) > 96:
         return False

@@ -30,7 +30,10 @@ export function workbench(raw,lang='es'){
   if(p.version!=null&&p.version!==1)throw Error('future')
   const entries=Object.entries(isMap(p.groups)?p.groups:{}).filter(([k])=>validKey(k))
   if(entries.length>96)throw Error('groups')
-  return {version:1, locale:only(p.locale,['es','en'],lang),density:only(p.density,['comfortable','compact']),
+  /* BLP-009: el locale persistido acepta cualquier código corto de pack
+   * (i18n/<code>.mjs); la whitelist ya no conoce los idiomas — el registro sí. */
+  const validLocale=v=>typeof v==='string'&&/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$/.test(v)
+  return {version:1, locale:validLocale(p.locale)?p.locale:lang,density:only(p.density,['comfortable','compact']),
     motion:only(p.motion,['system','reduce']),interval:only(p.interval,[0,15000,30000,60000,300000]),
     groups:Object.fromEntries(entries.map(([k,g])=>[k,group(g)]))}
 }

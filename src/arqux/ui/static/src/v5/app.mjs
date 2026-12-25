@@ -1970,7 +1970,7 @@ function chromeUI(){
   $('tools').textContent=tr('Opciones','Options')
   $('autoref').value=String(w.interval)
   translateShell(document)
-  initI18n().then(()=>{const l=$('language');if(l)l.value=language()})
+  initI18n().then(restoreLocalePref).then(()=>{const l=$('language');if(l)l.value=language()})
   rebuildLanguageOptions()
   ergonomics.locale()
   if(autoMs!==w.interval){autoMs=w.interval;scheduleAuto()}
@@ -1986,11 +1986,29 @@ async function initI18n(){
   await loadLocale(preferred)
   rebuildLanguageOptions()
 }
+/* Persistencia: la elección guardada manda sobre navigator.language. Corre en
+ * cada chromeUI — sin flag de "ya restaurado": el primer chromeUI puede correr
+ * antes de que installState traiga los prefs del servidor, y un idioma lazy
+ * (zz,…) exige importar el pack antes de re-aplicar setLocale. Idempotente:
+ * si el idioma activo ya coincide con el guardado, no hace nada. */
+async function restoreLocalePref(){
+  if(!i18nManifest)return
+  const saved=UI.prefs.workbench.locale
+  if(!saved||language()===saved)return
+  await loadLocale(saved)
+  setLocale(saved)
+  if(language()===saved){
+    document.documentElement.lang=locale()
+    translateShell(document)
+    rebuildLanguageOptions()
+    rebuild();feedback()
+  }
+}
 function rebuildLanguageOptions(){
   const sel=$('language');if(!sel||!i18nManifest)return
   const cur2=UI.prefs.workbench.locale
   sel.innerHTML=i18nManifest.locales.map(l=>'<option value="'+esc(l.code)+'" lang="'+esc(l.bcp47||l.code)+'">'+esc(l.name||l.code)+(l.experimental?' ·exp':'')+'</option>').join('')
-  sel.value=cur2
+  sel.value=[...sel.options].some(o=>o.value===cur2)?cur2:language()
 }
 function textAction(box,label,fn){
   const b=document.createElement('button')

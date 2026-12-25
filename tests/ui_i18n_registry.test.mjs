@@ -48,6 +48,16 @@ test('selector #language es dinámico y navigator usa prefijo BCP-47',()=>{
   assert.ok(/loadLocale\(e\.target\.value\)/.test(app),'onchange no carga el pack bajo demanda')
 })
 
+test('persistencia: la elección del usuario no se sanitiza de vuelta a es/en',()=>{
+  const st=rd('state.mjs')
+  assert.ok(/validLocale/.test(st)&&!/\['es','en'\]/.test(st),'state.mjs whitelist dura es/en')
+  const pp=readFileSync(new URL('../src/arqux/portal_preferences.py',import.meta.url).pathname,'utf8')
+  assert.ok(!/"locale":\s*\(/.test(pp),'portal_preferences enum-era locale')
+  assert.ok(/"locale",\s*"groups"/.test(pp)&&/_LOCALE\.fullmatch/.test(pp),'locale fuera del set permitido o sin validación')
+  const app=rd('app.mjs')
+  assert.ok(/restoreLocalePref/.test(app)&&/await loadLocale\(saved\)/.test(app),'sin restauración del locale guardado')
+})
+
 test('packs presentes en el árbol estático',()=>{
   assert.ok(existsSync(join(V5,'i18n/en.mjs')),'falta en.mjs')
   assert.ok(existsSync(join(V5,'i18n/zz.mjs')),'falta el pack de verificación zz.mjs')
