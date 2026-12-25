@@ -94,8 +94,10 @@ def _validate_identity(text: str) -> list[str]:
             errors.append(f"section ${sid} has no real entry")
     if not re.search(r"ARQX:artifact\{[^}]*\blevel:\s*1\b", text):
         errors.append("ARQX artifact level 1 missing")
-    if not re.search(r'usage:\s*"identity"', text):
-        errors.append("ARQX usage identity missing")
+    # BLP-010: role baseline contracts declare usage:"profile" — same
+    # IDENTITY-CORTEX structure, different artifact kind (persona vs role).
+    if not re.search(r'usage:\s*"(identity|profile)"', text):
+        errors.append("ARQX usage identity/profile missing")
     idn = re.search(r"IDN:[A-Za-z0-9_.-]+\{([^}]*)\}", secs.get("1", ""))
     if not idn or not re.search(r'\bgroup:\s*"', idn.group(1)):
         errors.append("IDN group missing")

@@ -173,7 +173,7 @@ def test_edit_entry_standard_cortex(workspace: Path) -> None:
     path = workspace / ARQUX_DIR / "identities" / "alfred.cortex"
     text = path.read_text(encoding="utf-8")
     old_line = next(l for l in text.splitlines() if l.startswith("IDN:alfred{"))
-    new_line = old_line.replace('role:"assistant"', 'role:"steward"')
+    new_line = old_line.replace('role:"governor-orchestrator"', 'role:"steward"')
     r = edit_identity(
         "alfred", entry={"sigil": "IDN", "name": "alfred", "text": new_line},
         path=str(workspace), ctx=CTX,

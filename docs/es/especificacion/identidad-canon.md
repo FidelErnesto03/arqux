@@ -35,6 +35,25 @@ Una **identidad** es el contrato conductual de un agente: quién es, para qué
 sirve, cómo decide, qué no cruza, en qué es competente, cómo aprende y qué
 perfil operativo personalizable ofrece. Es un artefacto CORTEX de **nivel 1**.
 
+**Identidad vs perfil** (BLP-010, 2026-12-25): el canon distingue dos clases
+de artefacto, ambas con el mismo layout IDENTITY-CORTEX:
+
+- **`usage:"profile"`** — contrato de **rol**: qué significa ocuparlo (axiomas,
+  límites y capacidades base del rol). Es plantilla conductual, **no una
+  persona**: no se conmuta como actor principal ni lleva `default_agent`.
+  Los perfiles nativos son `governor`, `executor` y `auditor` — este último
+  es además el fallback sellado para transportes sin persona declarada.
+- **`usage:"identity"`** — **persona** que instancia un perfil: nombre propio,
+  carácter, `PRF` propio y canon especializado que **extiende** el perfil
+  (nunca lo contradice). Declara el enlace explícito en `IDN` con
+  `profile:"<rol>"`. Ejemplos: `alfred` instancia `governor`, `jarvis`
+  instancia `executor`, `heimdall`/`seshat`/`hypatia` instancian `auditor`
+  más su canon de escritura acotado.
+
+La cadena queda: persona → perfil (canon del rol) → rol ACL de permisos.
+Los permisos se resuelven por `role`/`agent_id` como siempre; el campo
+`profile` es el eslabón declarativo entre contrato y rol.
+
 Una identidad **NO es**:
 
 - memoria ni almacén de lecciones (las lecciones viven en brain `$8`; la
@@ -58,7 +77,7 @@ las siguientes secciones, en este orden, con el título tal cual:
 | Sección | Título | Contenido MUST/SHOULD | Sigilos | Permanencia |
 |---|---|---|---|---|
 | `$0` | GLOSARIO | `$0:format{cortex:1.0, encoding:UTF-8}` + contratos de todos los sigilos usados | `*_contract` | sobre |
-| `$1` | `IDENTITY` | `ARQX:artifact{level:1, usage:"identity"}` + descriptor `IDN` | ARQX, IDN | contrato |
+| `$1` | `IDENTITY` | `ARQX:artifact{level:1, usage:"identity|profile"}` + descriptor `IDN` | ARQX, IDN | contrato |
 | `$2` | `PURPOSE` | misión, alcance, especialización y límites de dominio | DESC, IDN | contrato |
 | `$3` | `AXIOMS` | principios conductuales no negociables | AXM | contrato |
 | `$4` | `LIMITS` | límites duros con `scope`, `severity`, `status` | LIM | contrato |
@@ -96,12 +115,15 @@ Reglas de forma:
 
 ### 3.2 `$1 IDENTITY`
 
-Primera entrada: `ARQX:artifact{level:1, name:"<agent>", usage:"identity", kind:"native|project|imported"}`.
+Primera entrada: `ARQX:artifact{level:1, name:"<agent>", usage:"identity|profile", kind:"native|project|imported"}`.
 Luego `IDN:<agent>` con:
 
 - `name` (texto), `role` (texto), `group` (texto, **obligatorio**),
   `purpose` (texto), `master:"el Arquitecto"`, `version` (semver),
   `status` (`current|blocked|deprecated|planned`);
+- `profile:"<rol>"` **obligatorio en `usage:"identity"`**: el perfil de rol
+  que la persona instancia (`governor`, `executor`, `auditor`). No aplica a
+  artefactos `usage:"profile"` — un perfil no instancia otro perfil;
 - `default_agent:"true|false"` opcional;
 - `edit:false` obligatorio en identidades read-only (p. ej. Heimdall).
 
@@ -115,8 +137,8 @@ Luego `IDN:<agent>` con:
   incluye siempre la axioma `architect_first` (el usuario es "el Arquitecto")
   y las conductas propias del rol.
 - `$4`: todos los `LIM` del agente; `name`, `limit`, `scope`, `severity`,
-  `status`. Los límites read-only de Heimdall (`no_mutation`, `no_edit`) y
-  `edit:false` son invariantes.
+  `status`. Los límites del canon de Heimdall (`canon_writes_only`,
+  `no_plan_mutation`) y `edit:false` son invariantes.
 
 ### 3.4 `$5 CAPABILITIES`
 
@@ -236,8 +258,8 @@ La normalización de identidades existentes es una operación **sin pérdida**:
    literales citables y se revisa.
 4. `src/arqux/identities/*.cortex` y `<workspace>/.arqux/identities/*.cortex`
    quedan idénticos byte a byte (SHA-256 7/7).
-5. Las identidades read-only (Heimdall) conservan `edit:false`,
-   `LIM:no_mutation`, `LIM:no_edit`, `AXM:read_only_by_default`.
+5. Las identidades selladas (Heimdall) conservan `edit:false` y su canon,
+   `LIM:canon_writes_only`, `LIM:no_plan_mutation`, `LIM:no_escalation`.
 
 ---
 

@@ -549,7 +549,8 @@ def _declares_identity_usage(doc: CortexDocument) -> bool:
     for _sec, entry in doc.iter_entries():
         if entry.sigil != "ARQX" or not isinstance(entry.value, dict):
             continue
-        if str(entry.value.get("usage", "")).casefold() == "identity":
+        # BLP-010: usage:"profile" (role baselines) gets the same treatment.
+        if str(entry.value.get("usage", "")).casefold() in ("identity", "profile"):
             return True
     return False
 

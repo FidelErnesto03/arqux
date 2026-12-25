@@ -204,7 +204,7 @@ def conformance_errors(text: str, name: str) -> list[str]:
     identity_body = by_id.get("1", "")
     art = re.search(r"ARQX:artifact\{([^}]*)\}", identity_body)
     if not art or not re.search(r"\blevel:\s*1\b", art.group(1)) or not re.search(
-        r'\busage:\s*"identity"', art.group(1)
+        r'\busage:\s*"(identity|profile)"', art.group(1)
     ):
         errors.append("IDENTITY_STRUCTURE")
     idn = re.search(r"IDN:[A-Za-z0-9_.-]+\{([^}]*)\}", identity_body)
@@ -324,7 +324,7 @@ def test_prohibited_path() -> None:
 def test_packaged_identities_conform() -> None:
     failures = []
     paths = sorted(IDENTITIES_DIR.glob("*.cortex"))
-    assert len(paths) == 7, f"expected 7 packaged identities, found {len(paths)}"
+    assert len(paths) == 8, f"expected 8 packaged identities, found {len(paths)}"
     for path in paths:
         errors = conformance_errors(path.read_text(encoding="utf-8"), path.stem)
         if errors:
@@ -332,9 +332,27 @@ def test_packaged_identities_conform() -> None:
     assert not failures, f"IDENTITY-CORTEX conformance failures: {failures}"
 
 
-def test_heimdall_read_only_invariants() -> None:
+def test_heimdall_sealed_canon_invariants() -> None:
     path = IDENTITIES_DIR / "heimdall.cortex"
     text = path.read_text(encoding="utf-8")
     assert "edit:false" in text
-    for name in ("no_mutation", "no_edit", "read_only_by_default"):
+    # BLP-010: the seal stays (no_edit) but the canon now allows scoped writes.
+    for name in ("no_edit", "canon_writes_only", "no_plan_mutation", "scoped_write"):
         assert name in text
+    for stale in ("no_mutation", "read_only_by_default"):
+        assert stale not in text
+
+
+def test_identity_vs_profile_declared() -> None:
+    """BLP-010: profiles carry usage:"profile"; personas carry profile:"<role>"."""
+    profiles = {"governor", "executor", "auditor"}
+    personas = {
+        "alfred": "governor", "jarvis": "executor",
+        "heimdall": "auditor", "seshat": "auditor", "hypatia": "auditor",
+    }
+    for path in IDENTITIES_DIR.glob("*.cortex"):
+        text = path.read_text(encoding="utf-8")
+        if path.stem in profiles:
+            assert f'name:"{path.stem}", usage:"profile"' in text
+        else:
+            assert f'profile:"{personas[path.stem]}"' in text, path.stem

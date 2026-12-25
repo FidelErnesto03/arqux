@@ -343,7 +343,8 @@ class ArtifactUsage(Enum):
     BRAIN = "brain"        # project brain / meta-brain (shared live mind)
     STATE = "state"        # generic governed state artifact (task, cycle, …)
     SKILL = "skill"        # procedural skill file
-    IDENTITY = "identity"  # agent identity contract
+    IDENTITY = "identity"  # agent identity contract (persona)
+    PROFILE = "profile"    # role baseline contract (BLP-010: governor/executor/auditor)
     LESSON = "lesson"      # raw lesson store (Nivel 0)
     CONFIG = "config"      # configuration / glossary
 
@@ -353,7 +354,7 @@ class ArtifactUsage(Enum):
             if u.value == value:
                 return u
         raise ValueError(
-            f"Invalid usage: {value!r}. Must be brain|state|skill|identity|lesson|config."
+            f"Invalid usage: {value!r}. Must be brain|state|skill|identity|profile|lesson|config."
         )
 
 

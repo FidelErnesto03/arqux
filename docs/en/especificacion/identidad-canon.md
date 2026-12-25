@@ -35,6 +35,26 @@ how it decides, what it does not cross, what it is skilled at, how it learns,
 and what personalizable operating profile it offers. It is a **level 1**
 CORTEX artifact.
 
+**Identity vs profile** (BLP-010, 2026-12-25): the canon distinguishes two
+artifact classes, both using the same IDENTITY-CORTEX layout:
+
+- **`usage:"profile"`** — a **role** contract: what occupying the role means
+  (the role's baseline axioms, limits and capabilities). It is a behavioral
+  template, **not a persona**: it is not switched to as a primary actor and
+  carries no `default_agent`. The native profiles are `governor`, `executor`
+  and `auditor` — the latter also doubles as the sealed fallback for
+  transports without a declared persona.
+- **`usage:"identity"`** — a **persona** instantiating a profile: proper
+  name, character, its own `PRF` and a specialized canon that **extends**
+  the profile (never contradicts it). It declares the explicit link in `IDN`
+  via `profile:"<role>"`. Examples: `alfred` instantiates `governor`,
+  `jarvis` instantiates `executor`, `heimdall`/`seshat`/`hypatia` instantiate
+  `auditor` plus their scoped write canon.
+
+The chain is: persona → profile (role canon) → ACL permissions role.
+Permissions resolve by `role`/`agent_id` as always; `profile` is the
+declarative link between contract and role.
+
 An identity **is NOT**:
 
 - memory or a lesson store (lessons live in brain `$8`; identity declares the
@@ -58,7 +78,7 @@ following sections, in this order, with the exact title:
 | Section | Title | MUST/SHOULD content | Sigils | Permanence |
 |---|---|---|---|---|
 | `$0` | GLOSSARY | `$0:format{cortex:1.0, encoding:UTF-8}` + contracts for all used sigils | `*_contract` | wrapper |
-| `$1` | `IDENTITY` | `ARQX:artifact{level:1, usage:"identity"}` + `IDN` descriptor | ARQX, IDN | contract |
+| `$1` | `IDENTITY` | `ARQX:artifact{level:1, usage:"identity|profile"}` + `IDN` descriptor | ARQX, IDN | contract |
 | `$2` | `PURPOSE` | mission, scope, specialization and domain limits | DESC, IDN | contract |
 | `$3` | `AXIOMS` | non-negotiable behavioral principles | AXM | contract |
 | `$4` | `LIMITS` | hard limits with `scope`, `severity`, `status` | LIM | contract |
@@ -95,12 +115,15 @@ Form rules:
 
 ### 3.2 `$1 IDENTITY`
 
-First entry: `ARQX:artifact{level:1, name:"<agent>", usage:"identity", kind:"native|project|imported"}`.
+First entry: `ARQX:artifact{level:1, name:"<agent>", usage:"identity|profile", kind:"native|project|imported"}`.
 Then `IDN:<agent>` with:
 
 - `name` (text), `role` (text), `group` (text, **mandatory**), `purpose`
   (text), `master:"the Architect"`, `version` (semver), `status`
   (`current|blocked|deprecated|planned`);
+- `profile:"<role>"` **mandatory on `usage:"identity"`**: the role profile
+  the persona instantiates (`governor`, `executor`, `auditor`). Not used on
+  `usage:"profile"` artifacts — a profile does not instantiate a profile;
 - optional `default_agent:"true|false"`;
 - `edit:false` mandatory on read-only identities (e.g. Heimdall).
 
@@ -113,8 +136,8 @@ Then `IDN:<agent>` with:
 - `$3`: all agent `AXM` entries; `name`, `body`, `status`; always includes
   `architect_first` (the human is "the Architect") plus role-specific conduct.
 - `$4`: all `LIM` entries; `name`, `limit`, `scope`, `severity`, `status`.
-  Heimdall's read-only limits (`no_mutation`, `no_edit`) and `edit:false` are
-  invariants.
+  Heimdall's canon limits (`canon_writes_only`, `no_plan_mutation`) and
+  `edit:false` are invariants.
 
 ### 3.4 `$5 CAPABILITIES`
 
@@ -233,8 +256,8 @@ Normalizing existing identities is a **lossless** operation:
    and is reviewed.
 4. `src/arqux/identities/*.cortex` and `<workspace>/.arqux/identities/*.cortex`
    stay identical byte for byte (SHA-256 7/7).
-5. Read-only identities (Heimdall) keep `edit:false`, `LIM:no_mutation`,
-   `LIM:no_edit`, `AXM:read_only_by_default`.
+5. Sealed identities (Heimdall) keep `edit:false` and their canon limits
+   (`canon_writes_only`, `no_plan_mutation`, `no_escalation`).
 
 ---
 

@@ -196,13 +196,17 @@ _IDENTITY_LESSONS_TITLE = re.compile(r"^(BEHAVIORAL\s+)?LESSONS$", re.IGNORECASE
 
 
 def _declares_identity_usage_doc(doc: object) -> bool:
-    """True when the parsed artifact declares ``usage:"identity"``."""
+    """True when the parsed artifact declares ``usage:"identity"`` or ``"profile"``.
+
+    BLP-010: role baseline contracts (executor/governor/auditor) declare
+    ``usage:"profile"`` — same contract treatment as persona identities.
+    """
     for s in getattr(doc, "sections", []):
         for e in getattr(s, "entries", []):
             if getattr(e, "sigil", "") != "ARQX":
                 continue
             value = getattr(e, "value", None)
-            if isinstance(value, dict) and str(value.get("usage", "")).casefold() == "identity":
+            if isinstance(value, dict) and str(value.get("usage", "")).casefold() in ("identity", "profile"):
                 return True
     return False
 
