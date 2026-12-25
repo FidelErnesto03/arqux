@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from arqux import serve_ui
+from arqux.constants import ARQUX_VERSION
 
 
 def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None) -> Path:
@@ -30,10 +31,10 @@ def test_packaged_ui_v07_is_resolved(tmp_path, monkeypatch):
 
     assert (root / "index.html").is_file()
     metadata = json.loads((root / "UI-VERSION.json").read_text(encoding="utf-8"))
-    # BLP-008: packaged UI is 0.9.0 (V9). Assert the manifest shape, not a
-    # hardcoded version that goes stale on every UI release.
+    # BLP-008: packaged UI is 0.9.0 (V9). Assert the manifest shape and the
+    # real package version — never a hardcoded literal that goes stale.
     assert metadata["ui_version"].startswith("0.")
-    assert metadata["framework_version"] == "1.1.0"
+    assert metadata["framework_version"] == ARQUX_VERSION
 
 
 def test_workspace_dist_is_not_served_by_default(tmp_path, monkeypatch):

@@ -1,7 +1,7 @@
 ---
 doc_type: report
 status: informative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-12-24
 ---
 
@@ -12,10 +12,10 @@ verified: 2026-12-24
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reporte · Informativo · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Reporte · Informativo · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
-# ArqUX 1.1.0
+# ArqUX 1.2.0
 
 > **ES** · Release de **coordinación nativa gobernada**: sesiones compartidas y asignaciones, instancias RUN con leases, salas ROOM con transcript nativo, worker harness-agnóstico y host supervisado con sobre de delegación acotado — observables desde la pestaña Coordinación del portal y demostrados por un piloto end-to-end en vivo. Cierra CYCLE-23 + CYCLE-24 (BLP-016..BLP-025); **176 handlers MCP**; suite **3721 passed / 22 skipped**.
 >
@@ -43,5 +43,5 @@ verified: 2026-12-24
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-24 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-12-24 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

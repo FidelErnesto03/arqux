@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-12-10
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-10
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Per-project credential vault
@@ -271,5 +271,5 @@ The **Authorizations** tab (project `grants` view) lets the Architect list, crea
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verified 2026-12-10 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verified 2026-12-10 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

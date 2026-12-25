@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: informative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Informative · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Guide · Informative · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Deploying ArqUX in your environment
@@ -176,5 +176,5 @@ The product is I/O over flat `.cortex` files: the dominant cost is parsing the b
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

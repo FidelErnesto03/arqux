@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-12-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explicación · Informativo · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Explicación · Informativo · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Worker de ROOM harness-agnóstico
@@ -100,5 +100,5 @@ arqux room-host collect --room ROOM001 --identity jarvis
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

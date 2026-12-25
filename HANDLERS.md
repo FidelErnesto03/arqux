@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: informative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-12-24
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-24
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Informativo · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Referencia · Informativo · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia de handlers MCP
@@ -3366,6 +3366,6 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-12-24 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-12-24 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
 

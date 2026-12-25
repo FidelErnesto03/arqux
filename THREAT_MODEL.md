@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-11-15
 ---
 
@@ -12,12 +12,12 @@ verified: 2026-11-15
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Modelo de amenazas de ArqUX
 
-Modelo de amenazas vigente de ArqUX 1.1.0. Contrato con el evaluador de seguridad: cada control afirmado tiene un mecanismo implementado detrás y un comando que lo verifica; cada amenaza no cubierta se declara en fuera de alcance o riesgo residual. Si una fila no puede ejecutarse, el control no existe — está en residuales.
+Modelo de amenazas vigente de ArqUX 1.2.0. Contrato con el evaluador de seguridad: cada control afirmado tiene un mecanismo implementado detrás y un comando que lo verifica; cada amenaza no cubierta se declara en fuera de alcance o riesgo residual. Si una fila no puede ejecutarse, el control no existe — está en residuales.
 
 ## Ámbito, actores y activos
 
@@ -163,5 +163,5 @@ Endpoint de solo lectura del portal local. Expone la guía del workspace con pro
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.1.0
+version: 1.2.0
 verified: 2026-11-16
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-16
     <img alt="ArqUX" src="../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.1.0</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.2.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Formato documental ArqUX — presentación oficial de la documentación
@@ -109,5 +109,5 @@ Idempotente por marcadores `DOC-BRAND`/`DOC-FOOT`: re-ejecutar reemplaza los blo
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.1.0 · verificado 2026-11-16 · <a href="../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-11-16 · <a href="../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

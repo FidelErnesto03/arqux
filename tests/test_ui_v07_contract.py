@@ -9,13 +9,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from arqux.constants import ARQUX_VERSION
+
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "src" / "arqux" / "ui"
 
 
 def test_bundled_ui_is_v09() -> None:
     metadata = json.loads((UI / "static" / "UI-VERSION.json").read_text(encoding="utf-8"))
-    assert metadata["framework_version"] == "1.1.0"
+    assert metadata["framework_version"] == ARQUX_VERSION
     assert metadata["ui_version"] == "0.9.0"
     assert metadata["ui_build"] == "V9"
     assert (UI / "static" / "index.html").is_file()
