@@ -2694,7 +2694,42 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 if not self._authed():
                     return self._reject()
                 return self._api(route[len("/api/"):], parse_qs(parsed.query))
+            if route == "/i18n/manifest.json":
+                return self._i18n_manifest()
             return self._static(route)
+
+        def _i18n_manifest(self) -> None:
+            """BLP-009: read-only list of language packs under src/v5/i18n/.
+
+            One file per language (convention): the filename is the short code,
+            the pack declares meta {code,name,bcp47,dir,experimental}. Parsed
+            from source — never executed. No governance data, no parameters.
+            """
+            i18n_dir = state.static_root / "src" / "v5" / "i18n"
+            packs = []
+            if i18n_dir.is_dir():
+                for f in sorted(i18n_dir.glob("*.mjs")):
+                    try:
+                        src = f.read_text(encoding="utf-8")
+                    except OSError:
+                        continue
+                    meta = {"code": f.stem, "file": f.name}
+                    m = re.search(
+                        r"export\s+const\s+meta\s*=\s*\{([^}]*)\}", src
+                    )
+                    if m:
+                        for k, v in re.findall(
+                            r"(\w+)\s*:\s*'([^']*)'", m.group(1)
+                        ):
+                            meta[k] = v
+                        for k, v in re.findall(
+                            r"(\w+)\s*:\s*(true|false)", m.group(1)
+                        ):
+                            meta[k] = v == "true"
+                    meta.setdefault("name", f.stem)
+                    meta.setdefault("bcp47", f.stem)
+                    packs.append(meta)
+            return self._json(200, {"locales": packs, "fallback": "es"})
 
         @staticmethod
         def _plantuml_normalize(source: str) -> str:

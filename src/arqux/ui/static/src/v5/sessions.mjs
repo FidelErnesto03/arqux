@@ -115,7 +115,7 @@ export function renderSessionsPanel(stats, opts = {}) {
     <div class="sref" data-widget="sessions-median"><b>${stats.median == null ? '—' : formatDuration(stats.median)}</b><span>${uiText("mediana por sesión")}</span></div>
     <div class="sref" data-widget="sessions-last"><b>${stats.last ? shortDate(stats.last) : '—'}</b><span>${uiText("última sesión")}</span></div>
   </div>`;
-  const dist = stats.closedForBuckets ? `<div class="sessiondist"><div class="sbar" role="img" aria-label="${uiText("Distribución de")} ${stats.closedForBuckets} sesiones cerradas por duración">${bar}</div><div class="slegend">${legend}</div></div>` : '';
+  const dist = stats.closedForBuckets ? `<div class="sessiondist"><div class="sbar" role="img" aria-label="${uiText("Distribución de")} ${stats.closedForBuckets} ${uiText("sesiones cerradas por duración")}">${bar}</div><div class="slegend">${legend}</div></div>` : '';
   const thProject = level === 'workspace' ? `<th>${uiText("Proyecto")}</th>` : '';
   const tdProject = row => level === 'workspace' ? `<td>${sessEsc(row.project)}</td>` : '';
   const body = sortRows(rows).map(row => `<tr data-sesref="${sessEsc(row.ref)}" data-sesproject="${sessEsc(row.project)}" class="sesrow" tabindex="0" aria-label="${uiText("Abrir sesión")} ${sessEsc(row.ref)} ${uiText("de")} ${sessEsc(row.project)}">

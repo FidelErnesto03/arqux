@@ -1,5 +1,5 @@
 import {uiText,locale as uiLocale} from './locale.mjs'
-import {tr,setLocale,locale,translateShell} from './locale.mjs'
+import {tr,setLocale,locale,translateShell,loadLocale,language} from './locale.mjs'
 import {freshnessState,freshnessMeta,freshnessDetail} from './freshness-indicator.mjs'
 import {skeleton,emptyState,inlineError,statePill,stateView,STATE_ICON} from './states.mjs';
 import {stateMap} from './state-map.mjs';
@@ -16,7 +16,7 @@ import {diffPanels} from './dom-reconcile.mjs'
 import {widgetController} from './widgets.mjs'
 import {copy,workbench,projectState,restore,pair,count,storage,contrast} from './state.mjs'
 import {watchAuthorization} from './model.mjs'
-const preferred=navigator.language?.startsWith('en')?'en':'es'
+const preferred=(navigator.language||'es').toLowerCase().split('-')[0]
 let ready=false,editor,store,dirty='',saving='',undo=null,soft=false,composing=false
 let observed=null,recheck=null,retries=0,polling=false,refreshQueued=false,first=true
 const bootHash=location.hash, bootIssue=(()=>{try{return parseIssueLink(location.hash,location.search)}catch{return null}})()
@@ -1958,7 +1958,7 @@ function localNavigation(panel,e,project){
 function chromeUI(){
   const w=UI.prefs.workbench
   setLocale(w.locale)
-  document.documentElement.lang=w.locale
+  document.documentElement.lang=locale()
   document.body.dataset.density=w.density
   document.body.dataset.motion=w.motion
   $('language').value=w.locale
@@ -1970,8 +1970,27 @@ function chromeUI(){
   $('tools').textContent=tr('Opciones','Options')
   $('autoref').value=String(w.interval)
   translateShell(document)
+  initI18n().then(()=>{const l=$('language');if(l)l.value=language()})
+  rebuildLanguageOptions()
   ergonomics.locale()
   if(autoMs!==w.interval){autoMs=w.interval;scheduleAuto()}
+}
+let i18nManifest=null
+async function initI18n(){
+  if(i18nManifest)return
+  try{
+    const r=await fetch('i18n/manifest.json')
+    i18nManifest=r.ok?await r.json():{locales:[{code:'en',name:'English',bcp47:'en-US'}]}
+  }catch{i18nManifest={locales:[{code:'en',name:'English',bcp47:'en-US'}]}}
+  if(!i18nManifest.locales.some(l=>l.code==='es'))i18nManifest.locales.unshift({code:'es',name:'Español',bcp47:'es-AR'})
+  await loadLocale(preferred)
+  rebuildLanguageOptions()
+}
+function rebuildLanguageOptions(){
+  const sel=$('language');if(!sel||!i18nManifest)return
+  const cur2=UI.prefs.workbench.locale
+  sel.innerHTML=i18nManifest.locales.map(l=>'<option value="'+esc(l.code)+'" lang="'+esc(l.bcp47||l.code)+'">'+esc(l.name||l.code)+(l.experimental?' ·exp':'')+'</option>').join('')
+  sel.value=cur2
 }
 function textAction(box,label,fn){
   const b=document.createElement('button')
@@ -2327,7 +2346,7 @@ function customize(k,v){
 }
 $('density').onclick=()=>customize('density',UI.prefs.workbench.density==='compact'?'comfortable':'compact')
 $('motion').onclick=()=>customize('motion',UI.prefs.workbench.motion==='reduce'?'system':'reduce')
-$('language').onchange=e=>customize('locale',e.target.value)
+$('language').onchange=async e=>{await loadLocale(e.target.value);customize('locale',e.target.value)}
 $('autoref').onchange=e=>customize('interval',Number(e.target.value))
 $('tools').onclick=()=>toolToggle(!$('toolbox').classList.contains('expanded'))
 document.addEventListener('click',ev=>{
