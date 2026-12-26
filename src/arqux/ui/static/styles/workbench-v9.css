@@ -110,3 +110,21 @@ body.dark .app .top #theme9 .th-sun{display:inline}
 body.dark .app .top #theme9 .th-moon{display:none}
 .app .top #theme9[aria-pressed=true]{border-color:var(--amber,#E28A09)}
 @media(max-width:500px){.app .top #theme9{min-width:38px;padding-inline:8px}}
+
+/* Overflow topbar + headers de panel (smoke humano v1.2.0): entre 801 y
+ * 1050 px la topbar era una sola fila rígida y desbordaba; y .sectionhead/
+ * .head no envolvían, así que la fila de herramientas del lector MD y los
+ * botones de acción salían del panel. */
+@media(max-width:1050px){
+ .app .top{flex-wrap:wrap;height:auto;min-height:61px;padding-block:5px}
+ .app .top .crumb{order:9;flex:1 1 100%}
+ .app .top #customize,.app .top #tools{min-width:0}
+ .app .top .freshwrap{min-width:0}
+ .app .top #sourceBadge{max-width:100%}
+ .app .top .fresh-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+.app .sectionhead{flex-wrap:wrap}
+.app .sectionhead>*{min-width:0}
+.app .md-tools{flex-wrap:wrap;justify-content:flex-end}
+.app .head{flex-wrap:wrap}
+.app .head .row{max-width:100%}

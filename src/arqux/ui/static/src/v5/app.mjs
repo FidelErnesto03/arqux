@@ -13,6 +13,7 @@ import {groupIntervention,caseContext} from './intervention-model.mjs';
 import {pruneMindState,savePersistedViewState,loadPersistedViewState} from './view-state.mjs';
 import {pageSlice,groupSessions,messageRange,COORD_PAGE} from './coordination-model.mjs';
 import {diffPanels} from './dom-reconcile.mjs'
+import {captureAnchor,resolveAnchor} from './scroll-anchor.mjs'
 import {widgetController} from './widgets.mjs'
 import {copy,workbench,projectState,restore,pair,count,storage,contrast} from './state.mjs'
 import {watchAuthorization} from './model.mjs'
@@ -125,7 +126,11 @@ const UI={tabs:[{id:1,stack:[{id:'home',view:'overview',q:'',filter:'all',scroll
 // single write surface and restored on open, so the user returns to where they
 // left off — then refreshLive() re-reads real data on top.
 
-const tab=()=>UI.tabs.find(t=>t.id===UI.active),cur=()=>tab().stack[tab().pos],entity=()=>E.get(cur().id), children=id=>[...E.values()].filter(x=>x.parent===id),record=(id)=>E.get(id),newState=id=>({id,label:E.get(id)?.name||id,parent:E.get(id)?.parent||'home',project:E.get(id)?.scope?.project||projectFromId(id)||null,view:'overview',q:'',filter:'all',scroll:0});let navigationRevision=0;for(const event of ['click','input','change','keydown'])document.addEventListener(event,ev=>{if(ev.isTrusted)navigationRevision++;},true);function save(){navigationRevision++;cur().scroll=$('content').scrollTop}function remember(id){UI.recent=[id,...UI.recent.filter(x=>x!==id)].slice(0,8)}function up(){let p=entity()?.parent;if(p&&E.has(p))go(p);else go('home')}
+const tab=()=>UI.tabs.find(t=>t.id===UI.active),cur=()=>tab().stack[tab().pos],entity=()=>E.get(cur().id), children=id=>[...E.values()].filter(x=>x.parent===id),record=(id)=>E.get(id),newState=id=>({id,label:E.get(id)?.name||id,parent:E.get(id)?.parent||'home',project:E.get(id)?.scope?.project||projectFromId(id)||null,view:'overview',q:'',filter:'all',scroll:0});let navigationRevision=0;for(const event of ['click','input','change','keydown'])document.addEventListener(event,ev=>{if(ev.isTrusted)navigationRevision++;},true);
+/* scrollRestore: restauración pendiente de punto de lectura (scroll-anchor).
+ * Se arma en refreshLive y se aplica en cada render hasta que el elemento
+ * ancla reaparezca o el usuario interactúe (rev/scroll manual). */
+let scrollRestore=null;function save(){navigationRevision++;cur().scroll=$('content').scrollTop}function remember(id){UI.recent=[id,...UI.recent.filter(x=>x!==id)].slice(0,8)}function up(){let p=entity()?.parent;if(p&&E.has(p))go(p);else go('home')}
 function go(id,nt=false){if(editor?.directEditing?.())editor.cancel();if(!E.has(id))return;if(!$('zoomback')||!$('zoomback').hidden)closeZoom();save();cur().anchor=id;const from=cur().id;if(nt){UI.tabs.push({id:UI.next,stack:[newState(id)],pos:0});UI.active=UI.next++}else if(cur().id!==id){let t=tab();t.stack=t.stack.slice(0,t.pos+1);t.stack.push(newState(id));t.pos++}UI.preview=null;remember(id);$('sidebar').classList.remove('open');if(from!==cur().id||nt){try{history.pushState({tab:UI.active,pos:tab().pos},'', '#'+encodeURIComponent(cur().id))}catch{}}render(true);if(!cur().anchor)focusHeading();announce((E.get(cur().id)?.name||uiText("Vista"))+` ${uiText("· vista actualizada")}`);}function move(n){if(editor?.directEditing?.())editor.cancel();let t=tab();if(t.pos+n<0||t.pos+n>=t.stack.length)return;save();t.pos+=n;UI.preview=cur().preview||null;render(true);if(!cur().anchor)focusHeading();announce((E.get(cur().id)?.name||uiText("Vista"))+` ${uiText("· vista actualizada")}`)}function chain(id){let out=[],seen=new Set();while(id&&E.has(id)&&!seen.has(id)){seen.add(id);out.unshift(E.get(id));id=E.get(id).parent}return out}const btn=(id,label,cls='btn-secondary')=>`<button class="${cls}" data-go="${esc(id)}">${label} ${icon('arrow')}</button>`, preview=id=>`<button class="btn-icon" data-preview="${esc(id)}" aria-label="${uiText("Vista rápida")}" title="${uiText("Vista rápida")}">↗</button>`, heading=(ey,title,sub,actions='')=>`<div class="head"><div><div class="eyebrow">${esc(ey)}</div><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div><div class="row">${actions}</div></div>`, metric=(id,n,l,note,cl='')=>{let body=`<div class="num ${cl}">${fmt(n)}</div><div class="label">${esc(l)}</div><div class="note">${esc(note)}</div>`;return id&&id!==cur().id&&E.has(id)?`<button class="metric btn-secondary" data-go="${esc(id)}"><span class="arrow">↗</span>${body}</button>`:`<div class="metric static-metric">${body}</div>`}, panel=(t,html,action='')=>`<section class="panel section"><div class="sectionhead"><h2>${esc(t)}</h2>${action}</div>${html}</section>`, facts=o=>`<div class="facts">${Object.entries(o).map(([k,v])=>`<div class="fact"><span>${esc(uiText(k))}</span><b>${fmt(v)}</b></div>`).join('')}</div>`,notice=(t,neutral=false)=>{const s=String(t);if(neutral&&/^(Consultando|Cargando)\b/.test(s))return skeleton({lines:2,label:s,minH:96});if(neutral&&/^Sin\b/.test(s))return emptyState({title:s,what:uiText("Este bloque todavía no tiene elementos reportados en la lectura actual. Puedes actualizar la lectura o abrir otra vista."),actionLabel:uiText("Actualizar datos"),actionAttrs:'data-act="refresh"'});return `<div class="notice ${neutral?'neutral':''}">${esc(t)}</div>`;}, raw=o=>`<pre class="raw">${esc(JSON.stringify(o,null,2))}</pre>`;const cols={done:'#167a55',open:'#477c9d',closed:'#167a55',pass:'#167a55',ready:'#2e9c8b',in_progress:'#d49a37',draft:'#a3adb0',blocked:'#a83c42',cancelled:'#69747b',warn:'#d49a37',fail:'#a83c42'};
 function namedSection(id,...args){return panel(...args).replace('<section ','<section data-widget="'+id+'" ')}
 
@@ -1815,6 +1820,9 @@ document.addEventListener('input',ev=>{if(composing||!ready)return;if(ev.target.
 document.addEventListener('click',ev=>{const scope=entity()?.raw?.id||(cur().id?.startsWith('p:')?cur().id.slice(2):BASE);const c=ev.target.closest?.('[data-coord-action]');if(c){ev.preventDefault();if(c.dataset.coordScope&&c.dataset.coordScope!==scope){announce(uiText('La acción pertenece a otro proyecto; no se envía.'));return}const action=c.dataset.coordAction;const field=c.dataset.coordField||'run_id';const payload={[field]:c.dataset.coordId};if(['run.release','run.close','room.close','run.pause','run.resume'].includes(action))payload.reason='UI action';const cs=confirmSummary({action,project:scope,object:c.dataset.coordId});const cell=c.parentElement;if(cell)cell.querySelectorAll('.coord-confirm').forEach(x=>x.remove());const pop=document.createElement('span');pop.className='coord-confirm';pop.dataset.act=action;pop.dataset.id=c.dataset.coordId;pop.dataset.field=field;pop.dataset.scope=scope;pop.dataset.payload=JSON.stringify(payload);pop.innerHTML=`<span class="tiny">${esc(cs.prompt)}</span> <button class="btn-primary" type="button" data-coord-confirm="1">${esc(uiText('Confirmar'))}</button> <button class="btn-secondary" type="button" data-coord-cancel="1">${esc(uiText('Cancelar'))}</button>`;c.dataset.armed='1';c.insertAdjacentElement('afterend',pop);return;}const cfc=ev.target.closest?.('[data-coord-confirm]');if(cfc){ev.preventDefault();const pop=cfc.closest('.coord-confirm');if(!pop)return;coordinationAction(pop.dataset.act,JSON.parse(pop.dataset.payload||'{}'),pop.dataset.scope);pop.remove();return;}const cca=ev.target.closest?.('[data-coord-cancel]');if(cca){ev.preventDefault();cca.closest('.coord-confirm')?.remove();return;}if(ev.target.closest?.('[data-coord-refresh]')){ev.preventDefault();refreshCoordination(scope);return;}if(ev.target.closest?.('[data-coord-more]')){ev.preventDefault();COORD.limit=(COORD.limit||COORD_PAGE)+COORD_PAGE;render();return;}const sec=ev.target.closest?.('[data-coord-section]');if(sec){ev.preventDefault();COORD.section=sec.dataset.coordSection;render();}});
 window.addEventListener('focus',()=>{checkRevision()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRevision()});
+/* Scroll manual (rueda/touch) no eleva navigationRevision: suelta la
+ * restauración pendiente para no pelear la posición con el usuario. */
+for(const ev of ['wheel','touchstart','pointerdown'])document.addEventListener(ev,e=>{if(e.isTrusted&&scrollRestore)scrollRestore=null},{passive:true,capture:true});
 
 
 
@@ -2203,7 +2211,19 @@ function render(back=false){
     else if(same)focusHeading()
   }
   if(caret[0]!=null&&was.id&&$(was.id)?.setSelectionRange)$(was.id).setSelectionRange(...caret)
-  $('content').scrollTop=scroll
+  const pane=$('content')
+  pane.scrollTop=scroll
+  /* Punto de lectura pendiente (scroll-anchor): si el refresco dejó una
+   * restauración armada y el elemento ancla reapareció tras el diff, se
+   * reubica en su offset original. Si aún no está (skeletons), queda para
+   * el próximo render; si el usuario interactuó (rev) o navegó, se suelta. */
+  if(scrollRestore){
+    if(scrollRestore.id!==row.id||scrollRestore.rev!==navigationRevision)scrollRestore=null
+    else{
+      const el=resolveAnchor(pane,scrollRestore.path)
+      if(el){pane.scrollTop+=el.getBoundingClientRect().top-pane.getBoundingClientRect().top-scrollRestore.dy;scrollRestore=null}
+    }
+  }
   if(back&&row.anchor){
     const link=[...$('inner').querySelectorAll('[data-go]')].find(x=>x.dataset.go===row.anchor)
     if(link)link.focus({preventScroll:true})
@@ -2297,6 +2317,9 @@ async function refreshLive(silent=false,retry=false){
     const keepScroll=ready?$('content').scrollTop:0
     const keepWindowX=typeof window!=='undefined'?window.scrollX:0
     const keepWindowY=typeof window!=='undefined'?window.scrollY:0
+    /* Ancla de lectura capturada ANTES del re-render (después el DOM ya son
+     * skeletons): elemento visible en el viewport + su offset (scroll-anchor). */
+    const keepAnchor=ready?captureAnchor($('content')):null
     if(ready)save()
     const initial=!ready
     purge()
@@ -2316,7 +2339,19 @@ async function refreshLive(silent=false,retry=false){
       cur().scroll=keepScroll
       const content=$('content');if(content)content.scrollTop=keepScroll
       if(typeof window!=='undefined'&&(window.scrollX!==keepWindowX||window.scrollY!==keepWindowY))window.scrollTo({left:keepWindowX,top:keepWindowY,behavior:'instant'})
-      requestAnimationFrame(()=>{if(!busy()){const c=$('content');if(c)c.scrollTop=keepScroll}})
+      /* El re-render muestra skeletons (purge invalidó READ/cachés): el
+       * documento es provisionalmente más corto y keepScroll ya se habrá
+       * clampeado. Se ancla la restauración al elemento que ocupaba el
+       * viewport y render() la re-aplica en cada renderSoft hasta que
+       * reaparezca — el punto de lectura sobrevive a la fase de carga. */
+      if(keepAnchor&&keepScroll>0){
+        scrollRestore={id:cur().id,rev:navigationRevision,path:keepAnchor.path,dy:keepAnchor.dy}
+        /* Si el documento no colapsó (recursos en caché), resuelve ya — no
+         * espera al próximo renderSoft. Si faltó, queda pendiente. */
+        const el=resolveAnchor(content,keepAnchor.path)
+        if(el){content.scrollTop+=el.getBoundingClientRect().top-content.getBoundingClientRect().top-keepAnchor.dy;scrollRestore=null}
+      }
+      requestAnimationFrame(()=>{if(!busy()){const c=$('content');if(c&&!scrollRestore)c.scrollTop=Math.max(c.scrollTop,keepScroll)}})
     }
     if(initial)dirty=JSON.stringify(projectState(UI))
     if(!authDenied)loadSessionRoots().catch(()=>{})
