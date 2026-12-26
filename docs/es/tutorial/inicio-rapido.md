@@ -1,7 +1,7 @@
 ---
 doc_type: tutorial
 status: informative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Tutorial · Informativo · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Tutorial · Informativo · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Inicio rápido — tu primer workspace gobernado en ~10 minutos
@@ -225,5 +225,5 @@ El agente consulta los handlers (`project.status`, `cycle.current`, `blueprint.l
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

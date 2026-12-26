@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-12-23
 standard: "IDENTITY-CORTEX 1.0"
 ---
@@ -13,7 +13,7 @@ standard: "IDENTITY-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — IDENTITY-CORTEX 1.0 (`identities/*.cortex`)
@@ -321,5 +321,5 @@ layer has one owner.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

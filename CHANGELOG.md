@@ -2,6 +2,29 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.2.1] — 2026-12-25
+
+> Parche del portal detectado en el smoke humano de 1.2.0: el refresco
+> volvía a perder el punto de lectura y varias cabeceras desbordaban.
+
+### Fixed
+
+- **Punto de lectura estable en refresco (regresión BLP-001)**: el
+  `refreshLive` purga los recursos asíncronos y la vista pasa por skeletons
+  «Consultando…» más bajos que el documento real; el `scrollTop` en píxeles
+  se clampeaba a ~0 y el re-render asíncrono consolidaba la pérdida. La
+  posición ahora se ancla al primer elemento visible del viewport
+  (`scroll-anchor.mjs`) y se re-aplica en cada render hasta que el elemento
+  reaparezca; se suelta al navegar o ante interacción del usuario.
+- **Overflow de la topbar en 801–1050 px**: la barra era una fila rígida;
+  ahora envuelve (`flex-wrap`), el breadcrumb baja a su propia fila y el
+  badge de frescura trunca con ellipsis.
+- **Headers de panel y herramientas del lector Markdown**: `.sectionhead`,
+  `.head` y `.md-tools` envuelven y sus hijos pueden encoger
+  (`min-width: 0`); el botón **Actualizar** del visor de BLP pasa a
+  solo-icono `↻` con tooltip (`title`/`aria-label`), como los controles de
+  zoom.
+
 ## [1.2.0] — 2026-12-25
 
 > Release del **portal gobernado homologado** (CYCLE-25, BLP-001..009) más el

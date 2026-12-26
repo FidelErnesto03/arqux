@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guía · Normativo · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Guía · Normativo · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Proyectar el gobierno a cada agente
@@ -126,5 +126,5 @@ Si la edición era desechable, `arqux sync-harnesses --force` la reemplaza y dej
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

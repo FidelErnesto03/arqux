@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler → GDE guide map
@@ -206,5 +206,5 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

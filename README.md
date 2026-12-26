@@ -19,7 +19,7 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.2.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.1-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.9.0-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
@@ -42,7 +42,7 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 ```bash
 pip install arqux
-arqux --version            # → arqux 1.2.0
+arqux --version            # → arqux 1.2.1
 ```
 
 **Evalúalo:** [ejecuta una prueba de relevo](examples/handoff-evaluation/README.md#español)
@@ -497,5 +497,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

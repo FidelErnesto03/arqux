@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explicación · Informativo · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Explicación · Informativo · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Aliases y solapamientos de handlers (ADR)
@@ -46,5 +46,5 @@ Estos NO son alias: confundirlos produce lecturas incompletas.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX configuration
@@ -131,5 +131,5 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

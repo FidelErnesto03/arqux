@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Conformidad código ↔ canon — matriz de revisión
@@ -127,5 +127,5 @@ legacy que queden** (`$15`/`$19`/PULSE-archivado).
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.2.0
+version: 1.2.1
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.2.0</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.2.1</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler aliases and overlaps (ADR)
@@ -48,5 +48,5 @@ These are NOT aliases: confusing them yields incomplete reads.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.1 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->
