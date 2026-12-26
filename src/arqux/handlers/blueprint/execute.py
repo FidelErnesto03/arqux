@@ -170,7 +170,7 @@ def _preflight_blocker(
 
 def _task_id_of(task: str) -> str | None:
     """Extract ``T-N.N`` from a §14 task line, when it has one."""
-    match = re.search(r"\*\*(T-\d+\.\d+):\*\*", task)
+    match = re.search(r"\*\*(T-\d+(?:\.\d+)?):\*\*", task)
     return match.group(1) if match else None
 
 
@@ -181,7 +181,7 @@ def _live_claim(body: str) -> str | None:
     run continues from there instead of starting over (BLP-005).
     """
     for marker, task_id in re.findall(
-        r"^- \[([ ~x])\] \*\*(T-\d+\.\d+):\*\*", body, re.MULTILINE
+        r"^- \[([ ~x])\] \*\*(T-\d+(?:\.\d+)?):\*\*", body, re.MULTILINE
     ):
         if marker == "~":
             return task_id

@@ -469,7 +469,7 @@ CLAIM_RE = re.compile(
 DONE_RE = re.compile(r"^>\s*\[(?P<ts>[^\]]+)\]\s*done\s+@(?P<agent>\S+)\s*[—-]\s*(?P<evidence>.+)$")
 
 #: A §14 task line, capturing its marker and id.
-TASK_LINE_RE = re.compile(r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>T-\d+\.\d+):\*\*")
+TASK_LINE_RE = re.compile(r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>T-\d+(?:\.\d+)?):\*\*")
 
 
 def _task_block(body: str, task_id: str) -> tuple[int, int] | None:
@@ -750,7 +750,7 @@ def _validate_execution_complete(body: str, evidence: str | None) -> dict[str, A
     unproven = [
         task_id
         for marker, task_id in re.findall(
-            r"^- \[([ ~x])\] \*\*(T-\d+\.\d+):\*\*", section, re.MULTILINE
+            r"^- \[([ ~x])\] \*\*(T-\d+(?:\.\d+)?):\*\*", section, re.MULTILINE
         )
         if marker == "x" and not _task_has_evidence(body, task_id)
     ]

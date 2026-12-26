@@ -459,6 +459,27 @@ HMAC_REQUIRED: tuple[str, ...] = (
 )
 
 
+def _runtime_identity(project_root: str | Path | None = None) -> dict[str, str] | None:
+    """Read the runtime identity persisted by ``arqux connect --bind``.
+
+    Documented precedence (onboarding kit, AGENTS.md): process env >
+    ``.arqux/onboarding.identity.json`` > NO_IDENTITY. The MCP stdio server
+    runs without an env block on many harnesses, so it must read the binding
+    here or ``connect --bind`` is a lie. Best-effort: a missing, unreadable or
+    malformed file is simply "no runtime identity".
+    """
+    try:
+        from .connect import _read_runtime_identity, resolve_workspace
+
+        start: str | Path | None = None
+        if project_root is not None:
+            start = PermissionContext._normalize_project_root(project_root)
+        _, arqux_dir = resolve_workspace(start)
+        return _read_runtime_identity(arqux_dir)
+    except Exception:  # noqa: BLE001 — identity resolution never breaks a call
+        return None
+
+
 @dataclass
 class PermissionContext:
     """The currently active agent's identity and role.
@@ -577,11 +598,28 @@ class PermissionContext:
     def from_env(cls, project_root: str | Path | None = None) -> PermissionContext:
         prefix = f"{PRODUCT_NAME_UPPER}_"
         raw_agent_id = os.environ.get(f"{prefix}AGENT_ID")
-        agent_id = raw_agent_id or "anonymous"
         identity_source = "env" if raw_agent_id else None
+        raw_role = os.environ.get(f"{prefix}AGENT_ROLE")
+        role_label = f"{prefix}AGENT_ROLE"
+
+        # Documented precedence: env > .arqux/onboarding.identity.json > NONE.
+        # A harness that launches the MCP stdio server without an env block
+        # still finds the identity bound by `arqux connect --bind` here; the
+        # identity is only trusted after it resolves to a real identity
+        # artifact (the is_verified_identity gate below).
+        if not raw_agent_id or raw_agent_id.strip().lower() == "anonymous":
+            runtime = _runtime_identity(project_root)
+            if runtime:
+                raw_agent_id = runtime["agent_id"]
+                identity_source = "runtime_file"
+                if raw_role is None:
+                    raw_role = runtime.get("role") or None
+                    role_label = "onboarding.identity.json role"
+
+        agent_id = raw_agent_id or "anonymous"
         # An absent role defaults to EXECUTOR, not GOVERNOR: the privileged role
         # must be asked for explicitly, never inherited from a missing variable.
-        role = os.environ.get(f"{prefix}AGENT_ROLE", ROLE_EXECUTOR)
+        role = (raw_role if raw_role is not None else ROLE_EXECUTOR).strip().lower()
         project = os.environ.get(f"{prefix}PROJECT")
         signature = os.environ.get(f"{prefix}AGENT_SIGNATURE")
         timestamp_str = os.environ.get(f"{prefix}AGENT_TIMESTAMP")
@@ -608,12 +646,12 @@ class PermissionContext:
                 agent_id, project_root, exc,
             )
 
-        # Validate role string.
+        # Validate role string (case-insensitive: GOVERNOR == governor).
         try:
             Role.from_string(role)
         except ValueError:
             warnings.warn(
-                f"invalid ARQUX_AGENT_ROLE={role!r}, defaulting to AUDITOR",
+                f"invalid {role_label}={raw_role!r}, defaulting to AUDITOR",
                 RuntimeWarning,
                 stacklevel=2,
             )
@@ -677,14 +715,18 @@ class PermissionContext:
             if handler_name in MUTATING_HANDLERS or handler_name in GOVERNOR_ONLY:
                 raise PermissionDenied(
                     self.agent_id or "anonymous", self.role, handler_name,
-                    "no resolved identity; a governed mutation requires a named actor",
+                    "no resolved identity; a governed mutation requires a named actor "
+                    "(set ARQUX_AGENT_ID/ARQUX_AGENT_ROLE, run `arqux connect --bind`, "
+                    "or bind a session with session.context.set)",
                 )
             if handler_name in CONDITIONAL_MUTATING and _is_mutating_invocation(
                 handler_name, _resolve_call_kwargs(handler_name, call_kwargs)
             ):
                 raise PermissionDenied(
                     self.agent_id or "anonymous", self.role, handler_name,
-                    "no resolved identity; a governed mutation requires a named actor",
+                    "no resolved identity; a governed mutation requires a named actor "
+                    "(set ARQUX_AGENT_ID/ARQUX_AGENT_ROLE, run `arqux connect --bind`, "
+                    "or bind a session with session.context.set)",
                 )
 
         # Unverified actor (second Heimdall finding, 2026-12-06): the guard above
@@ -698,7 +740,9 @@ class PermissionContext:
                 raise PermissionDenied(
                     self.agent_id, self.role, handler_name,
                     "identity does not resolve to a known identity artifact; "
-                    "a governed mutation requires a verified actor",
+                    "a governed mutation requires a verified actor "
+                    "(check ARQUX_AGENT_ID and .arqux/onboarding.identity.json "
+                    "against the workspace .arqux/identities/)",
                 )
             if handler_name in CONDITIONAL_MUTATING and _is_mutating_invocation(
                 handler_name, _resolve_call_kwargs(handler_name, call_kwargs)
@@ -706,7 +750,9 @@ class PermissionContext:
                 raise PermissionDenied(
                     self.agent_id, self.role, handler_name,
                     "identity does not resolve to a known identity artifact; "
-                    "a governed mutation requires a verified actor",
+                    "a governed mutation requires a verified actor "
+                    "(check ARQUX_AGENT_ID and .arqux/onboarding.identity.json "
+                    "against the workspace .arqux/identities/)",
                 )
 
         # Always allow in non-strict mode if role is governor (legacy).

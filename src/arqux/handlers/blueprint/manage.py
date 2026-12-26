@@ -69,7 +69,7 @@ _BLP_OPEN_RE = re.compile(r"<!--\s*BLP:[\w.]+\s*-->")
 
 # E-2073: semantic shape guards — task checklists live in §14 (Tareas) and
 # acceptance-criteria rows in §12 (Criterios de Aceptación).
-_TASK_LINE_RE = re.compile(r"^\s*[-*+]\s+\[[ ~x]\]\s+\*{0,2}T-\d+\.\d+", re.MULTILINE)
+_TASK_LINE_RE = re.compile(r"^\s*[-*+]\s+\[[ ~x]\]\s+\*{0,2}T-\d+(?:\.\d+)?", re.MULTILINE)
 _AC_ROW_RE = re.compile(r"(^\s*\|[^\n|]*\bAC-\d+|^\s*[-*+]\s+AC-\d+)", re.MULTILINE)
 
 
@@ -265,7 +265,7 @@ def update_blueprint(
 # ---------------------------------------------------------------------------
 
 
-_TASK_RE = re.compile(r"^(- \[[ ~x]\] \*\*T-\d+\.\d+:\*\* .+)$", re.MULTILINE)
+_TASK_RE = re.compile(r"^(- \[[ ~x]\] \*\*T-\d+(?:\.\d+)?:\*\* .+)$", re.MULTILINE)
 
 
 def task_blueprint(

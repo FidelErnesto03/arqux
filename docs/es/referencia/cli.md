@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.1
+version: 1.2.2
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.2.1</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.2.2</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia CLI `arqux`
@@ -35,6 +35,7 @@ Referencia exhaustiva de la CLI de ArqUX 1.0.1: cada comando, cada flag, cada ex
 | `quickstart` | Onboarding guiado de workspace | Inicio |
 | `status` | Estado workspace+proyecto+ciclo | Inspección |
 | `doctor` | Diagnóstico de salud con `--fix` | Inspección |
+| `update` | Comprobar/actualizar ArqUX (sha256 verificado) + cron diario | Inspección |
 | `call` | Invocar un handler directo | Gobierno |
 | `cycle`, `project` | Atajos a handlers `cycle.*`/`project.*` | Gobierno |
 | `handlers` | Listar handlers disponibles | Gobierno |
@@ -80,6 +81,31 @@ OUT-MIN workspace=/tmp/ws/.arqux governor=Alfred workspace.init ok
 ```
 
 Requiere `ARQUX_AGENT_ID`; sin identidad devuelve `NO_IDENTITY` y salida distinta de cero.
+
+### `arqux update`
+
+Comprueba si hay una versión nueva en PyPI y actualiza en una orden. Descarga el wheel exacto de la última versión, **verifica su sha256** y lo instala con el instalador que gestiona la instalación (`uv tool` o `pip`).
+
+| Flag | Tipo | Default | Efecto |
+|---|---|---|---|
+| `--check` | flag | off | Solo comprueba (no instala); guarda el resultado para `arqux status` |
+| `--yes` / `-y` | flag | off | Actualiza sin pedir confirmación |
+| `--wheel <ruta>` | texto | — | Instala desde un wheel local concreto (avanzado) |
+| `--install-cron` | flag | off | Programa la comprobación diaria en el crontab del usuario (línea marcada `# arqux-update-check`, idempotente) |
+| `--uninstall-cron` | flag | off | Quita esa línea del crontab |
+| `--quiet` | flag | off | Salida mínima (pensada para cron) |
+
+```bash
+$ arqux update --check
+Actualización disponible: arqux 1.2.1 → 1.2.2. Ejecuta: arqux update
+$ arqux update --yes
+Actualizado: actualizado con uv a arqux 1.2.2. ...
+$ arqux update --install-cron
+Comprobación diaria programada (crontab del usuario):
+  17 9 * * * /home/<user>/.local/bin/arqux update --check --quiet >/dev/null 2>&1 # arqux-update-check
+```
+
+Con el último chequeo guardado en `~/.arqux/update-check.json`, `arqux status` avisa (sin salir a la red): `Actualización disponible: arqux X (instalada Y) — ejecuta: arqux update`. Si vienes de una versión anterior a 1.2.2 (que es la que incorpora `arqux update`), la actualización puntual es `uv tool upgrade arqux` (instalación con uv) o `pip install -U arqux`.
 
 ### `arqux quickstart`
 
@@ -601,5 +627,5 @@ El validador es sólo lectura y no sustituye el validador de layout completo del
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.1 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

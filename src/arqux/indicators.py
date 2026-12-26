@@ -1146,7 +1146,7 @@ def collect_blueprint(
                     else "in_progress" if "[~]" in line[:12]
                     else "pending"
                 )
-                mm = re.search(r"T-\d+\.\d+", line)
+                mm = re.search(r"T-\d+(?:\.\d+)?", line)
                 text = line.split(":**", 1)[-1].strip() if ":**" in line else line
                 tasks.append({"id": mm.group(0) if mm else "?", "state": state, "text": text})
         except Exception:

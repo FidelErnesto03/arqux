@@ -2,6 +2,38 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.2.2] — 2026-12-26
+
+> Release con dos correcciones de soporte y una vía simple de actualización.
+
+### Fixed
+
+- **Identidad runtime en MCP (`connect --bind`)**: `PermissionContext.from_env()`
+  ahora honra `.arqux/onboarding.identity.json` con la precedencia documentada
+  (env > archivo runtime > NO_IDENTITY). El servidor MCP stdio lanzado sin
+  bloque de entorno resuelve la identidad vinculada por `arqux connect --bind`
+  (antes respondía `PERMISSION_DENIED — no resolved identity`). Solo autoriza
+  si la identidad resuelve a un artefacto real; `ARQUX_AGENT_ROLE` pasa a ser
+  insensible a mayúsculas; las denegaciones indican la remediación.
+- **Tareas `T-N` sin punto en blueprints**: la verificación posterior a
+  `blueprint.task`, el parser de claims, la validación de cierre y la
+  ejecución reconocen ids `T-1..T-7` (antes exigían `T-N.N` y devolvía
+  `WRITE_NOT_VERIFIED`). `collect_blueprint` también extrae el id sin punto.
+
+### Added
+
+- **`arqux update`** — actualización en una orden: consulta la última versión
+  en PyPI, descarga el wheel exacto, **verifica su sha256** y lo instala con el
+  instalador que gestiona la instalación (`uv tool` o `pip`). Opciones:
+  `--check`, `--yes`, `--wheel <ruta>`, `--quiet`.
+- **`arqux update --check`** — comprobación de versión nueva sin instalar.
+- **`arqux update --install-cron` / `--uninstall-cron`** — programa o quita una
+  comprobación diaria en el crontab del usuario (línea marcada
+  `# arqux-update-check`, idempotente).
+- **Aviso en `arqux status`** — si el último chequeo guardado detectó una
+  versión nueva, muestra `Actualización disponible: arqux X (instalada Y) —
+  ejecuta: arqux update` sin salir a la red.
+
 ## [1.2.1] — 2026-12-25
 
 > Parche del portal detectado en el smoke humano de 1.2.0: el refresco

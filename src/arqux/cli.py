@@ -4,6 +4,7 @@ Commands:
     arqux serve              — start the MCP server on stdio.
     arqux init               — initialize .arqux/ in the current directory.
     arqux status             — print workspace/project/cycle status.
+    arqux update             — check PyPI and update ArqUX (sha256 verified).
     arqux call <handler>     — call any handler directly (no MCP required).
     arqux cortex-verify <p>  — verify SHA-256 integrity of a .cortex file.
     arqux setup-plantuml     — download plantuml.jar.
@@ -168,6 +169,7 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
         "setup-plantuml",
         "viewer",
         "doctor",
+        "update",
     ),
 }
 
@@ -301,6 +303,107 @@ def cmd_status(path: str | None, verbose: bool, dashboard: bool, as_json: bool):
     except Exception as e:
         if verbose:
             click.echo(f"[cycle status unavailable: {e}]", err=True)
+
+    # Aviso de actualización: lee el último chequeo guardado (sin red).
+    from .update import cached_notice
+
+    notice = cached_notice()
+    if notice:
+        click.echo(notice)
+
+
+@main.command("update")
+@click.option("--check", "do_check", is_flag=True, help="Solo comprueba si hay versión nueva (no instala).")
+@click.option("--yes", "-y", "assume_yes", is_flag=True, help="Actualiza sin pedir confirmación.")
+@click.option("--wheel", "wheel_path", default=None, help="Instala desde un wheel local concreto (avanzado).")
+@click.option(
+    "--install-cron",
+    "do_install_cron",
+    is_flag=True,
+    help="Programa la comprobación diaria de versiones (crontab del usuario).",
+)
+@click.option("--uninstall-cron", "do_remove_cron", is_flag=True, help="Quita la comprobación diaria programada.")
+@click.option("--quiet", is_flag=True, help="Salida mínima (pensada para cron).")
+def cmd_update(
+    do_check: bool,
+    assume_yes: bool,
+    wheel_path: str | None,
+    do_install_cron: bool,
+    do_remove_cron: bool,
+    quiet: bool,
+):
+    """Comprueba si hay versión nueva de ArqUX y actualiza con una orden (sha256 verificado)."""
+    from . import update as upd
+
+    if do_install_cron:
+        result = upd.install_cron()
+        if result["status"] == "crontab-unavailable":
+            click.echo(
+                "No hay `crontab` en este sistema: programa a mano `arqux update --check --quiet` una vez al día.",
+                err=True,
+            )
+            sys.exit(1)
+        if result["status"] == "unchanged":
+            click.echo("La comprobación diaria ya estaba programada (sin cambios).")
+        elif result["status"] == "installed":
+            click.echo("Comprobación diaria programada (crontab del usuario):")
+            click.echo(f"  {result['line']}")
+        else:
+            click.echo("No se pudo escribir el crontab del usuario.", err=True)
+            sys.exit(1)
+        return
+
+    if do_remove_cron:
+        result = upd.remove_cron()
+        if result["status"] == "crontab-unavailable":
+            click.echo("No hay `crontab` en este sistema.", err=True)
+            sys.exit(1)
+        click.echo(
+            "Comprobación diaria quitada."
+            if result["status"] == "removed"
+            else "No había comprobación diaria programada."
+        )
+        return
+
+    if do_check:
+        result = upd.run_check()
+        if result["status"] == "unreachable":
+            if not quiet:
+                click.echo("No se pudo consultar PyPI (¿sin conexión?). Inténtalo de nuevo más tarde.")
+            return
+        if result["status"] == "update-available":
+            click.echo(
+                f"Actualización disponible: arqux {result['current']} → {result['latest']}. Ejecuta: arqux update"
+            )
+        elif not quiet:
+            click.echo(f"arqux {result['current']} está al día (última: {result['latest']}).")
+        return
+
+    plan = upd.plan_update(wheel_path)
+    if plan["status"] == "invalid-wheel":
+        click.echo(plan.get("message") or "wheel inválido", err=True)
+        sys.exit(1)
+    if plan["status"] == "unreachable":
+        click.echo("No se pudo consultar PyPI (¿sin conexión?). Inténtalo de nuevo más tarde.", err=True)
+        sys.exit(1)
+    if plan["status"] == "up-to-date":
+        click.echo(f"arqux {plan['current']} ya está en la última versión (objetivo: {plan.get('latest')}).")
+        return
+    if not assume_yes:
+        if not sys.stdin.isatty():
+            click.echo("Se necesita confirmación: ejecuta `arqux update --yes`.", err=True)
+            sys.exit(1)
+        if not click.confirm(f"Actualizar arqux {plan['current']} → {plan['target']}?", default=False):
+            click.echo("Cancelado; no se cambió nada.")
+            return
+    ok, detail = upd.apply_update(plan)
+    if not ok:
+        click.echo(f"No se pudo actualizar: {detail}", err=True)
+        sys.exit(1)
+    click.echo(
+        f"Actualizado: {detail}. Si tu harness mantiene abierto el servidor MCP, "
+        "reinicia la sesión para usar la versión nueva."
+    )
 
 
 @main.command("room-worker")

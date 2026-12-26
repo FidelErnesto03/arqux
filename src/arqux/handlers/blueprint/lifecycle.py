@@ -470,7 +470,7 @@ def claim_blueprint(
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
     normalized = (scope or "sequential").strip()
-    if normalized != "sequential" and not re.match(r"^task:T-\d+\.\d+$", normalized):
+    if normalized != "sequential" and not re.match(r"^task:T-\d+(?:\.\d+)?$", normalized):
         return CortexOUT.error(
             "scope must be 'sequential' or 'task:T-N.N'",
             code="INVALID_ARGS",

@@ -19,7 +19,7 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.2.1-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.2-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
 [![UI](https://img.shields.io/badge/UI-v0.9.0-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
@@ -42,7 +42,7 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 ```bash
 pip install arqux
-arqux --version            # → arqux 1.2.1
+arqux --version            # → arqux 1.2.2
 ```
 
 **Evalúalo:** [ejecuta una prueba de relevo](examples/handoff-evaluation/README.md#español)
@@ -369,6 +369,22 @@ comando es `.venv\Scripts\arqux.exe` (y `cwd` una ruta absoluta de Windows). El
 portal se sirve desde la UI v0.8.0 incluida; `ARQUX_UI_STATIC` solo hace falta si
 usas otro build. Ábrelo con `arqux ui` o con `arqux://portal`.
 
+### 7. Mantén ArqUX al día
+
+```bash
+arqux update --check          # ¿hay versión nueva? (consulta PyPI)
+arqux update                  # actualiza en una orden (sha256 verificado)
+arqux update --install-cron   # comprobación diaria en tu crontab
+```
+
+`arqux update` descarga el wheel exacto de la última versión publicada en PyPI,
+verifica su sha256 y lo instala con el mismo instalador que gestiona tu copia
+(`uv tool` o `pip`). Con la comprobación diaria programada (o tras un
+`arqux update --check`), `arqux status` muestra
+`Actualización disponible: arqux X (instalada Y) — ejecuta: arqux update`.
+Si vienes de una versión anterior a 1.2.2 (la que incorpora `arqux update`), la
+actualización puntual es `uv tool upgrade arqux` o `pip install -U arqux`.
+
 ## MCP
 
 `arqux serve` expone el registro de handlers por stdio. Cualquier cliente MCP sirve; también
@@ -391,7 +407,7 @@ La superficie completa —176 handlers, firmas y permisos— está en
 | Escritura gobernada | `blueprint` · `migrate` · `cortex-migrate` · `skill` |
 | Autonomía | `loop` · `loop-watch` · `protocol` |
 | Sesiones y runtime | `serve` · `serve-ui` · `ui` · `session-bridge` · `comms-serve` · `voice-serve` (prototipo no terminado) |
-| Diagnóstico | `doctor` · `validate` · `cortex-verify` · `drift-check` · `render-diagram` |
+| Diagnóstico | `doctor` · `validate` · `cortex-verify` · `drift-check` · `render-diagram` · `update` |
 | Entrega y política | `backup` · `restore` · `policy` · `push-delta` · `pull-policy` · `review` |
 
 Referencia exacta: [`docs/es/referencia/cli.md`](https://github.com/FidelErnesto03/arqux/blob/master/docs/es/referencia/cli.md).
@@ -497,5 +513,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.1 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.2.2 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
