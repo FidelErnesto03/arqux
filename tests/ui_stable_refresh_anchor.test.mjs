@@ -81,3 +81,10 @@ test('overflow: la topbar envuelve y los headers de panel no desbordan',()=>{
   assert.ok(/\.app \.sectionhead>\*\{min-width:0\}/.test(v9),'hijos de sectionhead sin min-width:0')
   assert.ok(/\.app \.md-tools\{flex-wrap:wrap/.test(v9),'herramientas MD no envuelven')
 })
+
+test('botón Actualizar del lector MD es solo símbolo (tooltip vía title/aria-label)',()=>{
+  const app=rd('src/v5/app.mjs')
+  assert.ok(app.includes('data-act="md-refresh" aria-label'),'md-refresh sin aria-label')
+  assert.ok(/data-act="md-refresh"[^>]*>↻<\/button>/.test(app),'md-refresh debe renderizar solo ↻')
+  assert.ok(!app.includes('uiText("↻ Actualizar")'),'la etiqueta de texto debe estar retirada del botón')
+})
