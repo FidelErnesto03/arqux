@@ -2,7 +2,7 @@
 doc_type: reference
 status: normative
 version: 1.2.2
-verified: 2026-11-15
+verified: 2026-12-25
 ---
 
 <!-- DOC-BRAND -->
@@ -74,7 +74,7 @@ verified: 2026-11-15   # ISO date of the last check against the code
 | `docs/en/guias/` (7 docs) | guide | Deployment, agent boot, agent projection, work audit, team sync, evidence & compliance, 0.9.0→1.0.0 upgrade |
 | `docs/en/referencia/` (7 docs) | reference | CLI surface, error catalog, configuration surface, artifact formats, handler guides, tiers, vault |
 | `docs/en/explicacion/` (7 docs) | explanation | Codec boundary, journal & ordering, edge cases, sync internals, test doctrine, aliases, README |
-| `docs/en/especificacion/` (16 docs) | canon | Normative CORTEX specification — English mirror (ES shard excluded) |
+| `docs/en/especificacion/` (18 docs) | canon | Normative CORTEX specification — English mirror (ES shard excluded) |
 | `docs/en/formato-documental.md` | canon | Official document format — generated brand header/footer, Brand Kit v1.0 tokens, exceptions |
 
 ### Project root (Spanish canonical, English twins in `docs/en/root/`)

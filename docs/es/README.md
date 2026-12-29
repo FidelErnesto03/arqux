@@ -2,7 +2,7 @@
 doc_type: reference
 status: normative
 version: 1.2.2
-verified: 2026-11-15
+verified: 2026-12-25
 ---
 
 <!-- DOC-BRAND -->
@@ -90,6 +90,7 @@ verified: 2026-11-15   # fecha ISO del último check contra el código
 | `docs/en/` completo — espejo 1:1 | espejo | Gemelo EN de todo el corpus ES — tutorial, guías, referencia, explicación, especificación y raíz |
 | `docs/assets/diagrams/` | — | Assets PlantUML/SVG de los documentos |
 | `docs/es/especificacion/` | canon | Especificación normativa del formato CORTEX — **ES, corpus de origen** |
+| `docs/es/especificacion/linea-produccion-canon.md` | canon | Línea de producción de blueprints — canon del ensamblaje gobernado (brazo → verificación → triple lente → sello) |
 | `docs/es/guias/evidencia-y-cumplimiento.md` | guide | Guía CISO — evidencia firmada end-to-end y verificación offline |
 | `docs/es/guias/proyectar-agentes.md` | guide | Multi-harness — `sync-harnesses` + `drift-check`, la regla "regenera, no edites" |
 | `docs/es/guias/auditar-trabajo.md` | guide | Ritual del Tech Lead — `review` → `cortex-verify` → `evidence.list` → decisión |
