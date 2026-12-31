@@ -69,7 +69,7 @@ python scripts/check_surfaces.py  # homologación: conteo de handlers, versión
 2. Commits pequeños con mensajes claros en inglés — el repo usa estilo convencional (`feat:`, `fix:`, `docs:`).
 3. `pytest -q`, `ruff check` y `check_surfaces` verdes en local antes de abrir el PR.
 4. Abre el PR describiendo el **porqué** del cambio y cómo se verificó.
-5. CI corre pytest + ruff (`.github/workflows/ci.yml`).
+5. CI corre los jobs reusables de `test` Linux y smokes por SO (`smoke-linux`, `smoke-windows`, `smoke-macos`) en paralelo, más `lint` (`.github/workflows/ci.yml`). El patrón de release y publicación está documentado en [Patrón CI/CD en GitHub Actions](docs/es/guias/github-actions-release.md).
 
 ## Convenciones
 
@@ -93,9 +93,9 @@ Con Bottles instalado (`com.usebottles.bottles`) se reproduce el smoke de Window
 bash scripts/windows_wine_smoke.sh
 ```
 
-El script es idempotente: crea o reutiliza el bottle `WArqUX` (runner `soda-11.0-10`), instala el Python embebible de Windows y el wheel del repo, y ejecuta flags reales (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → proyecto → ciclo → brain, lock cross-process real (`msvcrt.locking`) y la selección de tests del job `windows-smoke` de CI. Requiere `flatpak` y `uv`; el runner `windows-latest` de CI sigue siendo la evidencia autoritativa.
+El script es idempotente: crea o reutiliza el bottle `WArqUX` (runner `soda-11.0-10`), instala el Python embebible de Windows y el wheel del repo, y ejecuta flags reales (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → proyecto → ciclo → brain, lock cross-process real (`msvcrt.locking`) y la selección de tests del job `smoke-windows` de CI. Requiere `flatpak` y `uv`; el runner `windows-latest` de CI sigue siendo la evidencia autoritativa.
 
-CI ejecuta además `windows-smoke` y `macos-smoke` (matriz Python 3.10–3.12) con la misma selección de tests de portabilidad, más la suite completa en Ubuntu. Para probar el pipeline completo en macOS local: `bash` con los mismos pasos del job `macos-smoke` de `.github/workflows/ci.yml`.
+CI ejecuta el workflow reusable `smoke.yml` en tres jobs paralelos (`smoke-linux`, `smoke-windows`, `smoke-macos`) con la misma selección de tests de portabilidad y matriz Python 3.10–3.12, más la suite completa Linux en `test`. La publicación en PyPI sólo corre cuando todos esos gates están en verde: el job `publish` de `.github/workflows/release.yml` declara `needs` sobre `test`, los tres smokes y `build`. Para probar el pipeline completo en macOS local: `bash` con los mismos pasos de `smoke.yml`.
 
 ## Contribuir documentación
 

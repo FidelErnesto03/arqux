@@ -5,69 +5,46 @@ on:
     tags:
       - "v*.*.*"
 
+# Least privilege at the workflow level; only the jobs that need it receive
+# id-token/attestations (publish) or contents: write (github-release).
+permissions:
+  contents: read
+
+# A release is never cancelled mid-flight: cancel-in-progress stays false.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # Audit R3: never publish a tag whose CI matrix is red. The tag's SHA is
-  # the same commit that ran ci.yml on the branch push — gate on THAT run's
-  # conclusion, not on "some run". No run or a non-success verdict aborts
-  # the release before anything is built.
-  preflight:
-    name: Require CI green on the tagged commit
+  # Fan-out: every validation runs fresh on the tagged SHA in parallel.
+  test:
+    name: test
+    uses: ./.github/workflows/test.yml
+
+  smoke-linux:
+    name: smoke-linux
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: ubuntu-latest
+
+  smoke-windows:
+    name: smoke-windows
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: windows-latest
+
+  smoke-macos:
+    name: smoke-macos
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: macos-15-intel
+
+  # Build the immutable distribution while the validation fan-out runs.
+  build:
+    name: Build and verify distribution
     runs-on: ubuntu-latest
     permissions:
-      actions: read
-    steps:
-      - name: Check ci.yml conclusion for the tag SHA
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          SHA="${{ github.sha }}"
-          for attempt in $(seq 1 90); do
-            gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=5" > /tmp/ci-runs.json
-            RESULT=$(python3 - "$SHA" <<'PYEOF'
-          import json
-          import sys
-          runs = [r for r in json.load(open("/tmp/ci-runs.json"))["workflow_runs"]
-                  if r["head_sha"] == sys.argv[1]]
-          if not runs:
-              print("waiting|no ci.yml run yet")
-              raise SystemExit(0)
-          latest = runs[0]
-          print(f"run {latest['id']} status={latest['status']} conclusion={latest['conclusion']}", file=sys.stderr)
-          if latest["status"] != "completed":
-              print(f"waiting|{latest['status']}")
-          elif latest["conclusion"] == "success":
-              print("green|CI matrix green on tagged SHA")
-          else:
-              print(f"failed|ci.yml on the tagged SHA is {latest['conclusion']} — release aborted")
-          PYEOF
-          )
-            STATE="${RESULT%%|*}"
-            DETAIL="${RESULT#*|}"
-            echo "attempt ${attempt}/90: ${STATE} — ${DETAIL}"
-            if [ "$STATE" = "green" ]; then
-              exit 0
-            fi
-            if [ "$STATE" = "failed" ]; then
-              exit 1
-            fi
-            sleep 10
-          done
-          echo "ci.yml did not complete for ${SHA} within 15 minutes — release aborted" >&2
-          exit 1
-
-  build-and-publish:
-    name: Build and publish to PyPI
-    needs: preflight
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      # pypa/gh-action-pypi-publish ≥1.12 auto-generates Sigstore attestations
-      # when id-token is granted — without this permission the publish step
-      # fails at the attestation upload (observed on v1.0.0, run 49197433862).
-      attestations: write
-
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -172,6 +149,38 @@ jobs:
           /tmp/release-venv/bin/arqux evidence list | tee /tmp/release-evidence.txt
           grep -qE "events=[1-9]" /tmp/release-evidence.txt
 
+      - name: Upload verified distribution for publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: |
+            dist/
+            release-assets/
+          retention-days: 30
+
+  # Fan-in: GitHub does not start this job unless ALL of test, the three OS
+  # smokes and build finished successfully. No `if: always()` here on purpose:
+  # a failed, cancelled or skipped dependency must block publication.
+  publish:
+    name: Publish to PyPI (requires all gates green)
+    needs: [test, smoke-linux, smoke-windows, smoke-macos, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+      contents: read
+    steps:
+      - name: Download verified distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+
+      - name: Verify downloaded distribution checksums
+        run: |
+          set -euo pipefail
+          test -f release-assets/SHA256SUMS.txt
+          (cd dist && sha256sum -c ../release-assets/SHA256SUMS.txt)
+
       - name: Publish to PyPI (OIDC Trusted Publishing)
         # Pinned to a release tag, not the floating release/v1 branch — the
         # publish surface must not drift between tags (audit R5 reproducibility).
@@ -184,7 +193,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          python -m venv /tmp/pypi-verify-venv
+          python3 -m venv /tmp/pypi-verify-venv
           for i in $(seq 1 30); do
             if /tmp/pypi-verify-venv/bin/pip install --index-url https://pypi.org/simple "arqux==${VERSION}" 2>/dev/null; then
               break
@@ -199,6 +208,22 @@ jobs:
           }
           echo "post-publish verify OK: arqux ${INSTALLED} installs from PyPI"
 
+  # Post-publish GitHub Release: separate job so only this one needs
+  # contents: write. It needs publish, so it cannot run on a red release.
+  github-release:
+    name: Create GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -211,7 +236,7 @@ jobs:
 
   verify-published:
     name: Verify published package from PyPI (${{ matrix.os }})
-    needs: build-and-publish
+    needs: publish
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

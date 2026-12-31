@@ -5,184 +5,36 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  # Fan-out: reusable workflows keep one definition per validation surface.
+  # test and the three OS smoke jobs have no `needs` between them, so GitHub
+  # runs them in parallel on every push/PR.
   test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+    name: test
+    uses: ./.github/workflows/test.yml
 
-    steps:
-      - uses: actions/checkout@v7
+  smoke-linux:
+    name: smoke-linux
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: ubuntu-latest
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
-        with:
-          version: "latest"
+  smoke-windows:
+    name: smoke-windows
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: windows-latest
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: |
-          uv venv
-          uv pip install --upgrade pip
-          uv pip install -e ".[dev]"
-
-      - name: Lint with ruff
-        run: |
-          uv run ruff check src/ tests/
-
-      - name: Type-check with mypy (warn-only)
-        run: |
-          uv run mypy src/arqux/ || true
-        continue-on-error: true
-
-      - name: Fetch CODEC-CORTEX conformance columns
-        run: |
-          # Both conformance columns and the governed corpus come from
-          # codec-cortex at two pinned commit shas. Until 2026-10-11 the test
-          # suite read them from absolute paths under /home/vatrox/workspace,
-          # so 5 tests failed and 8 errored on every runner while
-          # ARQUX-internal/ops/release/0.9.0-report.md §3 cited them as reproducible
-          # release evidence. The script also verifies the corpus manifest
-          # sha256, so a silent upstream change of the governed corpus cannot
-          # quietly invalidate the numbers in the report.
-          python scripts/fetch_conformance_columns.py \
-            --dest "$RUNNER_TEMP/codec-columns" \
-            --github-env "$GITHUB_ENV"
-
-      - name: Test with pytest and coverage
-        run: |
-          uv run pytest --cov=arqux --cov-fail-under=65 -v
-
-      # Release evidence moved out of the repo in the 1.0 docs split (it now
-      # lives in the sibling ARQUX-internal tree), so a git diff cannot see
-      # it. The invariant "a plain test run never publishes evidence" is
-      # enforced by tests/test_release_report_citations.py::
-      # test_benchmark_does_not_rewrite_release_evidence_on_a_plain_run.
-
-      # The four gates below are governance validations, not test results.
-      # They must run even when pytest exits non-zero: a failing step skips
-      # every later step in the job, so without `if: always()` a known
-      # regression in the suite silently disables arqux init, the handler
-      # count, the AGENTS.md hash and the P0-B permissions gate. Those four
-      # had never executed on any push because a collection error aborted
-      # pytest before them (issue 2026-10-11-la-ci-ejecuta-cero-pruebas).
-      # All four are verified green locally against the declared pin.
-
-      - name: Validate arqux init
-        if: always()
-        env:
-          ARQUX_AGENT_ID: alfred
-          ARQUX_AGENT_ROLE: governor
-        run: |
-          uv run arqux init --path /tmp/test-ws
-          test -f /tmp/test-ws/AGENTS.md
-          test ! -d /tmp/test-ws/.arqux/skills/workflows
-          test -f /tmp/test-ws/.arqux/meta-brain.cortex
-          grep -q "DOM:arqux" /tmp/test-ws/.arqux/meta-brain.cortex
-
-      - name: Validate handlers count
-        if: always()
-        run: |
-          # Derived from the declared surface instead of a hand-kept constant.
-          # The threshold used to sit at 73 while the real surface is 97, so
-          # up to 24 handlers could disappear without CI noticing — and this
-          # step never ran at all until 2026-10-11, so nothing caught it.
-          COUNT=$(uv run arqux handlers | wc -l)
-          EXPECTED=$(python scripts/check_surfaces.py --print-expected-handlers)
-          test "$COUNT" -eq "$EXPECTED" || {
-            echo "handler surface drift: CI sees $COUNT, declared $EXPECTED"
-            exit 1
-          }
-          echo "Handlers: $COUNT (matches declared surface)"
-
-      - name: Validate version/claims surfaces
-        if: always()
-        run: |
-          uv run python scripts/check_surfaces.py
-
-      - name: Validate AGENTS.md hash
-        if: always()
-        run: |
-          TEMPLATE_HASH=$(sha256sum src/arqux/templates/AGENTS.md | cut -d' ' -f1)
-          INSTALLED_HASH=$(sha256sum /tmp/test-ws/AGENTS.md | cut -d' ' -f1)
-          test "$TEMPLATE_HASH" = "$INSTALLED_HASH"
-
-      - name: Validate permissions (P0-B regression)
-        if: always()
-        run: |
-          uv run python -c "
-          import os
-          os.environ['ARQUX_STRICT_ROLES'] = '1'
-          from arqux.permissions import PermissionContext, PermissionDenied, ROLE_AUDITOR
-          ctx = PermissionContext(agent_id='heimdall', role=ROLE_AUDITOR, verified=True)
-          for h in ['blueprint.cancel', 'cortex.entry.delete', 'task.fail']:
-              try:
-                  ctx.check(h)
-                  raise SystemExit(f'FAIL: auditor can call {h}')
-              except PermissionDenied:
-                  pass
-          print('P0-B regression: PASS')
-          "
-
-  windows-smoke:
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12"]
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
-        with:
-          version: "latest"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: |
-          uv venv
-          uv pip install --upgrade pip
-          uv pip install -e ".[dev]"
-
-      - name: Import smoke (native Windows, no POSIX-only module required)
-        run: |
-          uv run python -c "import arqux; import arqux.concurrency as c; from arqux.core.learning._lesson import LessonStore; print('HAS_FCNTL', c._HAS_FCNTL, 'HAS_MSVCRT', c._HAS_MSVCRT); assert c._HAS_MSVCRT, 'Windows lock backend not active'"
-
-      - name: Validate arqux init (Windows)
-        env:
-          ARQUX_AGENT_ID: alfred
-          ARQUX_AGENT_ROLE: governor
-        run: |
-          $ws = Join-Path $env:RUNNER_TEMP "test-ws"
-          uv run arqux init --path $ws
-          if (-not (Test-Path (Join-Path $ws "AGENTS.md"))) { throw "AGENTS.md missing" }
-          if (-not (Test-Path (Join-Path $ws ".arqux/meta-brain.cortex"))) { throw "meta-brain missing" }
-          $tpl = (Get-FileHash -Algorithm SHA256 "src/arqux/templates/AGENTS.md").Hash
-          $inst = (Get-FileHash -Algorithm SHA256 (Join-Path $ws "AGENTS.md")).Hash
-          if ($tpl -ne $inst) { throw "AGENTS.md hash differs from template (LF canonical broken)" }
-          if (Select-String -Path (Join-Path $ws ".arqux/meta-brain.cortex") -Pattern "DOM:arqux" -Quiet) { } else { throw "DOM:arqux missing" }
-
-      - name: Validate surfaces (Windows)
-        run: |
-          uv run python scripts/check_surfaces.py
-
-      - name: Windows portability tests
-        run: |
-          uv run pytest tests/test_windows_portability.py tests/test_concurrency.py tests/test_learning_behavioral.py tests/test_lesson_naming.py tests/test_quickstart.py tests/test_c1b_serve_ui.py tests/test_serve_ui_clients.py tests/test_vault.py tests/test_security.py tests/test_doctor.py tests/test_ui_v07_contract.py -q
-
+  smoke-macos:
+    name: smoke-macos
+    uses: ./.github/workflows/smoke.yml
+    with:
+      os: macos-15-intel
 
   # Upgrade rehearsal (audit R1): builds the candidate wheel and runs the
   # real 0.9.0 → candidate migration matrix (empty + seeded workspaces,

@@ -1,0 +1,102 @@
+name: OS Smoke
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: "Runner label for the operating-system smoke (ubuntu-latest, windows-latest, macos-15-intel)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: smoke (${{ inputs.os }} · py${{ matrix.python-version }})
+    runs-on: ${{ inputs.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "latest"
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          uv venv
+          uv pip install --upgrade pip
+          uv pip install -e ".[dev]"
+
+      - name: Import smoke (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          uv run python -c "import arqux; import arqux.concurrency as c; from arqux.core.learning._lesson import LessonStore; print('HAS_FCNTL', c._HAS_FCNTL, 'HAS_MSVCRT', c._HAS_MSVCRT); assert c._HAS_FCNTL and not c._HAS_MSVCRT, 'POSIX lock backend not active'"
+
+      - name: Import smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          uv run python -c "import arqux; import arqux.concurrency as c; from arqux.core.learning._lesson import LessonStore; print('HAS_FCNTL', c._HAS_FCNTL, 'HAS_MSVCRT', c._HAS_MSVCRT); assert c._HAS_MSVCRT, 'Windows lock backend not active'"
+
+      - name: Validate arqux init (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
+        run: |
+          set -euo pipefail
+          ws="$RUNNER_TEMP/test-ws"
+          rm -rf "$ws"
+          uv run arqux init --path "$ws"
+          test -f "$ws/AGENTS.md"
+          test -f "$ws/.arqux/meta-brain.cortex"
+          test ! -d "$ws/.arqux/skills/workflows"
+          grep -q "DOM:arqux" "$ws/.arqux/meta-brain.cortex"
+          uv run python - "$ws" <<'PY'
+          import hashlib
+          import pathlib
+          import sys
+          ws = pathlib.Path(sys.argv[1])
+          tpl = hashlib.sha256(pathlib.Path("src/arqux/templates/AGENTS.md").read_bytes()).hexdigest()
+          inst = hashlib.sha256((ws / "AGENTS.md").read_bytes()).hexdigest()
+          assert tpl == inst, "AGENTS.md hash differs from template (LF canonical broken)"
+          print("AGENTS.md hash matches template")
+          PY
+
+      - name: Validate arqux init (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ARQUX_AGENT_ID: alfred
+          ARQUX_AGENT_ROLE: governor
+        run: |
+          $ws = Join-Path $env:RUNNER_TEMP "test-ws"
+          if (Test-Path $ws) { Remove-Item -Recurse -Force $ws }
+          uv run arqux init --path $ws
+          if (-not (Test-Path (Join-Path $ws "AGENTS.md"))) { throw "AGENTS.md missing" }
+          if (-not (Test-Path (Join-Path $ws ".arqux/meta-brain.cortex"))) { throw "meta-brain missing" }
+          if (Test-Path (Join-Path $ws ".arqux/skills/workflows")) { throw "legacy skills/workflows must not exist" }
+          $tpl = (Get-FileHash -Algorithm SHA256 "src/arqux/templates/AGENTS.md").Hash
+          $inst = (Get-FileHash -Algorithm SHA256 (Join-Path $ws "AGENTS.md")).Hash
+          if ($tpl -ne $inst) { throw "AGENTS.md hash differs from template (LF canonical broken)" }
+          if (-not (Select-String -Path (Join-Path $ws ".arqux/meta-brain.cortex") -Pattern "DOM:arqux" -Quiet)) { throw "DOM:arqux missing" }
+
+      - name: Validate surfaces (${{ runner.os }})
+        run: uv run python scripts/check_surfaces.py
+
+      - name: Portability tests (${{ runner.os }})
+        run: uv run pytest tests/test_windows_portability.py tests/test_concurrency.py tests/test_learning_behavioral.py tests/test_lesson_naming.py tests/test_quickstart.py tests/test_c1b_serve_ui.py tests/test_serve_ui_clients.py tests/test_vault.py tests/test_security.py tests/test_doctor.py tests/test_ui_v07_contract.py -q

@@ -94,9 +94,9 @@ With Bottles installed (`com.usebottles.bottles`), the Windows smoke is reproduc
 bash scripts/windows_wine_smoke.sh
 ```
 
-The script is idempotent: it creates or reuses the `WArqUX` bottle (runner `soda-11.0-10`), installs embedded Windows Python and the repo wheel, and runs real flags (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → project → cycle → brain, a real cross-process lock (`msvcrt.locking`) and the CI `windows-smoke` test selection. It requires `flatpak` and `uv`; the CI `windows-latest` runner remains the authoritative evidence.
+The script is idempotent: it creates or reuses the `WArqUX` bottle (runner `soda-11.0-10`), installs embedded Windows Python and the repo wheel, and runs real flags (`_HAS_MSVCRT`/`_HAS_FCNTL`), `arqux init` → project → cycle → brain, a real cross-process lock (`msvcrt.locking`) and the CI `smoke-windows` test selection. It requires `flatpak` and `uv`; the CI `windows-latest` runner remains the authoritative evidence.
 
-CI also runs `windows-smoke` and `macos-smoke` (Python 3.10–3.12 matrix) with the same portability test selection, plus the full suite on Ubuntu.
+CI runs the reusable `smoke.yml` workflow in three parallel jobs (`smoke-linux`, `smoke-windows`, `smoke-macos`) with the same portability test selection and Python 3.10–3.12 matrix, plus the full Linux suite in `test`. PyPI publication only runs when all of those gates are green: the `publish` job in `.github/workflows/release.yml` declares `needs` on `test`, the three smokes and `build`. See [CI/CD pattern on GitHub Actions](../guias/github-actions-release.md).
 
 ## Contributing documentation
 
