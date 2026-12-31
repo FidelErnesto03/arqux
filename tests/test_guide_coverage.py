@@ -12,6 +12,10 @@ from pathlib import Path
 
 from arqux.handlers import REGISTRY
 from arqux.handlers.handler import _load_guides
+from arqux.handlers.project import init_project
+from arqux.handlers.skill import get_skill
+from arqux.handlers.workspace import init_workspace
+from arqux.permissions import ROLE_GOVERNOR, PermissionContext
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -75,10 +79,24 @@ def test_published_map_matches_corpus() -> None:
             assert topic in got, f"{name}: guide {topic} missing from the map"
 
 
-def test_canonical_skill_and_canon_reference_machinery_session_scope() -> None:
-    from arqux.handlers.skill import get_skill
+def test_canonical_skill_and_canon_reference_machinery_session_scope(
+    tmp_path: Path,
+) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    gov = PermissionContext(agent_id="test-governor", role=ROLE_GOVERNOR)
+    init_workspace(path=str(ws), ctx=gov)
+    proj = ws / "proj"
+    proj.mkdir()
+    init_project(name="proj", path=str(proj), ctx=gov)
+    skills = proj / ".arqux" / "skills"
+    skills.mkdir(parents=True, exist_ok=True)
+    for name in ("arqux", "team"):
+        (skills / f"{name}.skill.md").write_bytes(
+            (ROOT / "src" / "arqux" / "skills" / f"{name}.skill.md").read_bytes()
+        )
 
-    out = get_skill(name="arqux", scope="project", path=str(ROOT))
+    out = get_skill(name="arqux", scope="project", path=str(proj))
     assert out.profile == "OUT-WORK", out.to_text()
     content = out.fields["content"]
     assert "SKL:machinery_session_scope" in content
@@ -86,7 +104,7 @@ def test_canonical_skill_and_canon_reference_machinery_session_scope() -> None:
     assert "Operative machinery order" not in content
     assert "coordinacion-canon.md" in content and "sesion-canon.md" in content
 
-    team = get_skill(name="team", scope="project", path=str(ROOT))
+    team = get_skill(name="team", scope="project", path=str(proj))
     assert team.profile == "OUT-WORK", team.to_text()
     doctrine = team.fields["content"]
     assert "assignment.accept" in doctrine and "run.activate" in doctrine

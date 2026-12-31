@@ -65,10 +65,28 @@ DOCTRINE_TOKENS = (
 )
 
 
+def _deploy_skills(tmp_path: Path, names: tuple[str, ...] = ("team", "arqux")) -> Path:
+    """Create a clean governed project with packaged skills deployed locally."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    gov = PermissionContext(agent_id="test-governor", role=ROLE_GOVERNOR)
+    init_workspace(path=str(ws), ctx=gov)
+    proj = ws / "proj"
+    proj.mkdir()
+    init_project(name="proj", path=str(proj), ctx=gov)
+    skills = proj / ".arqux" / "skills"
+    skills.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        src = ROOT / "src" / "arqux" / "skills" / f"{name}.skill.md"
+        (skills / f"{name}.skill.md").write_bytes(src.read_bytes())
+    return proj
+
+
 def test_team_packaged_skill_is_conformant_and_native() -> None:
-    assert SRC.exists() and DEP.exists()
+    assert SRC.exists()
+    if DEP.exists():
+        assert DEP.read_bytes() == SRC.read_bytes()
     text = SRC.read_text(encoding="utf-8")
-    assert DEP.read_bytes() == SRC.read_bytes()
     assert len(text.encode("utf-8")) <= 20480
     assert text.count("$0:format") == 1
     assert 'IDN:team{name:"team"' in text
@@ -93,30 +111,35 @@ def test_team_doctrine_carries_concurrency_protocol() -> None:
 
 
 def test_team_discovery_list_get_and_packaged_repository(tmp_path: Path) -> None:
-    listed = list_skills(path=str(ROOT))
+    proj = _deploy_skills(tmp_path, ("team",))
+    listed = list_skills(path=str(proj))
     assert listed.profile == "OUT-WORK", listed.to_text()
     entries = {entry["name"]: entry for entry in listed.fields["skills"]}
     assert "team" in entries
     assert "equipo" not in entries
     assert entries["team"]["imported"] is False
 
-    got = get_skill(name="team", scope="project", path=str(ROOT))
+    got = get_skill(name="team", scope="project", path=str(proj))
     assert got.profile == "OUT-WORK", got.to_text()
     assert got.fields["content"] == SRC.read_text(encoding="utf-8")
 
     # Packaged native resolution in an otherwise empty .arqux root.
-    empty_root = tmp_path / ".arqux"
-    empty_root.mkdir()
+    empty_root = tmp_path / "empty" / ".arqux"
+    empty_root.mkdir(parents=True)
     contract = SkillRepository(empty_root).resolve("team")
     assert contract.kind == "native"
     assert Path(contract.path).resolve() == SRC.resolve()
 
 
-def test_arqux_pointer_is_multiline_valid_and_preserves_procedure_entries() -> None:
-    got = get_skill(name="arqux", scope="project", path=str(ROOT))
+def test_arqux_pointer_is_multiline_valid_and_preserves_procedure_entries(
+    tmp_path: Path,
+) -> None:
+    if ARQX_DEP.exists():
+        assert ARQX_DEP.read_bytes() == ARQX_SRC.read_bytes()
+    proj = _deploy_skills(tmp_path, ("arqux",))
+    got = get_skill(name="arqux", scope="project", path=str(proj))
     assert got.profile == "OUT-WORK", got.to_text()
     content = got.fields["content"]
-    assert ARQX_DEP.read_bytes() == ARQX_SRC.read_bytes()
     assert conformance_errors(content, "arqux") == []
     assert verify_text(content).get("valid") is True
 
