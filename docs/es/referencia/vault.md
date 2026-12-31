@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-12-10
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-10
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Vault de credenciales por proyecto
@@ -234,7 +234,7 @@ arqux vault exec --only JIRA_ -- some-command
 
 ## Grants explícitos
 
-Un grant del Arquitecto autoriza el uso de una credencial del proyecto y prevalece sobre la allowlist de agente/clave/cuota. Está ligado a proyecto+credencial+agente+ejecución+propósito+TTL y, opcionalmente, a un binario específico o a `"*"` (uso abierto); queda auditado sin valores.
+Un grant del Arquitecto autoriza el uso de una credencial del proyecto y prevalece sobre la allowlist de agente/clave/cuota. Está ligado a proyecto+credencial+agente+ejecución+propósito+TTL y, opcionalmente, a un binario específico o a `"*"` (uso abierto); queda auditado sin valores. Un grant `until=session_end` vive hasta que cierre la sesión abierta referenciada: la sesión puede ser del proyecto del vault o de un subproyecto asociado (las credenciales del padre cubren sus subproyectos); la resolución automática falla cerrada si hay varias sesiones abiertas. El alcance de ejecución también acepta contextos de subproyectos registrados. Usa `--until session_end --session SESnnn --session-project <proyecto>` para fijar ambos.
 
 ```bash
 arqux vault grant add JIRA --agent alfred --purpose "cargar horas" --ttl-minutes 60
@@ -260,8 +260,8 @@ El shell expande `$VAR` antes de llamar a `arqux` y curl no expande variables de
 
 La pestaña **Autorizaciones** (vista `grants` del proyecto) permite al Arquitecto listar, crear y revocar grants desde la UI same-site sin CLI:
 
-- Lectura: `GET /api/secret_grant_list?path=<proyecto>` → handler `secret.grant.list` (metadatos: credencial, agente, propósito, binario/uso abierto, expiración, estado efectivo active/expired/revoked, `has_execution` y `execution_masked`; nunca valores ni el `execution` completo). Exige token de sesión; el portal lee metadatos con contexto auditor (igual que `secret.list`); agentes MCP necesitan rol governor/auditor o regla `read_metadata`. Ante `VAULT_METADATA_DENIED` la UI muestra aviso honesto con Reintentar.
-- Alta: `POST /api/secret_grant` (same-site + token) con `{project, credential, agent, purpose, ttl_minutes, execution?, binary?, confirm_open?}`. `binary` se normaliza con `strip`; `"*"` exige `confirm_open:true` (si no, 400 y no crea nada). La UI ofrece tres modos: específico, según política (`""`) y uso abierto (`"*"` con advertencia y checkbox de confirmación); TTL por defecto 60; el campo agente sugiere identidades conocidas con `<datalist>` y permite edición libre (match casefold).
+- Lectura: `GET /api/secret_grant_list?path=<proyecto>` → handler `secret.grant.list` (metadatos: credencial, agente, propósito, binario/uso abierto, expiración, `until`, `session_ref`, `session_project`, estado efectivo active/expired/revoked, `has_execution` y `execution_masked`; nunca valores ni el `execution` completo). Exige token de sesión; el portal lee metadatos con contexto auditor (igual que `secret.list`); agentes MCP necesitan rol governor/auditor o regla `read_metadata`. Ante `VAULT_METADATA_DENIED` la UI muestra aviso honesto con Reintentar.
+- Alta: `POST /api/secret_grant` (same-site + token) con `{project, credential, agent, purpose, ttl_minutes, execution?, binary?, confirm_open?, until?, session_ref?, session_project?}`. `binary` se normaliza con `strip`; `"*"` exige `confirm_open:true` (si no, 400 y no crea nada). La UI ofrece tres modos: específico, según política (`""`) y uso abierto (`"*"` con advertencia y checkbox de confirmación); TTL por defecto 60; el campo agente sugiere identidades conocidas con `<datalist>` y permite edición libre (match casefold). Con `until:"session_end"` la sesión se resuelve en el proyecto o sus subproyectos (vacío = automática solo si hay una abierta; `session_project` desambigua nombres repetidos).
 - Revocación: `POST /api/secret_grant_revoke` (same-site + token) con `{project, grant_id, confirm:true}`; confirmación en dos pasos en la UI; el grant queda `status:"revoked"` y deja de autorizar.
 - Nota operativa: si el daemon del portal se lanza sin rol (`ARQUX_AGENT_ROLE` fallback `executor`) y la identidad no es governor/auditor, la lectura de metadatos requerirá una regla `read_metadata`. La UI no edita `vault-policy.cortex`: un binario específico solo autoriza si figura en `binaries` de alguna regla `POL` (la vista avisa preventivamente con `secret.policy.list`).
 
@@ -277,5 +277,5 @@ La pestaña **Autorizaciones** (vista `grants` del proyecto) permite al Arquitec
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-10 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-10 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

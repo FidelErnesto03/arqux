@@ -18,6 +18,7 @@ from ._helpers import (
     _find_blueprint,
     _read_blueprint,
     _resolve_root,
+    section_hashes,
 )
 
 
@@ -112,6 +113,12 @@ def read_blueprint(
         fm["cycle"] = bp_path.parent.parent.name
 
     extra: dict[str, Any] = {}
+    # Revision tokens (issue 2026-12-11): blueprint.update(expected_hash=...)
+    # rejects a stale write when the artifact changed since it was read.
+    from ...core.protocol import content_sha256
+
+    extra["body_hash"] = content_sha256(body.strip())
+    extra["section_hashes"] = section_hashes(body)
     if bp_path.parent.name == BLUEPRINTS_DIR:
         directory_cycle = bp_path.parent.parent.name
         extra["directory_cycle"] = directory_cycle

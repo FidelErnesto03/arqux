@@ -1,8 +1,8 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
-verified: 2026-12-23
+version: 1.3.0
+verified: 2026-12-30
 standard: "COORDINATION-CORTEX 1.0"
 ---
 
@@ -13,7 +13,7 @@ standard: "COORDINATION-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — COORDINATION-CORTEX 1.0
@@ -202,10 +202,43 @@ Reglas:
 - Delegar trabajo formal crea una asignación en estado `requested`; el dueño propuesto
   acepta o rechaza; si acepta se activa lease/asignación; se notifica a Alfred/Arquitecto.
 - Si la asignación requiere mutación, se aplican permisos de rol: Heimdall read-only no
-  acepta trabajo mutante.
+  acepta trabajo mutante. El dueño de perfil auditor sí puede aceptar, rechazar y
+  completar sus propias asignaciones `work_kind=read`; `assignment.create` rechaza
+  trabajo `mutate` cuyo dueño es de perfil auditor.
 - Una asignación activa tiene un solo `owner_run` con lease vigente. Lease vencido =>
   `stale/lost`; el gobernador/Arquitecto decide recuperar o reasignar.
 - No hay autoasignación silenciosa ni cierre silencioso.
+
+### 6.1 Secuencia operativa de maquinaria y precondiciones
+
+Orden normativo: `assignment.create` (requested) → `assignment.accept` por el owner propuesto (open) → `run.create` (requested; si referencia `assignment_id`, exige asignación open sin `owner_run`, si no `ASN_NOT_OPEN` con `missing_step=assignment.accept` y `next_command`) → `run.activate` (active; lease/heartbeat; bindea el ASN open; un RUN sin `assignment_id` puede activarse sin ASN, comportamiento actual) → `run.heartbeat`. En gobernanza formal, `blueprint.claim` (ready→in_progress) precede a `blueprint.task` (exige in_progress; si no, `INVALID_STATE` con `missing_step=blueprint.claim` y `next_command`). No existe estado `claimed`. La doctrina operativa de la secuencia y de la sesión por proyecto/ejecución vive en la SKILL especializada `team` (`skill.get('team')`); el skill canónico `arqux` conserva el pointer `SKL:machinery_session_scope`.
+
+```puml
+@startuml sequence
+' @name: coordinacion_canon_machinery_sequence
+' @description: Orden operativo assignment accept run activate heartbeat y claim task
+' @category: process
+' @tags: coordination,machinery,blueprint,sequence
+' @version: 1.0.0
+actor "Agente" as A
+participant "assignment" as ASN
+participant "RUN" as RUN
+participant "blueprint" as BP
+A -> ASN: create (requested)
+A -> ASN: accept por owner (open)
+ASN -> A: open
+A -> RUN: create con assignment_id open
+RUN -> A: requested
+A -> RUN: activate (lease + bind ASN)
+RUN -> A: active
+A -> RUN: heartbeat
+A -> BP: claim (ready->in_progress)
+BP -> A: in_progress
+A -> BP: task (exige in_progress)
+note right of ASN: ASN_NOT_OPEN -> missing_step=assignment.accept
+note right of BP: INVALID_STATE -> missing_step=blueprint.claim; sin estado claimed
+@enduml
+```
 
 ---
 
@@ -379,5 +412,5 @@ Arquitecto conserva la decisión final.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-30 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

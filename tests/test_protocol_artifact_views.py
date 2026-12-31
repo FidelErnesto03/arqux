@@ -30,8 +30,8 @@ def test_cortex_view_lists_artifacts() -> None:
 )
 def test_skill_view_lists_and_resolves_one_skill() -> None:
     listing = _view("skill")
-    # 6 native project skills + workspace-level portal-craft (fallback merge).
-    assert listing.fields["count"] == 7
+    # 7 native project skills (including team) + workspace portal-craft fallback.
+    assert listing.fields["count"] == 8
     one = _view("skill", "arqux")
     assert one.fields["skill"]["name"] == "arqux"
     missing = _view("skill", "no-existe")

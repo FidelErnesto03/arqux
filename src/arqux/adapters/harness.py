@@ -31,30 +31,28 @@ _BACKUP_ROOT = Path(".arqux") / "backups" / "harnesses"
 
 
 def _template_kernel() -> str:
-    kernel = Path(__file__).resolve().parent.parent / "templates" / "AGENTS.md"
-    return kernel.read_text(encoding="utf-8")
+    from .. import template_store
+
+    return template_store.resolve("agents", source="packaged").content
 
 
 def kernel_source(project_root: Path) -> tuple[Path | None, str]:
-    """Return the effective kernel source path (or ``None``) and its text."""
+    """Return the effective kernel source path (or ``None``) and its text.
+
+    Resolution goes through :mod:`arqux.template_store` with the documented
+    harness semantics: workspace ``AGENTS.md`` > project ``.arqux/AGENTS.md``
+    > packaged ``templates/AGENTS.md``. Packaged source reports ``None`` as
+    path, preserving the historical contract.
+    """
     project_root = Path(project_root).resolve()
+    from .. import template_store
+
     try:
-        from ..state import find_workspace_root
-
-        workspace_arqux = find_workspace_root(start=str(project_root))
-    except Exception:  # noqa: BLE001
-        workspace_arqux = None
-
-    if workspace_arqux is not None:
-        workspace_agents = workspace_arqux.parent / "AGENTS.md"
-        if workspace_agents.exists():
-            return workspace_agents, workspace_agents.read_text(encoding="utf-8")
-
-    project_override = project_root / ".arqux" / "AGENTS.md"
-    if project_override.exists():
-        return project_override, project_override.read_text(encoding="utf-8")
-
-    return None, _template_kernel()
+        resolved = template_store.resolve("agents", root=project_root)
+    except template_store.TemplateStoreError:
+        return None, _template_kernel()
+    source = None if resolved.source == "packaged" else resolved.path
+    return source, resolved.content
 
 
 def render_kernel(project_root: Path) -> str:

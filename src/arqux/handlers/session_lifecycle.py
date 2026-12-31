@@ -23,7 +23,11 @@ from ..permissions import PermissionContext
 from ..pulse import read_pulse_from_brain, record_pulse
 from ..session_identity import close_session, get_session, list_sessions
 from ..state import find_project_root, find_project_root_with_source
-from .session_context import _authoritative_execution, timelog_hygiene_gate
+from .session_context import (
+    _authoritative_execution,
+    _hygiene_exclusions,
+    timelog_hygiene_gate,
+)
 from .session_facade import facade_attr
 from .session_ses import _build_ses, _parse_csv, _parse_ses, find_unresolved_placeholders
 
@@ -67,7 +71,7 @@ def close(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     execution = _authoritative_execution(ctx)
 
     blps_list = _parse_csv(blps)
@@ -143,7 +147,7 @@ def close(
     # It must be captured while the session is still OPEN — after close_session
     # the recorder refuses to touch a closed session (and the block would be
     # left open).
-    from ..timelog_capture import observe
+    from ..timelog_capture import observe, pending_warning
 
     lifecycle = observe(root, ctx, event="close",
                         operation_ref=f"session:{ses_ref or 'legacy'}",
@@ -170,6 +174,16 @@ def close(
                 payload=f"[timelog] close without bound session: {reason}",
                 ses_ref=ses_ref or None,
             )
+    elif lifecycle.get("status") == "pending":
+        # BLP-006: a pending close must never fail open. Surface it explicitly;
+        # vault evaluates session_end fail-closed from the brain SES state.
+        reason = lifecycle.get("reason", "")
+        warning = pending_warning(lifecycle, action="session.close") or (
+            f"TIMELOG_PENDING: session.close timelog annotation is pending "
+            f"({reason}). The session boundary is enforced fail-closed from the "
+            "brain SES state: any until=session_end grant is treated as expired."
+        )
+        warnings.append(warning)
 
     if session is not None:
         close_session(
@@ -236,16 +250,21 @@ def pulse_compact(
     root = find_project_root(start=path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     result = compact_session_pulse(root, session_id=session_id, agent_id=agent,
                                    dry_run=dry_run, ses_ref=ses_ref)
     if result.get("error"):
         return CortexOUT.error(result["error"], code="COMPACT_ERROR")
+    # BLP-017 added ``warning`` to the positional (deprecated) selection when
+    # ses_ref is absent; BLP-020 / R4 relays it additively — no other field
+    # changes and nothing is added when the warning is absent.
+    warning = result.get("warning")
+    extra = {"warning": warning} if warning else {}
     if result.get("skip"):
-        return CortexOUT.work(f"pulse.compact skip {result.get('reason','')}", entry_count=result.get("entry_count", 0), dry_run=dry_run)
+        return CortexOUT.work(f"pulse.compact skip {result.get('reason','')}", entry_count=result.get("entry_count", 0), dry_run=dry_run, **extra)
     if result.get("dry_run"):
-        return CortexOUT.work("pulse.compact dry_run ok", entry_count=result.get("entry_count", 0), entries_to_prune=result.get("entries_to_prune", []), dry_run=True)
-    return CortexOUT.work("pulse.compact ok", pruned=result.get("pruned", 0), entry_count=result.get("entry_count", 0), lng_name=result.get("lng_name", ""), meta_event=result.get("meta_event", ""), dry_run=False)
+        return CortexOUT.work("pulse.compact dry_run ok", entry_count=result.get("entry_count", 0), entries_to_prune=result.get("entries_to_prune", []), dry_run=True, **extra)
+    return CortexOUT.work("pulse.compact ok", pruned=result.get("pruned", 0), entry_count=result.get("entry_count", 0), lng_name=result.get("lng_name", ""), meta_event=result.get("meta_event", ""), dry_run=False, **extra)
 
 
 def pulse_gc(
@@ -338,8 +357,9 @@ def _read_session(
        PULSE ``SES:`` payload selection applies unchanged.
 
     A read may fall back to the project's only real session and says so in
-    ``selected_by``. A mutation may not: adopting "the one open session" is how
-    one execution ends up closing another one's work.
+    ``selected_by``. A mutation may not adopt another execution's session: with
+    concurrent open sessions that is how one execution ends up closing another
+    one's work.
     """
     from ..session_identity import find_session_for_execution
 
@@ -394,6 +414,25 @@ def _alternatives(sessions: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+def _open_session_rows(root: Path) -> list[dict[str, str]]:
+    """All open sessions of the project (concurrent sessions, issue 2026-12-11)."""
+    try:
+        sessions = facade_attr("list_sessions", list_sessions)(root)
+    except Exception:  # noqa: BLE001 — status stays useful without the listing
+        return []
+    return [
+        {
+            "session_ref": s["session_id"],
+            "agent": s.get("agent", ""),
+            "execution": s.get("execution", ""),
+            "scope": s.get("scope", ""),
+            "opened_at": s.get("date", ""),
+        }
+        for s in sessions
+        if s.get("state") == "open"
+    ]
+
+
 def _selected_by(session_ref: str | None, execution: str | None,
                  session: dict[str, Any]) -> str:
     """How the session was picked — never silently implied."""
@@ -428,12 +467,18 @@ def resume(
                 archive_file=archived.get("archive_file"),
             )
 
+    execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
+
     # T-017: session-start timelog hygiene gate (event-driven, no daemons).
-    hygiene_blocked = timelog_hygiene_gate(root)
+    # BLP-007: resolve the execution first so this execution's own sessions and
+    # the explicit target session never self-block; foreign stale blocks still do.
+    hygiene_blocked = timelog_hygiene_gate(
+        root,
+        exclude_session_refs=_hygiene_exclusions(root, execution, session_ref),
+    )
     if hygiene_blocked is not None:
         return hygiene_blocked
 
-    execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
     session, error = _read_session(root, session_ref, execution)
     if error:
         return CortexOUT.error(error["message"], code=error["code"],
@@ -543,6 +588,7 @@ def status(
             "session.status ok",
             project_resolution=resolution,
             warnings=[shared_pointer_warning] if resolution == "shared_pointer" else [],
+            open_sessions=_open_session_rows(root),
             selected_by=_selected_by(session_ref, execution, session),
             session_ref=session["session_id"],
             state=session.get("state", ""),
@@ -576,6 +622,7 @@ def status(
         "session.status ok",
         project_resolution=resolution,
         warnings=[shared_pointer_warning] if resolution == "shared_pointer" else [],
+        open_sessions=_open_session_rows(root),
         event_id=last_ses.get("id", "?"),
         ts=last_ses.get("ts", ""),
         agent=last_ses.get("agent", ""),

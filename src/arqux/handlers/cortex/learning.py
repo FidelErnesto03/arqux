@@ -6,11 +6,12 @@ import hashlib
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from ...constants import ARQUX_DIR
 from ...cortex.reader import cortex_to_dict
 from ...cortex_out import CortexOUT
-from ...permissions import PermissionContext, enforce_ctx
+from ...permissions import ROLE_GOVERNOR, PermissionContext, enforce_ctx
 from ...state import crud_add, find_project_root
 
 #: Titles that identify the behavioral-lessons section of an identity file.
@@ -274,7 +275,7 @@ def learn_scan_handler(
 
     from ...learning import (  # lazy: allow monkeypatch
         _resolve_project_root,
-        list_candidates,
+        list_candidates_report,
         scan_brain,
     )
 
@@ -292,8 +293,12 @@ def learn_scan_handler(
     if "error" in scan:
         return CortexOUT.error(scan["error"], code="LEARN_ERROR")
 
-    _lc = list_candidates(root)
-    candidates = scan.get("candidates", []) or ([] if isinstance(_lc, dict) else _lc)
+    report = list_candidates_report(root)
+    if isinstance(report, dict):
+        candidates = []
+        suppressed_candidates = []
+    else:
+        candidates, suppressed_candidates = report
 
     return CortexOUT.work(
         f"learn.scan ok count={scan.get('count', 0)} entries scanned",
@@ -301,6 +306,8 @@ def learn_scan_handler(
         total=scan.get("count", 0),
         profile=scan.get("profile", {}),
         candidates=candidates,
+        suppressed_candidates=suppressed_candidates,
+        suppressed_count=len(suppressed_candidates),
     )
 
 
@@ -310,12 +317,25 @@ def learn_elevate_handler(
     *,
     apply: bool = False,
     confirm_hash: str | None = None,
+    lesson: str | None = None,
+    cause: str | None = None,
+    prevention: str | None = None,
+    topic: str | None = None,
+    content: str | None = None,
+    scope: str = "project",
+    target: str | None = None,
+    confirm_axm: bool = False,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Elevate a learning candidate (dry-run or apply).
 
     Default mode is dry-run (returns diff without changing brain).
     Pass apply=true to actually apply the elevation.
+
+    Optional overrides (lesson/cause/prevention/topic/content) are merged into
+    the patch before validation, diff rendering and preview_hash calculation.
+    ``scope="workspace"`` writes meta-brain KNW (provenance/dedup/PULSE);
+    ``target="AXM"`` apply requires governor/Architect role + confirm_axm.
     """
     from ...learning import _resolve_project_root, elevate_candidate  # lazy: allow monkeypatch
 
@@ -323,29 +343,130 @@ def learn_elevate_handler(
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    result = elevate_candidate(root, candidate_id, dry_run=not apply, confirm_hash=confirm_hash)
+    effective_ctx = ctx or PermissionContext.from_env()
+    role = str(getattr(effective_ctx, "role", "") or "")
+    scope_norm = str(scope or "project").strip().lower()
+    if scope_norm not in {"project", "workspace"}:
+        return CortexOUT.error("scope must be project|workspace", code="INVALID_ARGS")
+    target_norm = str(target).strip().upper() if target else ""
+    if target_norm and target_norm not in {"KNW", "AXM"}:
+        return CortexOUT.error("target must be KNW|AXM", code="INVALID_ARGS")
+    if apply:
+        if role == "auditor":
+            return CortexOUT.error(
+                "auditor is read-only: apply denied, dry-run allowed",
+                code="PERMISSION_DENIED",
+            )
+        if scope_norm == "workspace" and role != ROLE_GOVERNOR:
+            return CortexOUT.error(
+                "workspace elevation apply requires governor/Architect role",
+                code="PERMISSION_DENIED",
+                missing_step="governor_role",
+            )
+        if target_norm == "AXM":
+            if role != ROLE_GOVERNOR:
+                return CortexOUT.error(
+                    "target=AXM apply requires governor/Architect role",
+                    code="PERMISSION_DENIED",
+                    missing_step="governor_role",
+                )
+            if not confirm_axm:
+                return CortexOUT.error(
+                    "target=AXM apply requires explicit confirm_axm=true (governor/Architect confirmation)",
+                    code="INVALID_ARGS",
+                    field="confirm_axm",
+                    hint="pass confirm_axm=true after explicit Architect/governor approval",
+                )
+
+    overrides = {
+        key: value
+        for key, value in {
+            "lesson": lesson,
+            "cause": cause,
+            "prevention": prevention,
+            "topic": topic,
+            "content": content,
+        }.items()
+        if value is not None
+    }
+    kwargs: dict[str, Any] = {"dry_run": not apply, "confirm_hash": confirm_hash}
+    if overrides:
+        kwargs["overrides"] = overrides
+    if scope_norm != "project":
+        kwargs["scope"] = scope_norm
+    if target_norm:
+        kwargs["target"] = target_norm
+    result = elevate_candidate(root, candidate_id, **kwargs)
     if "error" in result:
         return CortexOUT.error(
             result["error"],
-            code="ELEVATE_ERROR",
+            code=result.get("code", "ELEVATE_ERROR"),
             preview_hash=result.get("preview_hash"),
             diff=result.get("diff"),
+            diagnostics=result.get("diagnostics"),
         )
+
+    warnings: list[str] = []
+    if result.get("mode") == "applied" and scope_norm == "workspace":
+        try:
+            from ...pulse import record_pulse
+
+            agent = str(
+                getattr(effective_ctx, "effective_agent", "")
+                or getattr(effective_ctx, "agent_id", "")
+                or ""
+            )
+            result["pulse_event"] = record_pulse(
+                root,
+                task_id="-",
+                kind="workspace_lesson_elevate",
+                agent=agent,
+                payload=(
+                    f"cortex.learn.elevate workspace candidate={candidate_id} "
+                    f"entry={result.get('entry', '')} "
+                    f"source_project={result.get('source_project', '')} "
+                    f"target={result.get('target', '')}"
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 — audit failure never undoes write
+            warnings.append(f"PULSE_NOT_RECORDED: {exc}")
 
     if result.get("mode") == "dry_run":
+        fields: dict[str, Any] = {
+            "candidate": candidate_id,
+            "mode": "dry_run",
+            "diff": result.get("diff", ""),
+            "preview_hash": result.get("preview_hash", ""),
+            "validation_errors": result.get("validation_errors", []),
+        }
+        if scope_norm == "workspace":
+            fields.update(
+                scope="workspace",
+                target=result.get("target", target_norm or "KNW"),
+                entry=result.get("entry", ""),
+                source_project=result.get("source_project", ""),
+            )
         return CortexOUT.work(
-            f"learn.elevate dry-run candidate={candidate_id}",
-            candidate=candidate_id,
-            mode="dry_run",
-            diff=result.get("diff", ""),
-            preview_hash=result.get("preview_hash", ""),
-            validation_errors=result.get("validation_errors", []),
+            f"learn.elevate dry-run candidate={candidate_id}", **fields
         )
 
+    applied_fields: dict[str, Any] = {
+        "candidate": candidate_id,
+        "mode": "applied",
+        "diff": result.get("diff", ""),
+        "preview_hash": result.get("preview_hash", ""),
+    }
+    if scope_norm == "workspace":
+        applied_fields.update(
+            scope="workspace",
+            target=result.get("target", target_norm or "KNW"),
+            entry=result.get("entry", ""),
+            section=result.get("section", ""),
+            source_project=result.get("source_project", ""),
+            pulse_event=result.get("pulse_event", ""),
+        )
+    if warnings:
+        applied_fields["warnings"] = warnings
     return CortexOUT.work(
-        f"learn.elevate applied candidate={candidate_id}",
-        candidate=candidate_id,
-        mode="applied",
-        diff=result.get("diff", ""),
-        preview_hash=result.get("preview_hash", ""),
+        f"learn.elevate applied candidate={candidate_id}", **applied_fields
     )

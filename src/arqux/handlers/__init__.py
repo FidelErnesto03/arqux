@@ -39,10 +39,12 @@ from . import (
     loops,
     project,
     protocol,
+    runtime,
     session,
     skill,
     sync,
     task,
+    template,
     timelog,
     workspace,
 )
@@ -72,7 +74,7 @@ def _register(spec: HandlerSpec) -> None:
 
 # --- Register all handlers from each module ---------------------------------
 
-for mod in (workspace, project, cycle, task, evidence, issue, protocol, session, coordination, cortex, cortex_corpus, skill, blueprint, sync, timelog, context_pkg, identity_pkg, loops, handler, indicators, governance, vault_handlers):
+for mod in (workspace, project, cycle, task, template, evidence, issue, protocol, session, runtime, coordination, cortex, cortex_corpus, skill, blueprint, sync, timelog, context_pkg, identity_pkg, loops, handler, indicators, governance, vault_handlers):
     for info in mod.handler_schemas:
         _register(HandlerSpec(**info))
 

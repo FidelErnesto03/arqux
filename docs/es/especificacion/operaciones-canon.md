@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — artefactos operativos (`audits`, `reports`, `archive`, `backups`, `contexts`, `templates`, `scripts`, `sidecars`)
@@ -31,7 +31,7 @@ por Heimdall).
 | `archive/` | ambos niveles | dir por fecha (`hygiene-YYYY-MM-DD/`) **+ `.arqux.prev/`** (snapshot completo pre-operación) | retiro digno |
 | `backups/` | `<project>/.arqux/` | dir por causa (`<fecha>-<causa>/` o `<causa>/` — fecha opcional) | precaución antes de operación |
 | `contexts/` | `<ws>/.arqux/` | `.cortex` | contextos de ejecución **vivos** (`exec-*.cortex`) |
-| `templates/` | `<ws>/.arqux/` | `.md`/`.cortex`/`.yaml` | plantillas de artefacto |
+| `templates/` | `<ws>/.arqux/` y `<project>/.arqux/templates/` (override) | `.md`/`.cortex`/`.yaml` | plantillas de artefacto — se consultan por handlers `template.list`/`template.get`; los archivos son datos, no autoridad |
 | `scripts/` | `<project>/.arqux/` | `.py`/`.sh` | hooks de enforcement (`arqux_response_hook.py`, `arqux_session_gate.sh`) |
 | `*.bak`, `*.pre-migracion`, `*.lock`, `sentinel.txt` | al lado del artefacto | sidecar | mecanismo, no artefacto |
 
@@ -66,12 +66,26 @@ conocida), `2026-11-14-corrupcion-cruzada/` (`BLP-001/002.md`).
 **ganador** sobre el eliminado `context.cortex` (`_project.py`
 `_context_candidates`). Layout: `$0` + `$1 CURRENT` + `$19`.
 
-### `templates/` — el molde
+### `templates/` — el molde, consultado por handlers
 
-Set real: `AGENTS.full/lite.md`, `BLP_TEMPLATE.md`,
-`CYCLE_MANIFEST_TEMPLATE.md`, `brain.{cortex,md,yaml}`,
-`meta-brain.{cortex,md}`, `learn-policies.cortex`. Tres formatos;
-se instancian, no se gobiernan.
+Set real: `AGENTS.md`, `AGENTS.lite.md`, `AGENTS.full.md`,
+`BLP_TEMPLATE.md`, `CYCLE_MANIFEST_TEMPLATE.md`, `TASK_TEMPLATE.md`,
+`brain.cortex` (legacy `brain.md`/`brain.yaml`), `meta-brain.cortex`,
+`identity.cortex`, `learn-policies.cortex`, `delegation-envelope.cortex`,
+`EMPIEZA-AQUI.es.md` y `EMPIEZA-AQUI.en.md`. Tres formatos (`.md`,
+`.cortex`, `.yaml`); los archivos son **datos, no autoridad**: se
+consultan por los handlers `template.list` (inventario con fuente, estado
+y hash) y `template.get(kind)` (molde completo, o solo metadata con
+`include_content=false`), y se materializan de forma explícita con
+`template.refresh` (preview por default; `force` para pisar un override
+divergente). Un override de workspace/proyecto solo cambia la plantilla,
+nunca permisos ni políticas. Los consumidores (`blueprint.create`,
+`cycle.create`, `identity.edit`, `project.init`, `workspace.init`,
+`session.handoff`, `sync-harnesses`, learning, lint) resuelven por el
+mismo `template_store` (`project > workspace > packaged`; excepción
+`learn_policies` = `project > packaged`).
+Glosario bilingüe de alias: `plantilla`/`template`, `blp`/`blueprint`, `manifiesto`/`manifest`, `tarea`/`task`, `identidad`/`identity`, `delegación`/`delegation`.
+
 
 ### `scripts/` — enforcement activo
 
@@ -105,5 +119,5 @@ en la frontera gobernada.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

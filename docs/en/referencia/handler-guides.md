@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler → GDE guide map
@@ -110,7 +110,7 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `governance.integrity.check` | FULL | leer_evidencia |
 | `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
 | `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
-| `handler.how_to` | FULL | sesion_boot |
+| `handler.how_to` | NANO | sesion_boot |
 | `handler.list` | NANO | sesion_boot |
 | `identity.elevate` | FULL | cambiar_identidad, lecciones |
 | `identity.edit` | FULL | cambiar_identidad |
@@ -168,6 +168,8 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `session.pulse.gc` | FULL | cerrar_sesion, checkpoint_wrk, lecciones, leer_evidencia, pares_handlers, pausa_reanudacion, sesion_boot, sesion_compartida, coordinacion_ui |
 | `session.resume` | LITE | checkpoint_wrk, cerrar_sesion, pausa_reanudacion, sesion_compartida, coordinacion_ui |
 | `session.status` | LITE | cerrar_sesion, pares_handlers, sesion_compartida, coordinacion_ui |
+| `server.info` | NANO | runtime_frescura |
+| `server.reload` | LITE | runtime_frescura |
 | `setup.plantuml` | FULL | buscar_corpus |
 | `skill.convert` | FULL | ciclo_skill |
 | `skill.edit` | FULL | editar_skill_local, ciclo_skill |
@@ -188,6 +190,9 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `task.reopen` | FULL | leer_evidencia, pares_handlers |
 | `task.run` | FULL | leer_evidencia, pares_handlers |
 | `task.update` | FULL | leer_evidencia, pares_handlers |
+| `template.get` | NANO | plantillas |
+| `template.list` | NANO | plantillas |
+| `template.refresh` | NANO | plantillas |
 | `timelog.project` | FULL | registro_tiempo |
 | `timelog.purge` | FULL | registro_tiempo |
 | `timelog.query` | LITE | registro_tiempo |
@@ -206,5 +211,5 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -364,13 +364,23 @@ handler_schemas = [
         "fn": learn_elevate_handler,
         "description": "Elevate a learning candidate (SES->LNG or LNG->KNW).\n"
         "Default is dry-run (shows diff without applying).\n"
-        "Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation to brain.cortex.",
+        "Optional overrides lesson/cause/prevention/topic/content are merged into the patch BEFORE validation, diff and preview_hash; empty/placeholder overrides are rejected.\n"
+        "scope=workspace elevates a project LNG candidate into the workspace meta-brain $3 KNOWLEDGE KNW with provenance/dedup/PULSE (fail-closed if meta-brain missing); target=AXM apply requires governor/Architect role + confirm_axm=true.\n"
+        "Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "candidate_id": {"type": "string", "description": "Candidate ID from cortex.learn output"},
                 "apply": {"type": "boolean", "default": False, "description": "If true, apply the elevation. Default is dry-run."},
                 "confirm_hash": {"type": "string", "description": "Preview hash from a reviewed dry-run. Required when apply=true."},
+                "lesson": {"type": "string", "description": "Override lesson text (validator still rejects empty/placeholder values)."},
+                "cause": {"type": "string", "description": "Override cause text."},
+                "prevention": {"type": "string", "description": "Override prevention text."},
+                "topic": {"type": "string", "description": "Override topic text (e.g. KNW topic)."},
+                "content": {"type": "string", "description": "Override content text (e.g. KNW content)."},
+                "scope": {"type": "string", "enum": ["project", "workspace"], "default": "project", "description": "project (project brain) or workspace (meta-brain $3 KNW with provenance/dedup/PULSE; apply governor-only)."},
+                "target": {"type": "string", "enum": ["KNW", "AXM"], "description": "Workspace target sigil; default KNW. AXM apply requires governor/Architect role and confirm_axm=true."},
+                "confirm_axm": {"type": "boolean", "default": False, "description": "Explicit governor/Architect confirmation required when applying target=AXM."},
                 "path": {"type": "string", "description": "Path to project root. Defaults to cwd."},
             },
             "required": ["candidate_id"],

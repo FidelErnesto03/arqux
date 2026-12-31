@@ -434,7 +434,7 @@ def create_issue(
     issues_dir = _issues_dir(root)
     issues_dir.mkdir(parents=True, exist_ok=True)
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     base = f"{today}-{_slugify(header_title)}"
     # Remote-first issues carry the gh- prefix so the local mirror reads
@@ -625,7 +625,7 @@ def update_issue(
         clean_note = re.sub(r"(?m)^(#\s*Severity:)", r"> \1", note.strip())
         text += f"\n## UPDATE {_dt.datetime.now(_dt.timezone.utc).date().isoformat()}\n\n{clean_note}\n"
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     payload = (
         f"issue.update {issue_file.name} status={old_status}->{new_status}"
         + (f" audit_ref={audit_ref}" if audit_ref else "")

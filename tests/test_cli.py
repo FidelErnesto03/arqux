@@ -428,3 +428,126 @@ def test_call_with_json_arg(tmp_path) -> None:
         f"path={project_dir}",
     ])
     assert result.exit_code == 0
+
+
+# ---------------------------------------------------------------------------
+# template group (BLP-019)
+# ---------------------------------------------------------------------------
+
+
+def _template_cli_env(tmp_path):
+    from arqux.handlers.project import init_project
+    from arqux.handlers.workspace import init_workspace
+    from arqux.permissions import PermissionContext
+
+    ctx = PermissionContext(agent_id="test-governor", role="governor")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    proj = ws / "proj"
+    proj.mkdir()
+    init_workspace(path=str(ws), ctx=ctx)
+    init_project(name="proj", path=str(proj), ctx=ctx)
+    return ws, proj
+
+
+def test_template_cli_list_human_and_json(tmp_path) -> None:
+    """arqux template list prints a human table and --json for agents."""
+    import json
+
+    from arqux.cli import main
+
+    _, proj = _template_cli_env(tmp_path)
+    runner = CliRunner()
+
+    human = runner.invoke(main, ["template", "list", "--path", str(proj)])
+    assert human.exit_code == 0, human.output
+    assert "KIND" in human.output and "FUENTE" in human.output and "ESTADO" in human.output
+    assert "blp" in human.output and "task" in human.output
+    assert "SHA8" in human.output
+
+    machine = runner.invoke(
+        main, ["template", "list", "--path", str(proj), "--json"]
+    )
+    assert machine.exit_code == 0, machine.output
+    data = json.loads(machine.output)
+    assert "entries" in data and "counts" in data
+    assert any(e["kind"] == "blp" for e in data["entries"])
+
+
+def test_template_cli_get_human_summary_and_json(tmp_path) -> None:
+    """arqux template get prints provenance header + content, --summary meta."""
+    import json
+
+    from arqux.cli import main
+
+    _, proj = _template_cli_env(tmp_path)
+    runner = CliRunner()
+
+    full = runner.invoke(main, ["template", "get", "blp", "--path", str(proj)])
+    assert full.exit_code == 0, full.output
+    assert "KIND: blp" in full.output
+    assert "FUENTE:" in full.output
+    assert "MARCADORES:" in full.output
+    assert "<!-- BLP:TITLE -->" in full.output
+
+    summary = runner.invoke(
+        main, ["template", "get", "blp", "--summary", "--path", str(proj)]
+    )
+    assert summary.exit_code == 0, summary.output
+    assert "KIND: blp" in summary.output
+    assert "<!-- BLP:TITLE -->" not in summary.output
+
+    machine = runner.invoke(
+        main, ["template", "get", "blueprint", "--path", str(proj), "--json"]
+    )
+    assert machine.exit_code == 0, machine.output
+    data = json.loads(machine.output)
+    assert data["kind"] == "blp"
+    assert "content" in data
+    assert data["markers_count"] == 19
+
+
+def test_template_cli_refresh_preview_and_apply(tmp_path) -> None:
+    """arqux template refresh previews by default and --apply materializes."""
+    from arqux.cli import main
+
+    ws, proj = _template_cli_env(tmp_path)
+    task_ws = ws / ".arqux" / "templates" / "TASK_TEMPLATE.md"
+    task_ws.unlink()
+    runner = CliRunner()
+
+    preview = runner.invoke(main, ["template", "refresh", "task", "--path", str(proj)])
+    assert preview.exit_code == 0, preview.output
+    assert "preview" in preview.output.lower()
+    assert not task_ws.exists()
+
+    applied = runner.invoke(
+        main, ["template", "refresh", "task", "--apply", "--path", str(proj)]
+    )
+    assert applied.exit_code == 0, applied.output
+    assert "apply" in applied.output.lower()
+    assert task_ws.exists()
+
+
+def test_template_cli_refresh_auditor_apply_denied(tmp_path, monkeypatch) -> None:
+    """Auditor can preview CLI refresh but --apply is denied."""
+    from arqux.cli import main
+
+    ws, proj = _template_cli_env(tmp_path)
+    task_ws = ws / ".arqux" / "templates" / "TASK_TEMPLATE.md"
+    task_ws.unlink()
+    monkeypatch.setenv("ARQUX_AGENT_ID", "auditor")
+    monkeypatch.setenv("ARQUX_AGENT_ROLE", "auditor")
+    monkeypatch.setenv("ARQUX_STRICT_ROLES", "1")
+    runner = CliRunner()
+
+    preview = runner.invoke(main, ["template", "refresh", "task", "--path", str(proj)])
+    assert preview.exit_code == 0, preview.output
+    assert not task_ws.exists()
+
+    denied = runner.invoke(
+        main, ["template", "refresh", "task", "--apply", "--path", str(proj)]
+    )
+    assert denied.exit_code != 0
+    assert "PERMISSION_DENIED" in denied.output or "TEMPLATE_WRITE_DENIED" in denied.output
+    assert not task_ws.exists()

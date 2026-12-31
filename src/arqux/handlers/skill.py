@@ -443,7 +443,7 @@ def record_adaptation(
             hint="Use skill.import + skill.convert first.",
         )
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     attrs = (
         f"skill:{name!r}, expected:{expected!r}, actual:{actual!r}, "
         f"reason:{reason!r}, agent:{agent!r}, status:\"active\""
@@ -1078,7 +1078,7 @@ def install_skill(
             from ..state import find_project_root as _fpr
             project_arqux = _fpr(start=path)
             if project_arqux is not None:
-                agent = (ctx or PermissionContext.from_env()).agent_id
+                agent = (ctx or PermissionContext.from_env()).effective_agent
                 record_pulse(
                     project_arqux,
                     task_id="-",

@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Censo de artefactos `.cortex` del framework ArqUX
@@ -40,7 +40,7 @@ El formato físico común en `formato.md`; el canon interno del brain en
 | `audits/` | 0 | `<project>/.arqux/` y `docs/audits/` (o área interna si no se publican) | auditorías — producto de operación | append-only |
 | `reports/` | 0 | `<project>/.arqux/reports/` | informes generados | append-only |
 | `contexts/exec-*.cortex` | 0 | `<ws>/.arqux/contexts/` | contextos de ejecución vivos | transitorio por ejecución |
-| `templates/` | plantilla | `<ws>/.arqux/templates/` | moldes `.md`/`.cortex`/`.yaml` | in-place |
+| `templates/` | plantilla | `<ws>/.arqux/templates/` y `<project>/.arqux/templates/` | moldes `.md`/`.cortex`/`.yaml` | datos: se consultan por `template.list`/`template.get`; `template.refresh` explícito |
 | `scripts/` | ejecutable | `<project>/.arqux/scripts/` | hooks de enforcement | versionado |
 | `backups/` | copia | `.arqux/backups/` | copias de seguridad por causa | operacional |
 | `archive/` | historia | `.arqux/archive/` | retiro digno (hygiene sweeps, legados) | nunca se toca |
@@ -126,7 +126,7 @@ sub-proyectos (p.ej. `Manhattan/BEX/.arqux`). Canon:
 
 ### 2.9 Operacional
 
-`templates/` (moldes), `backups/`, `archive/` (retiro digno —
+`templates/` (moldes) — se consultan por los handlers `template.list`/`template.get`; los archivos son datos, no autoridad; `template.refresh` solo materializa faltantes con preview por default —, `backups/`, `archive/` (retiro digno —
 `hygiene-2026-11-15/` incluye `pulse-legacy.cortex` con **276 AUD**,
 `bak-residue/`, los `.md` de init retirados). Canon: `operaciones-canon.md`.
 
@@ -151,5 +151,5 @@ sub-proyectos (p.ej. `Manhattan/BEX/.arqux`). Canon:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -118,11 +118,13 @@ def test_assignment_lifecycle_and_permissions(tmp_path: Path) -> None:
     # wrong owner cannot accept
     wrong = assignment_accept(aid, path=str(proj), ctx=gov)
     assert wrong.profile == "OUT-ERROR" and wrong.fields.get("code") == "NOT_AUTHORIZED"
-    # auditor cannot accept mutate
+    # auditor cannot accept mutating work; its own read work is acceptable
+    aud_mut = assignment_create(ses, "Mut", "Objetivo", "heimdall", work_kind="mutate", path=str(proj), ctx=gov)
+    assert aud_mut.profile == "OUT-ERROR" and aud_mut.fields.get("code") == "ROLE_READ_ONLY"
     aud_created = assignment_create(ses, "Read", "Objetivo", "heimdall", work_kind="read", path=str(proj), ctx=gov)
     assert aud_created.profile == "OUT-WORK"
     acc_aud = assignment_accept(aud_created.fields["assignment_id"], path=str(proj), ctx=heimdall)
-    assert acc_aud.profile == "OUT-ERROR" and acc_aud.fields.get("code") == "ROLE_READ_ONLY"
+    assert acc_aud.profile == "OUT-WORK" and acc_aud.fields["assignment"]["status"] == "open"
     # owner accepts, participant remove blocked, complete
     acc = assignment_accept(aid, path=str(proj), ctx=jarvis)
     assert acc.profile == "OUT-WORK", acc

@@ -1,8 +1,8 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
-verified: 2026-11-15
+version: 1.3.0
+verified: 2026-12-29
 ---
 
 <!-- DOC-BRAND -->
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — `meta-brain.cortex` (Nivel 3 / META-BRAIN del workspace)
@@ -42,16 +42,31 @@ valid=true:
 | $0 | `GLOSSARY` | envelope | `$0:format` + contratos (`FCS`/`KNW`/`OBJ`/`WRK` añadidos en la reparación; `cortex_verify` reporta I001 informativo de auto-adición — verificable vía handler) |
 | $1 | `IDENTITY` | contract | `ARQX:artifact{level:3}` + `IDN:workspace{name, root, governor, projects:"18", status:"current"}` |
 | $2 | `AXIOMS` | contract | vacía — constitución del workspace pendiente de sembrar |
-| $3 | `KNOWLEDGE` | contract | verdad transversal operativa |
+| $3 | `KNOWLEDGE` | contract | verdad transversal operativa + `KNW` elevados desde proyectos con provenance (`source_project`/`source_lesson`/`evidence_ref`; escritura gobernada vía `cortex.learn.elevate(scope='workspace')`) |
 | $4 | `RISKS` | contract | vacía |
 | $5 | `FOCUS` | state | `FCS:current` |
 | $6 | `OBJECTIVES` | state | `OBJ:workspace` |
 | $7 | `ACTIVE_CONTEXT` | state | **`WRK:current{name:"workspace", project:"ARQUX", scope:"CYCLE-16", agent:"Alfred", ses:"SES021", project_root}`** — absorbió `context.cortex` |
-| $8 | `LESSONS` | staging | vacía — regla vigente: lecciones solo en brain `$8` del proyecto origen |
+| $8 | `LESSONS` | staging | vacía — staging legacy: las lecciones nacen en brain `$8` del proyecto origen; la promoción transversal gobernada escribe `$3` (`KNW`), nunca `$8` |
 | $9 | `LOOPS` | system | vacía |
 | $10 | `REGISTRY` | system | `DOM:*` proyectos (18 — cero `PRJ:`; `PRJ` es el sigilo de projections del timelog) + `IDN:*` agentes (7: alfred, jarvis, heimdall, seshat, auditor, executor, governor) |
 
-### 2b. Layout histórico (pre-G-8)
+### 2b. Enmienda de elevación de lecciones (2026-12-29)
+
+Decisión del Arquitecto (CYCLE-26 · BLP-004): `$8 LESSONS` del meta-brain
+permanece vacía como staging legacy; las lecciones de proyecto siguen
+naciendo en el `$8` de su brain origen. La promoción transversal gobernada
+se escribe en `$3 KNOWLEDGE` como `KNW` mediante
+`cortex.learn.elevate(candidate_id, scope='workspace')` (dry-run +
+`confirm_hash`, `guard_write` restringido a `$3`, dedup estable por
+`<proyecto>_<lección>` y PULSE `workspace_lesson_elevate`) con provenance
+obligatoria `source_project`, `source_lesson` y `evidence_ref`.
+`workspace.lessons` lee tanto los `LNG` legacy como esos `KNW` elevados.
+`target=AXM` hacia `$2 AXIOMS` queda reservado a governor/Arquitecto y
+exige `confirm_axm=true`; si el meta-brain no existe la operación falla
+cerrada (`NOT_FOUND`).
+
+### 2c. Layout histórico (pre-G-8)
 
 `$1 META-BRAIN · $2 PROJECTS · $3 FOCUS · $4 AGENTS · $5 KNOWLEDGE`
 + `$19 ARQUX METADATA`. Migrado físicamente el 2026-11-15; otros
@@ -88,5 +103,5 @@ workspace-wide pendiente).
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-11-15 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-29 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

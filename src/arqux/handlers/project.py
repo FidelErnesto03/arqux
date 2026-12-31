@@ -15,6 +15,7 @@ import re
 import time
 from pathlib import Path
 
+from .. import template_store
 from ..constants import (
     ARQUX_DIR,
     BRAIN_CORTEX,
@@ -110,15 +111,24 @@ def init_project(
     (gov_dir / CYCLES_DIR).mkdir(exist_ok=True)
     (gov_dir / "packages").mkdir(exist_ok=True)
 
-    # Copy learn-policies.cortex template for learning engine.
-    policy_tmpl = Path(__file__).resolve().parent.parent / "templates" / "learn-policies.cortex"
-    if policy_tmpl.exists():
-        dst = gov_dir / "learn-policies.cortex"
-        if not dst.exists():
-            from ..newlines import write_text_lf
-            from ..security import seal_cortex_text
+    # Copy learn-policies.cortex template for learning engine (single store:
+    # learn_policies = project > packaged, never workspace).
+    try:
+        policy_res = template_store.resolve("learn_policies", root=target)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"learn-policies template unavailable: {exc.message}. Inspect with "
+            "template.get(kind='learn_policies').",
+            code=exc.code,
+            hint="template.get(kind='learn_policies', path=<project>)",
+            next_command=f"template.get(kind='learn_policies', path='{target}')",
+        )
+    dst = gov_dir / "learn-policies.cortex"
+    if not dst.exists():
+        from ..newlines import write_text_lf
+        from ..security import seal_cortex_text
 
-            write_text_lf(dst, seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")))
+        write_text_lf(dst, seal_cortex_text(policy_res.content))
 
     # Register in workspace projects index (real DOM:<name> entry).
     ws_root = find_workspace_root(start=target)
@@ -153,10 +163,20 @@ def init_project(
             brain="seeded",
         )
 
-    # No seed: write the level-2 starter brain from templates/brain.cortex
-    # (validator-clean: FCS/OBJ/WRK populated) and detect context.
+    # No seed: write the level-2 starter brain from the resolved brain
+    # template (validator-clean: FCS/OBJ/WRK populated) and detect context.
     agent_id = (ctx or PermissionContext.from_env()).agent_id
-    seed_text = _default_brain_seed(name, agent_id)
+    try:
+        seed_text = _default_brain_seed(name, agent_id, root=target)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"brain template unavailable: {exc.message}. Inspect with "
+            "template.get(kind='brain') and preview materialization with "
+            "template.refresh(dry_run=true).",
+            code=exc.code,
+            hint="template.get(kind='brain', path=<project>)",
+            next_command=f"template.get(kind='brain', path='{target}')",
+        )
     result = cortex_write(gov_dir / BRAIN_CORTEX, seed_text)
     if "error" in result:
         raise RuntimeError(f"brain.cortex template write rejected: {result['error']}")
@@ -443,14 +463,21 @@ def _update_meta_brain(ws_root: Path, name: str, path_str: str, seed: str) -> No
 
 _BRAIN_TEMPLATE = "brain.cortex"
 
-def _default_brain_seed(name: str, agent_id: str) -> str:
-    """Return the level-2 starter brain from ``templates/brain.cortex``.
+def _default_brain_seed(
+    name: str,
+    agent_id: str,
+    *,
+    root: str | Path | None = None,
+) -> str:
+    """Return the starter brain from the resolved ``brain`` template.
 
     The template is validator-clean out of the box (FCS/OBJ/WRK populated).
-    ``__PROJECT__``/``__GOVERNOR__`` tokens are substituted here.
+    ``__PROJECT__``/``__GOVERNOR__`` tokens are substituted here. Resolution
+    uses the canonical store (project > workspace > packaged); no root =>
+    packaged only.
     """
-    tmpl = Path(__file__).resolve().parent.parent / "templates" / _BRAIN_TEMPLATE
-    text = tmpl.read_text(encoding="utf-8")
+    resolved = template_store.resolve("brain", root=root)
+    text = resolved.content
     today = time.strftime("%Y-%m-%d", time.gmtime())
     return (
         text.replace("__PROJECT__", name)

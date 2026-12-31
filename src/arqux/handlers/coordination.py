@@ -10,7 +10,7 @@ from typing import Any
 from .. import coordination_store
 from ..coordination_adapter import list_adapters as list_adapters_impl
 from ..cortex_out import CortexOUT
-from ..permissions import PermissionContext
+from ..permissions import PermissionContext, role_for_identity
 from ..pulse import record_pulse
 from ..session_identity import get_session
 from ..session_shared import (
@@ -78,7 +78,7 @@ def _is_gov(ctx: PermissionContext) -> bool:
 
 
 def _is_owner(ctx: PermissionContext, run: dict[str, Any]) -> bool:
-    return str(ctx.agent_id or "").casefold() == str(run.get("identity_id") or "").casefold()
+    return str(ctx.effective_agent or "").casefold() == str(run.get("identity_id") or "").casefold()
 
 
 def _lease_expired(run: dict[str, Any], now_ts: float | None = None) -> bool:
@@ -213,7 +213,7 @@ def session_participant_add(
         updated = update_session_fields(root, session_ref, changes)
     except ValueError as exc:
         return _error(str(exc), str(exc))
-    event_id = _evidence(root, session_ref, ctx.agent_id, f"participant.add {agent} role={role}")
+    event_id = _evidence(root, session_ref, ctx.effective_agent, f"participant.add {agent} role={role}")
     return CortexOUT.work(
         "session.participant.add ok", session_ref=session_ref, agent=agent, role=role,
         kind=session_kind(updated), participants=parse_participants(updated),
@@ -265,7 +265,7 @@ def session_participant_remove(
         updated = update_session_fields(root, session_ref, changes)
     except ValueError as exc:
         return _error(str(exc), str(exc))
-    event_id = _evidence(root, session_ref, ctx.agent_id, f"participant.remove {agent} reason={reason or '-'}")
+    event_id = _evidence(root, session_ref, ctx.effective_agent, f"participant.remove {agent} reason={reason or '-'}")
     return CortexOUT.work(
         "session.participant.remove ok", session_ref=session_ref, agent=agent,
         kind=session_kind(updated), participants=parse_participants(updated),
@@ -285,7 +285,7 @@ def session_participant_list(
     session, err_out = _session_ok(root, session_ref)
     if err_out:
         return err_out
-    if ctx.role not in ("governor", "auditor") and not is_active_participant(session, ctx.agent_id):
+    if ctx.role not in ("governor", "auditor") and not is_active_participant(session, ctx.effective_agent):
         return _error("NOT_AUTHORIZED", "only session members, governor or auditor may list participants")
     participants = parse_participants(session)
     tl_name, tl_err = timelog_reference(session)
@@ -307,7 +307,7 @@ def _assignment_ok(root: Path, ref: str) -> tuple[dict[str, Any] | None, CortexO
 
 
 def _can_read(session: dict[str, Any], ctx: PermissionContext) -> bool:
-    return ctx.role in ("governor", "auditor") or is_active_participant(session, ctx.agent_id)
+    return ctx.role in ("governor", "auditor") or is_active_participant(session, ctx.effective_agent)
 
 
 def assignment_create(
@@ -336,16 +336,22 @@ def assignment_create(
         return err_out
     if session_kind(session) != "shared":
         return _error("SESSION_NOT_SHARED", "assignments require a shared session")
-    if not (_is_gov(ctx) or is_active_participant(session, ctx.agent_id)):
+    if not (_is_gov(ctx) or is_active_participant(session, ctx.effective_agent)):
         return _error("NOT_AUTHORIZED", "requester must be a governor or active participant")
     if not agent_exists(root, owner_agent) or not is_active_participant(session, owner_agent):
         return _error("PARTICIPANT_NOT_FOUND", "owner_agent must be an active participant identity")
+    owner_participant = participant_status(session, owner_agent) or {}
+    if work_kind == "mutate" and (
+        role_for_identity(owner_agent) == "auditor"
+        or owner_participant.get("role") == "auditor"
+    ):
+        return _error("ROLE_READ_ONLY", "auditor cannot receive mutating work")
     item, applied = coordination_store.create_assignment(
         root, session_id=session_ref, title=title.strip(), objective=objective.strip(),
-        scope=scope.strip(), owner_agent=owner_agent, requested_by=ctx.agent_id,
+        scope=scope.strip(), owner_agent=owner_agent, requested_by=ctx.effective_agent,
         work_kind=work_kind, operation_ref=operation_ref,
     )
-    event_id = _evidence(root, session_ref, ctx.agent_id, f"assignment.create {item['assignment_id']} owner={owner_agent} kind={work_kind} applied={applied}") if applied else ""
+    event_id = _evidence(root, session_ref, ctx.effective_agent, f"assignment.create {item['assignment_id']} owner={owner_agent} kind={work_kind} applied={applied}") if applied else ""
     return CortexOUT.work(
         "assignment.create ok", assignment=item, assignment_id=item["assignment_id"],
         applied=applied, event_id=event_id,
@@ -405,14 +411,14 @@ def _owner_accept_reject(
     session = get_session(root, item["session_id"])
     if session is None:
         return _error("SESSION_NOT_FOUND", "assignment session not found")
-    if str(ctx.agent_id).casefold() != str(item.get("owner_agent") or "").casefold():
+    if str(ctx.effective_agent).casefold() != str(item.get("owner_agent") or "").casefold():
         return _error("NOT_AUTHORIZED", f"only the proposed owner may {action} this assignment")
-    if not is_active_participant(session, ctx.agent_id):
+    if not is_active_participant(session, ctx.effective_agent):
         return _error("PARTICIPANT_NOT_FOUND", "owner is not an active session participant")
     if item.get("status") != "requested":
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot {action} from {item.get('status')}")
-    if ctx.role == "auditor":
-        return _error("ROLE_READ_ONLY", "auditor is read-only")
+    if ctx.role == "auditor" and item.get("work_kind") != "read":
+        return _error("ROLE_READ_ONLY", "auditor is read-only for mutating work")
     if action == "accept":
         def mut(target: dict[str, Any]) -> None:
             target["status"] = "open"
@@ -429,7 +435,7 @@ def _owner_accept_reject(
         updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
-    event_id = _evidence(root, item["session_id"], ctx.agent_id, f"assignment.{action} {assignment_ref} reason={reason or '-'}")
+    event_id = _evidence(root, item["session_id"], ctx.effective_agent, f"assignment.{action} {assignment_ref} reason={reason or '-'}")
     return CortexOUT.work(f"assignment.{action} ok", assignment=updated, assignment_id=assignment_ref, event_id=event_id)
 
 
@@ -464,7 +470,7 @@ def assignment_cancel(
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot cancel from {item.get('status')}")
     allowed = (
         _is_gov(ctx)
-        or str(ctx.agent_id).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
+        or str(ctx.effective_agent).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
     )
     if not allowed:
         return _error("NOT_AUTHORIZED", "not allowed to cancel assignment")
@@ -480,7 +486,7 @@ def assignment_cancel(
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
-    event_id = _evidence(root, item["session_id"], ctx.agent_id, f"assignment.cancel {assignment_ref} reason={reason} auth={authorization_ref or '-'}")
+    event_id = _evidence(root, item["session_id"], ctx.effective_agent, f"assignment.cancel {assignment_ref} reason={reason} auth={authorization_ref or '-'}")
     return CortexOUT.work("assignment.cancel ok", assignment=updated, assignment_id=assignment_ref, event_id=event_id)
 
 
@@ -502,7 +508,7 @@ def assignment_transfer(
         return _error("SESSION_NOT_FOUND", "assignment session not found")
     allowed = (
         _is_gov(ctx)
-        or str(ctx.agent_id).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
+        or str(ctx.effective_agent).casefold() in (str(item.get("requested_by") or "").casefold(), str(item.get("owner_agent") or "").casefold())
     )
     if not allowed:
         return _error("NOT_AUTHORIZED", "not allowed to transfer assignment")
@@ -526,7 +532,7 @@ def assignment_transfer(
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
-    event_id = _evidence(root, item["session_id"], ctx.agent_id, f"assignment.transfer {assignment_ref} from={previous} to={new_agent}")
+    event_id = _evidence(root, item["session_id"], ctx.effective_agent, f"assignment.transfer {assignment_ref} from={previous} to={new_agent}")
     return CortexOUT.work("assignment.transfer ok", assignment=updated, assignment_id=assignment_ref, event_id=event_id)
 
 
@@ -538,13 +544,13 @@ def assignment_complete(
     if root is None:
         return _error("NOT_FOUND", "no project initialized")
     ctx = ctx_for(root, ctx)
-    if ctx.role == "auditor":
-        return _error("ROLE_READ_ONLY", "auditor is read-only")
     if not str(evidence or "").strip():
         return _error("INVALID_ARGS", "evidence is required to complete an assignment")
     item, err_out = _assignment_ok(root, assignment_ref)
     if err_out:
         return err_out
+    if ctx.role == "auditor" and item.get("work_kind") != "read":
+        return _error("ROLE_READ_ONLY", "auditor is read-only for mutating work")
     session = get_session(root, item["session_id"])
     if session is None:
         return _error("SESSION_NOT_FOUND", "assignment session not found")
@@ -552,11 +558,11 @@ def assignment_complete(
         return _error("ASSIGNMENT_INVALID_TRANSITION", f"cannot complete from {item.get('status')}")
     allowed = (
         _is_gov(ctx)
-        or str(ctx.agent_id).casefold() == str(item.get("owner_agent") or "").casefold()
+        or str(ctx.effective_agent).casefold() == str(item.get("owner_agent") or "").casefold()
     )
     if not allowed:
         return _error("NOT_AUTHORIZED", "only the owner, governor or Architect may complete")
-    if str(ctx.agent_id).casefold() == str(item.get("owner_agent") or "").casefold() and not is_active_participant(session, ctx.agent_id):
+    if str(ctx.effective_agent).casefold() == str(item.get("owner_agent") or "").casefold() and not is_active_participant(session, ctx.effective_agent):
         return _error("PARTICIPANT_NOT_FOUND", "owner is not an active session participant")
     def mut(target: dict[str, Any]) -> None:
         target["status"] = "done"
@@ -568,7 +574,7 @@ def assignment_complete(
     updated = coordination_store.update_assignment(root, assignment_ref, mut)
     if updated is None:
         return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_ref!r} not found")
-    event_id = _evidence(root, item["session_id"], ctx.agent_id, f"assignment.complete {assignment_ref} evidence={evidence}")
+    event_id = _evidence(root, item["session_id"], ctx.effective_agent, f"assignment.complete {assignment_ref} evidence={evidence}")
     return CortexOUT.work("assignment.complete ok", assignment=updated, assignment_id=assignment_ref, event_id=event_id)
 
 
@@ -665,17 +671,27 @@ def run_create(
         if item is None:
             return _error("ASSIGNMENT_NOT_FOUND", f"assignment {assignment_id!r} not found")
         if item.get("session_id") != session_ref or str(item.get("owner_agent") or "").casefold() != identity_id.casefold():
-            return _error("ASN_NOT_OPEN", "assignment must belong to this session and owner")
+            return _error(
+                "ASN_NOT_OPEN",
+                "assignment must belong to this session and owner",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{assignment_id}')",
+            )
         if item.get("status") != "open" or item.get("owner_run"):
-            return _error("ASN_NOT_OPEN", f"assignment status is {item.get('status')}, expected open")
+            return _error(
+                "ASN_NOT_OPEN",
+                f"assignment status is {item.get('status')}, expected open",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{assignment_id}')",
+            )
     caps = capabilities if isinstance(capabilities, list) else [c.strip() for c in str(capabilities or "").split(",") if c.strip()]
     item, applied = coordination_store.create_run(
         root, identity_id=identity_id, session_id=session_ref, room_id=room_id, role=role,
         assignment_id=assignment_id, adapter=adapter.strip() or "handoff", scope=scope.strip(),
-        context_ref=context_ref.strip(), capabilities=caps, created_by=ctx.agent_id,
+        context_ref=context_ref.strip(), capabilities=caps, created_by=ctx.effective_agent,
         operation_ref=operation_ref,
     )
-    event_id = _evidence(root, session_ref, ctx.agent_id, f"run.create {item['run_id']} identity={identity_id} assignment={assignment_id or '-'} applied={applied}", kind="run") if applied else ""
+    event_id = _evidence(root, session_ref, ctx.effective_agent, f"run.create {item['run_id']} identity={identity_id} assignment={assignment_id or '-'} applied={applied}", kind="run") if applied else ""
     return CortexOUT.work("run.create ok", run=item, run_id=item["run_id"], applied=applied, event_id=event_id)
 
 
@@ -722,9 +738,19 @@ def run_activate(
     if aid:
         item = coordination_store.get_assignment(root, aid)
         if item is None or item.get("status") != "open" or item.get("owner_run"):
-            return _error("ASN_NOT_OPEN", f"assignment {aid} must be open without owner_run")
+            return _error(
+                "ASN_NOT_OPEN",
+                f"assignment {aid} must be open without owner_run",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{aid}')",
+            )
         if item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold():
-            return _error("ASN_NOT_OPEN", "assignment must match RUN session and identity")
+            return _error(
+                "ASN_NOT_OPEN",
+                "assignment must match RUN session and identity",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{aid}')",
+            )
     conflict = _other_run_conflict(root, run)
     if conflict and not allow_parallel:
         return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
@@ -758,7 +784,7 @@ def run_activate(
     updated = _run_by_id(doc, run_id)
     if updated is None or updated.get("status") != "active":
         return _error("RUN_INVALID_TRANSITION", f"cannot activate from {updated.get('status') if updated else 'missing'}")
-    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"run.activate {run_id} lease={lease_until} parallel={allow_parallel}", kind="run")
+    event_id = _evidence(root, updated["session_id"], ctx.effective_agent, f"run.activate {run_id} lease={lease_until} parallel={allow_parallel}", kind="run")
     return CortexOUT.work("run.activate ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
 
 
@@ -785,7 +811,7 @@ def run_heartbeat(
     if _lease_expired(run, now_ts):
         now_iso = _iso_from_ts(now_ts)
         coordination_store.update_run(root, run_id, lambda t: (t.update({"status": "stale", "reason": "lease_expired"}), _bump(t, now_iso)))
-        _evidence(root, run["session_id"], ctx.agent_id, f"run.stale {run_id} lease_expired", kind="run")
+        _evidence(root, run["session_id"], ctx.effective_agent, f"run.stale {run_id} lease_expired", kind="run")
         return _error("RUN_LEASE_EXPIRED", "RUN lease expired; marked stale; use run.recover")
     seconds = _lease_seconds(lease_seconds)
     if seconds is None:
@@ -809,7 +835,7 @@ def run_heartbeat(
 
     doc = coordination_store.mutate(root, mut)
     updated = _run_by_id(doc, run_id)
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.heartbeat {run_id} lease={lease_until}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.heartbeat {run_id} lease={lease_until}", kind="run")
     return CortexOUT.work("run.heartbeat ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
 
 
@@ -859,7 +885,7 @@ def run_pause(
 
     doc = coordination_store.mutate(root, mut)
     updated = _run_by_id(doc, run_id)
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.pause {run_id} reason={reason or '-'}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.pause {run_id} reason={reason or '-'}", kind="run")
     return CortexOUT.work("run.pause ok", run=updated, run_id=run_id, event_id=event_id)
 
 
@@ -895,9 +921,19 @@ def run_resume(
     if aid:
         item = coordination_store.get_assignment(root, aid)
         if item is None or item.get("status") != "open" or item.get("owner_run"):
-            return _error("ASN_NOT_OPEN", f"assignment {aid} must be open without owner_run")
+            return _error(
+                "ASN_NOT_OPEN",
+                f"assignment {aid} must be open without owner_run",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{aid}')",
+            )
         if item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold():
-            return _error("ASN_NOT_OPEN", "assignment must match RUN session and identity")
+            return _error(
+                "ASN_NOT_OPEN",
+                "assignment must match RUN session and identity",
+                missing_step="assignment.accept",
+                next_command=f"assignment.accept(assignment_ref='{aid}')",
+            )
     conflict = _other_run_conflict(root, run)
     if conflict and str(run.get("allow_parallel") or "false") != "true":
         return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
@@ -928,7 +964,7 @@ def run_resume(
 
     doc = coordination_store.mutate(root, mut)
     updated = _run_by_id(doc, run_id)
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.resume {run_id} lease={lease_until}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.resume {run_id} lease={lease_until}", kind="run")
     return CortexOUT.work("run.resume ok", run=updated, run_id=run_id, lease_until=lease_until, event_id=event_id)
 
 
@@ -982,7 +1018,7 @@ def run_close(
 
     doc = coordination_store.mutate(root, mut)
     updated = _run_by_id(doc, run_id)
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.close {run_id} evidence={evidence or '-'}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.close {run_id} evidence={evidence or '-'}", kind="run")
     return CortexOUT.work("run.close ok", run=updated, run_id=run_id, event_id=event_id)
 
 
@@ -1038,7 +1074,7 @@ def run_release(
     left_err = _mark_participant_left(root, run["session_id"], run["identity_id"], reason)
     if left_err is not None:
         return left_err
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.release {run_id} evidence={evidence or '-'}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.release {run_id} evidence={evidence or '-'}", kind="run")
     return CortexOUT.work("run.release ok", run=updated, run_id=run_id, released=True, participant="left", event_id=event_id)
 
 
@@ -1084,9 +1120,19 @@ def run_recover(
         if aid:
             item = coordination_store.get_assignment(root, aid)
             if item is None or item.get("session_id") != run.get("session_id") or str(item.get("owner_agent") or "").casefold() != str(run.get("identity_id") or "").casefold() or item.get("status") not in ("open", "active"):
-                return _error("ASN_NOT_OPEN", "assignment is not compatible with RUN recovery")
+                return _error(
+                    "ASN_NOT_OPEN",
+                    "assignment is not compatible with RUN recovery",
+                    missing_step="assignment.accept",
+                    next_command=f"assignment.accept(assignment_ref='{aid}')",
+                )
             if item.get("status") == "active" and item.get("owner_run") != run_id:
-                return _error("ASN_NOT_OPEN", "assignment is owned by another RUN")
+                return _error(
+                    "ASN_NOT_OPEN",
+                    "assignment is owned by another RUN",
+                    missing_step="assignment.accept",
+                    next_command=f"assignment.accept(assignment_ref='{aid}')",
+                )
         conflict = _other_run_conflict(root, run)
         if conflict and str(run.get("allow_parallel") or "false") != "true":
             return _error("RUN_IDENTITY_BUSY", f"identity already has {conflict.get('run_id')} in status {conflict.get('status')}")
@@ -1125,7 +1171,7 @@ def run_recover(
         return True
     doc = coordination_store.mutate(root, mut)
     updated = _run_by_id(doc, run_id)
-    event_id = _evidence(root, run["session_id"], ctx.agent_id, f"run.recover {run_id} outcome={outcome} lease={lease_until or '-'}", kind="run")
+    event_id = _evidence(root, run["session_id"], ctx.effective_agent, f"run.recover {run_id} outcome={outcome} lease={lease_until or '-'}", kind="run")
     return CortexOUT.work("run.recover ok", run=_run_view(updated) if updated else updated, run_id=run_id, outcome=outcome, event_id=event_id)
 
 
@@ -1133,7 +1179,7 @@ def _run_read_auth(root: Path, run: dict[str, Any], ctx: PermissionContext) -> C
     if _is_gov(ctx) or ctx.role == "auditor":
         return None
     session = get_session(root, run.get("session_id") or "")
-    if session is not None and is_active_participant(session, ctx.agent_id):
+    if session is not None and is_active_participant(session, ctx.effective_agent):
         return None
     return _error("NOT_AUTHORIZED", "not allowed to read RUN")
 
@@ -1204,7 +1250,7 @@ def _room_readable(root: Path, room: dict[str, Any], ctx: PermissionContext) -> 
     session = get_session(root, str(room.get("session_id") or ""))
     if session is None:
         return None, _error("SESSION_NOT_FOUND", "ROOM session not found")
-    if _is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.agent_id):
+    if _is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.effective_agent):
         return session, None
     return None, _error("NOT_AUTHORIZED", "not a member of this ROOM")
 
@@ -1329,7 +1375,7 @@ def _is_mediator(room: dict[str, Any], session: dict[str, Any], ctx: PermissionC
     if ctx.role == "governor":
         return True
     kind, identity = _effective_mediator(room, session)
-    return kind == "member" and identity is not None and identity.casefold() == ctx.agent_id.casefold()
+    return kind == "member" and identity is not None and identity.casefold() == ctx.effective_agent.casefold()
 
 
 def _handoff_by_mediator(room: dict[str, Any], session: dict[str, Any], message: dict[str, Any]) -> bool:
@@ -1418,12 +1464,12 @@ def room_create(
         mediator=mediator.strip(),
         channel_ref=channel_ref.strip(),
         rules=rules,
-        created_by=ctx.agent_id,
+        created_by=ctx.effective_agent,
     )
     view = dict(item)
     view["rules"] = _room_rules(item)
     view["message_count"] = 0
-    event_id = _evidence(root, session_ref, ctx.agent_id, f"room.create {item['room_id']} mode={conversation_mode} mediator={mediator or 'governor'}", kind="room")
+    event_id = _evidence(root, session_ref, ctx.effective_agent, f"room.create {item['room_id']} mode={conversation_mode} mediator={mediator or 'governor'}", kind="room")
     return CortexOUT.work("room.create ok", room=view, room_id=item["room_id"], event_id=event_id)
 
 
@@ -1472,7 +1518,7 @@ def room_list(
         session = get_session(root, str(room.get("session_id") or ""))
         if session is None:
             continue
-        if not (_is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.agent_id)):
+        if not (_is_gov(ctx) or ctx.role == "auditor" or is_active_participant(session, ctx.effective_agent)):
             continue
         if state and room.get("state") != state:
             continue
@@ -1527,7 +1573,7 @@ def room_set_mode(
     updated = coordination_store.update_room(root, room_ref, mut)
     if updated is None:
         return _error("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
-    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"room.set_mode {room_ref} mode={conversation_mode} mediator={updated.get('mediator') or 'governor'} reason={reason}", kind="room")
+    event_id = _evidence(root, updated["session_id"], ctx.effective_agent, f"room.set_mode {room_ref} mode={conversation_mode} mediator={updated.get('mediator') or 'governor'} reason={reason}", kind="room")
     return CortexOUT.work("room.set_mode ok", room=updated, room_id=room_ref, event_id=event_id)
 
 
@@ -1558,7 +1604,7 @@ def room_close(
     updated = coordination_store.update_room(root, room_ref, mut)
     if updated is None:
         return _error("ROOM_NOT_FOUND", f"room {room_ref!r} not found")
-    event_id = _evidence(root, updated["session_id"], ctx.agent_id, f"room.close {room_ref} reason={reason or '-'}", kind="room")
+    event_id = _evidence(root, updated["session_id"], ctx.effective_agent, f"room.close {room_ref} reason={reason or '-'}", kind="room")
     return CortexOUT.work("room.close ok", room=updated, room_id=room_ref, event_id=event_id)
 
 
@@ -1615,7 +1661,7 @@ def room_message_send(
         if session is None:
             return fail("SESSION_NOT_FOUND", "ROOM session not found")
         participants = parse_participants(session)
-        participant = find_participant(participants, ctx.agent_id)
+        participant = find_participant(participants, ctx.effective_agent)
         if ctx.role != "governor":
             if participant is None or participant.get("status") != "active":
                 return fail("NOT_AUTHORIZED", "sender is not an active participant")
@@ -1627,7 +1673,7 @@ def room_message_send(
         actor = (
             str(participant.get("agent"))
             if participant is not None and participant.get("status") == "active"
-            else str(ctx.agent_id or "")
+            else str(ctx.effective_agent or "")
         )
         rules = _room_rules(room)
         if len(body_text) > rules["max_body_chars"]:
@@ -1670,7 +1716,7 @@ def room_message_send(
                 return fail("RUN_INVALID_TRANSITION", f"RUN status {run.get('status')} is not active")
             if _lease_expired(run):
                 return fail("RUN_LEASE_EXPIRED", f"RUN {run_id_s!r} lease expired")
-            if str(run.get("identity_id") or "").casefold() != ctx.agent_id.casefold():
+            if str(run.get("identity_id") or "").casefold() != ctx.effective_agent.casefold():
                 return fail("NOT_AUTHORIZED", "RUN identity does not match sender")
             if str(run.get("session_id") or "") != str(room.get("session_id") or "") or str(run.get("room_id") or "") != room_ref:
                 return fail("RUN_ROOM_MISMATCH", "RUN session/ROOM does not match ROOM")
@@ -1832,17 +1878,17 @@ handler_schemas = [
     {"name": "session.participant.add", "fn": session_participant_add, "description": "Add or reactivate a participant in a shared session. Requires governor/Architect authority and bounded SES metadata.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "agent": {"type": "string"}, "role": {"type": "string", "default": "member"}, "path": {"type": "string"}}, "required": ["session_ref", "agent"]}},
     {"name": "session.participant.remove", "fn": session_participant_remove, "description": "Mark a shared-session participant left without deleting history; blocks non-terminal assignment owners.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "agent": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "agent"]}},
     {"name": "session.participant.list", "fn": session_participant_list, "description": "Read shared-session participants, derived roles and canonical timelog reference.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref"]}},
-    {"name": "assignment.create", "fn": assignment_create, "description": "Create a formal assignment in requested state for an active participant owner.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "title": {"type": "string"}, "objective": {"type": "string"}, "owner_agent": {"type": "string"}, "scope": {"type": "string"}, "work_kind": {"type": "string"}, "operation_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "title", "objective", "owner_agent"]}},
+    {"name": "assignment.create", "fn": assignment_create, "description": "Create a formal assignment in requested state for an active participant owner. Preconditions: owner is an active participant of the shared session; next step is assignment.accept(assignment_ref) by that owner to move requested->open. A RUN with assignment_id requires the assignment open (ASN_NOT_OPEN otherwise).", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "title": {"type": "string"}, "objective": {"type": "string"}, "owner_agent": {"type": "string"}, "scope": {"type": "string"}, "work_kind": {"type": "string"}, "operation_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "title", "objective", "owner_agent"]}},
     {"name": "assignment.read", "fn": assignment_read, "description": "Read one formal assignment.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref"]}},
     {"name": "assignment.list", "fn": assignment_list, "description": "List formal assignments with optional filters.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "status": {"type": "string"}, "owner_agent": {"type": "string"}, "path": {"type": "string"}}}},
-    {"name": "assignment.accept", "fn": assignment_accept, "description": "Proposed owner accepts a requested assignment after active-membership and role validation.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref"]}},
+    {"name": "assignment.accept", "fn": assignment_accept, "description": "Proposed owner accepts a requested assignment after active-membership and role validation (requested->open). Next step: run.create with assignment_id requires this open assignment; run.activate then binds it (active) when the RUN references assignment_id.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref"]}},
     {"name": "assignment.reject", "fn": assignment_reject, "description": "Proposed owner rejects a requested assignment with reason.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "reason"]}},
     {"name": "assignment.cancel", "fn": assignment_cancel, "description": "Cancel a requested/open assignment by requester, owner, governor or Architect.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "reason": {"type": "string"}, "authorization_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "reason"]}},
     {"name": "assignment.transfer", "fn": assignment_transfer, "description": "Propose transfer to another active participant; new owner must accept.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "new_agent": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "new_agent"]}},
     {"name": "assignment.complete", "fn": assignment_complete, "description": "Complete an open/active assignment with required evidence by owner, governor or Architect.", "input_schema": {"type": "object", "properties": {"assignment_ref": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string"}}, "required": ["assignment_ref", "evidence"]}},
-    {"name": "run.create", "fn": run_create, "description": "Create a logical RUN requested for an active shared-session participant; room_id empty until BLP-019.", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "identity_id": {"type": "string"}, "role": {"type": "string", "default": "member"}, "assignment_id": {"type": "string"}, "adapter": {"type": "string"}, "scope": {"type": "string"}, "room_id": {"type": "string"}, "context_ref": {"type": "string"}, "capabilities": {"type": "string"}, "operation_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "identity_id"]}},
-    {"name": "run.activate", "fn": run_activate, "description": "Activate a requested RUN with a lease and bind an open assignment of the same owner.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "allow_parallel": {"type": "boolean", "default": False}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
-    {"name": "run.heartbeat", "fn": run_heartbeat, "description": "Renew the lease/heartbeat of an active RUN; expired leases are marked stale and rejected.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.create", "fn": run_create, "description": "Create a logical RUN in requested state (not active) for an active shared-session participant; room_id empty until BLP-019. Precondition: if assignment_id is provided it must belong to this session/owner and be open without owner_run (ASN_NOT_OPEN otherwise with missing_step/next_command). Next step: run.activate(run_id) attaches lease and binds that assignment; a RUN without assignment_id may activate without ASN (unchanged behavior).", "input_schema": {"type": "object", "properties": {"session_ref": {"type": "string"}, "identity_id": {"type": "string"}, "role": {"type": "string", "default": "member"}, "assignment_id": {"type": "string"}, "adapter": {"type": "string"}, "scope": {"type": "string"}, "room_id": {"type": "string"}, "context_ref": {"type": "string"}, "capabilities": {"type": "string"}, "operation_ref": {"type": "string"}, "path": {"type": "string"}}, "required": ["session_ref", "identity_id"]}},
+    {"name": "run.activate", "fn": run_activate, "description": "Activate a requested RUN (requested->active) with a lease/heartbeat; if the RUN references assignment_id, that assignment must be open without owner_run and match RUN session/identity (ASN_NOT_OPEN otherwise with missing_step/next_command) and is bound active; if assignment_id is empty the RUN activates without ASN (current behavior documented). Next step: run.heartbeat to renew lease.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "allow_parallel": {"type": "boolean", "default": False}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
+    {"name": "run.heartbeat", "fn": run_heartbeat, "description": "Renew the lease/heartbeat of an active RUN (precondition: run.activate done and status active); expired leases are marked stale and rejected (RUN_LEASE_EXPIRED).", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "path": {"type": "string"}}, "required": ["run_id"]}},
     {"name": "run.pause", "fn": run_pause, "description": "Pause an active RUN: clears its lease and returns a bound active assignment to open.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
     {"name": "run.resume", "fn": run_resume, "description": "Resume a paused RUN with a new lease and rebind an open assignment of the same owner.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "lease_seconds": {"type": "integer", "default": 900}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},
     {"name": "run.close", "fn": run_close, "description": "Close a RUN without marking the participant left; blocks on active/non-terminal assignments.", "input_schema": {"type": "object", "properties": {"run_id": {"type": "string"}, "evidence": {"type": "string"}, "reason": {"type": "string"}, "path": {"type": "string"}}, "required": ["run_id"]}},

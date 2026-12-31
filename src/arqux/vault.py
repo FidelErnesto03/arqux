@@ -449,6 +449,12 @@ def save_grants(project_root: Path, grants: list[dict[str, Any]]) -> None:
 
 def _session_state(project_root: Path, ses_ref: str) -> str:
     """'open'|'closed'|'' for a session ref, read from its timelog record."""
+    from .session_identity import SESSION_ID_RE
+
+    if not SESSION_ID_RE.match(str(ses_ref or "").strip()):
+        # Session refs are SES<digits>. Anything else would be a glob/traversal
+        # pattern, never a session record: fail closed.
+        return ""
     timelog_dir = project_root / ARQUX_DIR / "timelog"
     try:
         for timelog in sorted(timelog_dir.glob(f"{ses_ref}_*.cortex")):
@@ -458,26 +464,182 @@ def _session_state(project_root: Path, ses_ref: str) -> str:
                 return ""
             match = re.search(r'ACT:session_\w+\{[^}]*state:"(open|closed)"', text)
             return match.group(1) if match else ""
-    except OSError:
+    except (OSError, ValueError):
         pass
     return ""
 
 
-def _open_session_ref(project_root: Path) -> str:
-    """The project's single open session ref ('' when none is open)."""
-    timelog_dir = project_root / ARQUX_DIR / "timelog"
+def _associated_projects(project_root: Path) -> list[tuple[str, Path]]:
+    """``(name, root)`` pairs sharing one credential scope.
+
+    The project plus its registered subprojects (a parent's credentials
+    authorize its subprojects — Architect decision, EXPERTA 2026-12-29), so a
+    session boundary or an execution context may live in the project or in a
+    registered project nested under it. The identity is the REGISTERED project
+    name — what execution contexts, handlers and grants record — never the
+    directory basename (a registry name may differ from the folder and two
+    subprojects can share a basename).
+    """
+    root = project_root.resolve()
+    projects: list[tuple[str, Path]] = [(root.name, root)]
+    ws_gov = find_workspace_root(start=str(root))
+    if ws_gov is None:
+        return projects
     try:
-        for timelog in sorted(timelog_dir.glob("SES*_*.cortex")):
-            try:
-                text = timelog.read_text(encoding="utf-8", errors="replace")
-            except OSError:
+        from .state import list_registered_projects
+
+        entries = list_registered_projects(ws_gov)
+    except Exception:  # noqa: BLE001 - registry read must not break the vault check
+        return projects
+    for entry in entries:
+        raw = str(entry.get("path") or "").strip()
+        name = str(entry.get("name") or "").strip()
+        if not raw or not name:
+            continue
+        candidate = Path(raw).resolve()
+        if candidate == root:
+            projects[0] = (name, root)
+            continue
+        if root not in candidate.parents:
+            continue
+        if not (candidate / ARQUX_DIR / BRAIN_CORTEX).is_file():
+            continue
+        if all(existing != candidate for _, existing in projects):
+            projects.append((name, candidate))
+    return projects
+
+
+def _associated_project_roots(project_root: Path) -> list[Path]:
+    return [root for _, root in _associated_projects(project_root)]
+
+
+def project_in_scope(project_root: Path, project_name: str) -> bool:
+    """True when *project_name* is the project or one of its subprojects."""
+    wanted = str(project_name or "").strip().casefold()
+    if not wanted:
+        return False
+    return any(
+        name.casefold() == wanted for name, _ in _associated_projects(project_root)
+    )
+
+
+def open_sessions_in_scope(project_root: Path) -> list[dict[str, str]]:
+    """Open sessions of the project and its associated subprojects.
+
+    State comes from the timelog record (the same source ``_session_state``
+    consults); metadata comes from the owning project's brain SESSIONS entry.
+    """
+    from .session_identity import list_sessions
+
+    sessions: list[dict[str, str]] = []
+    for project_name, root in _associated_projects(project_root):
+        try:
+            metas = {s["session_id"]: s for s in list_sessions(root)}
+        except Exception:  # noqa: BLE001 - metadata is optional, the timelog decides
+            metas = {}
+        timelog_dir = root / ARQUX_DIR / "timelog"
+        try:
+            timelogs = sorted(timelog_dir.glob("SES*_*.cortex"))
+        except OSError:
+            timelogs = []
+        seen: set[str] = set()
+        for timelog in timelogs:
+            ses_id = timelog.name.split("_", 1)[0]
+            if ses_id in seen:
                 continue
-            match = re.search(r'ACT:session_\w+\{[^}]*state:"(open|closed)"', text)
-            if match and match.group(1) == "open":
-                return timelog.name.split("_", 1)[0]
-    except OSError:
-        pass
-    return ""
+            seen.add(ses_id)
+            if _session_state(root, ses_id) != "open":
+                continue
+            meta = metas.get(ses_id, {})
+            # BLP-006: the brain SES entry is a second authority. A session
+            # whose brain entry is closed is not listed even when a pending
+            # close left the timelog open; a legacy timelog without an entry
+            # keeps the historical timelog verdict.
+            if meta and str(meta.get("state") or "") != "open":
+                continue
+            sessions.append({
+                "id": ses_id,
+                "project": project_name,
+                "agent": str(meta.get("agent") or ""),
+                "opened_at": str(meta.get("date") or ""),
+                "scope": str(meta.get("scope") or ""),
+                "execution": str(meta.get("execution") or ""),
+            })
+    return sessions
+
+
+def _locate_session(
+    project_root: Path, ses_ref: str, session_project: str = ""
+) -> tuple[str, str]:
+    """Find the scope project holding *ses_ref* and its timelog state.
+
+    Returns ``(project_name, state)`` where state is ``open``, ``closed`` or
+    ``""`` (unknown). Several open matches without *session_project* fail safe
+    as ``("", "ambiguous")`` so the grant never binds to another session.
+    """
+    projects = _associated_projects(project_root)
+    wanted = str(session_project or "").strip().casefold()
+    if wanted:
+        for name, root in projects:
+            if name.casefold() == wanted:
+                return name, _session_state(root, ses_ref)
+        return str(session_project).strip(), ""
+    found: list[tuple[str, str]] = []
+    for name, root in projects:
+        state = _session_state(root, ses_ref)
+        if state:
+            found.append((name, state))
+    opens = [name for name, state in found if state == "open"]
+    if len(opens) == 1:
+        return opens[0], "open"
+    if len(opens) > 1:
+        return "", "ambiguous"
+    return found[0] if found else ("", "")
+
+
+def _open_session_ref(project_root: Path, execution: str = "") -> tuple[str, str]:
+    """Open ``(session_ref, session_project)`` to bind a ``session_end`` grant.
+
+    Searches the project and its associated subprojects (the parent's
+    credentials cover them). With *execution* known the grant binds to that
+    execution's single open session; without it, only a single open session in
+    the whole scope is auto-resolved. Several candidates fail closed so the
+    grant never binds to another agent's or another project's session.
+    """
+    sessions = open_sessions_in_scope(project_root)
+    if execution:
+        sessions = [s for s in sessions if s.get("execution") == execution]
+    if len(sessions) == 1:
+        return sessions[0]["id"], sessions[0]["project"]
+    return "", ""
+
+
+def _session_brain_closed(
+    project_root: Path, ses_ref: str, session_project: str = ""
+) -> bool:
+    """True when the brain SES entry of *ses_ref* explicitly says closed.
+
+    BLP-006 fail-closed authority (composed with the timelog verdict): when a
+    close left the timelog annotation pending, the brain SES entry still marks
+    the real boundary, so a ``session_end`` grant must expire. A missing SES
+    entry (legacy timelog-only projects) returns ``False`` so the historical
+    timelog rule applies unchanged.
+    """
+    from .session_identity import SESSION_ID_RE, get_session
+
+    if not SESSION_ID_RE.match(str(ses_ref or "").strip()):
+        return False
+    wanted = str(session_project or "").strip().casefold()
+    for name, root in _associated_projects(project_root):
+        if wanted and name.casefold() != wanted:
+            continue
+        try:
+            session = get_session(root, ses_ref)
+        except Exception:  # noqa: BLE001 - unreadable brain never authorizes
+            continue
+        if session is not None and str(session.get("state") or "") != "open":
+            return True
+    return False
 
 
 def _grant_expired(grant: dict[str, Any], project_root: Path | None = None) -> bool:
@@ -485,6 +647,14 @@ def _grant_expired(grant: dict[str, Any], project_root: Path | None = None) -> b
         ses = str(grant.get("session_ref") or "")
         if not ses or project_root is None:
             return True  # fail closed: the session boundary cannot be evaluated
+        ses_project = str(grant.get("session_project") or "")
+        # BLP-006: brain SES closed => expired even if the timelog annotation
+        # stayed pending/open; the timelog remains the legacy fallback.
+        if _session_brain_closed(project_root, ses, ses_project):
+            return True
+        if ses_project:
+            _, state = _locate_session(project_root, ses, ses_project)
+            return state != "open"
         return _session_state(project_root, ses) != "open"
     expires = str(grant.get("expires_at") or "")
     return bool(expires) and expires < _now()
@@ -534,6 +704,7 @@ def add_grant(
     require_tty: bool = True,
     until: str = "",
     session_ref: str = "",
+    session_project: str = "",
 ) -> dict[str, Any]:
     if require_tty:
         _require_tty("vault grant")
@@ -557,6 +728,15 @@ def add_grant(
     if until and until != "session_end":
         raise VaultError("VAULT_GRANT_INVALID", f"unknown until value {until!r}")
     session_ref = str(session_ref or "").strip()
+    session_project = str(session_project or "").strip()
+    if session_ref:
+        from .session_identity import SESSION_ID_RE
+
+        if not SESSION_ID_RE.match(session_ref):
+            raise VaultError(
+                "VAULT_GRANT_INVALID",
+                f"invalid session_ref {session_ref!r} — expected SES<digits>",
+            )
     now = datetime.now(timezone.utc).replace(microsecond=0)
     grant = {
         "id": "GRT-" + secrets.token_hex(6),
@@ -572,23 +752,43 @@ def add_grant(
     }
     if until == "session_end":
         if session_ref:
-            state = _session_state(project_root, session_ref)
+            ses_project, state = _locate_session(project_root, session_ref, session_project)
+            if state == "ambiguous":
+                raise VaultError(
+                    "VAULT_GRANT_INVALID",
+                    f"until=session_end: {session_ref} is open in several scope "
+                    "projects (the project and its subprojects); pass session_project "
+                    "to disambiguate",
+                )
             if state != "open":
+                scope_label = ses_project or session_project
                 raise VaultError(
                     "VAULT_GRANT_INVALID",
                     f"until=session_end requires an open session; "
-                    f"{session_ref} is {state or 'unknown'}",
+                    f"{session_ref}{f' ({scope_label})' if scope_label else ''} "
+                    f"is {state or 'unknown'}",
+                )
+            if _session_brain_closed(project_root, session_ref, ses_project):
+                scope_label = ses_project or session_project
+                raise VaultError(
+                    "VAULT_GRANT_INVALID",
+                    f"until=session_end requires an open session; "
+                    f"{session_ref}{f' ({scope_label})' if scope_label else ''} "
+                    "is closed in the project brain",
                 )
             ses = session_ref
         else:
-            ses = _open_session_ref(project_root)
+            ses, ses_project = _open_session_ref(project_root, execution)
             if not ses:
                 raise VaultError(
                     "VAULT_GRANT_INVALID",
-                    "until=session_end requires an open session or an explicit session_ref",
+                    "until=session_end requires an open session or an explicit "
+                    "session_ref (with several open sessions in the project or "
+                    "its subprojects pass session_ref, session_project or execution)",
                 )
         grant["until"] = "session_end"
         grant["session_ref"] = ses
+        grant["session_project"] = ses_project
     else:
         grant["expires_at"] = (now + timedelta(minutes=ttl)).isoformat().replace("+00:00", "Z")
     grants = load_grants(project_root)
@@ -597,7 +797,8 @@ def add_grant(
     _audit(project_root, "vault_grant", actor,
            f"grant={grant['id']} name={credential} agent={agent} "
            f"binary={real_binary or '-'} "
-           + (f"until=session_end ses={ses}" if until == "session_end" else f"ttl={ttl}m"))
+           + (f"until=session_end ses={ses} project={ses_project}"
+              if until == "session_end" else f"ttl={ttl}m"))
     return grant
 
 
@@ -1231,7 +1432,7 @@ def resolve_exec_actor(project_root: Path) -> tuple[str, bool]:
         )
     if attrs.get("agent") and attrs["agent"].casefold() != agent.casefold():
         raise VaultError("VAULT_IDENTITY_MISMATCH", "agent does not match the execution context")
-    if attrs.get("project") and attrs["project"] != project_root.name:
+    if attrs.get("project") and not project_in_scope(project_root, attrs["project"]):
         raise VaultError("VAULT_IDENTITY_MISMATCH", "execution context belongs to another project")
     if os.environ.get("ARQUX_STRICT_SECURITY", "0") == "1":
         signature = os.environ.get("ARQUX_AGENT_SIGNATURE", "").strip()

@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX threat model
 
 English twin of the canonical [`THREAT_MODEL.md`](../../../THREAT_MODEL.md).
 
-Current threat model of ArqUX 1.0.1. Contract with the security evaluator: every claimed control has an implemented mechanism behind it and a command that verifies it; every uncovered threat is declared out-of-scope or residual risk. If a row cannot be executed, the control does not exist — it lives in residuals.
+Current threat model of ArqUX 1.3.0. Contract with the security evaluator: every claimed control has an implemented mechanism behind it and a command that verifies it; every uncovered threat is declared out-of-scope or residual risk. If a row cannot be executed, the control does not exist — it lives in residuals.
 
 ## Scope, actors and assets
 
@@ -80,6 +80,7 @@ The real boundary is the MCP call: every access to governed state goes through a
 | 9 | Journal overwrite with stale base | Optimistic locking | `journal.py: push_delta` requires `base_version` == current version; rejection → `ERR_CONFLICT_VERSION` for human triage | `tests/test_req_m3.py` |
 | 10 | Private-data leak in export | Fail-closed privacy gate | `evidence_export.py: export_bundle` — entries marked `visibility:"private"` never leave the workspace: without `--redact-private` or `--allow-raw` → `PermissionError`; `EVD:bundle` records `redacted`/`raw` | `arqux evidence export --out <f> --redact-private`; `tests/test_req_m3.py` |
 | 11 | Agent key readable by third parties | Store permissions | `security.py: save_agent_secret` forces `chmod 0600`; `_load_agent_secret` warns if the mode is more permissive (POSIX) | inspect `.arqux/secrets/` |
+| 12 | Template override used as authority or to escalate permissions | Templates are data, not authority; allowlist + realpath + symlink rejection | `template_store.py: resolve/refresh` — closed kind allowlist, canonical roots resolved with `Path.resolve`, membership under `.arqux/templates` or the package, escaping symlinks rejected; override carries provenance/sha256 and `CODE_TEMPLATE_STALE` when it differs from the package; `template.refresh` writes only under `<ws>/.arqux/templates`, previews by default, `force` to overwrite a divergent override; an override never changes permissions or policies | `tests/test_template_handlers.py`, `tests/test_template_store.py`; `arqux template list|get|refresh` |
 
 ## Out of scope
 
@@ -149,5 +150,5 @@ uv run pytest tests/test_security.py tests/test_security_hmac.py \
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

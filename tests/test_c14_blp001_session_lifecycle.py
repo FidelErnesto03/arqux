@@ -428,11 +428,12 @@ class TestSecondAuditFindings:
         assert result.profile != "OUT-ERROR", result.fields
         assert get_session(arqux_env.proj_root, theirs["session_id"])["state"] == "closed"
 
-    def test_resume_takes_over_the_room(self, arqux_env):
-        """Policy 2026-10-28: una sesión abierta es retomable por diseño.
+    def test_resume_by_other_identity_requires_takeover(self, arqux_env):
+        """Concurrent sessions (issue 2026-12-11): reattaching an open session
+        owned by another identity needs explicit takeover.
 
-        H-06 rechazaba esto. La política vigente lo permite: si la máquina se
-        apagó sin cerrar, el trabajo sigue pendiente y la sala es retomable.
+        Same-execution (identity handoff) and same-identity (client restart)
+        re-attaches stay allowed (covered elsewhere).
         """
         owner = mint_execution_key()
         token = bind_execution_key(owner)
@@ -443,9 +444,15 @@ class TestSecondAuditFindings:
             reset_execution_key(token)
 
         new_key = mint_execution_key()
-        result = _bind("test-proj", ws=arqux_env.ws_root, key=new_key,
-                       intent="resumed", session_ref=theirs["session_id"])
-        assert result.profile == "OUT-WORK", result
+        refused = _bind("test-proj", ws=arqux_env.ws_root, key=new_key,
+                        intent="resumed", session_ref=theirs["session_id"])
+        assert refused.profile == "OUT-ERROR", refused
+        assert refused.fields["code"] == "SESSION_OWNED_BY_OTHER"
+
+        accepted = _bind("test-proj", ws=arqux_env.ws_root, key=new_key,
+                         intent="resumed", session_ref=theirs["session_id"],
+                         takeover=True)
+        assert accepted.profile == "OUT-WORK", accepted
         stored = get_session(arqux_env.proj_root, theirs["session_id"])
         assert stored["execution"] == new_key
         assert stored["date"] == theirs["date"]
@@ -665,36 +672,41 @@ class TestIdentitySwitchStateTransitions:
 class TestContextSetErrorMapping:
     """session.context_set error mapping (characterization for the P3 refactor)."""
 
-    def test_reentry_ambiguous_maps_to_code_with_alternatives(
-        self, arqux_env, monkeypatch
-    ):
-        import importlib
+    def test_context_set_opens_its_own_session_for_another_execution(self, arqux_env):
+        """Real concurrent flow: another execution gets its own session."""
+        from arqux.handlers.session import context_set
 
-        from arqux.session_identity import ReentryAmbiguous
+        first = open_session(arqux_env.proj_root, agent="test-governor",
+                             project="test-proj", execution=mint_execution_key(),
+                             scope="CYCLE-A")
+        out = context_set(
+            "test-proj", "CYCLE-B", path=str(arqux_env.ws_root),
+            ctx=_ctx(mint_execution_key()),
+        )
 
-        session_mod = importlib.import_module("arqux.handlers.session")
-        key = mint_execution_key()
+        assert out.profile == "OUT-WORK", out
+        opened = out.fields["session_ref"]
+        assert opened != first["session_id"]
+        assert get_session(arqux_env.proj_root, first["session_id"])["state"] == "open"
+        assert get_session(arqux_env.proj_root, opened)["state"] == "open"
 
-        def _raise(*_args, **_kwargs):
-            raise ReentryAmbiguous([
-                {"session_id": "SES002", "state": "open", "agent": "a",
-                 "scope": "S", "date": "2026-01-01T00:00:00Z"},
-                {"session_id": "SES003", "state": "open", "agent": "a",
-                 "scope": "S", "date": "2026-01-02T00:00:00Z"},
-            ])
+    def test_context_set_maps_a_foreign_session_to_owned_by_other(self, arqux_env):
+        """Real ownership flow: resumed on another identity's session is refused."""
+        from arqux.handlers.session import context_set
 
-        monkeypatch.setattr(session_mod, "open_session", _raise)
-        out = session_mod.context_set(
-            "test-proj", "CYCLE-TEST",
-            path=str(arqux_env.proj_root), ctx=_ctx(key),
+        owner = open_session(arqux_env.proj_root, agent="test-governor",
+                             project="test-proj", execution=mint_execution_key())
+        out = context_set(
+            "test-proj", "CYCLE-TEST", intent="resumed",
+            session_ref=owner["session_id"], path=str(arqux_env.ws_root),
+            ctx=_ctx(mint_execution_key(), agent="other-agent"),
         )
 
         assert out.profile == "OUT-ERROR"
-        assert out.fields["code"] == "SESSION_REENTRY_AMBIGUOUS"
-        alts = out.fields["alternatives"]
-        assert len(alts) == 2
-        assert "SES002" in alts[0]
-        assert "SES003" in alts[1]
+        assert out.fields["code"] == "SESSION_OWNED_BY_OTHER"
+        assert out.fields["missing_step"] == "takeover"
+        assert "takeover=true" in out.fields["next_command"]
+        assert get_session(arqux_env.proj_root, owner["session_id"])["agent"] == "test-governor"
 
     def test_permission_error_maps_to_session_in_use(self, arqux_env, monkeypatch):
         import importlib
@@ -714,3 +726,42 @@ class TestContextSetErrorMapping:
         assert out.profile == "OUT-ERROR"
         assert out.fields["code"] == "SESSION_IN_USE"
         assert "locked by another execution" in out.message
+
+
+class TestReopenTimelogCoherence:
+    """BLP-006: a reopened session is open in brain and timelog, intervals preserved."""
+
+    def test_close_reopen_close_keeps_both_stores_coherent(self, arqux_env):
+        from arqux import timelog_store
+        from arqux.handlers.session import close, context_set
+
+        key = mint_execution_key()
+        ctx = _ctx(key)
+        opened = context_set(project="test-proj", scope="CYCLE-TEST",
+                             path=str(arqux_env.ws_root), ctx=ctx)
+        assert opened.profile == "OUT-WORK", opened
+        sid = opened.fields["session_ref"]
+
+        assert close(summary="cycle 1", path=str(arqux_env.proj_root),
+                     ctx=ctx).profile == "OUT-WORK"
+        reopened = context_set(project="test-proj", scope="CYCLE-TEST",
+                               intent="resumed", session_ref=sid,
+                               path=str(arqux_env.ws_root), ctx=ctx)
+        assert reopened.profile == "OUT-WORK", reopened
+        assert reopened.fields["session_ref"] == sid
+        date = get_session(arqux_env.proj_root, sid)["date"]
+        block = timelog_store.load(arqux_env.proj_root, sid,
+                                   opened_at=date)["blocks"][f"session_{sid}"]
+        assert get_session(arqux_env.proj_root, sid)["state"] == "open"
+        assert block["state"] == "open"
+
+        assert close(summary="cycle 2", path=str(arqux_env.proj_root),
+                     ctx=ctx).profile == "OUT-WORK"
+        stored = get_session(arqux_env.proj_root, sid)
+        block = timelog_store.load(arqux_env.proj_root, sid,
+                                   opened_at=date)["blocks"][f"session_{sid}"]
+        assert stored["state"] == "closed" and block["state"] == "closed"
+        assert stored["intervals"].count("[") == 2
+        assert block["intervals"].count("[") == 2
+        assert "/]" not in stored["intervals"]
+        assert "/]" not in block["intervals"]

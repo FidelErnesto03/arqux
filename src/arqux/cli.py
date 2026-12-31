@@ -142,7 +142,7 @@ _INTENT_GROUPS: dict[str, tuple[str, ...]] = {
         "context",
         "lessons",
     ),
-    "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call", "remote"),
+    "Read / audit (lectura)": ("evidence", "task", "issue", "corpus", "call", "remote", "template"),
     "Governed writes (escritura)": (
         "blueprint",
         "migrate",
@@ -1024,6 +1024,164 @@ def cmd_cycle(sub: str, args: tuple[str, ...]):
         arqux cycle synthesize cycle_id=CYCLE-14 content=@manifest.cortex
     """
     _group_dispatch("cycle", sub, args)
+
+
+# === BLP-019: governed template surface ====================================
+
+
+def _template_state_label(entry: dict[str, Any]) -> str:
+    if entry.get("error"):
+        return "faltante"
+    if entry.get("override") and entry.get("differs_from_packaged"):
+        return "obsoleto"
+    if entry.get("missing_in_workspace"):
+        return "faltante"
+    if entry.get("override"):
+        return "override"
+    return "ok"
+
+
+def _emit_template_result(out: Any, as_json: bool) -> None:
+    if as_json:
+        click.echo(json.dumps(out.fields, ensure_ascii=False, indent=2, default=str))
+    elif out.profile == "OUT-ERROR":
+        click.echo(out.to_text())
+    else:
+        click.echo(out.message)
+    if out.profile == "OUT-ERROR":
+        sys.exit(1)
+
+
+@main.group("template")
+def cmd_template_group():
+    """Governed template consultation (list/get/refresh)."""
+    pass
+
+
+@cmd_template_group.command("list")
+@click.option("--path", default=".", show_default=True, help="Project or workspace root (defaults to cwd).")
+@click.option("--include-legacy", is_flag=True, default=False, help="Include legacy kinds (brain_md, brain_yaml).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable JSON output.")
+def cmd_template_list(path: str, include_legacy: bool, as_json: bool):
+    """List governance templates with source, state, short hash and size."""
+    from .handlers.template import template_list
+
+    out = template_list(path=path, include_legacy=include_legacy)
+    if as_json or out.profile == "OUT-ERROR":
+        _emit_template_result(out, as_json)
+        return
+    entries = out.fields.get("entries", [])
+    click.echo(out.message)
+    click.echo(f"{'KIND':<22} {'FUENTE':<10} {'ESTADO':<10} {'SHA8':<8} {'SIZE':>7}")
+    click.echo(f"{'-' * 22} {'-' * 10} {'-' * 10} {'-' * 8} {'-' * 7}")
+    for entry in entries:
+        kind = str(entry.get("kind", ""))
+        source = str(entry.get("effective_source", entry.get("source", "")))
+        state = _template_state_label(entry)
+        sha8 = str(entry.get("effective_sha256", ""))[:8]
+        size = entry.get("size", 0)
+        click.echo(f"{kind:<22} {source:<10} {state:<10} {sha8:<8} {size:>7}")
+    warnings = out.fields.get("warnings") or []
+    if warnings:
+        click.echo("")
+        click.echo("Avisos:")
+        for warning in warnings:
+            click.echo(f"  - {warning}")
+
+
+@cmd_template_group.command("get")
+@click.argument("kind")
+@click.option(
+    "--source",
+    type=click.Choice(["auto", "project", "workspace", "packaged"]),
+    default="auto",
+    show_default=True,
+    help="Explicit template source or auto (canonical precedence).",
+)
+@click.option("--summary", is_flag=True, default=False, help="Metadata only (include_content=false).")
+@click.option("--path", default=".", show_default=True, help="Project or workspace root (defaults to cwd).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable JSON output.")
+def cmd_template_get(kind: str, source: str, summary: bool, path: str, as_json: bool):
+    """Read one governance template (full content or --summary metadata)."""
+    from .handlers.template import template_get
+
+    out = template_get(kind=kind, source=source, include_content=not summary, path=path)
+    if as_json or out.profile == "OUT-ERROR":
+        _emit_template_result(out, as_json)
+        return
+    fields = out.fields
+    click.echo(out.message)
+    click.echo(f"KIND: {fields.get('kind', '')}")
+    click.echo(f"FUENTE: {fields.get('source', '')}")
+    click.echo(f"SHA256: {fields.get('effective_sha256', '')}")
+    click.echo(f"MARCADORES: {fields.get('markers_count', 0)}")
+    click.echo(
+        "SIGUIENTES: " + ", ".join(fields.get("next_handlers") or []) or "-"
+    )
+    click.echo(f"TAMAÑO: {fields.get('size', 0)}")
+    warnings = fields.get("warnings") or []
+    if warnings:
+        click.echo("AVISOS:")
+        for warning in warnings:
+            click.echo(f"  - {warning}")
+    if not summary and fields.get("content") is not None:
+        click.echo("")
+        click.echo(fields["content"])
+    elif summary:
+        click.echo("(contenido omitido: include_content=false)")
+
+
+@cmd_template_group.command("refresh")
+@click.argument("kind", required=False, default="")
+@click.option("--dry-run", "dry_run_flag", is_flag=True, default=False, help="Preview only (default).")
+@click.option("--apply", "apply_flag", is_flag=True, default=False, help="Apply materialization (dry_run=false).")
+@click.option("--force", is_flag=True, default=False, help="Replace a divergent workspace override.")
+@click.option("--path", default=".", show_default=True, help="Workspace or project root (defaults to cwd).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable JSON output.")
+def cmd_template_refresh(
+    kind: str,
+    dry_run_flag: bool,
+    apply_flag: bool,
+    force: bool,
+    path: str,
+    as_json: bool,
+):
+    """Preview (default) or apply materialization of workspace templates."""
+    if apply_flag and dry_run_flag:
+        click.echo("ERROR: use either --dry-run or --apply, not both", err=True)
+        sys.exit(2)
+    from .handlers.template import template_refresh
+
+    out = template_refresh(
+        kind=kind,
+        dry_run=not apply_flag,
+        force=force,
+        path=path,
+    )
+    if as_json or out.profile == "OUT-ERROR":
+        _emit_template_result(out, as_json)
+        return
+    fields = out.fields
+    click.echo(out.message)
+    click.echo(f"MODO: {fields.get('mode', '')}")
+    click.echo(f"WORKSPACE: {fields.get('workspace', '')}")
+    click.echo(f"{'KIND':<22} {'ESTADO':<32} {'DEST':<50}")
+    click.echo(f"{'-' * 22} {'-' * 32} {'-' * 50}")
+    for entry in fields.get("entries", []):
+        click.echo(
+            f"{str(entry.get('kind', '')):<22} "
+            f"{str(entry.get('status', '')):<32} "
+            f"{str(entry.get('dest', '')):<50}"
+        )
+    click.echo("ESCRITAS: " + (", ".join(fields.get("written") or []) or "-"))
+    click.echo("PRESERVADAS: " + (", ".join(fields.get("preserved") or []) or "-"))
+    if fields.get("pulse_event"):
+        click.echo(f"PULSE: {fields['pulse_event']}")
+    warnings = fields.get("warnings") or []
+    if warnings:
+        click.echo("AVISOS:")
+        for warning in warnings:
+            click.echo(f"  - {warning}")
 
 
 @main.command("sync-harnesses")
@@ -3057,10 +3215,11 @@ def vault_grant():
 @click.option("--purpose", required=True, help="Why the grant exists.")
 @click.option("--ttl-minutes", default=60, type=int, help="Grant lifetime in minutes.")
 @click.option("--until", default="", help="Lifetime boundary: 'session_end' ties the grant to a session instead of minutes.")
-@click.option("--session", "session_ref", default="", help="SES ref for --until session_end (defaults to the project's open session).")
+@click.option("--session", "session_ref", default="", help="SES ref for --until session_end (auto: the single open session of the project or a subproject, or the one matching --execution).")
+@click.option("--session-project", "session_project", default="", help="Project owning the session when --session is given (the project or a subproject).")
 @click.option("--execution", default="", help="Bind to this execution key (optional).")
 @click.option("--binary", default="", help="Binary path/name this grant may use (optional); '*' = open grant (any non-shell binary).")
-def vault_grant_add(credential, path, agent, purpose, ttl_minutes, until, session_ref, execution, binary):
+def vault_grant_add(credential, path, agent, purpose, ttl_minutes, until, session_ref, session_project, execution, binary):
     """Create a grant for one project credential."""
     import json as _json
 
@@ -3076,6 +3235,7 @@ def vault_grant_add(credential, path, agent, purpose, ttl_minutes, until, sessio
         binary=binary,
         until=until,
         session_ref=session_ref,
+        session_project=session_project,
     )
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
     if result.get("binary") == "*":

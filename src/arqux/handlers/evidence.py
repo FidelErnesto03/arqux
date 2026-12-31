@@ -13,7 +13,6 @@ brain the single source of truth for every agent working concurrently.
 
 from __future__ import annotations
 
-from ..constants import CYCLES_DIR
 from ..cortex_out import CortexOUT
 from ..execution import authoritative_execution_key
 from ..permissions import PermissionContext
@@ -27,27 +26,51 @@ def record_evidence(
     kind: str,
     payload: str,
     path: str | None = None,
+    cycle: str | None = None,
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
-    """Append an evidence entry to the brain's PULSE section."""
+    """Append an evidence entry to the brain's PULSE section.
+
+    Cycle attribution is deterministic (BLP-002): explicit ``cycle`` must
+    exist and contain the task; otherwise the current cycle wins only when it
+    contains the task, then a unique containing cycle, else TASK_AMBIGUOUS.
+    """
     root = find_project_root(start=path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
 
-    # Find which cycle owns this task (search across cycles).
-    cycles_base = root / CYCLES_DIR
-    if not cycles_base.exists():
-        return CortexOUT.error("no cycles", code="NOT_FOUND")
+    # Reuse the deterministic task resolver (BLP-006 / BLP-002 F1).
+    from .task import _current_cycle_id, _resolve_task_file
 
-    cycle_id: str | None = None
-    for cdir in cycles_base.iterdir():
-        if (cdir / "tasks" / f"{task_id}.cortex").exists():
-            cycle_id = cdir.name
-            break
-    if cycle_id is None:
+    current_cycle = _current_cycle_id(root, str(root))
+    chosen, matches = _resolve_task_file(
+        root, task_id, cycle=cycle, current_cycle_id=current_cycle
+    )
+    if chosen is None:
+        if cycle:
+            return CortexOUT.error(
+                f"task {task_id} not found in cycle {cycle}",
+                code="NOT_FOUND",
+                task_id=task_id,
+                cycle=cycle,
+                hint="Verifica task_id/cycle con task.list(cycle=...)",
+            )
+        candidates = sorted(
+            {m.parent.parent.name for m in matches if m.parent.parent.name}
+        )
+        if len(candidates) > 1:
+            return CortexOUT.error(
+                f"task {task_id} exists in multiple cycles: {', '.join(candidates)}; pass cycle=",
+                code="TASK_AMBIGUOUS",
+                task_id=task_id,
+                candidates=candidates,
+                hint=f"evidence.record(task_id='{task_id}', cycle='<CICLO>', ...)",
+            )
         return CortexOUT.error(f"task {task_id} not found in any cycle", code="NOT_FOUND")
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    cycle_id = chosen.parent.parent.name
+
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     ses_ref = current_session_ref(root, (ctx.execution_key if ctx else None) or authoritative_execution_key())
     event_id = record_pulse(
         root,
@@ -157,7 +180,7 @@ def read_evidence(
 
 
 handler_schemas = [
-    {"name": "evidence.record", "fn": record_evidence, "description": "Append an evidence entry to the brain's PULSE section.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "kind": {"type": "string", "enum": ["note", "artifact", "decision", "metric", "blocker"]}, "payload": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id", "kind", "payload"]}},
+    {"name": "evidence.record", "fn": record_evidence, "description": "Append an evidence entry to the brain's PULSE section. Cycle attribution is deterministic: explicit cycle must contain the task (else NOT_FOUND); without cycle the current cycle wins if it contains the task, then a unique containing cycle, else TASK_AMBIGUOUS with candidates.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "kind": {"type": "string", "enum": ["note", "artifact", "decision", "metric", "blocker"]}, "payload": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}, "cycle": {"type": "string", "description": "Explicit owning cycle ID (e.g. CYCLE-26). Must contain task_id; if omitted, the current cycle wins when it contains the task, then a unique cycle, else TASK_AMBIGUOUS."}}, "required": ["task_id", "kind", "payload"]}},
     {"name": "evidence.list", "fn": list_evidence, "description": "Query the evidence trail. Paginated: limit (default 100) + offset; fields total, returned, offset, next_offset report the pagination state.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "cycle": {"type": "string"}, "since": {"type": "string"}, "limit": {"type": "integer", "default": 100, "description": "Max events per page."}, "offset": {"type": "integer", "default": 0, "description": "Events to skip before the page."}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "evidence.read", "fn": read_evidence, "description": "Read a single evidence event by ID.", "input_schema": {"type": "object", "properties": {"event_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["event_id"]}},
 ]

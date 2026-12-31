@@ -73,3 +73,43 @@ def test_published_map_matches_corpus() -> None:
         got = published[name]
         for topic in expected:
             assert topic in got, f"{name}: guide {topic} missing from the map"
+
+
+def test_canonical_skill_and_canon_reference_machinery_session_scope() -> None:
+    from arqux.handlers.skill import get_skill
+
+    out = get_skill(name="arqux", scope="project", path=str(ROOT))
+    assert out.profile == "OUT-WORK", out.to_text()
+    content = out.fields["content"]
+    assert "SKL:machinery_session_scope" in content
+    assert "skill.get('team')" in content
+    assert "Operative machinery order" not in content
+    assert "coordinacion-canon.md" in content and "sesion-canon.md" in content
+
+    team = get_skill(name="team", scope="project", path=str(ROOT))
+    assert team.profile == "OUT-WORK", team.to_text()
+    doctrine = team.fields["content"]
+    assert "assignment.accept" in doctrine and "run.activate" in doctrine
+    assert "intent='new'" in doctrine and "SESSION_EXECUTION_REBOUND" in doctrine
+    assert "coordinacion-canon.md" in doctrine and "sesion-canon.md" in doctrine
+
+    for rel in (
+        "docs/es/especificacion/coordinacion-canon.md",
+        "docs/en/especificacion/coordinacion-canon.md",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "@name: coordinacion_canon_machinery_sequence" in text
+        assert "### 6.1" in text
+        assert "missing_step=assignment.accept" in text
+        assert "missing_step=blueprint.claim" in text
+        assert "skill.get('team')" in text
+
+    for rel in (
+        "docs/es/especificacion/sesion-canon.md",
+        "docs/en/especificacion/sesion-canon.md",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "### 3.1" in text
+        assert "SKL:machinery_session_scope" in text
+        assert "SESSION_EXECUTION_REBOUND" in text
+        assert "skill.get('team')" in text

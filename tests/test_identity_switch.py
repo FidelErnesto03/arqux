@@ -491,3 +491,72 @@ def test_resumed_relink_reports_execution_change(tmp_path: Path) -> None:
     assert out.fields["execution_rebound"] is True
     assert any("SESSION_EXECUTION_REBOUND" in w for w in out.fields["warnings"])
     assert get_session(proj_root, sid)["execution"] == other
+
+
+def test_switch_chain_reports_active_previous_identity(tmp_path: Path) -> None:
+    """BLP-002: from_agent follows the active context identity, not transport."""
+    _, proj_root = _bootstrap(tmp_path)
+    first = switch("jarvis", path=str(proj_root), ctx=_ALFRED)
+    assert first.fields["from_agent"] == "alfred"
+
+    second = switch("heimdall", path=str(proj_root), ctx=_ALFRED)
+    assert second.profile == "OUT-WORK", second.to_text()
+    assert second.fields["from_agent"] == "jarvis"
+    assert "from=jarvis" in second.to_text()
+
+    dry = switch("seshat", path=str(proj_root), ctx=_ALFRED, dry_run=True)
+    assert dry.fields["from_agent"] == "heimdall"
+
+
+def test_switch_recovers_from_open_session_for_from_agent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """When the context document is gone, recovered session agent wins."""
+    from arqux.cortex_out import CortexOUT
+
+    switch_mod = __import__(
+        "arqux.handlers.identity.switch", fromlist=["context_get"]
+    )
+
+    _, proj_root = _bootstrap(tmp_path)
+    monkeypatch.setattr(
+        switch_mod,
+        "context_get",
+        lambda path=None, ctx=None: CortexOUT.error("no context set", code="NOT_FOUND"),
+    )
+    monkeypatch.setattr(
+        switch_mod,
+        "_context_from_open_session",
+        lambda start, ctx: {
+            "agent": "heimdall",
+            "project": "test-proj",
+            "scope": "CYCLE-01",
+            "blp": "",
+            "ses": "SES999",
+            "project_root": str(proj_root),
+        },
+    )
+    out = switch("jarvis", path=str(proj_root), ctx=_ALFRED, dry_run=True)
+    assert out.profile == "OUT-WORK", out.to_text()
+    assert out.fields["from_agent"] == "heimdall"
+
+
+def test_switch_without_context_falls_back_to_caller(tmp_path: Path) -> None:
+    """No context and no recoverable session -> transport/effective fallback."""
+    from arqux.constants import ARQUX_DIR
+
+    ws_root = tmp_path
+    (ws_root / ARQUX_DIR).mkdir(exist_ok=True)
+    (ws_root / ARQUX_DIR / "meta-brain.cortex").write_text(_META_BRAIN, encoding="utf-8")
+    identities = ws_root / ARQUX_DIR / "identities"
+    identities.mkdir()
+    for name in ("alfred", "jarvis"):
+        (identities / f"{name}.cortex").write_text(
+            _IDENTITY.format(name=name), encoding="utf-8"
+        )
+    proj_root = ws_root / "unbound-proj"
+    (proj_root / ARQUX_DIR).mkdir(parents=True)
+    (proj_root / ARQUX_DIR / "brain.cortex").write_text(_BRAIN, encoding="utf-8")
+    out = switch("jarvis", path=str(proj_root), ctx=_ALFRED, dry_run=True)
+    assert out.profile == "OUT-WORK", out.to_text()
+    assert out.fields["from_agent"] == "alfred"

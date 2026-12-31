@@ -23,6 +23,7 @@ from arqux.timelog_store import (
     list_timelogs,
     load,
     open_block,
+    reopen_block,
     timelog_dir,
     update,
 )
@@ -386,3 +387,71 @@ def test_timelog_is_valid_cortex_with_glossary_first(session):
     assert doc["glossary"].get("sigil_count", 0) >= 1, doc["glossary"]
     ids = [s["id"] for s in doc["sections"]]
     assert ids == ["$1", "$2", "$3", "$4"], ids
+
+
+class TestReopenBlockAdditiveIntervals:
+    """BLP-006: reopening a closed block preserves intervals (additive field)."""
+
+    def test_single_interval_block_keeps_start_end_without_intervals(self, session):
+        open_block(session.proj_root, session.session_id, operation_ref="T-1.1",
+                   start="2026-10-15T01:00:00Z")
+        close_block(session.proj_root, session.session_id, operation_ref="T-1.1",
+                    end="2026-10-15T02:00:00Z")
+        document = load(session.proj_root, session.session_id,
+                        opened_at=session.opened_at)
+        block = document["blocks"]["T_1.1"]
+        assert "intervals" not in block
+        assert block["start"] == "2026-10-15T01:00:00Z"
+        assert block["end"] == "2026-10-15T02:00:00Z"
+
+    def test_reopen_block_preserves_intervals_and_totals(self, session):
+        from arqux.timelog_control import union_seconds
+
+        root, sid, opened_at = session.proj_root, session.session_id, session.opened_at
+        open_block(root, sid, operation_ref="T-1.1", start="2026-10-15T01:00:00Z")
+        close_block(root, sid, operation_ref="T-1.1", end="2026-10-15T02:00:00Z")
+        reopened = reopen_block(root, sid, operation_ref="T-1.1",
+                                start="2026-10-15T03:00:00Z")
+        assert reopened["applied"] is True
+        block = load(root, sid, opened_at=opened_at)["blocks"]["T_1.1"]
+        assert block["state"] == "open"
+        assert block["end"] == ""
+        assert block["start"] == "2026-10-15T03:00:00Z"
+        assert block["intervals"] == (
+            "[2026-10-15T01:00:00Z/2026-10-15T02:00:00Z]"
+            "[2026-10-15T03:00:00Z/]"
+        )
+        # Already open: idempotent no-op.
+        again = reopen_block(root, sid, operation_ref="T-1.1",
+                             start="2026-10-15T09:00:00Z")
+        assert again["applied"] is False
+
+        close_block(root, sid, operation_ref="T-1.1", end="2026-10-15T03:30:00Z")
+        closed = load(root, sid, opened_at=opened_at)["blocks"]["T_1.1"]
+        assert closed["state"] == "closed"
+        assert closed["intervals"] == (
+            "[2026-10-15T01:00:00Z/2026-10-15T02:00:00Z]"
+            "[2026-10-15T03:00:00Z/2026-10-15T03:30:00Z]"
+        )
+        total = union_seconds([{**closed, "block_id": "T_1.1"}])
+        assert total["total_seconds"] == 5400  # 1h + 30m, no double count
+        assert total["interval_count"] == 2
+        # Round-trip keeps the additive attribute deterministic.
+        from arqux.timelog_store import _parse, _serialize
+
+        path = canonical_path(root, sid, opened_at)
+        once = _serialize(_parse(path.read_text(encoding="utf-8")))
+        twice = _serialize(_parse(once))
+        assert once == twice
+        assert 'intervals:"[' in once
+
+    def test_open_block_reopens_a_closed_block(self, session):
+        root, sid, opened_at = session.proj_root, session.session_id, session.opened_at
+        open_block(root, sid, operation_ref="T-2.1", start="2026-10-15T01:00:00Z")
+        close_block(root, sid, operation_ref="T-2.1", end="2026-10-15T02:00:00Z")
+        result = open_block(root, sid, operation_ref="T-2.1",
+                            start="2026-10-15T03:00:00Z")
+        assert result["applied"] is True
+        block = load(root, sid, opened_at=opened_at)["blocks"]["T_2.1"]
+        assert block["state"] == "open"
+        assert block["intervals"].count("[") == 2

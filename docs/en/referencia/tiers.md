@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler tier × role matrix
@@ -21,13 +21,13 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 
 | Handler | Módulo | Tier mínimo | Acceso por rol |
 |---|---|---|---|
-| `assignment.accept` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.accept` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `assignment.cancel` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
-| `assignment.complete` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.complete` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `assignment.create` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `assignment.list` | assignment | FULL | todos (lectura) |
 | `assignment.read` | assignment | FULL | todos (lectura) |
-| `assignment.reject` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `assignment.reject` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `assignment.transfer` | assignment | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `run.activate` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `run.close` | run | FULL | governor+executor (auditor: solo lectura/dry-run) |
@@ -49,6 +49,8 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `room.set_mode` | room | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `indicators.coordination` | indicators | FULL | todos (lectura) |
 | `session.retention` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `server.info` | server | NANO | todos (lectura) |
+| `server.reload` | server | LITE | governor |
 | `blueprint.ac` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.block_for_architect` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.cancel` | blueprint | FULL | governor |
@@ -72,7 +74,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `cortex.checkpoint` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cortex.corpus.list` | cortex | FULL | todos (lectura) |
 | `cortex.corpus.query` | cortex | FULL | todos (lectura) |
-| `cortex.entry.add` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `cortex.entry.add` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: hypatia, seshat) |
 | `cortex.entry.delete` | cortex | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `cortex.entry.get` | cortex | LITE | todos (lectura) |
 | `cortex.entry.list` | cortex | FULL | todos (lectura) |
@@ -106,11 +108,11 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `cycle.read` | cycle | FULL | governor+executor (auditor: solo lectura) |
 | `evidence.list` | evidence | LITE | todos (lectura) |
 | `evidence.read` | evidence | FULL | todos (lectura) |
-| `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `governance.integrity.check` | governance | FULL | todos (mutación condicional por flag) |
 | `governance.preflight` | governance | FULL | todos (lectura) |
 | `governance.protocol` | governance | FULL | todos (lectura) |
-| `handler.how_to` | handler | FULL | todos (lectura) |
+| `handler.how_to` | handler | NANO | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |
 | `identity.edit` | identity | FULL | governor+executor (auditor: solo lectura vía identity.get) |
@@ -122,10 +124,10 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `indicators.cycle` | indicators | NANO | todos (lectura) |
 | `indicators.blueprint` | indicators | NANO | todos (lectura) |
 | `indicators.task` | indicators | NANO | todos (lectura) |
-| `issue.create` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `issue.create` | issue | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall) |
 | `issue.list` | issue | FULL | todos (lectura) |
 | `issue.read` | issue | FULL | todos (lectura) |
-| `issue.update` | issue | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `issue.update` | issue | FULL | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall) |
 | `loop.activate` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `loop.advance` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `loop.complete` | loop | LITE | governor+executor (auditor: solo lectura/dry-run) |
@@ -159,7 +161,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `session.close` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `session.compact` | session | FULL | todos (mutación condicional por flag) |
 | `session.context.get` | session | FULL | todos (lectura) |
-| `session.context.set` | session | LITE | governor+executor (auditor: solo lectura/dry-run) |
+| `session.context.set` | session | LITE | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `session.handoff` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `session.participant.add` | session | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `session.participant.list` | session | FULL | todos (lectura) |
@@ -188,6 +190,9 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `task.reopen` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `task.run` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `task.update` | task | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `template.get` | template | NANO | todos (lectura) |
+| `template.list` | template | NANO | todos (lectura) |
+| `template.refresh` | template | NANO | todos (mutación condicional por flag) |
 | `timelog.project` | timelog | FULL | todos (mutación condicional por flag) |
 | `timelog.purge` | timelog | FULL | todos (mutación condicional por flag) |
 | `timelog.query` | timelog | LITE | todos (lectura) |
@@ -200,5 +205,5 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

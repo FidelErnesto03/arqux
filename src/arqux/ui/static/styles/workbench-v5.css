@@ -388,11 +388,12 @@ tbody tr:hover,tbody tr:focus-within,
 .compareline:hover,.compareline:focus-within,
 .stack>div:hover,.stack>div:focus-within{background:var(--soft)}
 /* Credential add/edit form: labels over inputs, two columns on wide panels. */
-.cred-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cred-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.cred-form input{width:100%}
+.cred-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cred-form>*{min-width:0}
+.cred-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.cred-form input,.cred-form select,.cred-form textarea{width:100%;max-width:100%;min-width:0}
 .cred-form .full{grid-column:1/-1}
-@media(max-width:720px){.cred-form{grid-template-columns:1fr}}
+@media(max-width:720px){.cred-form{grid-template-columns:minmax(0,1fr)}}
 
 @media(prefers-reduced-motion:no-preference){tbody tr,.fact,.event,.signal,.lesson summary,.result,.gateitem,.exrow,.compareline,.stack>div{transition:background .12s ease}}
 /* BLP-003 gráficos: tipografía preservada (excluida de la escala BLP-004). */

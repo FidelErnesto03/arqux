@@ -9,8 +9,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from ...constants import ARQUX_DIR
-
 logger = logging.getLogger(__name__)
 
 POLICY_FILENAME = "learn-policies.cortex"
@@ -27,11 +25,14 @@ def _resolve_project_root(path: str | None) -> Path | None:
 
 
 def _resolve_policy_path(project_root: Path) -> Path:
-    """Return project policy path or packaged default fallback."""
-    project_policy = project_root / ARQUX_DIR / POLICY_FILENAME
-    if project_policy.exists():
-        return project_policy
-    return Path(__file__).resolve().parent.parent.parent / "templates" / POLICY_FILENAME
+    """Return project policy path or packaged default via the template store.
+
+    ``learn_policies`` precedence is project > packaged (never workspace,
+    per canon).
+    """
+    from ... import template_store
+
+    return template_store.resolve("learn_policies", project_root=project_root).path
 
 
 def _load_policies(project_root: Path) -> Any | None:

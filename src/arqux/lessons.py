@@ -1,8 +1,11 @@
-"""Shared lesson extraction from brain/meta-brain artifacts (BLP-011).
+"""Shared lesson extraction from brain/meta-brain artifacts (BLP-011/004).
 
 Used by session.bootstrap (compact preview) and workspace.lessons (full
 workspace lesson listing with metadata). Both shapes are supported: proper
 LNG attrs entries and legacy markdown bullet lists under a LESSONS section.
+BLP-004 extends workspace.lessons to discover KNW entries elevated into the
+meta-brain $3 KNOWLEDGE with provenance (source_project/source_lesson/
+evidence_ref), without changing the legacy LNG rules.
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ def lessons_from_brain(
     *,
     max_chars: int | None = 200,
     include_metadata: bool = False,
+    include_knw: bool = False,
 ) -> list[dict[str, Any]]:
     """Extract non-stub lessons from *brain_path* with *source* label."""
     path = Path(brain_path)
@@ -30,19 +34,33 @@ def lessons_from_brain(
         from .cortex.reader import cortex_to_dict
 
         doc = cortex_to_dict(text)
+        allowed_sigils = {"LNG"} | ({"KNW"} if include_knw else set())
         for sec in doc.get("sections") or []:
             for entry in sec.get("entries") or []:
-                if entry.get("sigil") != "LNG":
+                sigil = entry.get("sigil")
+                if sigil not in allowed_sigils:
                     continue
                 value = entry.get("attrs") or entry.get("value") or {}
                 if not isinstance(value, dict):
                     continue
-                lesson = str(value.get("lesson") or value.get("content") or "").strip()
-                if len(lesson) < LESSON_MIN_CHARS:
-                    continue
+                if sigil == "KNW":
+                    lesson = str(value.get("content") or value.get("lesson") or "").strip()
+                    if not lesson:
+                        continue
+                    if not (
+                        value.get("source_project")
+                        or value.get("source_lesson")
+                        or value.get("evidence_ref")
+                    ):
+                        continue
+                else:
+                    lesson = str(value.get("lesson") or value.get("content") or "").strip()
+                    if len(lesson) < LESSON_MIN_CHARS:
+                        continue
                 item: dict[str, Any] = {
                     "source": source,
                     "name": entry.get("name", ""),
+                    "sigil": sigil,
                     "lesson": lesson[:max_chars] if max_chars is not None else lesson,
                 }
                 if include_metadata:
@@ -57,6 +75,8 @@ def lessons_from_brain(
                         "topic": str(value.get("topic") or ""),
                         "cause": str(value.get("cause") or ""),
                         "prevention": str(value.get("prevention") or ""),
+                        "source_lesson": str(value.get("source_lesson") or ""),
+                        "evidence_ref": str(value.get("evidence_ref") or ""),
                     })
                 out.append(item)
     except Exception:  # noqa: BLE001 — markdown fallback below still runs
@@ -78,6 +98,7 @@ def lessons_from_brain(
         item = {
             "source": source,
             "name": "",
+            "sigil": "LNG",
             "lesson": lesson[:max_chars] if max_chars is not None else lesson,
         }
         if include_metadata:
@@ -91,6 +112,8 @@ def lessons_from_brain(
                 "topic": "",
                 "cause": "",
                 "prevention": "",
+                "source_lesson": "",
+                "evidence_ref": "",
             })
         out.append(item)
     return out

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX configuration
@@ -36,7 +36,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 | `ARQUX_AGENT_TIMESTAMP` | epoch | — | Signed timestamp — outside ±300 s is rejected | `permissions.py`, `security.py` |
 | `ARQUX_PROJECT` | text | — | Project bound to the legacy credential | `permissions.py` |
 | `ARQUX_STRICT_SECURITY` | `0`/`1` | `0` | Strict security mode: full signature/role enforcement | `security.py`, `permissions.py` |
-| `ARQUX_STRICT_ROLES` | `0`/`1` | `0` | Mutating-handler denylist applied per role (auditor → read-only) | `permissions.py` |
+| `ARQUX_STRICT_ROLES` | `0`/`1` | `0` | Mutating-handler denylist applied per role (auditor → read-only; per-identity canon allowlist via `IDENTITY_AUDITOR_ALLOW`) | `permissions.py` |
 | `ARQUX_EXECUTION_KEY` | text | — | Execution key the transport/host sets for correlation | `execution.py` |
 | `ARQUX_STRICT_EXECUTION` | `0`/`1` | `0` | `1` disables the per-process implicit key — demands an explicit key | `execution.py` |
 | `ARQUX_ALLOW_IMPLICIT_EXECUTION` | `0`/`1` | `0` | `1` allows the per-process implicit key (fallback) | `execution.py` |
@@ -112,7 +112,7 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 | Profile | Minimum configuration | Notes |
 |---|---|---|
 | Local development | No env vars — lax mode by default | Roles are lax without `STRICT_ROLES`/`STRICT_SECURITY`; comfortable for iterating |
-| Governed production | `ARQUX_AGENT_ID` + `ARQUX_AGENT_SECRET` + `ARQUX_STRICT_SECURITY=1` + `ARQUX_STRICT_ROLES=1` + `secrets/` 0600 | Role denylist active; auditor stays read-only (`PERMISSION_DENIED` verified live) |
+| Governed production | `ARQUX_AGENT_ID` + `ARQUX_AGENT_SECRET` + `ARQUX_STRICT_SECURITY=1` + `ARQUX_STRICT_ROLES=1` + `secrets/` 0600 | Role denylist active; auditor stays read-only except its per-canon allowlist (`PERMISSION_DENIED` verified live) |
 | Air-gapped | Same as production; no network access | The whole core operates offline: init, MCP stdio, pure Ed25519 signatures (no external libs — `signing.py` is pure-python by design). Verified: `uv run arqux init/status/validate/policy` work without connectivity. Voice/comms extras require their dependencies pre-installed (voice is an unfinished prototype) |
 | CI | `ARQUX_AGENT_ID=ci` + pipeline secret | The docs/`validate`/`doctor` commands are non-interactive and pipeline-usable |
 
@@ -131,5 +131,5 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

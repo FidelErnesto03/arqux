@@ -1668,15 +1668,16 @@ def _project_root_for_portal(workspace: Path, data: dict[str, Any]) -> Path:
 
 
 def _project_sessions_payload(workspace: Path, data: dict[str, Any]) -> dict[str, Any]:
-    """Open sessions of one project for the session-scoped grant form.
+    """Open sessions of one project and its associated subprojects.
 
-    The effective state comes from the timelog record — the same source
+    A parent's credentials authorize its subprojects, so the session bound to
+    a project grant may live in the project or in one of them. The effective
+    state comes from the timelog record — the same source
     ``vault._session_state`` consults when expiring ``until=session_end``
-    grants. The brain SES entry can diverge after reopen/close conflicts, so
-    it is used for metadata only, never for the open/closed verdict.
+    grants. The brain SES entry supplies metadata only, never the open/closed
+    verdict.
     """
-    from .session_identity import get_session
-    from .vault import _session_state
+    from .vault import open_sessions_in_scope
 
     project = str(data.get("project") or "").strip()
     if not project:
@@ -1687,24 +1688,7 @@ def _project_sessions_payload(workspace: Path, data: dict[str, Any]) -> dict[str
     root = Path(raw_root)
     if root == workspace.resolve() or not root.is_dir():
         raise _LockError(f"project {project!r} is not a project directory")
-    sessions = []
-    timelog_dir = root / ARQUX_DIR / "timelog"
-    try:
-        timelogs = sorted(timelog_dir.glob("SES*_*.cortex"))
-    except OSError:
-        timelogs = []
-    for timelog in timelogs:
-        ses_id = timelog.name.split("_", 1)[0]
-        if _session_state(root, ses_id) != "open":
-            continue
-        meta = get_session(root, ses_id) or {}
-        sessions.append({
-            "id": ses_id,
-            "agent": meta.get("agent") or "",
-            "opened_at": meta.get("date") or "",
-            "scope": meta.get("scope") or "",
-            "execution": meta.get("execution") or "",
-        })
+    sessions = open_sessions_in_scope(root)
     return {"project": root.name, "sessions": sessions, "count": len(sessions)}
 
 
@@ -1830,6 +1814,7 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
             require_tty=False,
             until=str(data.get("until") or ""),
             session_ref=str(data.get("session_ref") or ""),
+            session_project=str(data.get("session_project") or ""),
         )
     except VaultError as exc:
         raise _LockError(f"{exc.code}: {exc.message}") from exc
@@ -1842,6 +1827,7 @@ def _secret_grant_payload(workspace: Path, data: dict[str, Any]) -> dict[str, An
         "expires_at": grant.get("expires_at"),
         "until": grant.get("until"),
         "session_ref": grant.get("session_ref"),
+        "session_project": grant.get("session_project"),
     }
 
 
@@ -1926,8 +1912,9 @@ def _tour_payload(
 
     import hashlib
 
-    from .constants import ONBOARDING_VIDEO_URL, TEMPLATES_DIR
+    from .constants import ONBOARDING_VIDEO_URL
     from .onboarding_i18n import msg, resolve_lang
+    from .template_store import resolve
 
     lang = resolve_lang(str(params.get("lang") or "es"))
     root = Path(workspace)
@@ -1941,12 +1928,17 @@ def _tour_payload(
         raw = guide_path.read_bytes()
         body = raw.decode("utf-8", errors="replace")
         sha256 = hashlib.sha256(raw).hexdigest()
-        template = TEMPLATES_DIR / f"EMPIEZA-AQUI.{lang}.md"
-        if template.is_file():
-            template_sha = hashlib.sha256(template.read_bytes()).hexdigest()
+        # Single resolver: the quickstart template is resolved through
+        # template_store (workspace override > packaged), never read from the
+        # package templates directory directly (CYCLE-26 / BLP-019 / BLP-020 R2).
+        kind = "quickstart_es" if lang == "es" else "quickstart_en"
+        try:
+            resolved = resolve(kind, root=root)
+            template_sha = hashlib.sha256(resolved.content.encode("utf-8")).hexdigest()
             matches = template_sha == sha256
             provenance = "seeded_by_kit" if matches else "preexisting_unverified"
-        else:
+        except Exception:  # noqa: BLE001 — resolver failure degrades to unverified
+            matches = False
             provenance = "preexisting_unverified"
 
     body_md, truncated = _sanitize_tour_markdown(body)

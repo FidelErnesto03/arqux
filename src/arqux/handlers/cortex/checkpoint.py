@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from ...constants import ARQUX_DIR, BRAIN_CORTEX
 from ...core.state import find_workspace_root
@@ -72,7 +73,7 @@ def _resolve_writer_identity(
     from ...execution import authoritative_execution_key
     from ...session_identity import current_session_ref
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     execution = (ctx.execution_key if ctx else None) or authoritative_execution_key()
     try:
         ses = current_session_ref(root, execution) or ""
@@ -139,7 +140,7 @@ def checkpoint_handler(
     if not brain_path.exists():
         return CortexOUT.error("brain.cortex not found", code="NOT_FOUND")
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
 
     # Normalise content — accept both raw WRK:current{...} and key:value
     body = content.strip()
@@ -170,8 +171,19 @@ def checkpoint_handler(
         return CortexOUT.error(str(exc), code="INVALID_ARGS")
     for pair in entries:
         pair = pair.strip()
-        if ":" not in pair:
+        if not pair:
             continue
+        if ":" not in pair:
+            # A top-level comma split a value that was not quoted: silently
+            # dropping the remainder wrote a truncated field with ok+verified
+            # (issue 2026-12-11, Mesa_de_entrada_AI). Reject explicitly.
+            return CortexOUT.error(
+                "unquoted separator in checkpoint content — a value contains a "
+                f"comma not wrapped in double quotes (fragment: {pair[:80]!r}). "
+                "Quote every value with commas, e.g. tasks:\"...\"; refusing to "
+                "write a truncated value",
+                code="INVALID_ARGS",
+            )
         k, _, v = pair.partition(":")
         v = v.strip()
         if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
@@ -190,6 +202,23 @@ def checkpoint_handler(
             f"unparsed key(s) {glued} — expected format "
             "fcs:...,obj:...,tasks:...,state:... (separators: ',' or newline; "
             "';' is kept inside the value, not treated as a separator)",
+            code="INVALID_ARGS",
+        )
+    # A fragment that splits with a ':' but is not a known checkpoint key is
+    # the same truncation in disguise (an unquoted "luego: probar" inside a
+    # value). Known extras (agent/blp/cycle/...) stay accepted; anything else
+    # is rejected explicitly instead of silently dropped.
+    allowed_keys = {
+        "fcs", "obj", "tasks", "state", "last_turn",
+        "blp", "cycle", "agent", "phase", "blocked", "survive",
+        "current", "updated", "event", "ses",
+    }
+    unknown = sorted(k for k in parts if k not in allowed_keys)
+    if unknown:
+        return CortexOUT.error(
+            f"unrecognized key(s) {unknown} — a value likely contains an "
+            "unquoted comma; wrap every value with commas in double quotes "
+            '(e.g. tasks:"...")',
             code="INVALID_ARGS",
         )
 
@@ -303,11 +332,12 @@ def checkpoint_handler(
     # Heartbeat: the checkpoint is the most frequent governed boundary, so it is
     # where an open session's last_activity is stamped. Without it the record
     # cannot say when the work was last alive (issue 2026-10-26, BLP-025).
+    lifecycle: dict[str, Any] = {}
     try:
         from ...timelog_capture import observe
 
-        observe(root, ctx, event="update", operation_ref="checkpoint",
-                activity="session")
+        lifecycle = observe(root, ctx, event="update", operation_ref="checkpoint",
+                            activity="session")
     except Exception:
         pass
 
@@ -326,6 +356,9 @@ def checkpoint_handler(
     except Exception:
         pass
 
+    from ...timelog_capture import unbound_warning
+
+    warnings = [w for w in (unbound_warning(lifecycle, action="cortex.checkpoint"),) if w]
     fields = {
         "fcs": value["fcs"][:60],
         "obj": value["obj"][:60],
@@ -335,6 +368,7 @@ def checkpoint_handler(
         "agent": writer_agent,
         "ses": writer_ses,
         "verified": True,
+        "warnings": warnings,
     }
     # BLP-006: displace warn, do not forbid. Two legitimate sessions on one
     # project is a valid scenario; inheriting another session's state without

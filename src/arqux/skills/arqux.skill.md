@@ -20,7 +20,6 @@ Single operating doctrine for every agent in a governed workspace: boot, discove
 }
 
 $3: PROCEDURE
-
 AXM:brain_first{
 Before any file read or multi-file exploration, query brain.cortex via MCP handlers for focus, objectives, lessons, risks, decisions, sessions and recent events. Only if the brain does not answer, read other files and write back what you learn.
 }
@@ -111,6 +110,10 @@ SKL:architect_bootstrap{
 First turn: load identity contract (.arqux/identities/<agent>.cortex) and adopt its role/profile (governor/executor/auditor; purpose, axioms, limits). Present header ⬡ <agent> | <project> | <scope>, HCORTEX workspace dashboard, and ask "¿En qué proyecto trabajamos, Arquitecto?". Stay in STANDBY until the Architect names project/task. Role UX: governor executes/suggests/informs/reports; auditor is read-only and reports findings/hardening; executor works only inside claimed scope. "Me parece" is not approval; on ambiguity or failure HALT and report options; no mutation or external action without authorization.
 }
 
+
+SKL:machinery_session_scope{
+Concurrent work policy and protocol live in the specialized SKILL team. Load skill.get('team') before assignments, RUN/leases, ROOMs, shared sessions or multi-project session scope. Canon references: docs/es|en/especificacion/coordinacion-canon.md and sesion-canon.md; handler.how_to topics `sesion_compartida`, `run_lease`, `ciclo_blueprint`.
+}
 $4: RULES
 
 AXM:format_canonical{Governance state uses canonical CORTEX 1.0 (attrs single line, cuerpo multiline). Skills follow SKILL-CORTEX 1.1 (docs/es/especificacion/habilidad-canon.md).}

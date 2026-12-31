@@ -1,46 +1,53 @@
-"""BLP-013: Shared BLP template parser.
+"""BLP-013: Shared BLP template parser (BLP-019: single template_store resolver).
 
-``parse_blp_template(path?)`` reads ``BLP_TEMPLATE.md`` and extracts the
-``<!-- BLP:N -->`` markers, returning ``{section_id: marker_text}``.
+``parse_blp_template(path?, root=?)`` reads the effective ``BLP_TEMPLATE.md``
+through :mod:`arqux.template_store` and extracts the ``<!-- BLP:N -->``
+markers, returning ``{section_id: marker_text}``.
 
 The parser discovers markers dynamically — it does NOT hardcode the
 section IDs. This means it works with any future template that adds or
 removes sections.
 
-The template is searched for in this order:
+The template is resolved by the canonical store:
 
 1. ``<project>/.arqux/templates/BLP_TEMPLATE.md`` (project override)
 2. ``<workspace>/.arqux/templates/BLP_TEMPLATE.md`` (workspace override)
 3. The packaged template shipped with arqux
    (``arqux/templates/BLP_TEMPLATE.md``)
+
+No root -> packaged only (never ``Path.cwd()``). An arbitrary directory
+holding a stray ``BLP_TEMPLATE.md`` is not a template source.
 """
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
-from ..constants import TEMPLATES_DIR
+from .. import template_store
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
-from ..state import find_project_root, find_workspace_root
 
 TEMPLATE_NAME = "BLP_TEMPLATE.md"
+
+
+def _root_from_args(path: str | None, root: str | Path | None) -> str | Path | None:
+    return root if root is not None else path
 
 
 def parse_blp_template(
     path: str | None = None,
     *,
     ctx: PermissionContext | None = None,
+    root: str | Path | None = None,
 ) -> CortexOUT:
-    """Parse BLP_TEMPLATE.md and return section markers and inline markers.
+    """Parse the effective BLP_TEMPLATE.md and return its markers.
 
     Args:
-        path: Starting path for resolving project/workspace root.
-            If ``None``, falls back to cwd. If ``path`` points directly
-            to a ``BLP_TEMPLATE.md`` file, that file is used as-is.
+        path: Root hint (project/workspace path) for resolving the template.
+            With no ``path``/``root`` only the packaged template is used.
         ctx: Permission context.
+        root: Explicit root hint (overrides ``path`` when both are given).
 
     Returns ``OUT-WORK`` with:
 
@@ -49,20 +56,27 @@ def parse_blp_template(
       per section, e.g. ``{"1": ["_Evidencia 1_", "_Evidencia 2_"], ...}``
     - ``inline_marker_count`` (int) — total number of inline markers found
     - ``template_path`` (str) — path to the template file used
+    - ``source`` (str) — effective source (project/workspace/packaged)
     - ``count`` (int) — number of section markers found
     """
-    template_path = _resolve_template(path)
-    if template_path is None:
+    root_arg = _root_from_args(path, root)
+    try:
+        resolved = template_store.resolve("blp", root=root_arg)
+    except template_store.TemplateStoreError as exc:
         return CortexOUT.error(
-            f"template {TEMPLATE_NAME} not found",
-            code="NOT_FOUND",
+            f"template {TEMPLATE_NAME} not found: {exc.message}",
+            code=exc.code,
+            hint=(
+                "Inspect with template.get(kind='blp') and preview workspace "
+                "materialization with template.refresh(dry_run=true)."
+            ),
+            next_command=(
+                f"template.get(kind='blp', path='{root_arg or '<project|workspace>'}')"
+            ),
         )
 
-    try:
-        text = template_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return CortexOUT.error(str(exc), code="READ_ERROR")
-
+    template_path = resolved.path
+    text = resolved.content
     markers = _extract_markers(text)
     inline_markers = _extract_inline_markers_by_section(text)
     inline_count = sum(len(v) for v in inline_markers.values())
@@ -73,48 +87,26 @@ def parse_blp_template(
         inline_markers=inline_markers,
         inline_marker_count=inline_count,
         template_path=str(template_path),
+        source=resolved.source,
         count=len(markers),
     )
 
 
-def _resolve_template(path: str | None) -> Path | None:
-    """Resolve the BLP_TEMPLATE.md path.
+def _resolve_template(
+    path: str | None = None,
+    *,
+    root: str | Path | None = None,
+) -> Path | None:
+    """Resolve the effective BLP_TEMPLATE.md path through template_store.
 
-    Order:
-
-    1. If ``path`` points directly to a BLP_TEMPLATE.md file, use it.
-    2. <project>/.arqux/templates/BLP_TEMPLATE.md
-    3. <workspace>/.arqux/templates/BLP_TEMPLATE.md
-    4. Packaged arqux/templates/BLP_TEMPLATE.md
+    Canonical roots only: project/workspace ``.arqux/templates`` or the
+    packaged templates directory. No arbitrary directory traversal.
     """
-    if path:
-        p = Path(path)
-        if p.is_file() and p.name == TEMPLATE_NAME:
-            return p
-        # If path is a directory, look inside it.
-        candidate = p / TEMPLATE_NAME
-        if candidate.is_file():
-            return candidate
-
-    start = Path(path or os.getcwd()).resolve()
-
-    project_arqux = find_project_root(start=start)
-    if project_arqux is not None:
-        candidate = project_arqux / "templates" / TEMPLATE_NAME
-        if candidate.is_file():
-            return candidate
-
-    workspace_arqux = find_workspace_root(start=start)
-    if workspace_arqux is not None:
-        candidate = workspace_arqux / "templates" / TEMPLATE_NAME
-        if candidate.is_file():
-            return candidate
-
-    packaged = TEMPLATES_DIR / TEMPLATE_NAME
-    if packaged.is_file():
-        return packaged
-
-    return None
+    root_arg = _root_from_args(path, root)
+    try:
+        return template_store.resolve("blp", root=root_arg).path
+    except template_store.TemplateStoreError:
+        return None
 
 
 def _extract_markers(text: str) -> dict[str, str]:

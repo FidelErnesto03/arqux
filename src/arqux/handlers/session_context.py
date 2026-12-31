@@ -21,18 +21,26 @@ from __future__ import annotations
 
 import logging
 import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
+from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX, ROLE_GOVERNOR
 from ..cortex_out import CortexOUT
 from ..execution import authoritative_execution_key
 from ..loops import dispatch_pending_loops
-from ..permissions import PermissionContext, register_context_getter
+from ..permissions import (
+    PermissionContext,
+    PermissionDenied,
+    register_context_getter,
+    role_for_identity,
+)
+from ..pulse import record_pulse
 from ..session_identity import (
-    ReentryAmbiguous,
-    SessionOpenExists,
+    SessionOwnedByOther,
+    list_sessions,
     open_session,
+    open_sessions,
     timelog_path,
 )
 from ..state import find_workspace_root
@@ -176,14 +184,15 @@ def _resolve_context_identity(
 
     BLP-fix (T-004 / Heimdall audit): never silently fall back to the
     default governor identity (alfred) when an explicit context agent is
-    available. Respect ``ctx.agent_id``; only fall back to ``from_env``
-    when no context is supplied, and surface the chosen identity instead
-    of masking it.
+    available. Respect the contextual identity (``ctx.effective_agent``:
+    active session identity with the transport actor as fallback); only fall
+    back to ``from_env`` when no context is supplied, and surface the chosen
+    identity instead of masking it.
     """
     if ctx is not None:
-        return ctx.agent_id, _authoritative_execution(ctx)
+        return ctx.effective_agent, _authoritative_execution(ctx)
     ctx_env = PermissionContext.from_env(project_root=ws_root)
-    return ctx_env.agent_id, authoritative_execution_key()
+    return ctx_env.effective_agent, authoritative_execution_key()
 
 
 def _open_or_attach_session(
@@ -196,6 +205,8 @@ def _open_or_attach_session(
     blp: str | None,
     intent: str,
     session_ref: str | None,
+    takeover: bool = False,
+    ctx: PermissionContext | None = None,
 ) -> tuple[dict[str, Any] | None, CortexOUT | None]:
     """Phase 4 — open or re-attach the real session for this execution.
 
@@ -203,6 +214,9 @@ def _open_or_attach_session(
     lifecycle refuses. Without an unambiguous execution binding the newest
     global session is never borrowed: the caller rejects that case first
     (AC-03).
+
+    ``ctx`` is the authenticated actor context (BLP-020 / R3): the domain
+    ``open_session`` enforces its own takeover gate from ``ctx.agent_id``.
     """
     # ``open_session`` is read back from the public facade so a patch applied to
     # ``arqux.handlers.session.open_session`` reaches this call site.
@@ -216,44 +230,40 @@ def _open_or_attach_session(
             blp=blp or "",
             intent=intent,
             session_ref=session_ref,
+            takeover=takeover,
+            ctx=ctx,
+        )
+    except PermissionDenied as exc:
+        return None, CortexOUT.error(
+            f"takeover denied by the domain gate: {exc}",
+            code="PERMISSION_DENIED",
+            actor=exc.agent_id,
+            missing_step="governor_authorization",
+            next_command=(
+                f"session.context_set(project='{project}', scope='{scope}', "
+                "intent='new')"
+            ),
+            manual_ref="handler.how_to(topic='sesion')",
         )
     except PermissionError as exc:
         return None, CortexOUT.error(str(exc), code="SESSION_IN_USE")
-    except SessionOpenExists as exc:
-        # Policy (Architect, 2026-10-28): an open session means the work is not
-        # finished. A new session on the same project requires closing that one
-        # or resuming it — present both commands, never decide for the user.
-        alternatives = [
-            (
-                f'{s["session_id"]} ({s.get("state", "?")}, {s.get("agent", "?")}, '
-                f'scope {s.get("scope", "") or "-"}, opened {s.get("date", "?")}) — '
-                f"resume: session.context_set(project, scope, intent='resumed', "
-                f"session_ref='{s['session_id']}') | "
-                f"close: session.close(session_ref='{s['session_id']}', summary='...')"
-            )
-            for s in exc.alternatives
-        ]
+    except SessionOwnedByOther as exc:
+        owner = exc.session.get("agent", "?")
+        sid = exc.session.get("session_id", "?")
         return None, CortexOUT.error(
-            "SESSION_OPEN_EXISTS: this project already has an open session. An "
-            "open session means the work is not finished: resume it, or close it "
-            "before opening a new one.",
-            code="SESSION_OPEN_EXISTS",
-            alternatives=alternatives,
-        )
-    except ReentryAmbiguous as exc:
-        alternatives = [
-            f'{s["session_id"]} ({s.get("state", "?")}, {s.get("agent", "?")}, '
-            f'scope {s.get("scope", "") or "-"}, opened {s.get("date", "?")})'
-            for s in exc.alternatives
-        ]
-        return None, CortexOUT.error(
-            "SESSION_REENTRY_AMBIGUOUS: more than one open session matches this "
-            "context (agent/project/scope). Decide explicitly — resume one, open "
-            "a new one, or close the previous one; no third session is stacked.",
-            code="SESSION_REENTRY_AMBIGUOUS",
-            alternatives=alternatives,
-            missing_step="session_ref",
-            next_command="session.status(session_ref='SESNNN')",
+            f"SESSION_OWNED_BY_OTHER: {sid} is open under identity {owner}; "
+            f"caller {agent} cannot reattach it without explicit consent. "
+            "Re-attach with takeover=true (explicit Architect authorization) "
+            "or work in your own session.",
+            code="SESSION_OWNED_BY_OTHER",
+            session_ref=sid,
+            owner=owner,
+            caller=agent,
+            missing_step="takeover",
+            next_command=(
+                f"session.context_set(project='{project}', scope='{scope}', "
+                f"intent='resumed', session_ref='{sid}', takeover=true)"
+            ),
             manual_ref="handler.how_to(topic='sesion')",
         )
     except ValueError as exc:
@@ -264,6 +274,11 @@ def _open_or_attach_session(
                 "latest session of the project is never selected implicitly"
             ),
             "SESSION_NOT_FOUND": f"session {session_ref!r} not found in this project",
+            "SESSION_TIMELOG_REOPEN_FAILED": (
+                f"session {session_ref!r} could not be reopened coherently: the "
+                "timelog block did not reopen, so the brain entry was rolled "
+                "back to closed"
+            ),
         }.get(code, code)
         return None, CortexOUT.error(
             message,
@@ -342,6 +357,127 @@ def _build_context_header(agent: str, project: str, scope: str, blp: str | None)
     return header
 
 
+def _governor_handoff_recorded(project_root: Path, actor: str, active: str) -> bool:
+    """True when identity.switch/handoff recorded *actor* -> *active*.
+
+    BLP-008: two identity names that both map to GOVERNOR may diverge only
+    through a registered handoff (pending ``HND:<active>`` entry or its
+    ``identity_switch`` pulse). Without that record a context pointer naming
+    another identity contradicts the authenticated actor.
+    """
+    actor_cf = actor.strip().casefold()
+    active_cf = active.strip().casefold()
+    if not actor_cf or not active_cf:
+        return False
+    try:
+        from ..core.state._crud import crud_section_id_for_title
+        from ..state import crud_read
+
+        brain = project_root / ARQUX_DIR / BRAIN_CORTEX
+        ac = crud_section_id_for_title(brain, "ACTIVE_CONTEXT", fallback="$7")
+        entries = crud_read(str(brain), f"{ac}/HND:{active}").get("entries", [])
+        for entry in entries:
+            value = entry.get("value") or {}
+            if not isinstance(value, dict):
+                continue
+            source = str(value.get("from", "") or "").strip().casefold()
+            target = str(value.get("to", "") or active).strip().casefold()
+            if source == actor_cf and target == active_cf:
+                return True
+    except Exception:  # noqa: BLE001 — a broken handoff read never authorizes
+        pass
+    try:
+        from ..pulse import read_pulse_from_brain
+
+        for event in read_pulse_from_brain(project_root, limit=None):
+            if event.get("kind") != "identity_switch":
+                continue
+            payload = str(event.get("payload", "") or "").casefold()
+            if f"from={actor_cf}" in payload and f"to={active_cf}" in payload:
+                return True
+    except Exception:  # noqa: BLE001 — pulse history is optional evidence
+        pass
+    return False
+
+
+def _takeover_gate(
+    actor_ctx: PermissionContext,
+    *,
+    project: str,
+    scope: str,
+    project_root: Path,
+) -> CortexOUT | None:
+    """BLP-008: authorize takeover from the AUTHENTICATED actor, never the pointer.
+
+    The actor role comes from ``role_for_identity(agent_id)`` — the transport
+    identity, not the execution context pointer that a reused key could carry.
+    The pointer's ``active_agent`` must agree with the actor: absent, the same
+    identity, or a registered governor-to-governor identity.switch handoff.
+    """
+    actor = str(actor_ctx.agent_id or "").strip()
+    active = str(actor_ctx.active_agent or "").strip()
+    if role_for_identity(actor) != ROLE_GOVERNOR:
+        return CortexOUT.error(
+            "takeover requires role=governor for the authenticated actor: taking "
+            "over a session owned by another identity needs explicit "
+            "governor/Architect authorization; open your own session with "
+            "intent='new' instead",
+            code="PERMISSION_DENIED",
+            actor=actor,
+            active_agent=active,
+            missing_step="governor_authorization",
+            next_command=(
+                f"session.context_set(project='{project}', scope='{scope}', "
+                "intent='new')"
+            ),
+            manual_ref="handler.how_to(topic='sesion')",
+        )
+    if active and active.casefold() != actor.casefold():
+        allowed_handoff = (
+            role_for_identity(active) == ROLE_GOVERNOR
+            and _governor_handoff_recorded(project_root, actor, active)
+        )
+        if not allowed_handoff:
+            return CortexOUT.error(
+                "takeover denied: the active session identity "
+                f"{active!r} differs from the authenticated actor {actor!r} "
+                "without a registered governor identity.switch handoff",
+                code="PERMISSION_DENIED",
+                actor=actor,
+                active_agent=active,
+                missing_step="identity_coherence",
+                next_command=(
+                    f"identity.switch(agent_id='{actor}') or "
+                    f"session.context_set(project='{project}', scope='{scope}', "
+                    "intent='new')"
+                ),
+                manual_ref="handler.how_to(topic='sesion')",
+            )
+    return None
+
+
+def _hygiene_exclusions(
+    project_root: Path, execution: str | None, session_ref: str | None = None,
+) -> set[str]:
+    """Session refs the hygiene gate must ignore for THIS execution (BLP-007).
+
+    Only sessions belonging to the current execution (its open sessions) and
+    the explicitly targeted ``session_ref`` (e.g. ``intent='resumed'``) are
+    excluded; another execution's open/stale block always keeps blocking.
+    """
+    excluded: set[str] = set()
+    if execution:
+        # An unreadable session table excludes nothing (gate still runs).
+        with suppress(Exception):
+            excluded.update(
+                s["session_id"] for s in open_sessions(project_root, execution)
+            )
+    target = str(session_ref or "").strip()
+    if target:
+        excluded.add(target)
+    return excluded
+
+
 def timelog_hygiene_gate(
     project_root: Path,
     *,
@@ -409,9 +545,14 @@ def _context_set_result(
     ctx: PermissionContext | None,
 ) -> CortexOUT:
     """OUT-WORK for a bound context (session opened or re-attached)."""
-    from ..timelog_capture import unbound_warning
+    from ..timelog_capture import pending_warning, unbound_warning
 
-    warnings = [w for w in (unbound_warning(lifecycle, action="session.context_set"),) if w]
+    warnings = [
+        w for w in (
+            unbound_warning(lifecycle, action="session.context_set"),
+            pending_warning(lifecycle, action="session.context_set"),
+        ) if w
+    ]
     previous_execution = session.get("previous_execution", "")
     execution_rebound = bool(previous_execution) and previous_execution != execution
     if execution_rebound:
@@ -453,6 +594,27 @@ def _context_set_result(
     except Exception:
         pass
 
+    # Concurrent sessions (issue 2026-12-11): surface the same identity's other
+    # open sessions (other executions) with the exact resume command, instead
+    # of silently stacking a new session after a harness restart.
+    try:
+        others_same_agent = [
+            s for s in list_sessions(project_root)
+            if s.get("state") == "open"
+            and s.get("session_id") != session_id
+            and str(s.get("agent", "") or "").casefold() == str(agent or "").casefold()
+        ]
+        if others_same_agent:
+            ids = sorted(s["session_id"] for s in others_same_agent)
+            warnings.append(
+                f"Otras sesiones abiertas de esta identidad en otra execution: "
+                f"{', '.join(ids)}. Para retomar una: session.context_set(project="
+                f"'{project}', scope='{scope}', intent='resumed', session_ref="
+                f"'{ids[-1]}'); cerra las que ya no uses."
+            )
+    except Exception:
+        pass
+
     return CortexOUT.work(
         "session.context.set ok",
         header=header,
@@ -481,6 +643,7 @@ def context_set(
     session_ref: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
+    takeover: bool = False,
 ) -> CortexOUT:
     """Set the current session context pointer and open/attach the real session.
 
@@ -500,6 +663,10 @@ def context_set(
             ``resumed`` re-attaches ``session_ref`` without changing its id or
             its original start.
         session_ref: explicit ``SESxxx`` reference, required by ``resumed``.
+        takeover: explicit governor/Architect authorization to re-attach or
+            reopen a session owned by another identity (SESSION_OWNED_BY_OTHER
+            otherwise). Restricted to role=governor and recorded as a
+            session_takeover pulse.
     """
     # Phase 1: locate workspace (from path or CWD)
     ws_root = find_workspace_root(start=path)
@@ -529,10 +696,27 @@ def context_set(
             code="NOT_FOUND",
         )
 
+    # BLP-008: takeover authorization uses the authenticated actor + coherence
+    # with the context pointer before any session state is touched.
+    actor_ctx: PermissionContext | None = None
+    if takeover:
+        actor_ctx = ctx or PermissionContext.from_env(project_root=ws_root)
+        takeover_error = _takeover_gate(
+            actor_ctx, project=project, scope=scope, project_root=project_root,
+        )
+        if takeover_error is not None:
+            return takeover_error
+
     # Phase 3.5: session-start timelog hygiene gate (T-017, on-demand, no daemons).
     # Any uncontrolled open/unterminated block in the target project must be
-    # remediated before normal session work continues.
-    hygiene_blocked = timelog_hygiene_gate(project_root)
+    # remediated before normal session work continues. BLP-007: this
+    # execution's own sessions and the target session never self-block.
+    hygiene_blocked = timelog_hygiene_gate(
+        project_root,
+        exclude_session_refs=_hygiene_exclusions(
+            project_root, execution, session_ref
+        ),
+    )
     if hygiene_blocked is not None:
         return hygiene_blocked
 
@@ -555,11 +739,38 @@ def context_set(
         blp=blp,
         intent=intent,
         session_ref=session_ref,
+        takeover=takeover,
+        # BLP-020 / R3: the domain gate authorizes the takeover from the same
+        # authenticated actor context the handler gate validated (env-bound
+        # when the transport supplied no explicit ctx).
+        ctx=actor_ctx if takeover else ctx,
     )
     if session_error is not None:
         return session_error
 
     session_id = session["session_id"]
+
+    # Takeover of another identity's session leaves an audit trail attributed
+    # to the AUTHENTICATED actor, never to the context pointer (BLP-008).
+    if takeover:
+        pulse_actor = str(
+            (actor_ctx.agent_id if actor_ctx is not None else None) or agent or ""
+        )
+        taken_from = str(session.get("previous_agent") or "")
+        if taken_from and pulse_actor and taken_from.casefold() != pulse_actor.casefold():
+            with suppress(Exception):
+                record_pulse(
+                    project_root,
+                    task_id="-",
+                    kind="session_takeover",
+                    agent=pulse_actor,
+                    payload=(
+                        f"session takeover {session_id} from {taken_from} to "
+                        f"{pulse_actor} (actor={pulse_actor}, "
+                        f"taken_from={taken_from}, session_ref={session_id})"
+                    ),
+                    ses_ref=session_id or None,
+                )
 
     # Phase 5: write the context.
     _write_context_state(

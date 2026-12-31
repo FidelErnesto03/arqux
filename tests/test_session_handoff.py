@@ -331,3 +331,36 @@ def test_diagnostic_counts_multiset_semantics() -> None:
     )
     diff = extra - before
     assert list(diff) == ["[E1] msg"], diff
+
+
+def test_handoff_uses_effective_active_agent_over_transport(
+    workspace_root: Path, governor_ctx
+) -> None:
+    """BLP-002: resolved active identity wins over stale transport actor."""
+    project_dir = _setup_project(workspace_root, governor_ctx)
+    ctx = _ctx("alfred")
+    ctx.active_agent = "jarvis"
+
+    result = _run_in_project(
+        project_dir,
+        session.handoff,
+        target_agent="heimdall",
+        content='target_agent:"heimdall", summary:"active agent", blps:"", tasks:""',
+        path=str(project_dir),
+        ctx=ctx,
+    )
+    assert result.profile == "OUT-WORK", result.to_text()
+    assert result.fields["from_agent"] == "jarvis"
+    assert 'from:"jarvis"' in _handoff_text(project_dir, "heimdall")
+    assert result.fields["from_agent"] != "alfred"
+
+    dry = _run_in_project(
+        project_dir,
+        session.handoff,
+        target_agent="seshat",
+        content='target_agent:"seshat", summary:"dry", blps:"", tasks:""',
+        path=str(project_dir),
+        ctx=ctx,
+        dry_run=True,
+    )
+    assert dry.fields["from_agent"] == "jarvis"

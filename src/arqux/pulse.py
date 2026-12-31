@@ -237,6 +237,20 @@ def _existing_ids(project_root: Path, brain_path: Path) -> set[str]:
     return ids | {eid.replace("-", "_") for eid in ids}
 
 
+def _pulse_order_key(entry: dict[str, str], seq: int) -> tuple[str, int]:
+    """Total order key of the merged PULSE stream: ``(ts_key, seq)`` (BLP-017).
+
+    ``ts_key`` is the event timestamp, or ``""`` when the event carries no
+    timestamp (missing or empty ``date``/``ts``): timestamp-less events sort
+    FIRST, which is the historical order (``sort(key=lambda e: e.get("ts") or
+    "")``) and therefore the compatible one (R-01). ``seq`` is the event's
+    position in the merged stream and breaks timestamp ties, so no two events
+    ever compare equal and pagination is deterministic.
+    """
+    ts = entry.get("ts")
+    return (str(ts) if ts else "", seq)
+
+
 def read_pulse_from_brain(
     project_root: Path,
     *,
@@ -250,16 +264,30 @@ def read_pulse_from_brain(
     """Read pulse entries from the brain's PULSE section via crud_read.
 
     Each entry is returned as dict with fields:
-        {ts, id, task, kind, cycle, agent, payload}
+        {ts, id, task, kind, cycle, agent, payload, ses_ref}
 
     ``limit=None`` reads all matching entries; ``offset`` skips the
     first N matching entries.
+
+    Ordering (BLP-017): the merged stream — legacy brain ``PULSE`` entries
+    followed by session timelog ``$5 EVENTS`` — is sorted by the total key
+    ``(ts_key, seq)``. ``ts_key`` is the event timestamp or ``""`` when the
+    event has none, so events without timestamp sort first (historical
+    behaviour); ``seq`` is the event's stable index in the merged stream and
+    breaks every timestamp tie. Since the key is total, ``limit``/``offset``
+    slice a deterministic stream: consecutive pages partition it without gaps
+    or duplicates while the stream does not change.
+
+    ``since`` filters lexically against the timestamp; an event without a
+    timestamp is never ``>= since`` and is excluded by that filter.
     """
     entries = _brain_pulse_entries(project_root)
     # Canon (GRADIENT-12): AUD entries in session timelogs' $5 EVENTS.
     entries += _timelog_pulse_events(project_root)
-    out: list[dict[str, str]] = []
-    for ev in entries:
+    # seq = position in the merged stream: the tie-breaker that makes the
+    # order total even when timestamps are equal or absent.
+    matched: list[tuple[int, dict[str, str]]] = []
+    for seq, ev in enumerate(entries):
         if task_id and ev["task"] != task_id:
             continue
         if cycle and ev.get("cycle") != cycle:
@@ -268,10 +296,16 @@ def read_pulse_from_brain(
             continue
         if since and ev["ts"] < since:
             continue
-        out.append(ev)
-        if limit is not None and len(out) >= offset + limit:
-            break
-    return out[offset:]
+        matched.append((seq, ev))
+    # Chronological order (ts) across legacy PULSE + timelog events; a legacy
+    # E-NNNN event inside a session window must not hide among the session
+    # events (issue 2026-12-10, Mesa_de_entrada_AI). (ts_key, seq) keeps
+    # timestamp-less events first and makes ties deterministic (BLP-017).
+    matched.sort(key=lambda item: _pulse_order_key(item[1], item[0]))
+    ordered = [ev for _, ev in matched]
+    if limit is not None:
+        return ordered[offset : offset + limit]
+    return ordered[offset:]
 
 
 def _brain_pulse_entries(project_root: Path) -> list[dict[str, str]]:
@@ -702,9 +736,13 @@ def compact_session_pulse(
     sessions interleave in PULSE, and legacy pulses carry no membership at all
     — neither may be silently reassigned or pruned by position.
 
-    Without ``ses_ref`` the legacy positional rule applies unchanged (everything
-    between this SES and the previous one), so brains written before real
-    session identity keep their previous behaviour.
+    Without ``ses_ref`` the legacy positional rule is still available
+    (everything between this SES and the previous one) but is **deprecated**
+    (BLP-017): the result carries a ``warning`` asking the caller to pass
+    ``ses_ref``, and the positional window only ever selects unlabelled
+    entries or entries that declare membership in the session being compacted
+    (the close event's own ``ses_ref``). A pulse belonging to a different
+    session is never retracted, even when interleaved inside the window.
 
     ``session_id`` accepts the close event's pulse id, the logical session id
     (``SES021``) or the timelog file name (``SES021_20261029_204457.cortex``).
@@ -769,9 +807,17 @@ def compact_session_pulse(
             and e["id"] != session_id
         ]
     else:
+        # DEPRECATED positional rule (BLP-017). It survives only for brains
+        # written before session membership existed, and it is fenced by
+        # membership: the window may retract unlabelled legacy entries or
+        # entries that declare the *target* session, never an entry that
+        # declares another session (concurrent SES interleaved in the stream).
+        target_ses = ses_entry.get("ses_ref") or ""
         entries_to_compact = [
-            all_entries[j] for j in range(prev_ses_idx + 1, ses_idx)
+            all_entries[j]
+            for j in range(prev_ses_idx + 1, ses_idx)
             if all_entries[j].get("kind") != "session"
+            and (all_entries[j].get("ses_ref") or "") in ("", target_ses)
         ]
     entry_count = len(entries_to_compact)
 
@@ -788,10 +834,17 @@ def compact_session_pulse(
     # here and writing there is a TOCTOU gap where every concurrent compactor
     # observes "not yet compacted" and writes its own lesson.
     with _brain_lock(project_root):
-        return _compact_locked(
+        result = _compact_locked(
             brain_path, project_root, session_id, ses_ref, agent_id, entry_count,
             entries_to_compact, lng_name, summary, dry_run,
         )
+    if not ses_ref:
+        result.setdefault(
+            "warning",
+            "positional selection is deprecated (BLP-017): pass ses_ref to "
+            "compact by session membership",
+        )
+    return result
 
 
 _LESSON_DECLARATION = "# LNG | lesson | attrs | M | Episodic | Behavioral lessons"

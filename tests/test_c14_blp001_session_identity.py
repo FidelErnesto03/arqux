@@ -22,7 +22,6 @@ from arqux.execution import (
 from arqux.permissions import PermissionContext
 from arqux.session_identity import (
     SESSION_ID_RE,
-    SessionOpenExists,
     get_session,
     list_sessions,
     next_session_id,
@@ -37,7 +36,7 @@ from arqux.session_identity import (
 def _bind(project: str, scope: str = "CYCLE-TEST", *, key: str | None = None,
           agent: str = "test-governor", blp: str | None = None,
           intent: str = "new", session_ref: str | None = None, ws=None,
-          bind: bool = True):
+          bind: bool = True, takeover: bool = False):
     """Bind a context and call session.context.set.
 
     ``bind=False`` simulates a caller the transport never bound, which is the
@@ -48,7 +47,8 @@ def _bind(project: str, scope: str = "CYCLE-TEST", *, key: str | None = None,
     token = bind_execution_key(key or mint_execution_key()) if bind else bind_execution_key(None)
     try:
         return context_set(project=project, scope=scope, blp=blp, intent=intent,
-                           session_ref=session_ref, path=str(ws), ctx=None)
+                           session_ref=session_ref, path=str(ws), ctx=None,
+                           takeover=takeover)
     finally:
         if token is not None:
             reset_execution_key(token)
@@ -181,17 +181,19 @@ class TestAc03StandbyAndBindingRequired:
 
 
 class TestAc04Concurrency:
-    def test_second_open_of_the_same_project_is_refused(self, arqux_env):
-        """Room model (2026-10-28): one open session per project."""
+    def test_second_open_of_a_different_execution_creates_its_own_session(self, arqux_env):
+        """Concurrent sessions (issue 2026-12-11): one open session per execution."""
         first = open_session(arqux_env.proj_root, agent="test-governor",
                              project="test-proj", execution=mint_execution_key(),
                              scope="CYCLE-TEST")
-        with pytest.raises(SessionOpenExists):
-            open_session(arqux_env.proj_root, agent="test-governor",
-                         project="test-proj", execution=mint_execution_key(),
-                         scope="CYCLE-TEST")
-        assert len(list_sessions(arqux_env.proj_root)) == 1
+        second = open_session(arqux_env.proj_root, agent="test-governor",
+                              project="test-proj", execution=mint_execution_key(),
+                              scope="CYCLE-TEST")
+        assert second["session_id"] != first["session_id"]
+        assert len(list_sessions(arqux_env.proj_root)) == 2
         assert get_session(arqux_env.proj_root, first["session_id"])["state"] == "open"
+        assert {s["session_id"] for s in open_sessions(arqux_env.proj_root)} == {
+            first["session_id"], second["session_id"]}
 
     def test_a_different_scope_joins_the_same_room(self, arqux_env):
         first = open_session(arqux_env.proj_root, agent="test-governor",
@@ -226,12 +228,12 @@ class TestAc04Concurrency:
         for t in threads:
             t.join(timeout=15)
 
-        # Room model: one of the four creates the room; the other three are
-        # told to resume or close it instead of stacking a second session.
-        assert len(results) == 1, results
-        assert len(errors) == 3, errors
-        assert all(isinstance(e, SessionOpenExists) for e in errors), errors
-        assert len(open_sessions(arqux_env.proj_root)) == 1
+        # Concurrent sessions: four different executions each get their own
+        # session with a unique monotonically allocated id.
+        assert not errors, errors
+        assert len(results) == 4, results
+        assert len(set(results)) == 4
+        assert len(open_sessions(arqux_env.proj_root)) == 4
 
     def test_concurrent_repeat_of_one_execution_keeps_one_ses(self, arqux_env):
         key = mint_execution_key()

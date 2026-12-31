@@ -111,7 +111,12 @@ def handoff(
     project_name = fm.get("project", "") or root.parent.name
     # BLP-fix (T-004 / Heimdall audit): respect explicit ctx.agent_id;
     # never silently mask the active identity with the default fallback.
-    agent_id = ctx.agent_id if ctx is not None else PermissionContext.from_env().agent_id
+    # BLP-002: prefer the resolved active identity (effective_agent) over the
+    # static transport actor so handoffs do not report stale provenance.
+    handoff_ctx = ctx if ctx is not None else PermissionContext.from_env()
+    agent_id = str(
+        getattr(handoff_ctx, "effective_agent", "") or handoff_ctx.agent_id or ""
+    ).strip()
 
     # Build CORTEX handoff payload — the same shape migrated handoffs carry:
     # executable sigil declarations + $0:format (I001/G010) + $19 metadata.

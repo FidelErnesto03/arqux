@@ -252,15 +252,16 @@ def cycle_lint(cdir: Path, manifest: Path) -> dict[str, Any]:
     sections = _section_report(body, 9)
     # Template-driven placeholders only: raw ``_..._`` scanning flags markdown
     # emphasis as an unfilled placeholder (audit 2026-12-09 D7).
-    from ._helpers import _find_workspace_template
+    from ... import template_store
 
-    template = _find_workspace_template(cdir, "CYCLE_MANIFEST_TEMPLATE.md")
-    if template is None:
-        template = Path(__file__).resolve().parents[2] / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
     template_markers = set()
-    if template and template.is_file():
+    try:
+        resolved = template_store.resolve("cycle_manifest", root=cdir)
+    except template_store.TemplateStoreError:
+        resolved = None
+    if resolved is not None:
         template_markers = {
-            f"_{m.group(1)}_" for m in MARKER_PATTERN.finditer(template.read_text(encoding="utf-8"))
+            f"_{m.group(1)}_" for m in MARKER_PATTERN.finditer(resolved.content)
         }
     placeholders = sorted(marker for marker in template_markers if marker in body)
     gates: dict[str, Any] = {}

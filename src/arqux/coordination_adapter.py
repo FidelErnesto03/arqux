@@ -134,7 +134,7 @@ class HandoffAdapter:
         run = coordination_store.get_run(root, run_id)
         if run is None:
             return _err("RUN_NOT_FOUND", f"run {run_id!r} not found")
-        if not (_is_gov(ctx) or ctx.agent_id.casefold() == str(run.get("identity_id") or "").casefold()):
+        if not (_is_gov(ctx) or ctx.effective_agent.casefold() == str(run.get("identity_id") or "").casefold()):
             return _err("NOT_AUTHORIZED", "not allowed to convoke RUN")
         if run.get("status") != "active":
             return _err("RUN_INVALID_TRANSITION", f"RUN status {run.get('status')} is not active")
@@ -154,7 +154,7 @@ class HandoffAdapter:
         project = str(session.get("project") or "")
         scope = str(run.get("scope") or session.get("scope") or "")
         header = _now_header(str(run.get("identity_id") or ""), project, scope)
-        anchor = self._anchor(root, session_ref, ctx.agent_id, f"adapter.convoke run={run_id} room={room.get('room_id')} brief={brief[:120]}")
+        anchor = self._anchor(root, session_ref, ctx.effective_agent, f"adapter.convoke run={run_id} room={room.get('room_id')} brief={brief[:120]}")
         return _ok(
             "convene ok", run_id=run_id, session_ref=session_ref, room_id=room.get("room_id"),
             identity=run.get("identity_id"), header=header, brief=brief, anchor=anchor,
@@ -208,16 +208,16 @@ class HandoffAdapter:
         members, err = self._member_ids(root, room)
         if err:
             return err
-        sender_active = any(str(m.get("agent") or "").casefold() == ctx.agent_id.casefold() for m in members)
+        sender_active = any(str(m.get("agent") or "").casefold() == ctx.effective_agent.casefold() for m in members)
         if not (_is_gov(ctx) or sender_active):
             return _err("NOT_AUTHORIZED", "only active members or governor may deliver")
         if room.get("conversation_mode") == "mediated":
             mediator = str(room.get("mediator") or "").strip()
-            if _is_gov(ctx) or mediator and mediator.casefold() == ctx.agent_id.casefold():
+            if _is_gov(ctx) or mediator and mediator.casefold() == ctx.effective_agent.casefold():
                 pass
             else:
                 return _err("NOT_AUTHORIZED", "mediated ROOM only allows Architect/mediator to deliver turns")
-        anchor = self._anchor(root, str(room.get("session_id")), ctx.agent_id, f"adapter.deliver run={run_id} room={room.get('room_id')} msg={message[:120]}")
+        anchor = self._anchor(root, str(room.get("session_id")), ctx.effective_agent, f"adapter.deliver run={run_id} room={room.get('room_id')} msg={message[:120]}")
         return _ok(
             "deliver ok", run_id=run_id, room_id=room.get("room_id"), to=run.get("identity_id"),
             message=message, anchor=anchor, mode=room.get("conversation_mode"),
@@ -248,7 +248,7 @@ class HandoffAdapter:
         if session is None:
             return _err("SESSION_NOT_FOUND", "RUN session not found")
         # Architect principal may publish without header; agents must bind header to RUN.
-        is_architect = ctx.agent_id.casefold() == "arquitecto"
+        is_architect = ctx.effective_agent.casefold() == "arquitecto"
         if not header.strip():
             if not is_architect:
                 return _err("ADAPTER_HEADER_REQUIRED", "agent publish requires contextual header")
@@ -262,11 +262,11 @@ class HandoffAdapter:
             scope = str(run.get("scope") or session.get("scope") or "")
             if parsed["project"] != project or parsed["scope"] != scope:
                 return _err("ADAPTER_HEADER_MISMATCH", "header project/scope does not match RUN/session")
-        if not (_is_gov(ctx) or ctx.agent_id.casefold() == identity.casefold() or is_architect):
+        if not (_is_gov(ctx) or ctx.effective_agent.casefold() == identity.casefold() or is_architect):
             return _err("NOT_AUTHORIZED", "not allowed to publish for this RUN")
         if not self.capabilities.channel_read_audit and self.capabilities.restricted and not self.capabilities.channel_read_members:
             return _err("ADAPTER_CAPABILITY_RESTRICTED", "adapter lacks channel read capabilities")
-        anchor = self._anchor(root, str(run.get("session_id")), ctx.agent_id, f"adapter.publish run={run_id} header={header or 'Arquitecto'} text={str(text)[:120]}")
+        anchor = self._anchor(root, str(run.get("session_id")), ctx.effective_agent, f"adapter.publish run={run_id} header={header or 'Arquitecto'} text={str(text)[:120]}")
         return _ok(
             "publish ok", run_id=run_id, identity=identity, header=header or None,
             anchor=anchor, restricted=self.capabilities.restricted,
@@ -290,10 +290,10 @@ class HandoffAdapter:
         run = coordination_store.get_run(root, run_id)
         if run is None:
             return _err("RUN_NOT_FOUND", f"run {run_id!r} not found")
-        if not (_is_gov(ctx) or ctx.agent_id.casefold() == str(run.get("identity_id") or "").casefold()):
+        if not (_is_gov(ctx) or ctx.effective_agent.casefold() == str(run.get("identity_id") or "").casefold()):
             return _err("NOT_AUTHORIZED", "not allowed to report for this RUN")
         anchors = evidence_anchors if isinstance(evidence_anchors, list) else [a.strip() for a in str(evidence_anchors or "").split(",") if a.strip()]
-        anchor = self._anchor(root, str(run.get("session_id")), ctx.agent_id, f"adapter.report run={run_id} result={str(result)[:120]}")
+        anchor = self._anchor(root, str(run.get("session_id")), ctx.effective_agent, f"adapter.report run={run_id} result={str(result)[:120]}")
         return _ok("report ok", run_id=run_id, result=result, evidence_anchors=anchors, anchor=anchor, handoff=handoff, restricted=self.capabilities.restricted)
 
     def close(self, run_id: str, outcome: str = "closed", path: str | None = None, ctx: PermissionContext | None = None) -> dict[str, Any]:

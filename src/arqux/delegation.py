@@ -11,14 +11,12 @@ security boundary: real enforcement stays in the handlers/server
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
 
-from .constants import TEMPLATES_DIR
+from . import template_store
 from .permissions import MUTATING_HANDLERS
-from .state import find_project_root
 
 
 class DelegationError(Exception):
@@ -72,30 +70,26 @@ _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
 def load_envelope_template(path: str | Path | None = None) -> str:
-    """Return the canonical envelope template text.
+    """Return the canonical envelope template through the single store.
 
-    Prefers the materialized governance instance (``.arqux/templates/``,
-    copied by the template loop in ``handlers/workspace.py`` during init —
-    same channel that materializes ``brain.cortex``) and falls back to the
-    package resource
-    (``src/arqux/templates/``). Host/worker never write it.
+    Canonical precedence project > workspace > packaged; with no ``path``
+    only the packaged template is used (never ``Path.cwd()``).
     """
-    candidates: list[Path] = []
-    root = find_project_root(start=path or os.getcwd())
-    if root is not None:
-        candidates.append(Path(root) / "templates" / TEMPLATE_NAME)
-    candidates.append(Path(TEMPLATES_DIR) / TEMPLATE_NAME)
-    for candidate in candidates:
-        try:
-            text = candidate.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        if text.strip():
-            return text
-    raise DelegationError(
-        "DELEGATION_TEMPLATE_NOT_FOUND",
-        f"envelope template {TEMPLATE_NAME!r} not found in .arqux/templates/ or package",
-    )
+    try:
+        resolved = template_store.resolve("delegation_envelope", root=path)
+    except template_store.TemplateStoreError as exc:
+        raise DelegationError(
+            "DELEGATION_TEMPLATE_NOT_FOUND",
+            f"envelope template {TEMPLATE_NAME!r} not found: {exc.message}; "
+            "inspect with template.get(kind='delegation_envelope') and preview "
+            "workspace materialization with template.refresh(dry_run=true)",
+        ) from exc
+    if not resolved.content.strip():
+        raise DelegationError(
+            "DELEGATION_TEMPLATE_NOT_FOUND",
+            f"envelope template {TEMPLATE_NAME!r} is empty",
+        )
+    return resolved.content
 
 
 def _as_list(value: Any) -> list[str]:

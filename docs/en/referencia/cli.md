@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-12-12
 ---
 
@@ -12,14 +12,14 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # `arqux` CLI reference
 
 *English translation — canonical source: `docs/es/referencia/cli.md`*
 
-Exhaustive reference of the ArqUX 1.0.1 CLI: every command, every flag, every exit code, one real executed example. Single source of truth: the click tree in `src/arqux/cli.py` — if this page differs from the code, the page lies.
+Exhaustive reference of the ArqUX 1.3.0 CLI: every command, every flag, every exit code, one real executed example. Single source of truth: the click tree in `src/arqux/cli.py` — if this page differs from the code, the page lies.
 
 ## Conventions
 
@@ -40,6 +40,7 @@ Exhaustive reference of the ArqUX 1.0.1 CLI: every command, every flag, every ex
 | `call` | Invoke a handler directly | Governance |
 | `cycle`, `project` | Shortcuts to `cycle.*`/`project.*` handlers | Governance |
 | `handlers` | List available handlers | Governance |
+| `template list/get/refresh` | Governed templates (inventory, mold, refresh) | Governance |
 | `validate` | Validate a `.cortex` | CORTEX |
 | `cortex-verify` | Verify SHA-256 seal | CORTEX |
 | `cortex-migrate` | Migrate legacy format to CODEC 1.0 | CORTEX |
@@ -164,6 +165,24 @@ Lists all registered handlers (dotted names `workspace.status`, `blueprint.claim
 ```bash
 $ arqux handlers | wc -l
 116
+```
+
+### `arqux template list|get|refresh`
+
+Governed template routine (same handlers as MCP `template.list`, `template.get`, `template.refresh`). Replaces searching templates on the filesystem.
+
+| Command | Effect |
+|---|---|
+| `arqux template list [--path P] [--include-legacy] [--json]` | Inventory: human table `KIND | FUENTE | ESTADO | SHA8 | SIZE` (states `ok`, `override`, `faltante`, `obsoleto`) + warnings; `--json` for agents |
+| `arqux template get KIND [--source auto|project|workspace|packaged] [--summary] [--path P] [--json]` | Provenance header (kind, source, sha, markers, next handlers, size) + content; `--summary` = `include_content=false` (metadata only) |
+| `arqux template refresh [KIND] [--dry-run|--apply] [--force] [--path P] [--json]` | Preview by default (`dry_run=true`); `--apply` materializes missing files into `<ws>/.arqux/templates` (governor/executor; auditor denied) and requires `--force` to replace a divergent override; records PULSE `template_refresh` |
+
+```bash
+$ arqux template list --path <project>
+$ arqux template get blp --path <project> --summary
+$ arqux template get blp --path <project> --json
+$ arqux template refresh --path <workspace>            # preview
+$ arqux template refresh task --path <workspace> --apply
 ```
 
 ---
@@ -603,5 +622,5 @@ The validator is read-only and does not replace the full run-layout validator in
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

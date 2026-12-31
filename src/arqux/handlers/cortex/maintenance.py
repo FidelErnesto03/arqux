@@ -184,7 +184,7 @@ def _now_iso() -> str:
 
 
 def _agent_id(ctx: PermissionContext | None) -> str:
-    return str((ctx.agent_id if ctx and ctx.agent_id else "") or "unknown")
+    return str((ctx.effective_agent if ctx and ctx.effective_agent else "") or "unknown")
 
 
 def _pulse_section(brain: Path, doc: dict[str, Any]) -> str:

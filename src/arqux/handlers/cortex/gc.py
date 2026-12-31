@@ -186,7 +186,7 @@ def _purge_dialect(
     try:
         root = find_project_root(start=path)
         if root is not None:
-            agent = (ctx or PermissionContext.from_env()).agent_id
+            agent = (ctx or PermissionContext.from_env()).effective_agent
             record_pulse(
                 root, task_id="-", kind="cortex_gc", agent=agent,
                 payload=(
@@ -540,7 +540,7 @@ def _record_gc_pulse(
     try:
         root = find_project_root(start=path)
         if root is not None:
-            agent = (ctx or PermissionContext.from_env()).agent_id
+            agent = (ctx or PermissionContext.from_env()).effective_agent
             record_pulse(
                 root,
                 task_id="-",

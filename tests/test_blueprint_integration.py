@@ -490,3 +490,89 @@ def test_double_complete(arqux_env) -> None:
     assert "blueprint.complete ok" in result_first.to_text(), result_first.to_text()
     result_second = complete_blueprint(bp, evidence="again", path=str(proj), ctx=arqux_env.exec_ctx)
     assert "error" in result_second.profile.lower() or "invalid transition" in result_second.to_text()
+
+
+def test_task_blueprint_invalid_state_has_missing_step_and_next_command(arqux_env) -> None:
+    from arqux.handlers.blueprint.manage import task_blueprint
+
+    proj = arqux_env.proj_root
+    bp = arqux_env.bp_id
+    # Draft blueprint -> task update refused with claim next step
+    draft = task_blueprint(bp, "T-1.1", "in_progress", path=str(proj), ctx=arqux_env.exec_ctx)
+    assert draft.profile == "OUT-ERROR"
+    assert draft.fields["code"] == "INVALID_STATE"
+    assert draft.fields["missing_step"] == "blueprint.claim"
+    assert draft.fields["next_command"] == f"blueprint.claim(bp_id='{bp}')"
+
+    define_blueprint(bp, scope="x", path=str(proj), ctx=arqux_env.gov_ctx)
+    _satisfy_gates_for_ready(proj, bp)
+    ready_blueprint(bp, path=str(proj), ctx=arqux_env.gov_ctx)
+    ready = task_blueprint(bp, "T-1.1", "in_progress", path=str(proj), ctx=arqux_env.exec_ctx)
+    assert ready.fields["code"] == "INVALID_STATE"
+    assert ready.fields["missing_step"] == "blueprint.claim"
+
+
+def test_claimed_status_is_rejected_without_new_state(arqux_env) -> None:
+    from arqux.handlers.blueprint._helpers import VALID_TRANSITIONS, _transition
+    from arqux.handlers.blueprint.manage import task_blueprint
+
+    assert "claimed" not in VALID_TRANSITIONS
+    assert _transition("BP-X", "claimed", "in_progress") is not None
+
+    proj = arqux_env.proj_root
+    bp = arqux_env.bp_id
+    _set_fm(proj, bp, "status", "claimed")
+    blocked = task_blueprint(bp, "T-1.1", "in_progress", path=str(proj), ctx=arqux_env.exec_ctx)
+    assert blocked.profile == "OUT-ERROR"
+    assert blocked.fields["code"] == "INVALID_STATE"
+    assert blocked.fields["missing_step"] == "blueprint.claim"
+    assert blocked.fields["next_command"] == f"blueprint.claim(bp_id='{bp}')"
+
+    item_op = task_blueprint(
+        bp, "T-1.1", op="edit", title="T-1.1: x", path=str(proj), ctx=arqux_env.gov_ctx
+    )
+    assert item_op.fields["code"] == "INVALID_STATE"
+    assert item_op.fields["missing_step"] == "blueprint.claim"
+    assert item_op.fields["next_command"] == f"blueprint.claim(bp_id='{bp}')"
+
+
+def test_create_blueprint_uses_project_template_override(arqux_env) -> None:
+    """blueprint.create resolves the BLP mold through template_store."""
+    proj = arqux_env.proj_root
+    override = proj / ".arqux" / "templates" / "BLP_TEMPLATE.md"
+    override.parent.mkdir(parents=True, exist_ok=True)
+    override.write_text(
+        "---\n"
+        'blueprint_id: ""\n'
+        'title: ""\n'
+        'cycle: ""\n'
+        'objective: ""\n'
+        'status: "draft"\n'
+        'governor: ""\n'
+        'executor: ""\n'
+        'created_at: ""\n'
+        'updated_at: ""\n'
+        'closed_at: ""\n'
+        'priority: "medium"\n'
+        'complexity: "standard"\n'
+        "quality_gates@: {\n"
+        "  has_clear_objective: false,\n"
+        "  has_verifiable_preconditions: false,\n"
+        "  has_scope_and_exclusions: false,\n"
+        "  has_acceptance_criteria: false,\n"
+        "  has_work_procedure: false,\n"
+        "  has_required_validations: false,\n"
+        "  has_learning_recorded: false,\n"
+        "}\n"
+        '_template_ref: "BLP_TEMPLATE.md"\n'
+        "---\n"
+        "<!-- BLP:TITLE -->\n# BLP-NNN: Título\n<!-- /BLP:TITLE -->\n"
+        "<!-- BLP:1 -->\n## §1: Planteamiento del Problema\n_OverrideMarker_\n<!-- /BLP:1 -->\n",
+        encoding="utf-8",
+    )
+    result = create_blueprint(
+        obj="Override mold", path=str(proj), ctx=arqux_env.gov_ctx
+    )
+    assert result.profile == "OUT-WORK", result.to_text()
+    bp_path = Path(result.fields["path"])
+    assert "_OverrideMarker_" in bp_path.read_text(encoding="utf-8")

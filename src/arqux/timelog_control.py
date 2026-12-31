@@ -66,6 +66,88 @@ def _iso(epoch: int) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
 
 
+_INTERVAL_SEGMENT_RE = re.compile(r"\[([^/]*)/([^\]]*)\]")
+
+
+def _segments(block: dict[str, Any]) -> list[tuple[str, str]]:
+    """Segments of one block: additive ``intervals`` first, pair as fallback.
+
+    BLP-006: a block reopened in another cycle carries ``intervals`` in the
+    same ``[start/end][start/]`` notation as ``SES.intervals`` while
+    ``start``/``end`` describe the current (latest) segment. Blocks without
+    the attribute keep the historical single segment ``(start, end)``.
+    """
+    raw = str(block.get("intervals") or "").strip()
+    if raw:
+        segments = [
+            (m.group(1), m.group(2))
+            for m in _INTERVAL_SEGMENT_RE.finditer(raw)
+        ]
+        if segments:
+            return segments
+    return [(str(block.get("start") or ""), str(block.get("end") or ""))]
+
+
+def _describe_multi_segment(
+    name: str, block: dict[str, Any], segments: list[tuple[str, str]], raw: str,
+) -> dict[str, Any]:
+    """Duration and flags for a block with several preserved intervals."""
+    flags: list[str] = []
+    current_start, current_end = segments[-1]
+    described: dict[str, Any] = {
+        "block_id": name,
+        "start": current_start,
+        "end": current_end,
+        "state": block.get("state", "open"),
+        "flags": flags,
+        "intervals": raw,
+        "segment_count": len(segments),
+        "last_activity": block.get("last_activity", ""),
+    }
+    closed_total = 0
+    closed_valid = True
+    open_start: tuple[str, int | None] | None = None
+    for seg_start, seg_end in segments:
+        start_epoch, start_tz = _parse_epoch(seg_start)
+        if not start_tz and "start_without_timezone" not in flags:
+            flags.append("start_without_timezone")
+        if not seg_end:
+            if open_start is None:
+                open_start = (seg_start, start_epoch)
+            continue
+        end_epoch, end_tz = _parse_epoch(seg_end)
+        if not end_tz and "end_without_timezone" not in flags:
+            flags.append("end_without_timezone")
+        if start_epoch is None or end_epoch is None:
+            if "unparsable_timestamp" not in flags:
+                flags.append("unparsable_timestamp")
+            closed_valid = False
+            continue
+        if end_epoch < start_epoch:
+            if "end_before_start" not in flags:
+                flags.append("end_before_start")
+            closed_valid = False
+            continue
+        closed_total += end_epoch - start_epoch
+    if open_start is not None:
+        flags.append("open" if block.get("state") != "unterminated" else "unterminated")
+        described["duration_seconds"] = None
+        described["closed_seconds"] = closed_total
+        start_epoch = open_start[1]
+        if start_epoch is None:
+            described["elapsed_seconds"] = None
+            return described
+        now = _now_epoch()
+        described["elapsed_seconds"] = max(0, now - start_epoch)
+        described["elapsed_is_window"] = True
+        described["as_of"] = _iso(now)
+        return described
+    described["duration_seconds"] = closed_total if closed_valid else None
+    if closed_valid:
+        described["closed_seconds"] = closed_total
+    return described
+
+
 def describe_block(name: str, block: dict[str, Any]) -> dict[str, Any]:
     """Duration and integrity flags for one activity block.
 
@@ -73,6 +155,11 @@ def describe_block(name: str, block: dict[str, Any]) -> dict[str, Any]:
     stamps ``last_activity`` and computes the elapsed window with its own clock,
     declaring it as a window rather than productive time (issue 2026-10-26).
     """
+    raw_intervals = str(block.get("intervals") or "").strip()
+    if raw_intervals:
+        segments = _segments(block)
+        if len(segments) > 1:
+            return _describe_multi_segment(name, block, segments, raw_intervals)
     start, start_tz = _parse_epoch(block.get("start", ""))
     end_raw = block.get("end", "")
     state = block.get("state", "open")
@@ -123,6 +210,24 @@ def union_seconds(blocks: list[dict[str, Any]]) -> dict[str, Any]:
     open_count = 0
     for block in blocks:
         if block.get("state") in ("archived", "suppressed"):
+            continue
+        segments = _segments(block)
+        if len(segments) > 1:
+            block_open = False
+            for seg_start, seg_end in segments:
+                if not seg_end:
+                    if not block_open:
+                        block_open = True
+                        open_count += 1
+                        start_epoch, _ = _parse_epoch(seg_start)
+                        if start_epoch is not None:
+                            open_elapsed.append(max(0, _now_epoch() - start_epoch))
+                    continue
+                start, _ = _parse_epoch(seg_start)
+                end, _ = _parse_epoch(seg_end)
+                if start is None or end is None or end < start:
+                    continue
+                intervals.append((start, end))
             continue
         described = describe_block(block.get("block_id", ""), block)
         if described.get("duration_seconds") is None:

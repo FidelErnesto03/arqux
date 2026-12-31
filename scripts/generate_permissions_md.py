@@ -34,6 +34,7 @@ from arqux.permissions import (  # noqa: E402
     CONDITIONAL_MUTATING,
     GOVERNOR_ONLY,
     HMAC_REQUIRED,
+    IDENTITY_AUDITOR_ALLOW,
     MUTATING_HANDLERS,
 )
 
@@ -49,6 +50,7 @@ I18N = {
         "no_flag": "sin flag — muta siempre; dry_run/preview permiten lectura",
         "except": "salvo",
         "denied_if": "auditor denegado si",
+        "allowlist": "allowlist por canon",
     },
     "en": {
         "comment": "generated from REGISTRY + permissions.py",
@@ -61,6 +63,7 @@ I18N = {
         "no_flag": "no flag — always mutates; dry_run/preview allow reads",
         "except": "except",
         "denied_if": "auditor denied if",
+        "allowlist": "per-canon allowlist",
     },
 }
 
@@ -80,6 +83,13 @@ def _condition(flags: tuple[str, ...], t: dict) -> str:
     return t["denied_if"] + " " + " ∧ ".join(parts)
 
 
+def _allowlisted_by(name: str) -> list[str]:
+    """Identities whose behavioral canon allowlist grants *name* (over AUDITOR)."""
+    return sorted(
+        agent for agent, granted in IDENTITY_AUDITOR_ALLOW.items() if name in granted
+    )
+
+
 def fragment(lang: str) -> str:
     t = I18N[lang]
     rows: list[str] = []
@@ -92,6 +102,9 @@ def fragment(lang: str) -> str:
             role, cond = "EXECUTOR*", _condition(CONDITIONAL_MUTATING[name], t)
         else:
             role, cond = "AUDITOR", t["read"]
+        allow = _allowlisted_by(name)
+        if allow:
+            cond = f"{cond}; {t['allowlist']}: {', '.join(allow)}"
         hmac = t["hmac_yes"] if name in HMAC_REQUIRED else t["hmac_no"]
         rows.append(f"| `{name}` | {role} | {hmac} | {cond} |")
     lines = [

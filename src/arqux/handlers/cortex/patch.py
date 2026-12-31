@@ -175,7 +175,7 @@ def _record_pulse(
         root = find_project_root(start=path)
         if root is None:
             return
-        agent = (ctx or PermissionContext.from_env()).agent_id
+        agent = (ctx or PermissionContext.from_env()).effective_agent
         record_pulse(
             root,
             task_id="-",

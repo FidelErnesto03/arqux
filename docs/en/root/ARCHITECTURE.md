@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX architecture
@@ -49,13 +49,13 @@ ArqUX is a governance layer for teams of AI agents. It sits between the user, th
              │
              ▼
 ┌─────────────────────────────────────────────────────────┐
-│      Handler Registry — src/arqux/handlers/ (25 domains) │
+│      Handler Registry — src/arqux/handlers/ (27 domains) │
 │  blueprint 16 · cortex 29 · session 14 · loop 9 · task 9 │
 │  cycle 8 · protocol 5 · project 6 · timelog 5 · issue 4  │
 │  assignment 8 · run 10 · room 7 · adapter 1 · identity 5 │
 │  evidence 3 · workspace 4 · context 2 · handler 2 ·      │
 │  sync 2 · setup 1 · skill 8 · indicators 6 ·             │
-│  governance 3 · secret 9                                 │
+│  governance 3 · secret 9 · server 2 · template 3         │
 └────────────┬────────────────────────────────────────────┘
              │
              ▼
@@ -119,7 +119,7 @@ Exposes the registered handlers over stdio (Model Context Protocol). Each handle
 
 ### 2.3 Handler Registry (`src/arqux/handlers/`)
 
-A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 21 domains — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
+A single `REGISTRY` mapping handler name to spec (function + JSON Schema + description). 27 domains — the live registry is the canonical source of the count (verified by `scripts/check_surfaces.py`).
 
 ### 2.4 Permissions (`src/arqux/permissions.py`)
 
@@ -265,5 +265,5 @@ pull-policy — fetches consolidated policy in total order
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -17,10 +17,11 @@ Guarantees:
   replace is not enough to exclude concurrent updates.
 * Idempotent opening: repeating the same binding for the same execution returns
   the same session, with the same id and the same original start.
-* Reentry re-attaches: returning to a context that already has an open session
-  for the same ``(agent, project, scope)`` reuses it instead of stacking a
-  second one. Only two or more open sessions for that same context are
-  ambiguous, and are reported so the caller can decide.
+* Concurrent sessions: several open sessions per project are allowed, one per
+  execution/harness (the issue 2026-12-11 model). Re-attaching an open session
+  owned by ANOTHER identity requires explicit ``takeover``; same-identity
+  (client restart) and same-execution (identity handoff) re-attaches stay
+  allowed. Work exclusivity lives at the BLP/task claim level.
 * Renaming on resume is impossible by construction: the name is computed once
   from the original start and stored on the entry.
 """
@@ -30,7 +31,7 @@ from __future__ import annotations
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .brain_paths import (
     TIMELOG_DIR,
@@ -40,8 +41,11 @@ from .brain_paths import (
     ensure_timelog_registered,
     timelog_name,
 )
-from .concurrency import file_lock
+from .concurrency import file_lock, reentrant_file_lock
 from .state import crud_add, crud_list, crud_update
+
+if TYPE_CHECKING:  # pragma: no cover — typing only, avoids permissions cycle
+    from .permissions import PermissionContext
 
 SESSION_SECTION = "$5"  # legacy position — retained for reference only
 SESSION_SIGIL = "SES"
@@ -154,36 +158,59 @@ def open_sessions(project_root: Path | str, execution: str | None = None) -> lis
     ]
 
 
-class ReentryAmbiguous(Exception):
-    """More than one open session describes the same working context.
+class SessionOwnedByOther(Exception):
+    """The session is open under another identity — re-attaching needs consent.
 
-    Re-attaching is a decision the lifecycle cannot make alone: two (or more)
-    open sessions for the same ``(agent, project, scope)`` mean either the
-    caller picks one or a previous one is closed. The handler turns this into a
-    question instead of silently stacking a third session.
+    A second agent cannot reattach an open session owned by another identity
+    without an explicit takeover (issue 2026-12-11): sessions belong to the
+    execution/identity that opened them.
     """
 
-    code = "SESSION_REENTRY_AMBIGUOUS"
+    code = "SESSION_OWNED_BY_OTHER"
 
-    def __init__(self, alternatives: list[dict[str, Any]]) -> None:
+    def __init__(self, session: dict[str, Any]) -> None:
         super().__init__(self.code)
-        self.alternatives = alternatives
+        self.session = session
 
 
-class SessionOpenExists(Exception):
-    """The project already has an open session, so a new one is not allowed.
+def require_takeover_ctx(ctx: PermissionContext | None) -> None:
+    """BLP-020 / R3 — domain half of the takeover gate.
 
-    Policy (Architect, 2026-10-28): an open session means the work is not
-    finished — a machine shut down without closing leaves it resumable. Opening
-    a *new* session on the same project therefore requires closing the open one
-    or resuming it, and the caller must present those alternatives.
+    ``takeover=True`` requires an authenticated governor context: the role is
+    decided by ``role_for_identity(ctx.agent_id)`` (the transport identity,
+    never the execution context pointer) and the check runs before any session
+    state is touched. The handler half (``session.context.set``) additionally
+    enforces pointer/handoff coherence.
     """
+    from .constants import ROLE_GOVERNOR
+    from .permissions import PermissionDenied, role_for_identity
 
-    code = "SESSION_OPEN_EXISTS"
-
-    def __init__(self, alternatives: list[dict[str, Any]]) -> None:
-        super().__init__(self.code)
-        self.alternatives = alternatives
+    if ctx is None:
+        raise PermissionDenied(
+            agent_id="anonymous",
+            role="unknown",
+            handler="session.takeover",
+            reason=(
+                "takeover requires an authenticated PermissionContext of "
+                "role=governor, but no ctx was supplied; pass the transport "
+                "ctx or open your own session with intent='new'"
+            ),
+        )
+    actor = str(ctx.agent_id or "").strip()
+    role = role_for_identity(actor)
+    if role != ROLE_GOVERNOR:
+        raise PermissionDenied(
+            agent_id=actor or "anonymous",
+            role=str(ctx.role or role or "unknown"),
+            handler="session.takeover",
+            reason=(
+                f"takeover requires role=governor for the authenticated actor; "
+                f"actor {actor!r} (role={role or ctx.role or 'unknown'}) cannot "
+                "take over a session owned by another identity without "
+                "governor/Architect authorization; open your own session with "
+                "intent='new' instead"
+            ),
+        )
 
 
 def open_session(
@@ -196,6 +223,8 @@ def open_session(
     blp: str = "",
     intent: str = "new",
     session_ref: str | None = None,
+    takeover: bool = False,
+    ctx: PermissionContext | None = None,
 ) -> dict[str, Any]:
     """Create — or recover — the real session for this execution.
 
@@ -203,7 +232,14 @@ def open_session(
     unambiguous ``session_ref``; it re-attaches that session without changing
     its id or its original start. When no ``session_ref`` is given, an already
     open session bound to this execution is returned unchanged (AC-01).
+
+    ``takeover=True`` requires an authenticated governor ``ctx``
+    (``role_for_identity(ctx.agent_id) == ROLE_GOVERNOR``); it is checked
+    before any session state is touched (BLP-020 / R3).
     """
+    if takeover:
+        require_takeover_ctx(ctx)
+
     path = brain_path(project_root)
 
     from .handlers.session_ses import find_unresolved_placeholders
@@ -221,39 +257,49 @@ def open_session(
     if intent == "resumed":
         if not session_ref:
             raise ValueError("SESSION_SELECTION_REQUIRED")
-        existing = get_session(project_root, session_ref)
-        if existing is None:
-            raise ValueError("SESSION_NOT_FOUND")
-        if existing.get("state") == "open":
-            # Policy (Architect, 2026-10-28): an open session means the work is
-            # unfinished. A machine shut down without closing leaves it
-            # resumable, so another execution holding it is not a reason to
-            # refuse: the caller named this session explicitly. Re-binding keeps
-            # the id, the original start and the timelog intervals; the
-            # activities inside carry their own dates.
-            return _bind(project_root, existing, execution=execution,
-                         agent=agent, scope=scope, blp=blp)
-        return reopen_session(
-            project_root,
-            session_ref,
-            execution=execution,
-            agent=agent,
-            scope=scope,
-            blp=blp,
-        )
+        # BLP-018: the ownership/state check and the bind/reopen are ONE
+        # critical section. Lock order is session (.sessions.lock) -> brain,
+        # matching the assignment path of `intent='new'` and close_session.
+        # brain_lock is a reentrant_file_lock, so _bind/reopen_session nest
+        # under the same brain lock without deadlock.
+        with reentrant_file_lock(lock_path(project_root)), brain_lock(project_root):
+            existing = get_session(project_root, session_ref)
+            if existing is None:
+                raise ValueError("SESSION_NOT_FOUND")
+            # Concurrent sessions (issue 2026-12-11): multiple open sessions
+            # per project are legal, keyed by execution/harness. Re-attaching
+            # a session owned by ANOTHER identity needs explicit takeover;
+            # same-execution (identity handoff) and same-identity (client
+            # restart) re-attaches stay allowed.
+            owner = str(existing.get("agent", "") or "")
+            same_execution = existing.get("execution") == execution
+            if (
+                owner and agent and owner.casefold() != agent.casefold()
+                and not same_execution and not takeover
+            ):
+                raise SessionOwnedByOther(existing)
+            if existing.get("state") == "open":
+                return _bind(project_root, existing, execution=execution,
+                             agent=agent, scope=scope, blp=blp)
+            # Reopening a closed session owned by another identity/execution
+            # needs the same explicit consent as re-attaching an open one.
+            return reopen_session(
+                project_root,
+                session_ref,
+                execution=execution,
+                agent=agent,
+                scope=scope,
+                blp=blp,
+            )
 
     with file_lock(lock_path(project_root)), brain_lock(project_root):
         current = find_session_for_execution(project_root, execution)
         if current is not None:
             return current  # idempotent: same id, same original start
 
-        # Policy (Architect, 2026-10-28): one open session per project. A new
-        # session requires closing the open one or resuming it, and the caller
-        # must present those alternatives — never stack a second one silently.
-        open_now = open_sessions(project_root)
-        if open_now:
-            raise SessionOpenExists(sorted(open_now, key=lambda s: s["session_id"]))
-
+        # Concurrent sessions (issue 2026-12-11): several open sessions per
+        # project are allowed, one per execution/harness. Exclusivity lives at
+        # the BLP/task claim level, not on the session table.
         session_id = next_session_id(project_root)
         opened_at = now_utc()
         value = {
@@ -322,6 +368,7 @@ def _bind(
     discovering it from a missing timelog block later.
     """
     previous_execution = session.get("execution", "")
+    previous_agent = str(session.get("agent", "") or "")
     updates = {"execution": execution, "agent": agent}
     if scope:
         updates["scope"] = scope
@@ -336,8 +383,71 @@ def _bind(
         **session,
         **updates,
         "previous_execution": previous_execution,
+        "previous_agent": previous_agent,
         "execution_rebound": bool(previous_execution) and previous_execution != execution,
     }
+
+
+def _reopen_session_timelog(
+    project_root: Path | str,
+    session_ref: str,
+    *,
+    start: str,
+    session_date: str,
+) -> None:
+    """Reopen the session's ACT block so timelog and brain stay coherent.
+
+    BLP-006: reopening a closed session writes brain SES and timelog ACT in the
+    same governed transition (lock order brain -> timelog, already held by the
+    caller). A legacy/suppressed timelog or a session without a boundary block
+    is left untouched; a block that exists closed is reopened preserving every
+    previous interval and verified as ``open`` afterwards.
+    """
+    from . import timelog_store
+
+    document = timelog_store.load(
+        project_root, session_ref, opened_at=session_date or None
+    )
+    if document is None:
+        return  # legacy or suppressed timelog: nothing to reopen
+    block_name = f"session_{session_ref}"
+    if block_name not in (document.get("blocks") or {}):
+        return  # no session boundary block recorded yet
+    timelog_store.reopen_block(
+        project_root, session_ref,
+        operation_ref=f"session:{session_ref}",
+        start=start,
+        opened_at=session_date or None,
+    )
+    after = timelog_store.load(
+        project_root, session_ref, opened_at=session_date or None
+    )
+    block = ((after or {}).get("blocks") or {}).get(block_name) or {}
+    if block.get("state") != "open" or block.get("end"):
+        raise timelog_store.TimelogError(
+            f"timelog block {block_name} did not reopen for {session_ref}",
+            code="TIMELOG_REOPEN_FAILED",
+        )
+
+
+def _restore_session_fields(
+    project_root: Path | str,
+    session_ref: str,
+    previous: dict[str, Any],
+) -> None:
+    """Rollback the SES entry to its pre-reopen value after a failed reopen."""
+    from .core.state._crud import crud_replace_attrs
+
+    previous_value = {
+        k: v for k, v in previous.items() if k != "session_id"
+    }
+    bp = brain_path(project_root)
+    crud_replace_attrs(
+        bp,
+        f"{_session_section(bp)}/{SESSION_SIGIL}:{session_ref}",
+        previous_value,
+        force=True,
+    )
 
 
 def reopen_session(
@@ -353,6 +463,10 @@ def reopen_session(
 
     The original ``date`` and the timelog name are preserved: a resumed session
     keeps the file name it was given at opening (AC-02).
+
+    BLP-006: the timelog's ACT block is reopened in the same governed
+    transition and verified ``open``; if it fails, the brain SES write is
+    rolled back so both stores stay ``closed``.
     """
     with brain_lock(project_root):
         # Read and write under the same lock: reading first and writing after
@@ -363,6 +477,7 @@ def reopen_session(
 
         opened_at = now_utc()
         previous_execution = session.get("execution", "")
+        previous_agent = str(session.get("agent", "") or "")
         intervals = session.get("intervals") or ""
         intervals = (f"{intervals}[{opened_at}/]" if intervals.startswith("[")
                      else f"[{opened_at}/]")
@@ -385,10 +500,21 @@ def reopen_session(
             set_=updates,
             force=True,
         )
+        try:
+            _reopen_session_timelog(
+                project_root, session_ref,
+                start=opened_at, session_date=session.get("date", ""),
+            )
+        except Exception as exc:
+            # R-02: a partial reopen (brain open, timelog still closed) is the
+            # divergence this BLP removes. Restore the brain entry and fail.
+            _restore_session_fields(project_root, session_ref, session)
+            raise ValueError("SESSION_TIMELOG_REOPEN_FAILED") from exc
     return {
         **session,
         **updates,
         "previous_execution": previous_execution,
+        "previous_agent": previous_agent,
         "execution_rebound": bool(previous_execution) and previous_execution != execution,
     }
 
@@ -419,10 +545,10 @@ def close_session(
     event: str = "",
 ) -> dict[str, Any]:
     """Close the original session entry and emit its close evidence."""
-    # Read and write under one lock: reading first loses intervals another
-    # process appended in between, and the clobbering close loses the interval
-    # it never saw.
-    with brain_lock(project_root):
+    # BLP-018: serialize with open_session(resumed) on the same session lock
+    # (.sessions.lock -> brain, never the reverse) so a close cannot land
+    # between resume's state check and its bind.
+    with reentrant_file_lock(lock_path(project_root)), brain_lock(project_root):
         return _close_locked(
             project_root, session_ref, agent=agent, summary=summary, blps=blps,
             tasks=tasks, decisions=decisions, gaps=gaps, lng_count=lng_count,

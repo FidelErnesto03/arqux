@@ -18,8 +18,8 @@ from __future__ import annotations
 import argparse
 import inspect
 import re
-from datetime import date
 import sys
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -29,6 +29,7 @@ from arqux.handlers import REGISTRY  # noqa: E402
 from arqux.permissions import (  # noqa: E402
     CONDITIONAL_MUTATING,
     GOVERNOR_ONLY,
+    IDENTITY_AUDITOR_ALLOW,
     MUTATING_HANDLERS,
 )
 
@@ -64,16 +65,20 @@ _DOMAIN_TITLES = {
 
 
 def _permission(name: str) -> str:
+    allow = sorted(
+        agent for agent, granted in IDENTITY_AUDITOR_ALLOW.items() if name in granted
+    )
+    suffix = f" (allowlist por canon: {', '.join(allow)})" if allow else ""
     if name in GOVERNOR_ONLY:
         return "governor únicamente"
     if name in MUTATING_HANDLERS:
-        return "mutante — governor/executor; auditor denegado"
+        return "mutante — governor/executor; auditor denegado" + suffix
     if name in CONDITIONAL_MUTATING:
         flags = CONDITIONAL_MUTATING[name]
         if flags:
             fl = ", ".join(f"`--{f}`" for f in flags)
-            return f"mutante solo con {fl}; lectura permite auditor"
-        return "mutante (gate interno); auditor solo lectura"
+            return f"mutante solo con {fl}; lectura permite auditor" + suffix
+        return "mutante (gate interno); auditor solo lectura" + suffix
     return "lectura — cualquier rol, incluido auditor"
 
 

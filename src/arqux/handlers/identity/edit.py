@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ... import template_store
 from ...constants import ROLE_GOVERNOR
 from ...cortex.atomic import atomic_write_text
 from ...cortex.codec_compat import verify_text
@@ -228,9 +229,9 @@ def _replace_section(text: str, section: str, new_body: str) -> str | None:
     return text[:m.start()] + replacement + text[end:]
 
 
-def _template_text(agent_id: str) -> str:
-    template = Path(__file__).resolve().parents[2] / "templates" / "identity.cortex"
-    text = template.read_text(encoding="utf-8")
+def _template_text(agent_id: str, *, root: str | Path | None = None) -> str:
+    resolved = template_store.resolve("identity", root=root)
+    text = resolved.content
     token = re.sub(r"[^a-z0-9_-]", "-", agent_id.casefold())
     return (
         text.replace("agent-template", token)
@@ -330,7 +331,17 @@ def edit_identity(
                 code="ALREADY_EXISTS",
             )
         if not content:
-            content = _template_text(agent_id)
+            try:
+                content = _template_text(agent_id, root=start)
+            except template_store.TemplateStoreError as exc:
+                return CortexOUT.error(
+                    f"identity template unavailable: {exc.message}. Inspect with "
+                    "template.get(kind='identity') and preview materialization "
+                    "with template.refresh(dry_run=true).",
+                    code=exc.code,
+                    hint="template.get(kind='identity', path=<project>)",
+                    next_command=f"template.get(kind='identity', path='{start}')",
+                )
         workspace_arqux = find_workspace_root(start=start)
         project_arqux = find_project_root(start=start)
         base = workspace_arqux or project_arqux

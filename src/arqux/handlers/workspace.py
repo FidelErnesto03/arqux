@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from .. import template_store
 from ..constants import (
     ARQUX_DIR,
     META_BRAIN_CORTEX,
@@ -24,7 +25,6 @@ from ..state import (
     cortex_write,
     find_workspace_root,
     list_registered_projects,
-    write_meta_brain,
 )
 
 
@@ -70,30 +70,40 @@ def init_workspace(
     gov_dir.mkdir(parents=True, exist_ok=True)
     (gov_dir / "packages").mkdir(exist_ok=True)
 
-    # Copy AGENTS.md template to workspace root for agent discovery.
-    agents_tmpl = Path(__file__).resolve().parent.parent / "templates" / "AGENTS.md"
-    if agents_tmpl.exists():
-        agents_dst = target / "AGENTS.md"
-        if not agents_dst.exists():
-            agents_dst.write_bytes(agents_tmpl.read_bytes())
+    # Copy AGENTS.md template to workspace root for agent discovery (single
+    # template store resolver; canonical order workspace > project > packaged).
+    try:
+        agents_res = template_store.resolve("agents", root=target)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"AGENTS template unavailable: {exc.message}. Inspect with "
+            "template.get(kind='agents').",
+            code=exc.code,
+            hint="template.get(kind='agents', path=<workspace>)",
+            next_command=f"template.get(kind='agents', path='{target}')",
+        )
+    agents_dst = target / "AGENTS.md"
+    if not agents_dst.exists():
+        from ..newlines import write_text_lf
+
+        write_text_lf(agents_dst, agents_res.content)
 
     # P0-A FIX: Copy meta-brain template directly (preserves $2/DOM:arqux).
     meta_brain_path = gov_dir / META_BRAIN_CORTEX
     if not meta_brain_path.exists():
-        meta_tmpl = Path(__file__).resolve().parent.parent / "templates" / META_BRAIN_CORTEX
-        if meta_tmpl.exists():
-            result = cortex_write(meta_brain_path, meta_tmpl.read_text(encoding="utf-8"))
-            if "error" in result:
-                raise RuntimeError(f"meta-brain write rejected: {result['error']}")
-        else:
-            # Fallback: only if template missing (shouldn't happen in production).
-            meta_brain = {
-                "level": 1,
-                "workspace": target.name,
-                "lessons": [],
-                "knowledge": [],
-            }
-            write_meta_brain(gov_dir, meta_brain)
+        try:
+            meta_res = template_store.resolve("meta_brain", root=target)
+        except template_store.TemplateStoreError as exc:
+            return CortexOUT.error(
+                f"meta-brain template unavailable: {exc.message}. Inspect with "
+                "template.get(kind='meta_brain').",
+                code=exc.code,
+                hint="template.get(kind='meta_brain', path=<workspace>)",
+                next_command=f"template.get(kind='meta_brain', path='{target}')",
+            )
+        result = cortex_write(meta_brain_path, meta_res.content)
+        if "error" in result:
+            raise RuntimeError(f"meta-brain write rejected: {result['error']}")
 
     # GRADIENT-12/G-8: the project index lives in meta-brain REGISTRY —
     # the standalone projects.cortex pair is retired (write_projects_index
@@ -112,36 +122,29 @@ def init_workspace(
 
                 write_text_lf(dst, seal_cortex_text(src.read_text(encoding="utf-8")))
 
-    # Copy learn-policies.cortex template to .arqux/.
-    policy_tmpl = Path(__file__).resolve().parent.parent / "templates" / "learn-policies.cortex"
-    if policy_tmpl.exists():
-        policy_dst = gov_dir / "learn-policies.cortex"
-        if not policy_dst.exists():
-            from ..newlines import write_text_lf
-            from ..security import seal_cortex_text
+    # Copy learn-policies.cortex template to .arqux/ (learn_policies =
+    # project > packaged; never workspace override).
+    try:
+        policy_res = template_store.resolve("learn_policies", root=target)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"learn-policies template unavailable: {exc.message}. Inspect with "
+            "template.get(kind='learn_policies').",
+            code=exc.code,
+            hint="template.get(kind='learn_policies', path=<workspace>)",
+            next_command=f"template.get(kind='learn_policies', path='{target}')",
+        )
+    policy_dst = gov_dir / "learn-policies.cortex"
+    if not policy_dst.exists():
+        from ..newlines import write_text_lf
+        from ..security import seal_cortex_text
 
-            write_text_lf(policy_dst, seal_cortex_text(policy_tmpl.read_text(encoding="utf-8")))
+        write_text_lf(policy_dst, seal_cortex_text(policy_res.content))
 
-    # Copy all templates to .arqux/templates/ for maturation over time.
-    templates_src = Path(__file__).resolve().parent.parent / "templates"
-    if templates_src.is_dir():
-        templates_dst = gov_dir / "templates"
-        templates_dst.mkdir(exist_ok=True)
-        for src in templates_src.iterdir():
-            # AGENTS.md lives only at workspace root, not in templates/.
-            # task.* templates are legacy (replaced by Blueprints).
-            if src.name in ("AGENTS.md", "task.cortex", "task.md"):
-                continue
-            dst = templates_dst / src.name
-            if not dst.exists():
-                text = src.read_text(encoding="utf-8")
-                if dst.suffix == ".cortex":
-                    from ..security import seal_cortex_text
-
-                    text = seal_cortex_text(text)
-                from ..newlines import write_text_lf
-
-                write_text_lf(dst, text)
+    # Materialize the full packaged template set into .arqux/templates/ using
+    # the store inventory (includes TASK_TEMPLATE.md and previously missing
+    # files; skips AGENTS.md which lives at workspace root and legacy task.*).
+    template_store.materialize_missing_packaged(target)
 
     # Create skill management directories.
     (gov_dir / "skills" / "originals").mkdir(parents=True, exist_ok=True)
@@ -226,7 +229,11 @@ def lessons(
     from ..lessons import lessons_from_brain
 
     items = lessons_from_brain(
-        meta_brain_path, "workspace", max_chars=None, include_metadata=True
+        meta_brain_path,
+        "workspace",
+        max_chars=None,
+        include_metadata=True,
+        include_knw=True,
     )
     if project:
         wanted = str(project).strip().casefold()

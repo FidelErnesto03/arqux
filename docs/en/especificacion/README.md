@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # `docs/en/especificacion/` — the `.cortex` domain of the ArqUX framework
@@ -39,6 +39,7 @@ composed and how the system learns. Documents separated by the
 | And the workspace meta-brain? | `meta-cerebro-canon.md` |
 | And an identity/agent contract? | `identidad-canon.md` |
 | And a session timelog? | `timelog-canon.md` |
+| And the session and its lifecycle (concurrency, ownership, close)? | `sesion-canon.md` |
 | And a skill (level 2)? | `habilidad-canon.md` |
 | And learn-policies? Where do registries live? | `registro-canon.md` |
 | And cycles, BLPs, tasks, issues? | `gobernanza-canon.md` |
@@ -89,6 +90,12 @@ The intra-session append-only artifact: `$1 IDENTITY`, `$2 ACTIVITIES`,
 `$3 RECEIPTS`, `$4 PROJECTIONS`, **`$5 EVENTS`** (destination model —
 today `record_pulse` writes `AUD` to **positional** `$7` = `ACTIVE_CONTEXT`,
 active collision until G-3b). Own lock, never pruned.
+
+### `sesion-canon.md` — session canon
+`SES:SESNNN` identity in `$10 SESSIONS`, handler lifecycle, the concurrent
+model (N open sessions per project, one per execution/harness), ownership and
+governor-only takeover with a PULSE event, selective close, and its relation
+to the timelog and evidence.
 
 ### `habilidad-canon.md` — skills canon (level 2) · SKILL-CORTEX 1.1 (GRADIENT-9)
 Normative skill standard: file contract, mandatory `$0:format`,
@@ -154,5 +161,5 @@ fallback is already degraded and the removed writers resurrect.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

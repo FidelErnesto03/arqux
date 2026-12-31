@@ -62,7 +62,73 @@ STATUS_SKIPPED = "skipped"
 #: The one exact remediation command for an unbound execution (T-1.2). Shared
 #: by the gate and by ``unbound_warning`` so the operator learns a single
 #: message, never a parallel one.
-SESSION_BIND_REMEDIATION = "session.context_set(project, scope) or session.open"
+SESSION_BIND_REMEDIATION = (
+    "session.context_set(project='<P>', scope='<scope>', intent='new') or session.open"
+)
+
+
+def _project_label(project_root: Path | str) -> str:
+    path = Path(project_root)
+    if path.name == ".arqux":
+        path = path.parent
+    return path.name or "<P>"
+
+
+def _caller_agent(ctx: PermissionContext | None) -> str:
+    try:
+        caller = ctx or PermissionContext.from_env()
+        return str(caller.effective_agent or caller.agent_id or "").strip().casefold()
+    except Exception:
+        return ""
+
+
+def _new_session_remediation(project_root: Path | str) -> str:
+    project = _project_label(project_root)
+    return (
+        f"session.context_set(project='{project}', scope='<scope>', intent='new')"
+    )
+
+
+def _resume_session_remediation(project_root: Path | str, session_id: str) -> str:
+    project = _project_label(project_root)
+    return (
+        f"session.context_set(project='{project}', scope='<scope>', "
+        f"intent='resumed', session_ref='{session_id}')"
+    )
+
+
+def _foreign_sessions_remediation(
+    project_root: Path | str,
+    ctx: PermissionContext | None,
+    foreign: list[str],
+) -> str:
+    """Exact remediation: own new SES vs same-identity resume vs takeover."""
+    caller = _caller_agent(ctx)
+    same: list[str] = []
+    other: list[str] = []
+    for sid in foreign:
+        session = get_session(project_root, sid) or {}
+        agent = str(session.get("agent", "") or "").strip().casefold()
+        if caller and agent == caller:
+            same.append(sid)
+        else:
+            other.append(sid)
+    parts = [
+        "bind your own session for this project/execution via "
+        f"{_new_session_remediation(project_root)}"
+    ]
+    if same:
+        parts.append(
+            "if an open session belongs to your identity (client restart), "
+            f"re-attach it: {_resume_session_remediation(project_root, same[-1])}"
+        )
+    if foreign:
+        parts.append(f"open session(s) under other executions: {', '.join(foreign)}")
+    if other or not same:
+        parts.append(
+            "another identity's session needs governor-authorized takeover=true"
+        )
+    return "; ".join(parts)
 
 #: Stable rejection codes (BLP-022 §10). No mutation accompanies any of them.
 SESSION_UNBOUND = "SESSION_UNBOUND"
@@ -161,15 +227,13 @@ def capture(
                          reason="no session bound to this execution; limits left unknown")
         foreign = _open_foreign_sessions(project_root, ctx)
         if foreign:
-            # Post-restart signature: open sessions exist but belong to
-            # executions this one did not inherit. Keep the canonical bind
-            # command and append the exact re-attach command.
+            result["remediation"] = _foreign_sessions_remediation(
+                project_root, ctx, foreign
+            )
+        else:
             result["remediation"] = (
-                f"bind a session via {SESSION_BIND_REMEDIATION}; "
-                "after a client restart re-attach instead: "
-                f"session.context_set(project, scope, intent='resumed', "
-                f"session_ref='{foreign[-1]}') "
-                f"(open under another execution: {', '.join(foreign)})"
+                "bind your own per-project session via "
+                f"{_new_session_remediation(project_root)}"
             )
         return result
 
@@ -216,12 +280,20 @@ def capture(
                                reason=f"unknown lifecycle event {event!r}",
                                operation_ref=operation_ref)
     except timelog_store.UnknownOperation as exc:
-        return _result(STATUS_PENDING, coverage=COVERAGE_FULL,
-                       reason=str(exc), operation_ref=operation_ref)
+        pending = _result(STATUS_PENDING, coverage=COVERAGE_FULL,
+                          reason=str(exc), operation_ref=operation_ref)
+        pending["warning"] = pending_warning(
+            pending, action=f"timelog.capture({event})"
+        )
+        return pending
     except timelog_store.TimelogError as exc:
         # The work already happened: report a pending annotation, never replay.
-        return _result(STATUS_PENDING, coverage=COVERAGE_FULL,
-                       reason=str(exc), operation_ref=operation_ref)
+        pending = _result(STATUS_PENDING, coverage=COVERAGE_FULL,
+                          reason=str(exc), operation_ref=operation_ref)
+        pending["warning"] = pending_warning(
+            pending, action=f"timelog.capture({event})"
+        )
+        return pending
 
     return _result(STATUS_APPLIED, coverage=COVERAGE_FULL,
                    operation_ref=operation_ref, activity=activity,
@@ -245,6 +317,24 @@ def unbound_warning(lifecycle: dict[str, Any], *, action: str) -> str | None:
     return (
         f"TIMELOG_UNBOUND: {action} wrote no native timelog block ({reason}). "
         f"This work is NOT registered — {remediation}."
+    )
+
+
+def pending_warning(lifecycle: dict[str, Any], *, action: str) -> str | None:
+    """Loud warning when a lifecycle event left a pending timelog annotation.
+
+    BLP-006: a pending close must never fail open. The session boundary is
+    evaluated fail-closed from the brain SES state until the timelog annotation
+    is reconciled, so an expired session_end grant cannot survive the close.
+    """
+    if lifecycle.get("status") != STATUS_PENDING:
+        return None
+    reason = lifecycle.get("reason", "")
+    return (
+        f"TIMELOG_PENDING: {action} timelog annotation is pending ({reason}). "
+        "The session boundary is enforced fail-closed from the brain SES "
+        "state: any until=session_end grant is treated as expired until the "
+        "pending annotation is reconciled."
     )
 
 
@@ -294,20 +384,21 @@ def require_bound_session(
         return None
     if not list_sessions(project_root):
         return None
+    new_cmd = _new_session_remediation(project_root)
+    remediation = new_cmd
     message = (
         f"TIMELOG_UNBOUND: {action} rejected before writing — this project has "
         "session identity but none is bound to this execution, so the work "
-        f"could not be registered. Bind a session via {SESSION_BIND_REMEDIATION}."
+        f"could not be registered. Bind your own per-project session via {new_cmd} "
+        "(or session.open)."
     )
-    remediation = SESSION_BIND_REMEDIATION
     foreign = _open_foreign_sessions(project_root, ctx)
     if foreign:
-        remediation = (
-            f"session.context_set(project, scope, intent='resumed', "
-            f"session_ref='{foreign[-1]}') — open session(s) exist under "
-            f"other executions: {', '.join(foreign)}"
+        remediation = _foreign_sessions_remediation(project_root, ctx, foreign)
+        message += (
+            " If a session belongs to your identity (client restart), re-attach it; "
+            f"exact remediation: {remediation}."
         )
-        message += f" After a client restart, re-attach instead: {remediation}."
     return {
         "code": SESSION_UNBOUND,
         "message": message,
@@ -464,8 +555,12 @@ def observe(project_root: Path | str, ctx: PermissionContext | None, *,
         return capture(project_root, ctx, event=event, operation_ref=operation_ref,
                        activity=activity, session_ref=session_ref)
     except Exception:  # noqa: BLE001
-        return {"status": STATUS_PENDING, "coverage": COVERAGE_LIMITED,
-                "operation_ref": operation_ref}
+        pending = {"status": STATUS_PENDING, "coverage": COVERAGE_LIMITED,
+                   "operation_ref": operation_ref}
+        pending["warning"] = pending_warning(
+            pending, action=f"timelog.observe({event})"
+        )
+        return pending
 
 
 def repair(
@@ -527,6 +622,7 @@ __all__ = [
     "cycle_is_closed",
     "dedicated_timelog_calls",
     "observe",
+    "pending_warning",
     "repair",
     "require_bound_session",
     "require_open_cycle",

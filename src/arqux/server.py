@@ -108,10 +108,18 @@ def _wrap_handler(name: str, handler: Any) -> Any:
             expected = [
                 p for p in _i.signature(handler).parameters if p != "ctx"
             ]
+            spec = _handler_spec(name)
+            contract = ""
+            if spec is not None and isinstance(getattr(spec, "input_schema", None), dict):
+                contract = (
+                    f" expected_contract={_schema_param_contract(spec.input_schema)}"
+                )
             return CortexOUT.profile(
                 OUT_ERROR,
                 f"ERROR code=INVALID_ARGS handler={name} "
-                f"unknown={unknown} expected={expected}",
+                f"unknown={_clip_error_text(unknown, 120)} "
+                f"expected={_clip_error_text(expected, _MAX_ERROR_EXPECTED)}"
+                f"{contract} hint={_error_hint(name)}",
             ).to_text()
         # F6: the effective role follows the ACTIVE identity (context pointer),
         # not the static transport default. BLP-006: if the transport has no
@@ -154,10 +162,20 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 expected = [
                     p for p in _i.signature(handler).parameters if p != "ctx"
                 ]
+                spec = _handler_spec(name)
+                contract = ""
+                if spec is not None and isinstance(
+                    getattr(spec, "input_schema", None), dict
+                ):
+                    contract = (
+                        f" expected_contract={_schema_param_contract(spec.input_schema)}"
+                    )
                 return CortexOUT.profile(
                     OUT_ERROR,
                     f"ERROR code=INVALID_ARGS handler={name} "
-                    f"reason={exc} expected={expected}",
+                    f"reason={_clip_error_text(exc, _MAX_ERROR_REASON)} "
+                    f"expected={_clip_error_text(expected, _MAX_ERROR_EXPECTED)}"
+                    f"{contract} hint={_error_hint(name)}",
                 ).to_text()
             # Convert to plain string — MCP expects text output
             if hasattr(result, "to_text"):
@@ -210,31 +228,256 @@ def _is_coro(fn: Any) -> bool:
     return inspect.iscoroutinefunction(fn)
 
 
-def _schema_invalid_args(handler: str, exc: Any) -> str:
+_MAX_ERROR_DESCRIPTION = 60
+_MAX_ERROR_HINT = 160
+_MAX_ERROR_EXPECTED = 240
+_MAX_ERROR_CONTRACT = 800
+_MAX_ERROR_REASON = 200
+
+
+def _clip_error_text(value: Any, limit: int) -> str:
+    text = str(value)
+    if len(text) <= limit:
+        return text
+    return text[: max(0, limit - 3)] + "..."
+
+
+def _handler_spec(name: str) -> Any:
+    registry = globals().get("REGISTRY")
+    if isinstance(registry, dict):
+        return registry.get(name)
+    return None
+
+
+def _error_hint(name: str) -> str:
+    return _clip_error_text(f"handler.how_to(name='{name}')", _MAX_ERROR_HINT)
+
+
+def _schema_at_path(schema: Any, path: list[Any]) -> dict[str, Any]:
+    current = schema
+    for part in path:
+        if not isinstance(current, dict):
+            return {}
+        props = current.get("properties")
+        if isinstance(props, dict) and str(part) in props:
+            current = props[str(part)]
+            continue
+        items = current.get("items")
+        if isinstance(items, dict):
+            current = items
+            continue
+        return {}
+    return current if isinstance(current, dict) else {}
+
+
+def _contract_dict(schema: Any, max_chars: int | None = None) -> dict[str, Any]:
+    """Compact, bounded ``expected_contract`` document (BLP-012).
+
+    The contract is built as a dictionary and serialized only once, at the end.
+    The length budget is honoured by pruning *content* — optional descriptions,
+    then optional properties, then shortened descriptions and enums — instead of
+    cutting the serialized JSON mid-token (which used to emit an unparseable
+    ``expected_contract``). ``required`` / ``type`` / ``enum`` survive the
+    pruning; only descriptions and optional entries are given up.
+    """
+    import json
+
+    budget = (
+        max_chars
+        if isinstance(max_chars, int) and max_chars > 0
+        else _MAX_ERROR_CONTRACT
+    )
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    props = props if isinstance(props, dict) else {}
+    required = (
+        [str(name) for name in (schema.get("required") or [])]
+        if isinstance(schema, dict)
+        else []
+    )
+    required_set = set(required)
+    properties: dict[str, dict[str, Any]] = {}
+    for param, meta in props.items():
+        if not isinstance(meta, dict):
+            continue
+        info: dict[str, Any] = {
+            "type": meta.get("type"),
+            "required": param in required_set,
+        }
+        if "enum" in meta:
+            info["enum"] = meta.get("enum")
+        description = meta.get("description")
+        if description:
+            info["description"] = _clip_error_text(description, _MAX_ERROR_DESCRIPTION)
+        properties[param] = info
+    contract: dict[str, Any] = {"required": required, "properties": properties}
+
+    def _size(candidate: dict[str, Any]) -> int:
+        return len(json.dumps(candidate, ensure_ascii=False, separators=(",", ":")))
+
+    if _size(contract) <= budget:
+        return contract
+
+    # 1. optional descriptions go first: required/type/enum stay intact.
+    for info in properties.values():
+        if not info["required"]:
+            info.pop("description", None)
+    if _size(contract) <= budget:
+        return contract
+
+    # 2. then optional properties are given up one by one (last declared
+    #    first) while the contract is still over budget; the contracts that
+    #    remain keep their required/type/enum untouched.
+    optional_names = [name for name, info in properties.items() if not info["required"]]
+    if optional_names:
+        contract["truncated"] = True
+        while optional_names and _size(contract) > budget:
+            properties.pop(optional_names.pop())
+    if _size(contract) <= budget:
+        return contract
+
+    # 3. shrink the remaining descriptions (the marker counts against the cap).
+    for description_cap in (24, 12, 0):
+        for info in properties.values():
+            description = info.get("description")
+            if description is None:
+                continue
+            if description_cap <= 0:
+                info.pop("description", None)
+            else:
+                info["description"] = _clip_error_text(description, description_cap)
+        if _size(contract) <= budget:
+            return contract
+    contract["truncated"] = True
+
+    # 4. shrink enum lists (the first values carry the contract).
+    for keep in (4, 2, 1):
+        for info in properties.values():
+            enum = info.get("enum")
+            if isinstance(enum, list) and len(enum) > keep:
+                info["enum"] = enum[:keep]
+        if _size(contract) <= budget:
+            return contract
+
+    # 5. keep as many property contracts as still fit; the required names are
+    #    already listed in "required", so nothing about them is lost.
+    kept_props: dict[str, dict[str, Any]] = {}
+    for name, info in properties.items():
+        candidate_props = {**kept_props, name: info}
+        if _size({**contract, "properties": candidate_props}) > budget:
+            break
+        kept_props = candidate_props
+    if kept_props:
+        candidate = {**contract, "properties": kept_props}
+        if _size(candidate) <= budget:
+            return candidate
+
+    # 6. last resort for pathological schemas: required names only, marked.
+    kept: list[str] = []
+    for name in required:
+        candidate = {"required": [*kept, name, "..."], "properties": {}, "truncated": True}
+        if _size(candidate) > budget:
+            break
+        kept.append(name)
+    minimal: dict[str, Any] = {
+        "required": [*kept, "..."],
+        "properties": {},
+        "truncated": True,
+    }
+    if _size(minimal) <= budget:
+        return minimal
+    return {"properties": {}, "truncated": True}
+
+
+def _schema_param_contract(schema: Any) -> str:
+    """Serialized ``expected_contract``: always valid JSON, always <= cap."""
+    import json
+
+    contract = _contract_dict(schema, _MAX_ERROR_CONTRACT)
+    encoded = json.dumps(contract, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded) <= _MAX_ERROR_CONTRACT:
+        return encoded
+    # Defensive: the pruned contract fits by construction; never emit half a token.
+    return json.dumps(
+        {"properties": {}, "truncated": True}, ensure_ascii=False, separators=(",", ":")
+    )
+
+
+def _schema_error_details(
+    handler: str, field_schema: dict[str, Any], required: bool
+) -> str:
+    import json
+
+    description = _clip_error_text(
+        field_schema.get("description", ""), _MAX_ERROR_DESCRIPTION
+    )
+    type_value = _clip_error_text(field_schema.get("type", ""), 40)
+    enum_value = field_schema.get("enum")
+    enum_text = _clip_error_text(enum_value if enum_value is not None else "", 120)
+    return (
+        f" type={type_value} enum={enum_text} required={str(required).lower()}"
+        f" description={json.dumps(description, ensure_ascii=False)}"
+        f" hint={_error_hint(handler)}"
+    )
+
+
+def _schema_invalid_args(
+    handler: str, exc: Any, schema: dict[str, Any] | None = None
+) -> str:
     """Compact INVALID_ARGS for a jsonschema.ValidationError.
 
     The SDK's own rejection (``validate_input=True``) returns an ``isError``
     result that leads MCP clients to dump the whole tool catalog — thousands
     of tokens per schema mistake, critical at tier LITE. Validating here and
     answering with a plain-text ``OUT-ERROR`` keeps the contract: code +
-    field + expected value (valid enum or type) + example.
+    field + expected value (valid enum or type) + example. BLP-002 adds
+    field contract hints (type/enum/required/description) with safe length
+    caps so the error remains compact.
     """
-    field = ".".join(str(p) for p in exc.absolute_path) or "(root)"
+    schema = schema if isinstance(schema, dict) else {}
+    props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    required_names = list(schema.get("required") or [])
+    path = list(exc.absolute_path)
+    field = ".".join(str(p) for p in path) or "(root)"
+    field_schema = _schema_at_path(schema, path)
+    required_flag = bool(path and len(path) == 1 and str(path[0]) in required_names)
+    missing: list[str] = []
+    if exc.validator == "required":
+        instance = exc.instance if isinstance(exc.instance, dict) else {}
+        missing = [str(r) for r in (exc.validator_value or []) if r not in instance]
+        if missing:
+            first = missing[0]
+            field = first if not path else ".".join(str(p) for p in [*path, first])
+            parent = _schema_at_path(schema, path) if path else schema
+            parent_props = (
+                parent.get("properties")
+                if isinstance(parent, dict) and isinstance(parent.get("properties"), dict)
+                else props
+            )
+            candidate = parent_props.get(first)
+            field_schema = candidate if isinstance(candidate, dict) else {}
+            required_flag = True
+    details = _schema_error_details(handler, field_schema, required_flag)
     if exc.validator == "enum":
         valid = list(exc.validator_value or [])
         example = f"{field}={valid[0]}" if valid else ""
         return (
             f"ERROR code=INVALID_ARGS handler={handler} field={field} "
-            f"value={exc.instance!r} valid={valid} example={example}"
+            f"value={_clip_error_text(repr(exc.instance), 80)} "
+            f"valid={_clip_error_text(valid, 120)} example={_clip_error_text(example, 80)}"
+            f"{details}"
         )
     if exc.validator == "type":
         return (
             f"ERROR code=INVALID_ARGS handler={handler} field={field} "
-            f"value={exc.instance!r} expected={exc.validator_value}"
+            f"value={_clip_error_text(repr(exc.instance), 80)} "
+            f"expected={_clip_error_text(exc.validator_value, 80)}"
+            f"{details}"
         )
+    reason = _clip_error_text(exc.message, _MAX_ERROR_REASON)
+    missing_part = f" missing={missing}" if missing else ""
     return (
         f"ERROR code=INVALID_ARGS handler={handler} field={field} "
-        f"reason={exc.message}"
+        f"reason={reason}{missing_part}{details}"
     )
 
 
@@ -248,7 +491,7 @@ def _validate_arguments(handler: str, schema: dict[str, Any], arguments: dict[st
     try:
         jsonschema.validate(instance=arguments, schema=schema)
     except jsonschema.ValidationError as exc:
-        return _schema_invalid_args(handler, exc)
+        return _schema_invalid_args(handler, exc, schema)
     return None
 
 
@@ -306,6 +549,88 @@ def _coerce_numeric_argument(schema: dict[str, Any], value: Any) -> Any:
     return value
 
 
+_LIVE_DISPATCH: dict[str, Any] = {}
+
+_RUNTIME_REFRESH_TARGETS: tuple[tuple[str, str], ...] = (
+    ("arqux.handlers", "REGISTRY"),
+    ("arqux.permissions", "PermissionContext"),
+    ("arqux.permissions", "PermissionDenied"),
+    ("arqux.permissions", "apply_active_identity_role"),
+    ("arqux.permissions", "resolve_effective_identity"),
+    ("arqux.execution", "authoritative_execution_key"),
+    ("arqux.execution", "bind_execution_key"),
+    ("arqux.execution", "mint_execution_key"),
+    # Fresh handlers raise the reloaded exception/result classes; the shell
+    # must catch/build the same objects or every parse error degrades to
+    # INTERNAL_ERROR and every new result class fails isinstance checks.
+    ("arqux.core.state._project", "CortexParseError"),
+    ("arqux.cortex_out", "CortexOUT"),
+)
+
+
+def _refresh_runtime_refs() -> None:
+    """Re-bind module globals to the CURRENT arqux modules after a reload.
+
+    ``build_server`` closures look up these globals on every call, so
+    refreshing them keeps ``_wrap_handler`` (permission checks/identity)
+    and ``call_tool`` (schemas/REGISTRY) on fresh code with no Server
+    recreation.
+    """
+    import importlib
+
+    module_globals = globals()
+    for module_name, attr in _RUNTIME_REFRESH_TARGETS:
+        module_globals[attr] = getattr(
+            importlib.import_module(module_name), attr
+        )
+
+
+def _prime_runtime_state() -> None:
+    """Record the code identity loaded in this process at server build."""
+    from . import runtime_state
+
+    runtime_state.set_loaded(runtime_state.snapshot())
+
+
+def _populate_dispatch() -> dict[str, int]:
+    from mcp.types import Tool
+
+    if not _LIVE_DISPATCH:
+        raise RuntimeError("build_server() has not been called in this process")
+    handlers = _LIVE_DISPATCH["handlers"]
+    safe_to_dotted = _LIVE_DISPATCH["safe_to_dotted"]
+    tools = _LIVE_DISPATCH["tools"]
+    handlers.clear()
+    safe_to_dotted.clear()
+    tools.clear()
+    for name, spec in REGISTRY.items():
+        safe = _safe_name(name)
+        safe_to_dotted[safe] = name
+        tools.append(
+            Tool(
+                name=safe,
+                description=spec.description,
+                inputSchema=spec.input_schema,
+            )
+        )
+        handlers[safe] = _wrap_handler(name, spec.fn)
+        handlers[name] = handlers[safe]
+    return {"handlers": len(REGISTRY), "tools": len(tools)}
+
+
+def rebind_dispatch() -> dict[str, int]:
+    """Rebuild MCP dispatch maps in place from a freshly reloaded REGISTRY.
+
+    ``build_server`` uses ``_populate_dispatch`` directly so tests patching
+    REGISTRY keep working; post hot-reload callers need the module-global
+    refresh that this wrapper performs first.
+    """
+    if not _LIVE_DISPATCH:
+        raise RuntimeError("build_server() has not been called in this process")
+    _refresh_runtime_refs()
+    return _populate_dispatch()
+
+
 def build_server() -> Any:
     """Build the MCP server with all handlers registered."""
     try:
@@ -327,24 +652,16 @@ def build_server() -> Any:
     # then failed with SESSION_BINDING_REQUIRED.
     if authoritative_execution_key() is None:
         bind_execution_key(mint_execution_key())
+    _prime_runtime_state()
     tools: list[Tool] = []
     handlers: dict[str, Any] = {}
     # Maps safe name (underscores) → real dotted handler name
     safe_to_dotted: dict[str, str] = {}
-
-    for name, spec in REGISTRY.items():
-        safe = _safe_name(name)
-        safe_to_dotted[safe] = name
-
-        tool = Tool(
-            name=safe,
-            description=spec.description,
-            inputSchema=spec.input_schema,
-        )
-        tools.append(tool)
-        # Register handler under BOTH names: safe (for call_tool) and dotted (for permissions)
-        handlers[safe] = _wrap_handler(name, spec.fn)
-        handlers[name] = handlers[safe]  # alias for direct calls
+    _LIVE_DISPATCH.clear()
+    _LIVE_DISPATCH.update(
+        {"handlers": handlers, "safe_to_dotted": safe_to_dotted, "tools": tools}
+    )
+    _populate_dispatch()
 
     @server.list_tools()
     async def list_tools() -> list[Tool]:

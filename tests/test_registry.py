@@ -33,8 +33,10 @@ def test_handler_count_is_135() -> None:
     BLP-009 added secret.list and secret.verify (read-only vault metadata).
     The vault execution-channel issue added secret.exec_env; the policy-diagnostic
     issue added secret.policy.
-    BLP-001 CYCLE-24 added secret.kinds and secret.use_plan."""
-    assert handler_count() == 176
+    BLP-001 CYCLE-24 added secret.kinds and secret.use_plan.
+    CYCLE-26 / BLP-001 added server.info and server.reload.
+    CYCLE-26 / BLP-019 added template.list, template.get and template.refresh."""
+    assert handler_count() == 181
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -62,6 +64,7 @@ def test_mutating_handler_count() -> None:
         "setup.plantuml", "session.context.get",
         "context.detect", "context.full",
         "session.bootstrap", "session.status", "session.resume",
+        "template.list", "template.get",
     }
     excluded = session_only | utility
     mutating = [name for name in list_handlers() if name not in excluded]
@@ -76,6 +79,8 @@ def test_handler_names_follow_module_convention() -> None:
         "context", "handler", "sync", "timelog", "loop", "indicators",
         "governance",
         "secret",
+        "server",
+        "template",
     }
     for name in names:
         module = name.split(".", 1)[0]
@@ -210,6 +215,8 @@ def test_module_handler_counts() -> None:
         "workspace": 4,  # +1: workspace.hygiene
         "governance": 3,  # +1: governance.preflight (BLP-007)
         "secret": 9,  # BLP-009/010 + BLP-001 CYCLE-24 + BLP-012: list, verify, exec_env, policy, policy.get, policy.list, kinds, use_plan, grant.list
+        "server": 2,  # CYCLE-26 / BLP-001: server.info, server.reload
+        "template": 3,  # CYCLE-26 / BLP-019: template.list, template.get, template.refresh
     }
     counts: dict[str, int] = {}
     for name in list_handlers():

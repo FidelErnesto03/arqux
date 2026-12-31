@@ -198,3 +198,97 @@ def test_task_create_empty_scalar_list_no_phantom_bullet(tmp_path: Path) -> None
     content_field = read_result.fields.get("content", "")
     assert "\n- \n" not in content_field
     assert "- \n" not in content_field
+
+
+# ---------------------------------------------------------------------------
+# BLP-002 — task.create schema, allowlist, cycle alias and enum validation
+# ---------------------------------------------------------------------------
+
+
+def test_task_create_schema_documents_params_and_enums() -> None:
+    from arqux.handlers import REGISTRY
+
+    schema = REGISTRY["task.create"].input_schema
+    props = schema["properties"]
+    for param in (
+        "obj",
+        "pre",
+        "proc",
+        "ac",
+        "blk",
+        "assignee",
+        "complexity",
+        "priority",
+        "content",
+        "cycle",
+    ):
+        assert props[param].get("description"), param
+    assert props["complexity"]["enum"] == ["simple", "standard", "complex"]
+    assert props["priority"]["enum"] == ["low", "medium", "high"]
+    assert "cycle" in props["content"]["description"]
+    assert "content_ignored" in props["content"]["description"]
+
+
+def test_task_create_content_cycle_merges_and_is_not_ignored(tmp_path: Path) -> None:
+    proj = _proj_with_cycle(tmp_path)
+    cycle_id = sorted(p.name for p in (proj / ".arqux" / "cycles").iterdir() if p.is_dir())[0]
+    out = create_task(
+        content=(
+            '$1:{obj:"Task with cycle alias", cycle:"'
+            + cycle_id
+            + '", pre:["pre 1"]}'
+        ),
+        path=str(proj),
+        ctx=_CONTEXT,
+    )
+    assert out.profile == "OUT-WORK", str(out.fields)
+    assert out.fields["cycle"] == cycle_id
+    assert "content_ignored" not in out.fields
+    assert out.fields["status"] == "draft"
+
+
+def test_task_create_invalid_content_enum_is_compact_invalid_args(tmp_path: Path) -> None:
+    proj = _proj_with_cycle(tmp_path)
+    out = create_task(
+        content='$1:{obj:"Bad complexity", complexity:"huge"}',
+        path=str(proj),
+        ctx=_CONTEXT,
+    )
+    assert out.profile == "OUT-ERROR"
+    assert out.fields["code"] == "INVALID_ARGS"
+    assert out.fields["field"] == "complexity"
+    assert "simple" in out.fields["valid"]
+    assert "complexity=simple" in out.fields["example"]
+
+    out2 = create_task(
+        obj="Bad priority",
+        content='$1:{obj:"Bad priority", priority:"urgent"}',
+        path=str(proj),
+        ctx=_CONTEXT,
+    )
+    assert out2.profile == "OUT-ERROR"
+    assert out2.fields["code"] == "INVALID_ARGS"
+    assert out2.fields["field"] == "priority"
+    assert "high" in out2.fields["valid"]
+
+
+def test_task_create_content_ignored_includes_accepted_keys_and_hint(tmp_path: Path) -> None:
+    proj = _proj_with_cycle(tmp_path)
+    out = create_task(
+        obj="Obj",
+        content='$1:{obj:"Objective", bogus:"typo", cycle:"CYCLE-99"}',
+        path=str(proj),
+        ctx=_CONTEXT,
+    )
+    assert out.profile == "OUT-ERROR"  # CYCLE-99 does not exist -> merge is real
+    assert out.fields["code"] == "NOT_FOUND"
+    out2 = create_task(
+        obj="Obj",
+        content='$1:{obj:"Objective 2", bogus:"typo"}',
+        path=str(proj),
+        ctx=_CONTEXT,
+    )
+    assert out2.profile == "OUT-WORK", str(out2.fields)
+    assert out2.fields["content_ignored"] == ["bogus"]
+    assert "cycle" in out2.fields["content_accepted_keys"]
+    assert "Claves aceptadas en content" in out2.fields["content_hint"]

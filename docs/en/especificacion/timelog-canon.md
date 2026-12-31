@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — `timelog/SESNNN_*.cortex` (session / episodic)
@@ -49,10 +49,22 @@ $0: <title>             title comment (pre-1.0 corpus: no
 $1: IDENTITY            TLG:identity{project, ses, opened,
                         version, revision}
 $2: ACTIVITIES          ACT:*{start, end, state, revision,
-                        last_activity?} — append-only
+                        last_activity?, intervals?} — append-only
 $3: RECEIPTS            RCV:* — empty in the corpus today
 $4: PROJECTIONS         PRJ:* — empty in the corpus today
 ```
+
+**Additive segments (`intervals`, BLP-006).** A block with a single interval
+keeps `start`/`end` as before (no `intervals` attribute). Reopening the closed
+block (`reopen_block` / `open_block` on a closed block, e.g. when the session
+reopens) appends a new segment and writes `intervals` in the same notation as
+`SES.intervals` (`[start/end][start/]`); `start`/`end` describe the current
+(last) segment. Closing closes the trailing open segment. Totals and hygiene
+readers (`timelog_control`, `union_seconds`, `describe_block`) sum the
+`intervals` segments with fallback to the historical `start`/`end` pair, with
+no double counting. A close whose annotation stays `pending` emits
+`TIMELOG_PENDING` and `vault` evaluates `until=session_end` fail-closed from the
+brain SES state.
 
 Real notes:
 
@@ -93,5 +105,5 @@ The session dies; the brain inherits only what deserves to persist
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

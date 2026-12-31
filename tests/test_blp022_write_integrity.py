@@ -18,6 +18,7 @@ from arqux.execution import (
     bind_execution_key,
     reset_execution_key,
 )
+from arqux.permissions import PermissionContext
 from arqux.session_identity import close_session, open_session
 
 # --- Fixtures/text ----------------------------------------------------------
@@ -80,16 +81,18 @@ def test_session_unbound_rejects_with_remediation(arqux_env):
     sid = _open_foreign_session(arqux_env)
     token = bind_execution_key(None)
     try:
+        ctx = PermissionContext(agent_id="someone-else", role="governor")
         rejection = tc.require_bound_session(
-            _arqux_dir(arqux_env), None, action="task.claim"
+            _arqux_dir(arqux_env), ctx, action="task.claim"
         )
     finally:
         reset_execution_key(token)
 
     assert rejection is not None
     assert rejection["code"] == "SESSION_UNBOUND"
-    # A foreign OPEN session upgrades remediation to the exact re-attach
-    # command (post-restart signature) instead of the generic bind hint.
+    # Same-identity open session under another execution: suggest own new
+    # session AND the exact resumed re-attach command (BLP-003 F3).
+    assert "intent='new'" in rejection["message"]
     assert "intent='resumed'" in rejection["message"]
     assert f"session_ref='{sid}'" in rejection["remediation"]
 
@@ -108,8 +111,10 @@ def test_session_unbound_without_open_foreign_uses_canonical_remediation(arqux_e
 
     assert rejection is not None
     assert rejection["code"] == "SESSION_UNBOUND"
-    assert "session.context_set(project, scope)" in rejection["message"]
-    assert rejection["remediation"] == tc.SESSION_BIND_REMEDIATION
+    new_cmd = "session.context_set(project='test-proj', scope='<scope>', intent='new')"
+    assert new_cmd in rejection["message"]
+    assert rejection["remediation"] == new_cmd
+    assert rejection["next_command"] == new_cmd
 
 
 def test_session_unbound_does_not_mutate_state(arqux_env):
@@ -268,7 +273,7 @@ def test_unbound_writers_reject_when_session_identity_exists(arqux_env):
         result = writer(tid, path=str(arqux_env.proj_root), ctx=arqux_env.exec_ctx)
         assert result.profile == "OUT-ERROR", result.to_text()
         assert result.fields["code"] == "SESSION_UNBOUND"
-        assert "session.context_set(project, scope)" in result.message
+        assert "session.context_set(project='test-proj', scope='<scope>', intent='new')" in result.message
 
     assert task_file.read_bytes() == before
 

@@ -64,10 +64,13 @@ def create_task(
 ) -> CortexOUT:
     """Create a governed task in the current cycle.
 
-    BLP-009: ``content`` accepts a CORTEX entry string with keys:
-    ``obj, pre[], proc[], ac[], blk[], assignee, complexity, priority``.
+    BLP-009/002: ``content`` accepts a CORTEX entry string with keys:
+    ``obj, pre[], proc[], ac[], blk[], assignee, complexity, priority, cycle``.
     When provided, parsed values override the individual params (merge
     rule: content wins). Lists are expressed as ``key:[v1,v2,v3]``.
+    ``complexity``/``priority`` are enum-validated (also from content);
+    keys outside the allowlist are reported via ``content_ignored`` plus
+    ``content_accepted_keys`` and ``content_hint``.
 
     Retrocompatibility: all callers without ``content`` work identically.
     """
@@ -80,7 +83,19 @@ def create_task(
             code="NOT_FOUND",
         )
 
-    # BLP-009: merge content CORTEX over individual params.
+    content_keys = (
+        "obj",
+        "assignee",
+        "complexity",
+        "priority",
+        "pre",
+        "proc",
+        "ac",
+        "blk",
+        "cycle",
+    )
+
+    # BLP-009/002: merge content CORTEX over individual params.
     content_ignored: list[str] = []
     if content:
         from ..cortex.parse_content import parse_content_entry, unused_content_keys
@@ -91,6 +106,7 @@ def create_task(
             assignee = parsed.get("assignee", assignee or "")
             complexity = parsed.get("complexity", complexity)
             priority = parsed.get("priority", priority)
+            cycle = parsed.get("cycle", cycle)
             # Lists — content wins; a scalar coerces to a single-item list
             # instead of being silently dropped.
             if "pre" in parsed:
@@ -101,11 +117,7 @@ def create_task(
                 ac = parsed["ac"] if isinstance(parsed["ac"], list) else [str(parsed["ac"])]
             if "blk" in parsed:
                 blk = parsed["blk"] if isinstance(parsed["blk"], list) else [str(parsed["blk"])]
-            content_ignored = unused_content_keys(
-                parsed,
-                {"obj", "assignee", "complexity", "priority", "pre", "proc", "ac", "blk"},
-                raw=content,
-            )
+            content_ignored = unused_content_keys(parsed, set(content_keys), raw=content)
         else:
             content_ignored = ["<content did not parse>"]
 
@@ -113,6 +125,27 @@ def create_task(
     proc = [p for p in (proc or []) if str(p).strip()]
     ac = [a for a in (ac or []) if str(a).strip()]
     blk = [b for b in (blk or []) if str(b).strip()]
+
+    complexity_values = ("simple", "standard", "complex")
+    priority_values = ("low", "medium", "high")
+    if not isinstance(complexity, str) or complexity not in complexity_values:
+        return CortexOUT.error(
+            f"invalid complexity {complexity!r}; must be one of {list(complexity_values)}",
+            code="INVALID_ARGS",
+            field="complexity",
+            value=complexity,
+            valid=list(complexity_values),
+            example=f"complexity={complexity_values[0]}",
+        )
+    if not isinstance(priority, str) or priority not in priority_values:
+        return CortexOUT.error(
+            f"invalid priority {priority!r}; must be one of {list(priority_values)}",
+            code="INVALID_ARGS",
+            field="priority",
+            value=priority,
+            valid=list(priority_values),
+            example=f"priority={priority_values[0]}",
+        )
 
     if not obj:
         return CortexOUT.error(
@@ -133,7 +166,7 @@ def create_task(
     if not cycle_dirs:
         return CortexOUT.error("no cycles — call cycle.create first", code="NOT_FOUND")
 
-    cycle_id = (cycle or "").strip()
+    cycle_id = str(cycle or "").strip()
     if cycle_id and cycle_id not in cycle_dirs:
         return CortexOUT.error(f"cycle {cycle_id} not found", code="NOT_FOUND")
     if not cycle_id:
@@ -160,7 +193,7 @@ def create_task(
     fm = {
         "id": task_id,
         "status": TASK_OPEN if assignee else TASK_DRAFT,
-        "governor": (ctx or PermissionContext.from_env()).agent_id,
+        "governor": (ctx or PermissionContext.from_env()).effective_agent,
         "assignee": assignee or "",
         "priority": priority,
         "complexity": complexity,
@@ -203,6 +236,12 @@ def create_task(
     }
     if content_ignored:
         fields["content_ignored"] = content_ignored
+        fields["content_accepted_keys"] = sorted(content_keys)
+        fields["content_hint"] = (
+            "Claves aceptadas en content: obj, assignee, complexity, priority, "
+            "pre, proc, ac, blk, cycle (content wins). Usa params directos o "
+            "corrige las claves listadas en content_ignored."
+        )
     return CortexOUT.work(f"task.create ok id={task_id}", **fields)
 
 
@@ -248,7 +287,7 @@ def claim_task(task_id: str, path: str | None = None, ctx: PermissionContext | N
             manual_ref="handler.how_to(topic='tarea')",
         )
 
-    caller = (ctx or PermissionContext.from_env()).agent_id
+    caller = (ctx or PermissionContext.from_env()).effective_agent
     fm["status"] = TASK_IN_PROGRESS
     fm["assignee"] = caller
     fm["updated"] = _now_iso()
@@ -391,7 +430,7 @@ def complete_task(
 
     # Record in the brain's PULSE section (not a separate file).
     from ..pulse import record_pulse
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     event_id = record_pulse(
         root,
         task_id=task_id,
@@ -479,7 +518,7 @@ def fail_task(
     )
 
     from ..pulse import record_pulse
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     event_id = record_pulse(
         root,
         task_id=task_id,
@@ -587,7 +626,7 @@ def reopen_task(
         root,
         task_id=task_id,
         kind="task_reopen",
-        agent=ctx.agent_id,
+        agent=ctx.effective_agent,
         payload=reason,
         cycle=cycle_id,
     )
@@ -1316,7 +1355,7 @@ def _record_run_pulse(
     """Append a PULSE event for the run call (best-effort)."""
     try:
         from ..pulse import record_pulse
-        agent = (ctx or PermissionContext.from_env()).agent_id
+        agent = (ctx or PermissionContext.from_env()).effective_agent
         record_pulse(
             root,
             task_id=task_id,
@@ -1329,7 +1368,7 @@ def _record_run_pulse(
 
 
 handler_schemas = [
-    {"name": "task.create", "fn": create_task, "description": "Create a governed task in the current cycle. Accepts a 'content' CORTEX entry string (BLP-009) with keys obj, pre[], proc[], ac[], blk[], assignee, complexity, priority — parsed values override individual params (merge rule: content wins; scalar list values coerce to single-item lists). obj is optional when content carries an obj key; INVALID_ARGS otherwise.", "input_schema": {"type": "object", "properties": {"obj": {"type": "string", "description": "Objective text. Optional when content carries an obj key."}, "pre": {"type": "array", "items": {"type": "string"}}, "proc": {"type": "array", "items": {"type": "string"}}, "ac": {"type": "array", "items": {"type": "string"}}, "blk": {"type": "array", "items": {"type": "string"}}, "assignee": {"type": "string"}, "complexity": {"type": "string", "enum": ["simple", "standard", "complex"]}, "priority": {"type": "string", "enum": ["low", "medium", "high"]}, "content": {"type": "string", "description": "CORTEX entry string with keys obj,pre[],proc[],ac[],blk[],assignee,complexity,priority. Lists as key:[v1,v2,v3] (a scalar value coerces to a single-item list). Parsed values override individual params (BLP-009: content wins)."}, "cycle": {"type": "string", "description": "Target cycle ID (e.g. CYCLE-07). If omitted, uses the current cycle."}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
+    {"name": "task.create", "fn": create_task, "description": "Create a governed task in the current cycle. Accepts a 'content' CORTEX entry string (BLP-009/002) with allowed keys obj, pre[], proc[], ac[], blk[], assignee, complexity, priority, cycle — parsed values override individual params (merge rule: content wins; scalar list values coerce to single-item lists). complexity in simple|standard|complex and priority in low|medium|high are validated for params and content. obj is required (param or content key) else INVALID_ARGS. Keys outside the allowlist return content_ignored + content_accepted_keys + content_hint.", "input_schema": {"type": "object", "properties": {"obj": {"type": "string", "description": "Objective text. Required unless content carries an obj key."}, "pre": {"type": "array", "items": {"type": "string"}, "description": "Preconditions list (content key pre[]; scalar coerces to one item)."}, "proc": {"type": "array", "items": {"type": "string"}, "description": "Procedure steps list (content key proc[])."}, "ac": {"type": "array", "items": {"type": "string"}, "description": "Acceptance criteria list (content key ac[])."}, "blk": {"type": "array", "items": {"type": "string"}, "description": "Blockers list (content key blk[])."}, "assignee": {"type": "string", "description": "Optional executor identity; empty creates task in draft status (content key assignee)."}, "complexity": {"type": "string", "enum": ["simple", "standard", "complex"], "description": "Task complexity: simple|standard|complex (default standard; also validated when passed via content)."}, "priority": {"type": "string", "enum": ["low", "medium", "high"], "description": "Task priority: low|medium|high (default medium; also validated when passed via content)."}, "content": {"type": "string", "description": "CORTEX entry string. Allowed keys: obj, pre[], proc[], ac[], blk[], assignee, complexity, priority, cycle. Lists as key:[v1,v2,v3] (scalar coerces to single item). Parsed values override params (content wins). Keys outside the allowlist are returned in content_ignored with content_accepted_keys and content_hint."}, "cycle": {"type": "string", "description": "Target cycle ID (e.g. CYCLE-26). If omitted, uses the current cycle. Also accepted via content key cycle (content wins)."}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}}},
     {"name": "task.claim", "fn": claim_task, "description": "An executor claims a task → status: in_progress.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id"]}},
     {"name": "task.update", "fn": update_task, "description": "Update task progress, optionally change status.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "note": {"type": "string"}, "status": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id", "note"]}},
     {"name": "task.complete", "fn": complete_task, "description": "Mark a task done and record evidence.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "string"}, "evidence": {"type": "string"}, "path": {"type": "string", "description": "Path to project root. Defaults to cwd."}}, "required": ["task_id"]}},

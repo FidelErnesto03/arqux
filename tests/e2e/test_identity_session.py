@@ -13,13 +13,11 @@ Frictions covered:
 
 from __future__ import annotations
 
-import pytest
-
 from arqux.cortex_out import OUT_ERROR, OUT_WORK
 from arqux.execution import current_execution_key
 from arqux.handlers.blueprint.lifecycle import claim_blueprint
 from arqux.handlers.identity.switch import switch
-from arqux.session_identity import SessionOpenExists, open_session
+from arqux.session_identity import open_session
 from tests._blueprint_gates import satisfy_quality_gates
 
 
@@ -60,21 +58,21 @@ def test_switch_dry_run_is_read_only(arqux_env):
     assert after == before
 
 
-def test_second_session_error_presents_alternatives(arqux_env):
-    """2.5: one open session per project; the wall explains resume-or-close."""
-    open_session(
+def test_second_session_opens_its_own_for_another_execution(arqux_env):
+    """Concurrent sessions (issue 2026-12-11): another execution gets its own
+    open session instead of being told to resume or close another agent's."""
+    first = open_session(
         arqux_env.proj_root,
         agent="test-governor", project="test-proj",
         execution=current_execution_key() or "exec-a",
     )
-    with pytest.raises(SessionOpenExists) as excinfo:
-        open_session(
-            arqux_env.proj_root,
-            agent="test-governor", project="test-proj",
-            execution="exec-b",
-        )
-    assert excinfo.value.code == "SESSION_OPEN_EXISTS"
-    assert excinfo.value.args, "the error must carry the alternatives"
+    second = open_session(
+        arqux_env.proj_root,
+        agent="test-governor", project="test-proj",
+        execution="exec-b",
+    )
+    assert second["session_id"] != first["session_id"]
+    assert second["state"] == "open"
 
 
 def test_claim_without_bound_session_is_guided(arqux_env):

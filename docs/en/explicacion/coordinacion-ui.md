@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-12-24
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-24
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explanation · Informative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Explanation · Informative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Coordination in the portal and session retention
@@ -57,7 +57,8 @@ table per host (`room_id`, identity, `run_id`, derived state, `lease_until`,
   stack traces or secrets.
 - Natural refresh preserves scroll, focus, editing and dialogs; volatile files stay
   out of `/api/rev` to avoid loops.
-- The auditor/read-only can read, but any mutating action returns `ROLE_READ_ONLY`.
+- The auditor/read-only can read and operate its per-canon allowlist; any other
+  mutating action returns `ROLE_READ_ONLY`.
 
 ## 4. Attention indicators
 
@@ -86,5 +87,5 @@ returns `SESSION_ARCHIVED`. There is no automatic pruning or retention job.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-12-24 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-24 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -7,7 +7,8 @@ import os
 import shutil
 from pathlib import Path
 
-from .constants import ARQUX_DIR, TEMPLATES_DIR
+from . import template_store
+from .constants import ARQUX_DIR
 from .cortex_out import CortexOUT
 from .onboarding_i18n import msg, resolve_lang
 from .state import find_workspace_root
@@ -47,18 +48,21 @@ def seed_workspace_guide(ws_dir: Path, lang: str = "es", force: bool = False) ->
     """Seed EMPIEZA-AQUI.md only from quickstart. Never overwrite without force."""
 
     lang = resolve_lang(lang)
-    template = TEMPLATES_DIR / f"EMPIEZA-AQUI.{lang}.md"
+    kind = "quickstart_en" if str(lang).lower().startswith("en") else "quickstart_es"
     dst = Path(ws_dir) / "EMPIEZA-AQUI.md"
-
-    if not template.is_file():
+    try:
+        resolved = template_store.resolve(kind, root=ws_dir)
+    except template_store.TemplateStoreError as exc:
         return {
             "status": "template_missing",
             "path": str(dst),
-            "template": str(template),
+            "template": "",
             "provenance": "template_missing",
+            "message": f"{exc.message}; inspect with template.get(kind='{kind}')",
         }
 
-    template_bytes = template.read_bytes()
+    template_path = resolved.path
+    template_bytes = template_path.read_bytes()
     template_sha = _sha256_bytes(template_bytes)
 
     if dst.exists() and not force:
@@ -73,6 +77,8 @@ def seed_workspace_guide(ws_dir: Path, lang: str = "es", force: bool = False) ->
             "template_sha256": template_sha,
             "matches_kit_template": matches,
             "verified": matches,
+            "template": str(template_path),
+            "source": resolved.source,
             "message": msg("guide_present" if matches else "guide_unverified", lang),
         }
 
@@ -86,6 +92,8 @@ def seed_workspace_guide(ws_dir: Path, lang: str = "es", force: bool = False) ->
         "template_sha256": template_sha,
         "matches_kit_template": True,
         "verified": True,
+        "template": str(template_path),
+        "source": resolved.source,
         "message": msg("guide_seeded", lang),
     }
 

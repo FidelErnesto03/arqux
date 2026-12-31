@@ -50,11 +50,14 @@ def test_assignment_idempotence_transitions_and_verify(tmp_path: Path) -> None:
     # remove owner with requested assignment is blocked
     busy = session_participant_remove(ses, "jarvis", path=str(proj), ctx=gov)
     assert busy.profile == "OUT-ERROR" and busy.fields["code"] == "PARTICIPANT_BUSY"
-    # auditor cannot mutate or accept mutating work
+    # auditor cannot mutate; mutating work cannot be assigned to an auditor
     assert assignment_create(ses, "X", "X", "jarvis", path=str(proj), ctx=heimdall).fields["code"] == "ROLE_READ_ONLY"
     aud_mut = assignment_create(ses, "M", "M", "heimdall", work_kind="mutate", path=str(proj), ctx=gov)
-    assert aud_mut.profile == "OUT-WORK"
-    assert assignment_accept(aud_mut.fields["assignment_id"], path=str(proj), ctx=heimdall).fields["code"] == "ROLE_READ_ONLY"
+    assert aud_mut.profile == "OUT-ERROR" and aud_mut.fields["code"] == "ROLE_READ_ONLY"
+    # read work assigned to an auditor may be accepted by its owner
+    aud_read = assignment_create(ses, "R", "R", "heimdall", work_kind="read", path=str(proj), ctx=gov)
+    assert aud_read.profile == "OUT-WORK"
+    assert assignment_accept(aud_read.fields["assignment_id"], path=str(proj), ctx=heimdall).profile == "OUT-WORK"
     # accept twice is invalid
     assert assignment_accept(aid, path=str(proj), ctx=jarvis).profile == "OUT-WORK"
     assert assignment_accept(aid, path=str(proj), ctx=jarvis).fields["code"] == "ASSIGNMENT_INVALID_TRANSITION"
@@ -70,3 +73,24 @@ def test_assignment_idempotence_transitions_and_verify(tmp_path: Path) -> None:
     # CORTEX artifact is verifiable
     ver = verify_handler(str(coordination_path(proj)))
     assert ver.profile == "OK" and ver.fields["valid"] is True
+
+
+def test_machinery_descriptions_declare_preconditions_and_order() -> None:
+    from arqux.handlers import REGISTRY
+
+    desc = {name: REGISTRY[name].description for name in (
+        "assignment.create",
+        "assignment.accept",
+        "run.create",
+        "run.activate",
+        "run.heartbeat",
+        "blueprint.claim",
+        "blueprint.task",
+    )}
+    assert "assignment.accept" in desc["assignment.create"]
+    assert "requested->open" in desc["assignment.accept"]
+    assert "open" in desc["run.create"] and "run.activate" in desc["run.create"]
+    assert "without ASN" in desc["run.activate"]
+    assert "run.activate" in desc["run.heartbeat"]
+    assert "in_progress" in desc["blueprint.claim"] and "blueprint.task" in desc["blueprint.claim"]
+    assert "blueprint.claim" in desc["blueprint.task"] and "claimed" in desc["blueprint.task"]

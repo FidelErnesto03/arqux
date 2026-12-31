@@ -26,6 +26,16 @@ NANO_HANDLERS: set[str] = {
     "cycle.current",
     "cortex.read",
     "handler.list",
+    # CYCLE-26 / BLP-009: schema-error hints point to handler.how_to(name=...);
+    # exposing it at the smallest tier keeps every emitted hint actionable in
+    # the tier that emits it (read-only).
+    "handler.how_to",
+    # CYCLE-26 / BLP-019: governed template consultation at the smallest tier
+    # (list/get are read-only; refresh previews by default and its apply is
+    # governed by role + CONDITIONAL_MUTATING).
+    "template.list",
+    "template.get",
+    "template.refresh",
     # REQ-005: loop registry visibility at the smallest tier (read-only).
     "loop.list",
     # CYCLE-18 / T-004+T-007: centralized indicators — the same numbers the
@@ -36,6 +46,8 @@ NANO_HANDLERS: set[str] = {
     "indicators.cycle",
     "indicators.blueprint",
     "indicators.task",
+    # CYCLE-26 / BLP-001: read-only runtime freshness at the smallest tier.
+    "server.info",
 }
 
 LITE_EXTRA: set[str] = {
@@ -69,6 +81,8 @@ LITE_EXTRA: set[str] = {
     "loop.remove",
     "loop.wake",
     "loop.suggest",
+    # CYCLE-26 / BLP-001: governor-only runtime hot reload visible at LITE.
+    "server.reload",
 }
 
 LITE_HANDLERS: set[str] = NANO_HANDLERS | LITE_EXTRA
@@ -191,9 +205,17 @@ def _load_guides(include_domains: bool = False) -> list[dict[str, Any]]:
     from arqux.handlers.cortex import handler_schemas as cortex_schemas
 
     entry_list = next(h for h in cortex_schemas if h["name"] == "cortex.entry.list")["fn"]
-    out = entry_list(str(guides_path), section="$1")
-    fields = out.fields if hasattr(out, "fields") else {}
-    entries = fields.get("entries") or []
+    entries: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        out = entry_list(str(guides_path), section="$1", limit=200, offset=offset)
+        fields = out.fields if hasattr(out, "fields") else {}
+        chunk = fields.get("entries") or []
+        entries.extend(chunk)
+        next_offset = fields.get("next_offset")
+        if next_offset is None or not chunk:
+            break
+        offset = int(next_offset)
     guides = [
         {"topic": e["name"], **(e.get("value") or {})} for e in entries if e.get("sigil") == "GDE"
     ]
@@ -239,12 +261,21 @@ def _match_guide(
 def how_to(
     intent: str | None = None,
     *,
+    name: str | None = None,
+    handler: str | None = None,
+    topic: str | None = None,
     content: str | None = None,
     lang: str | None = None,
     path: str | None = None,
     ctx: Any = None,
 ) -> Any:
-    """Return the curated usage guide for an intent (BLP-012, read-only).
+    """Return the curated usage guide for an intent, or a handler schema by name.
+
+    Two mutually exclusive read-only modes:
+    - ``intent`` (alias ``topic``): curated usage guide from guides.cortex.
+    - ``name`` (alias ``handler``): registered handler description +
+      ``input_schema`` + tier. Accepts the dotted name or MCP-safe
+      underscore spelling when it maps unambiguously.
 
     Matching: exact alias first, then longest substring; ambiguity lists
     candidates (never guesses). No-match returns the available topics
@@ -254,8 +285,9 @@ def how_to(
     self-describing — it returns the available guide topics and how to
     call it, instead of an INVALID_ARGS error.
 
-    ``content`` accepts a CORTEX entry string with key ``intent``
-    (BLP-010 meta-handler pattern — parsed value overrides the param).
+    ``content`` accepts a CORTEX entry string with keys ``intent``/``topic``,
+    ``name``/``handler`` and ``lang`` (BLP-010 meta-handler pattern —
+    parsed values override the params; conflicts are rejected).
     """
     from ..cortex_out import CortexOUT
 
@@ -264,8 +296,91 @@ def how_to(
 
         parsed = parse_content_entry(content)
         if parsed:
-            intent = parsed.get("intent", intent)
-            lang = parsed.get("lang", lang)
+            if "intent" in parsed:
+                intent = parsed.get("intent")
+            if "topic" in parsed:
+                topic = parsed.get("topic")
+            if "name" in parsed:
+                name = parsed.get("name")
+            if "handler" in parsed:
+                handler = parsed.get("handler")
+            if "lang" in parsed:
+                lang = parsed.get("lang")
+
+    intent_text = str(intent).strip() if intent is not None else ""
+    topic_text = str(topic).strip() if topic is not None else ""
+    if topic_text:
+        if intent_text and intent_text != topic_text:
+            return CortexOUT.error(
+                "intent y topic son alias del mismo campo; usa solo uno",
+                code="INVALID_ARGS",
+                field="topic",
+                hint="handler.how_to(intent=...) o handler.how_to(topic=...), no ambos",
+            )
+        intent = topic_text
+        intent_text = topic_text
+
+    name_vals: list[str] = []
+    for raw in (name, handler):
+        if raw is not None and str(raw).strip():
+            val = str(raw).strip()
+            if val not in name_vals:
+                name_vals.append(val)
+    if len(name_vals) > 1:
+        return CortexOUT.error(
+            "name y handler difieren; usa un solo nombre de handler",
+            code="INVALID_ARGS",
+            field="name",
+            hint="handler.how_to(name='<handler.dotted>') o handler.how_to(handler='<handler.dotted>')",
+        )
+    lookup = name_vals[0] if name_vals else None
+    if lookup and intent_text:
+        return CortexOUT.error(
+            "name/handler es mutuamente excluyente con intent/topic; usa un solo modo",
+            code="INVALID_ARGS",
+            field="name",
+            hint="handler.how_to(name='<handler.dotted>') O handler.how_to(intent=...), no ambos",
+        )
+
+    if lookup:
+        from . import REGISTRY
+
+        resolved = lookup if lookup in REGISTRY else None
+        if resolved is None and "_" in lookup:
+            dotted = lookup.replace("_", ".")
+            if dotted in REGISTRY:
+                resolved = dotted
+        if resolved is None:
+            safe = {name.replace(".", "_"): name for name in REGISTRY}
+            resolved = safe.get(lookup)
+        if resolved is None:
+            import difflib
+
+            pool = list(REGISTRY)
+            suggestions = difflib.get_close_matches(lookup, pool, n=5, cutoff=0.3)
+            if not suggestions and "_" in lookup:
+                suggestions = difflib.get_close_matches(
+                    lookup.replace("_", "."), pool, n=5, cutoff=0.3
+                )
+            return CortexOUT.error(
+                f"handler not found: {lookup}",
+                code="NOT_FOUND",
+                requested=lookup,
+                suggestions=suggestions,
+                total_handlers=len(REGISTRY),
+                hint="handler.list(tier=FULL, compact=true) para nombres o "
+                "handler.how_to(name='<handler.dotted>')",
+            )
+        spec = REGISTRY[resolved]
+        return CortexOUT.work(
+            f"handler.how_to ok name={resolved}",
+            handler=resolved,
+            name=resolved,
+            description=spec.description,
+            input_schema=spec.input_schema,
+            tier=_tier_of(resolved),
+            read_only=True,
+        )
 
     guides = _load_guides()
     if not guides:
@@ -289,7 +404,9 @@ def how_to(
             usage=(
                 "handler.how_to(intent='<what you want to do>') — intent may "
                 "be a topic name, an alias or free text, e.g. "
-                "handler.how_to(intent='cambiar de identidad')."
+                "handler.how_to(intent='cambiar de identidad'). "
+                "handler.how_to(name='<handler.dotted>') returns the handler "
+                "description, input_schema and tier."
             ),
             hint="Use handler.list(tier=...) for capability discovery or "
             "skill.get(<name>) to read a full skill.",
@@ -365,28 +482,42 @@ handler_schemas: list[dict[str, Any]] = [
         "name": "handler.how_to",
         "fn": how_to,
         "description": (
-            "Usage guide by intent (BLP-012): curated how-to from the "
-            "packaged guides.cortex corpus — exact handler sequence with "
-            "example. Omit intent for self-describing help (available "
-            "topics + usage). No-match returns available topics + hints to "
-            "handler.list / skill.get. Read-only; accepts content CORTEX "
-            "with key intent (BLP-010)."
+            "Read-only lookup: usage guide by intent (BLP-012) OR handler "
+            "schema by name. With intent/topic returns the curated GDE guide "
+            "from guides.cortex; with name/handler returns description + "
+            "input_schema + tier of a registered handler (dotted or MCP-safe "
+            "underscore name; unknown -> NOT_FOUND with suggestions). Omit "
+            "both for self-describing help. No-match returns available topics "
+            "+ hints to handler.list / skill.get. Accepts content CORTEX with "
+            "keys intent/topic/name/handler/lang (BLP-010)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "intent": {
                     "type": "string",
-                    "description": "What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Optional: omit for the topic list + usage.",
+                    "description": "What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Mutually exclusive with name/handler; omit for topic list + usage.",
+                },
+                "topic": {
+                    "type": "string",
+                    "description": "Alias of intent. Mutually exclusive with name/handler and with a different intent.",
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Registered handler name (dotted, e.g. 'evidence.record', or MCP-safe underscore form). Returns description, input_schema and tier. Mutually exclusive with intent/topic.",
+                },
+                "handler": {
+                    "type": "string",
+                    "description": "Synonym of name. If both are given they must match.",
                 },
                 "content": {
                     "type": "string",
-                    "description": "CORTEX content with key intent (BLP-010).",
+                    "description": "CORTEX content with keys intent/topic/name/handler/lang (BLP-010); parsed values override params.",
                 },
                 "lang": {
                     "type": "string",
                     "enum": ["es", "en"],
-                    "description": "Preferred guide language; defaults to es and falls back to Spanish.",
+                    "description": "Preferred guide language for intent mode; defaults to es and falls back to Spanish.",
                 },
                 "path": {"type": "string"},
             },

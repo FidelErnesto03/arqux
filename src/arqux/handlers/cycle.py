@@ -25,8 +25,8 @@ from ..cortex.atomic import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
+from .. import template_store
 from ..constants import (
-    ARQUX_DIR,
     BLUEPRINTS_DIR,
     CYCLE_CLOSED,
     CYCLE_OPEN,
@@ -70,27 +70,19 @@ CYCLE_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _find_workspace_template(root: Path, template_name: str) -> Path | None:
-    """Walk up from root to find .arqux/templates/<template_name>."""
-    cursor = root
-    while True:
-        tmpl = cursor / ARQUX_DIR / "templates" / template_name
-        if tmpl.exists():
-            return tmpl
-        if cursor.parent == cursor:
-            return None
-        cursor = cursor.parent
-
-
 # ---------------------------------------------------------------------------
-# Template-based marker system (BLP-001)
+# Template-based marker system (BLP-001 / BLP-019)
 # ---------------------------------------------------------------------------
 
 MARKER_PATTERN = re.compile(r"(?<!\w)_([\w¿¡][\w\s\-/.,;:¿?!¡()]*?)_(?!\w)")
 
+_CYCLE_TEMPLATE_FILE = "CYCLE_MANIFEST_TEMPLATE.md"
+
 
 def parse_cycle_template(
     template_path: str | Path | None = None,
+    *,
+    root: str | Path | None = None,
 ) -> dict[int, list[str]]:
     """Parse CYCLE_MANIFEST_TEMPLATE.md and return markers by section.
 
@@ -100,18 +92,34 @@ def parse_cycle_template(
     The parser discovers markers dynamically — no hardcoded list.
     Uses ``<!-- CYCLE:N -->`` markers as canonical delimiters (like BLPs),
     with ``## §N:`` headers as fallback.
+
+    Resolution goes through :mod:`arqux.template_store`:
+
+    - ``root`` (project/workspace path) resolves the canonical override chain
+      ``project > workspace > packaged``; without root only the packaged
+      template is used (never ``Path.cwd()``).
+    - An explicit ``template_path`` stays supported for compatibility: a
+      missing path returns ``{}``; an existing file is accepted only when it
+      is the canonical file name (security allowlist).
     """
-    if template_path is None:
-        root = Path.cwd()
-        template_path = _find_workspace_template(root, "CYCLE_MANIFEST_TEMPLATE.md")
-        if template_path is None:
-            template_path = Path(__file__).resolve().parent.parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
+    text = ""
+    if template_path is not None:
+        p = Path(template_path)
+        if not p.exists() or not p.is_file():
+            return {}
+        if p.name != _CYCLE_TEMPLATE_FILE:
+            return {}
+        try:
+            text = p.read_text(encoding="utf-8")
+        except OSError:
+            return {}
+    else:
+        try:
+            resolved = template_store.resolve("cycle_manifest", root=root)
+        except template_store.TemplateStoreError:
+            return {}
+        text = resolved.content
 
-    p = Path(template_path)
-    if not p.exists():
-        return {}
-
-    text = p.read_text(encoding="utf-8")
     sections: dict[int, list[str]] = {}
 
     # Split body after frontmatter
@@ -340,11 +348,15 @@ def _objectives_conformance(objectives: list[dict[str, str]]) -> list[str]:
     return errors
 
 
-def _manifest_body_has_placeholders(text: str) -> list[str]:
+def _manifest_body_has_placeholders(
+    text: str,
+    root: str | Path | None = None,
+) -> list[str]:
     """Check if the manifest body contains template placeholders.
 
     Returns a list of matched placeholder full text (empty = clean).
-    Uses dynamic markers from the template file.
+    Uses dynamic markers from the effective template (``root`` resolves
+    project/workspace overrides; no root => packaged only).
     """
     parts = text.split("---", 2)
     if len(parts) < 3:
@@ -355,7 +367,7 @@ def _manifest_body_has_placeholders(text: str) -> list[str]:
     allowed = _read_allowed_placeholders(text)
 
     # Find markers from the template that remain in the body
-    tmpl_markers = parse_cycle_template()
+    tmpl_markers = parse_cycle_template(root=root)
     found = _find_template_markers_in_body(body, tmpl_markers)
 
     # Filter out allowed placeholders
@@ -444,15 +456,28 @@ def create_cycle(
     cdir = cycle_dir(root, cycle_id)
     cdir.mkdir(parents=True, exist_ok=True)
 
-    template_path = _find_workspace_template(root, "CYCLE_MANIFEST_TEMPLATE.md")
-    if template_path is None:
-        template_path = Path(__file__).resolve().parent.parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
+    template_path = None
+    try:
+        template_res = template_store.resolve("cycle_manifest", root=root)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"manifest template unavailable: {exc.message}",
+            code=exc.code,
+            hint=(
+                "Inspect with template.get(kind='cycle_manifest') and preview "
+                "workspace materialization with template.refresh(dry_run=true)."
+            ),
+            next_command=(
+                f"template.get(kind='cycle_manifest', path='{root}')"
+            ),
+        )
+    template_path = template_res.path
 
-    if template_path and template_path.exists():
-        raw = template_path.read_text(encoding="utf-8")
+    if template_res and template_path and template_path.exists():
+        raw = template_res.content
         raw = raw.replace('cycle_id: ""', f'cycle_id: "{cycle_id}"')
         raw = raw.replace('name: ""', f'name: "{name or cycle_id}"')
-        raw = raw.replace('governor: ""', f'governor: "{ctx.agent_id}"')
+        raw = raw.replace('governor: ""', f'governor: "{ctx.effective_agent}"')
         raw = raw.replace('created_at: ""', f'created_at: "{_now_iso()}"')
         # v0.4.0: explicit draft status.
         raw = raw.replace('status: "open"', 'status: "draft"')
@@ -610,7 +635,7 @@ def _reject_with_placeholders(
         return None
 
     mf_text = mf_path.read_text(encoding="utf-8")
-    placeholders = _manifest_body_has_placeholders(mf_text)
+    placeholders = _manifest_body_has_placeholders(mf_text, root=cdir)
     if placeholders:
         return CortexOUT.error(
             f"cycle {cycle_id} MANIFEST.md still has template placeholders. "
@@ -621,6 +646,7 @@ def _reject_with_placeholders(
             missing_step="manifest_placeholders",
             next_command="cycle.update(cycle_id=..., section=N, content=...)",
             manual_ref="handler.how_to(topic='ciclo')",
+            template_ref="template.get(kind='cycle_manifest')",
         )
     return None
 
@@ -856,7 +882,7 @@ def _record_cycle_lessons(
                      create_section=True, force=True)
         record_pulse(
             project_dir, task_id="-", kind="cycle",
-            agent=(ctx.agent_id if ctx else "alfred"),
+            agent=(ctx.effective_agent if ctx else "alfred"),
             payload=f"{cycle_id} closed: {summary or 'no summary'} "
                     f"({len(completed)} completed, {len(failed)} failed)",
             cycle=cycle_id,
@@ -991,6 +1017,24 @@ def close_cycle(
     # T-024/T-025: preflight in EVERY status — placeholders, §9 gates and
     # unresolved objectives block the close with the exact remediation.
     errors, warnings, objective_summary = _close_preflight(cdir, cycle_id)
+
+    # Concurrent sessions (issue 2026-12-11): closing the cycle never closes
+    # sessions; warn when any remain open.
+    try:
+        from ..session_identity import list_sessions
+
+        open_ses = [
+            s["session_id"] for s in list_sessions(root)
+            if s.get("state") == "open"
+        ]
+        if open_ses:
+            warnings = list(warnings) + [
+                f"{len(open_ses)} open session(s) remain in this project: "
+                + ", ".join(open_ses)
+                + " — cycle close does not close sessions; close them explicitly."
+            ]
+    except Exception:
+        pass
 
     if dry_run:
         return CortexOUT.work(
@@ -1249,14 +1293,12 @@ def _cycle_format_contract(section_num: int) -> str:
 
 
 def _cycle_template_section(root: Path, section_num: int) -> str:
-    """Body of one section from CYCLE_MANIFEST_TEMPLATE.md (best effort)."""
-    template_path = _find_workspace_template(root, "CYCLE_MANIFEST_TEMPLATE.md")
-    if template_path is None:
-        template_path = Path(__file__).resolve().parent.parent / "templates" / "CYCLE_MANIFEST_TEMPLATE.md"
+    """Body of one section from the effective CYCLE_MANIFEST_TEMPLATE.md."""
     try:
-        text = template_path.read_text(encoding="utf-8")
-    except OSError:
+        resolved = template_store.resolve("cycle_manifest", root=root)
+    except template_store.TemplateStoreError:
         return ""
+    text = resolved.content
     m = re.search(
         rf"^## §{section_num}:[^\n]*\n(.*?)(?=^## §\d+:|\Z)",
         text, re.MULTILINE | re.DOTALL,
@@ -1321,7 +1363,7 @@ def synthesize_cycle(
     body = parts[2]
 
     # Parse template markers once for marker-based replacement
-    tmpl_markers = parse_cycle_template()
+    tmpl_markers = parse_cycle_template(root=root)
 
     if not content or not str(content).strip():
         section_info = []

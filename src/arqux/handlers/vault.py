@@ -26,6 +26,7 @@ from ..vault import (
     load_grants,
     load_policy,
     policy_path,
+    project_in_scope,
     read_index,
     read_metadata_allowed,
     read_policy_document,
@@ -217,7 +218,7 @@ def exec_env(
             "agent does not match the execution context",
             code="VAULT_IDENTITY_MISMATCH",
         )
-    if attrs.get("project") != root.name:
+    if not project_in_scope(root, str(attrs.get("project") or "")):
         return CortexOUT.error(
             "execution context belongs to another project",
             code="VAULT_IDENTITY_MISMATCH",
@@ -488,6 +489,7 @@ def secret_grant_list(
             "expires_at": str(grant.get("expires_at") or ""),
             "until": str(grant.get("until") or ""),
             "session_ref": str(grant.get("session_ref") or ""),
+            "session_project": str(grant.get("session_project") or ""),
             "status": str(grant.get("status") or "active"),
             "status_effective": status_effective,
         })

@@ -36,12 +36,14 @@ class TestAllowlistShape:
         assert auditor_allow_for("heimdall") == frozenset({
             "evidence.record", "issue.create", "issue.update",
             "session.context.set",
+            "assignment.accept", "assignment.complete", "assignment.reject",
         })
 
     def test_exact_grants_seshat_hypatia(self):
         for agent in ("seshat", "hypatia"):
             assert auditor_allow_for(agent) == frozenset({
                 "cortex.entry.add", "evidence.record", "session.context.set",
+                "assignment.accept", "assignment.complete", "assignment.reject",
             })
 
     def test_pure_auditor_gets_nothing(self):
@@ -119,7 +121,8 @@ class TestSeshatHypatiaCan:
 class TestPureAuditor:
     @pytest.mark.parametrize("handler", [
         "evidence.record", "issue.create", "cortex.entry.add",
-        "session.context.set", "blueprint.update",
+        "session.context.set", "blueprint.update", "assignment.accept",
+        "assignment.complete", "assignment.reject",
     ])
     def test_all_mutating_denied(self, handler):
         assert not _can("auditor", handler)

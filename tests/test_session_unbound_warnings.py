@@ -140,3 +140,57 @@ def test_issue_create_no_warning_when_bound(arqux_env) -> None:
     assert result.profile == "OUT-WORK"
     warnings = _warnings_of(result)
     assert not any("TIMELOG_UNBOUND" in w for w in warnings), warnings
+
+
+def test_require_bound_session_remediation_new_vs_resumed_same_identity(arqux_env) -> None:
+    from arqux.timelog_capture import require_bound_session
+
+    other_exec = mint_execution_key()
+    mine = mint_execution_key()
+    sid = open_session(
+        arqux_env.proj_root,
+        agent="test-governor",
+        project="test-proj",
+        execution=other_exec,
+        scope="CYCLE-TEST",
+    )["session_id"]
+    ctx = PermissionContext(
+        agent_id="test-governor", role="governor", execution_key=mine
+    )
+    rejection = require_bound_session(
+        arqux_env.proj_root, ctx, action="task.complete"
+    )
+    assert rejection is not None
+    assert rejection["code"] == "SESSION_UNBOUND"
+    assert rejection["missing_step"] == "session_binding"
+    remediation = rejection["remediation"]
+    assert "session.context_set(project='test-proj', scope='<scope>', intent='new')" in remediation
+    assert f"intent='resumed', session_ref='{sid}'" in remediation
+    assert "takeover=true" not in remediation
+    assert rejection["next_command"] == remediation
+
+
+def test_require_bound_session_takeover_for_foreign_identity(arqux_env) -> None:
+    from arqux.timelog_capture import require_bound_session
+
+    other_exec = mint_execution_key()
+    mine = mint_execution_key()
+    sid = open_session(
+        arqux_env.proj_root,
+        agent="another-agent",
+        project="test-proj",
+        execution=other_exec,
+        scope="CYCLE-TEST",
+    )["session_id"]
+    ctx = PermissionContext(
+        agent_id="test-governor", role="governor", execution_key=mine
+    )
+    rejection = require_bound_session(
+        arqux_env.proj_root, ctx, action="task.complete"
+    )
+    assert rejection is not None
+    remediation = rejection["remediation"]
+    assert "session.context_set(project='test-proj', scope='<scope>', intent='new')" in remediation
+    assert f"open session(s) under other executions: {sid}" in remediation
+    assert "takeover=true" in remediation
+    assert "intent='resumed'" not in remediation

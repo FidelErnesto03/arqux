@@ -105,3 +105,101 @@ def test_elevation_writes_to_vigente_section(tmp_path: Path):
     assert "\n$7: LESSONS" in after
     assert "\n+LNG" not in after  # diff marker not written to file
     assert "LNG:first" in after or "LNG:second" in after or "LNG:" in after
+
+
+def test_overrides_merge_before_diff_and_hash(tmp_path: Path) -> None:
+    doc = _brain_doc(tmp_path)
+    cands = detect_candidates(doc)
+    cid = cands[0].candidate_id
+    overrides = {"lesson": "Override real lesson", "cause": "Override real cause"}
+
+    base = elevate_candidate(tmp_path, cid, dry_run=True)
+    assert base["validation_errors"] == []
+    overridden = elevate_candidate(tmp_path, cid, dry_run=True, overrides=overrides)
+    assert overridden["validation_errors"] == []
+    assert "Override real lesson" in overridden["diff"]
+    assert "Override real cause" in overridden["diff"]
+    assert overridden["preview_hash"] != base["preview_hash"]
+
+    stale_hash = elevate_candidate(
+        tmp_path, cid, dry_run=False, confirm_hash=base["preview_hash"], overrides=overrides
+    )
+    assert "error" in stale_hash
+
+    applied = elevate_candidate(
+        tmp_path,
+        cid,
+        dry_run=False,
+        confirm_hash=overridden["preview_hash"],
+        overrides=overrides,
+    )
+    assert applied.get("mode") == "applied"
+    brain_text = (tmp_path / ".arqux" / "brain.cortex").read_text(encoding="utf-8")
+    assert "Override real lesson" in brain_text
+    assert "Override real cause" in brain_text
+
+
+def test_placeholder_and_empty_overrides_rejected(tmp_path: Path) -> None:
+    doc = _brain_doc(tmp_path)
+    cands = detect_candidates(doc)
+    cid = cands[0].candidate_id
+    before = (tmp_path / ".arqux" / "brain.cortex").read_text(encoding="utf-8")
+
+    for bad_override in ({"lesson": "elevated_lesson"}, {"lesson": ""}):
+        dry = elevate_candidate(tmp_path, cid, dry_run=True, overrides=bad_override)
+        assert dry["validation_errors"], (bad_override, dry)
+        applied = elevate_candidate(
+            tmp_path,
+            cid,
+            dry_run=False,
+            confirm_hash=dry["preview_hash"],
+            overrides=bad_override,
+        )
+        assert "error" in applied and "unsafe elevation blocked" in applied["error"]
+        assert (tmp_path / ".arqux" / "brain.cortex").read_text(encoding="utf-8") == before
+
+
+def test_unsupported_override_field_is_invalid_args(tmp_path: Path) -> None:
+    doc = _brain_doc(tmp_path)
+    cid = detect_candidates(doc)[0].candidate_id
+    result = elevate_candidate(tmp_path, cid, dry_run=True, overrides={"bogus": "x"})
+    assert result.get("code") == "INVALID_ARGS"
+    assert "bogus" in result["error"]
+
+
+def test_learn_elevate_handler_forwards_overrides(tmp_path: Path, monkeypatch) -> None:
+    from arqux.handlers import cortex
+
+    project_root = tmp_path / "project"
+    (project_root / ".arqux").mkdir(parents=True)
+    (project_root / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    seen = {}
+
+    def fake_elevate_candidate(
+        root, candidate_id, *, dry_run=True, confirm_hash=None, overrides=None
+    ):
+        seen.update(
+            root=root,
+            candidate_id=candidate_id,
+            dry_run=dry_run,
+            confirm_hash=confirm_hash,
+            overrides=overrides,
+        )
+        return {
+            "mode": "dry_run",
+            "diff": "+overridden",
+            "candidate": candidate_id,
+            "preview_hash": "hash-n",
+            "validation_errors": [],
+        }
+
+    monkeypatch.setattr("arqux.learning.elevate_candidate", fake_elevate_candidate)
+    out = cortex.learn_elevate_handler(
+        "cand_010",
+        path=str(project_root),
+        topic="real topic",
+        content="real content",
+    )
+    assert out.profile == "OUT-WORK"
+    assert seen["overrides"] == {"topic": "real topic", "content": "real content"}
+    assert seen["dry_run"] is True

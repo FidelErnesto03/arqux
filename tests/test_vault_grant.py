@@ -173,3 +173,146 @@ def test_project_sessions_payload_lists_only_open(env) -> None:
     ids = [s["id"] for s in result["sessions"]]
     assert "SES001" in ids
     assert "SES002" not in ids
+
+
+def test_session_grant_with_multiple_open_sessions_resolves_by_execution(env) -> None:
+    """Concurrent sessions: no silent binding to another agent's open session."""
+    from arqux.execution import mint_execution_key
+    from arqux.session_identity import open_session
+
+    s1 = open_session(env.proj_root, agent="alfred", project="test-proj",
+                      execution=mint_execution_key())
+    s2 = open_session(env.proj_root, agent="jarvis", project="test-proj",
+                      execution=mint_execution_key())
+    _write_timelog_session(env.proj_root, s1["session_id"], "open")
+    _write_timelog_session(env.proj_root, s2["session_id"], "open")
+
+    # Ambiguous (two open sessions, no session_ref/execution) fails closed.
+    with pytest.raises(vault.VaultError) as exc:
+        vault.add_grant(env.proj_root, "TEST_A", "alfred", purpose="x",
+                        until="session_end")
+    assert exc.value.code == "VAULT_GRANT_INVALID"
+
+    # Matching execution resolves that execution's own session.
+    grant = vault.add_grant(env.proj_root, "TEST_A", "alfred", purpose="x",
+                            until="session_end", execution=s1["execution"])
+    assert grant["session_ref"] == s1["session_id"]
+
+    # Explicit session_ref still works.
+    explicit = vault.add_grant(env.proj_root, "TEST_A", "alfred", purpose="z",
+                               until="session_end", session_ref=s2["session_id"])
+    assert explicit["session_ref"] == s2["session_id"]
+
+
+def _init_subproject(env, name: str) -> Path:
+    from arqux.handlers.project import init_project
+
+    sub_root = env.proj_root / "subproyectos" / name
+    sub_root.mkdir(parents=True)
+    init_project(name=name, path=str(sub_root), ctx=env.gov_ctx)
+    return sub_root
+
+
+def test_session_grant_binds_to_subproject_session(env) -> None:
+    """Parent credentials cover subprojects: session_end may bind a subproject session."""
+    root = env.proj_root
+    sub_root = _init_subproject(env, "sub-proj")
+    _write_timelog_session(sub_root, "SES003", "open")
+
+    grant = vault.add_grant(root, "TEST_A", "alfred", purpose="x", until="session_end")
+    assert grant["session_ref"] == "SES003"
+    assert grant["session_project"] == "sub-proj"
+    assert vault.grant_status(grant, root) == "active"
+
+    _write_timelog_session(sub_root, "SES003", "closed")
+    assert vault.grant_status(grant, root) == "expired"
+
+
+def test_session_grant_scope_ambiguity_and_session_project(env) -> None:
+    """Same SES ref open in parent and subproject: explicit session_project disambiguates."""
+    root = env.proj_root
+    sub_root = _init_subproject(env, "sub-proj")
+    _write_timelog_session(root, "SES001", "open")
+    _write_timelog_session(sub_root, "SES001", "open")
+
+    with pytest.raises(vault.VaultError) as exc:
+        vault.add_grant(root, "TEST_A", "alfred", purpose="x", until="session_end")
+    assert exc.value.code == "VAULT_GRANT_INVALID"
+    with pytest.raises(vault.VaultError) as exc:
+        vault.add_grant(root, "TEST_A", "alfred", purpose="x", until="session_end",
+                        session_ref="SES001")
+    assert exc.value.code == "VAULT_GRANT_INVALID"
+    assert "session_project" in exc.value.message
+
+    picked = vault.add_grant(root, "TEST_A", "alfred", purpose="x", until="session_end",
+                             session_ref="SES001", session_project="sub-proj")
+    assert picked["session_ref"] == "SES001"
+    assert picked["session_project"] == "sub-proj"
+
+
+def test_project_scope_includes_only_registered_subprojects(env) -> None:
+    """Registered subprojects share the vault scope; unregistered dirs do not."""
+    root = env.proj_root
+    _init_subproject(env, "sub-proj")
+    rogue = root / "rogue"
+    (rogue / ".arqux").mkdir(parents=True)
+    (rogue / ".arqux" / "brain.cortex").write_text("$0\n", encoding="utf-8")
+    assert vault.project_in_scope(root, root.name) is True
+    assert vault.project_in_scope(root, "sub-proj") is True
+    assert vault.project_in_scope(root, "rogue") is False
+    assert vault.project_in_scope(root, "") is False
+
+
+def test_project_sessions_payload_lists_subproject_open_sessions(env) -> None:
+    from arqux.serve_ui import _project_sessions_payload
+
+    _write_timelog_session(env.proj_root, "SES001", "open")
+    sub_root = _init_subproject(env, "sub-proj")
+    _write_timelog_session(sub_root, "SES002", "open")
+    result = _project_sessions_payload(env.ws_root, {"project": "test-proj"})
+    by_id = {s["id"]: s for s in result["sessions"]}
+    assert by_id["SES001"]["project"] == env.proj_root.name
+    assert by_id["SES002"]["project"] == "sub-proj"
+
+
+def test_resolve_exec_actor_accepts_associated_subproject_context(env, monkeypatch) -> None:
+    root = env.proj_root
+    execution = "exec-test-key"
+    _init_subproject(env, "sub-proj")
+    path = root / ".arqux" / "contexts" / f"exec-{execution}-test.cortex"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        'CTX:x{agent:"test-executor", project:"sub-proj", ses:"SES-TEST"}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ARQUX_AGENT_ID", "test-executor")
+    monkeypatch.setenv("ARQUX_EXECUTION_KEY", execution)
+    actor, is_human = vault.resolve_exec_actor(root)
+    assert actor == "test-executor" and is_human is False
+
+
+def test_session_ref_rejects_glob_and_traversal(env) -> None:
+    root = env.proj_root
+    _write_timelog_session(root, "SES001", "open")
+    for bad in ("SES*", "*", "../other/SES900", "/etc/host", "SES01", "SES001;rm"):
+        with pytest.raises(vault.VaultError) as exc:
+            vault.add_grant(
+                root, "TEST_A", "alfred", purpose="x",
+                until="session_end", session_ref=bad,
+            )
+        assert exc.value.code == "VAULT_GRANT_INVALID"
+
+
+def test_subproject_scope_uses_registered_name_not_dirname(env) -> None:
+    from arqux.handlers.project import init_project
+
+    root = env.proj_root
+    sub_dir = root / "subproyectos" / "folder_name"
+    sub_dir.mkdir(parents=True)
+    init_project(name="sub-named", path=str(sub_dir), ctx=env.gov_ctx)
+    _write_timelog_session(sub_dir, "SES004", "open")
+    assert vault.project_in_scope(root, "sub-named") is True
+    assert vault.project_in_scope(root, "folder_name") is False
+    grant = vault.add_grant(root, "TEST_A", "alfred", purpose="x", until="session_end")
+    assert grant["session_ref"] == "SES004"
+    assert grant["session_project"] == "sub-named"

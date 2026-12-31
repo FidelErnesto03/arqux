@@ -100,3 +100,39 @@ def test_invalid_pagination_is_rejected(tmp_path: Path):
     ws, _, _ = _ws(tmp_path)
     assert lessons(limit=-1, path=str(ws)).fields.get("code") == "INVALID_ARGS"
     assert lessons(offset=-2, path=str(ws)).fields.get("code") == "INVALID_ARGS"
+
+
+def test_knw_elevated_with_provenance_is_listed_and_filterable(tmp_path: Path):
+    ws, _, _, = _ws(tmp_path)
+    meta = ws / ".arqux" / "meta-brain.cortex"
+    attrs = {
+        "content": "Knowledge elevated from a project lesson with full provenance.",
+        "topic": "learning",
+        "status": "active",
+        "source_project": "my-proj",
+        "source_lesson": "LNG:lesson_a",
+        "evidence_ref": "cand_lng_test",
+    }
+    out = crud_add(
+        str(meta), "$3", "KNW", "my_proj_lesson_a", attrs,
+        create_section=True, section_title="KNOWLEDGE", force=True,
+    )
+    assert "error" not in out, out
+
+    listed = lessons(path=str(ws))
+    assert listed.profile == "OUT-WORK", listed.to_text()
+    by_name = {e["name"]: e for e in listed.fields["entries"]}
+    # KNW entries without provenance (template workspace_access) stay out.
+    assert set(by_name) == {"my_proj_lesson_a"}
+    item = by_name["my_proj_lesson_a"]
+    assert item["sigil"] == "KNW"
+    assert item["source"] == "workspace"
+    assert item["source_project"] == "my-proj"
+    assert item["source_lesson"] == "LNG:lesson_a"
+    assert item["evidence_ref"] == "cand_lng_test"
+    assert item["lesson"].startswith("Knowledge elevated")
+
+    filtered = lessons(project="my-proj", path=str(ws))
+    assert filtered.fields["count"] == 1
+    other = lessons(project="other-project", path=str(ws))
+    assert other.fields["count"] == 0

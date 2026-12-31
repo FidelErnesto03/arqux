@@ -272,8 +272,18 @@ def _bootstrap_project(
     governor = fm.get("governor", "")
 
     # T-017: session-start timelog hygiene gate (event-driven, no daemons).
-    from .session_context import timelog_hygiene_gate
-    hygiene_blocked = timelog_hygiene_gate(project_root_parent)
+    # BLP-007: exclude this execution's own open sessions — a stale block of
+    # another execution still blocks with the documented remediation.
+    from .session_context import (
+        _authoritative_execution,
+        _hygiene_exclusions,
+        timelog_hygiene_gate,
+    )
+    execution = _authoritative_execution(ctx)
+    hygiene_blocked = timelog_hygiene_gate(
+        project_root_parent,
+        exclude_session_refs=_hygiene_exclusions(project_root_parent, execution),
+    )
     if hygiene_blocked is not None:
         return hygiene_blocked
 
@@ -553,7 +563,7 @@ def _record_bootstrap_pulse(
 ) -> None:
     """Append a PULSE event for the bootstrap call (best-effort)."""
     try:
-        agent = (ctx or PermissionContext.from_env()).agent_id
+        agent = (ctx or PermissionContext.from_env()).effective_agent
         record_pulse(
             arqux_root,
             task_id="-",

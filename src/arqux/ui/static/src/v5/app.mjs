@@ -618,7 +618,7 @@ function credentialForm(project,mode,entry,kinds){
   const spec=credentialKindOf(kinds,selectedKind)||{id:selectedKind,fields:[{name:'token',required:true,secret:true,multiline:false}],env_map_default:{token:'{name}'}};
   const title=isNew?uiText("Nueva credencial"):isRotate?`${uiText("Rotar")} `+((entry&&entry.name)||cur().credEditName||'credencial'):`${uiText("Editar")} `+((entry&&entry.name)||cur().credEditName||'credencial');
   const tags=Array.isArray(entry?.tags)?entry.tags.join(', '):'';
-  const err=`<div class="notice" role="status" id="credError" ${cur().credError?'':'hidden'}>${esc(cur().credError||'')}</div>`;
+  const err=`<div class="notice full" role="status" id="credError" ${cur().credError?'':'hidden'}>${esc(cur().credError||'')}</div>`;
   const kindField=isNew?`<label class="full">${uiText("Tipo")}<select id="credKind" data-cred-kind="1">${(kinds.length?kinds:[{id:'token',description:'API key or single token'}]).map(k=>`<option value="${esc(k.id)}" ${k.id===selectedKind?'selected':''}>${esc(k.id)}${k.description?' — '+esc(k.description):''}</option>`).join('')}</select></label>`:`<label class="full">${uiText("Tipo")}<input id="credKind" value="${esc(selectedKind)}" readonly></label>`;
   const showFields=isRotate?spec.fields.filter(f=>f.secret):spec.fields;
   const fieldsHtml=showFields.map(f=>{const existing=Array.isArray(entry?.fields)&&entry.fields.includes(f.name);const control=f.multiline?`<textarea id="credField-${esc(f.name)}" data-cred-field="${esc(f.name)}" rows="4" autocomplete="off" spellcheck="false" placeholder="${isNew?uiText("PEM / multilínea"):uiText("Dejar vacío para conservar")}"></textarea>`:`<input id="credField-${esc(f.name)}" data-cred-field="${esc(f.name)}" type="${f.secret?'password':'text'}" autocomplete="${f.secret?'new-password':'off'}" spellcheck="false" placeholder="${isNew?(f.required?uiText("Obligatorio"):uiText("Opcional")):uiText("Dejar vacío para conservar")}">`;const clear=(!isNew&&!isRotate&&f.required===false&&existing)?`<label class="tiny muted"><input type="checkbox" data-cred-clear-field="${esc(f.name)}"> limpiar</label>`:'';return `<label class="full">${esc(f.name)} <span class="tiny muted">(${f.required?'obligatorio':'opcional'}${f.secret?` ${uiText("· secreto")}`:''})</span>${clear}${control}</label>`}).join('');
@@ -683,14 +683,14 @@ function verifyCard(vr,key){if(vr.state==='loading')return namedSection('verific
 function grantBinaryLabel(b){if(b==='*')return uiText("Uso abierto (cualquier binario no-shell)");if(!b)return uiText("Según política");return b}
 function setGrantError(msg){cur().grantError=msg;for(const id of ['grantError','grantListError']){const el=$(id);if(el){el.textContent=msg;el.hidden=!msg}}}
 function sessionSelectOptions(openSessions){
-  const auto=`<option value="">${uiText("Automática — la sesión abierta del proyecto")}</option>`;
-  const opts=(openSessions||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.id)}${s.agent?` · ${esc(s.agent)}`:''}${s.scope?` · ${esc(s.scope)}`:''}${s.opened_at?` · ${esc(s.opened_at)}`:''}</option>`).join('');
+  const auto=`<option value="">${uiText("Automática — la sesión abierta del proyecto o un subproyecto")}</option>`;
+  const opts=(openSessions||[]).map(s=>`<option value="${esc(s.id)}" data-project="${esc(s.project||'')}">${esc(s.id)}${s.project?` · ${esc(s.project)}`:''}${s.agent?` · ${esc(s.agent)}`:''}${s.scope?` · ${esc(s.scope)}`:''}${s.opened_at?` · ${esc(s.opened_at)}`:''}</option>`).join('');
   return auto+opts;
 }
 function grantFormHtml(name,creds,allowedBinaries,agentSuggestions,openSessions,sessionsUnavailable){
   const credSelect=creds.length?`<select id="grantCredential" data-grant-credential="1">${creds.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>`:`<input id="grantCredential" data-grant-credential="1" autocomplete="off" spellcheck="false" placeholder="CONQUISTADORES_WS">`;
   const suggestions=[...new Set([...(Array.isArray(agentSuggestions)?agentSuggestions:[])])];
-  const err=`<div class="notice" role="status" id="grantError" ${cur().grantError?'':'hidden'}>${esc(cur().grantError||'')}</div>`;
+  const err=`<div class="notice full" role="status" id="grantError" ${cur().grantError?'':'hidden'}>${esc(cur().grantError||'')}</div>`;
   const allowed=(Array.isArray(allowedBinaries)?allowedBinaries:[]).join('|');
   return panel(uiText("Nueva autorización"),`<div class="cred-form grant-form" data-grant-allowed="${esc(allowed)}">${err}
 <label>${uiText("Credencial")}${credSelect}</label>
@@ -699,14 +699,14 @@ function grantFormHtml(name,creds,allowedBinaries,agentSuggestions,openSessions,
 <label>${uiText("Duración")}<select id="grantUntilMode" data-grant-until-mode="1"><option value="ttl">${uiText("Por tiempo (minutos)")}</option><option value="session">${uiText("Hasta el cierre de la sesión")}</option></select></label>
 <label data-grant-ttl-cell>${uiText("TTL (minutos)")}<input id="grantTtl" type="number" min="1" value="60" data-grant-ttl="1"></label>
 <label data-grant-session-cell hidden>${uiText("Sesión")}<select id="grantSession" data-grant-session="1">${sessionSelectOptions(openSessions)}</select></label>
-<label class="tiny muted full" data-grant-session-hint hidden><span id="grantSessionHint">${sessionsUnavailable?uiText("Lista de sesiones no disponible en esta lectura; con «Automática» el servidor resuelve la sesión abierta del proyecto."):openSessions.length?'':uiText("No hay sesiones abiertas en el proyecto — la creación será rechazada hasta que exista una.")}</span></label>
+<label class="tiny muted full" data-grant-session-hint hidden><span id="grantSessionHint">${sessionsUnavailable?uiText("Lista de sesiones no disponible en esta lectura; con «Automática» el servidor resuelve la sesión abierta del proyecto o de un subproyecto."):openSessions.length?(openSessions.length>1?uiText("Hay varias sesiones abiertas — «Automática» queda ambigua; elegí la sesión."):''):uiText("No hay sesiones abiertas en el proyecto ni en sus subproyectos — la creación será rechazada hasta que exista una.")}</span></label>
 <label>${uiText("Ejecución (opcional)")}<input id="grantExecution" data-grant-execution="1" autocomplete="off" placeholder="exec-..."></label>
 <label>${uiText("Binario")}<select id="grantBinaryMode" data-grant-binary-mode="1"><option value="policy">${uiText("Según política (cualquier binario permitido por la política)")}</option><option value="specific">${uiText("Binario específico")}</option><option value="open">${uiText("Uso abierto (cualquier binario no-shell)")}</option></select></label>
 <label data-grant-binary-specific hidden>${uiText("Ruta o nombre del binario")}<input id="grantBinary" data-grant-binary="1" autocomplete="off" spellcheck="false" placeholder="/usr/bin/curl"></label>
 <label class="tiny muted full" data-grant-binary-hint hidden><span id="grantPolicyHint"></span></label>
 <div class="notice full" data-grant-binary-warn hidden><label class="tiny"><input type="checkbox" id="grantOpenConfirm" data-grant-open-confirm="1"> ${uiText("Entiendo que el uso abierto autoriza a cualquier binario no-shell (incluidos intérpretes) a recibir el token en su entorno; el alcance real lo define el token del proveedor. Confirmo crear el grant abierto.")}</label></div>
 <div class="full row"><button class="btn-primary" id="grantSave" data-grant-save="1">${uiText("Crear autorización")}</button><button class="btn-secondary" data-grant-cancel="1">${uiText("Cancelar")}</button></div>
-<p class="tiny muted full">${uiText("Un binario específico o «según política» solo autoriza si el binario figura en binaries de alguna regla POL; esta UI no edita reglas de política. El uso abierto no requiere allowlist de binarios. Con «hasta el cierre de la sesión» el grant vive lo que viva la sesión referenciada (vacío = la sesión abierta del proyecto); el agente accede a los valores por entorno inyectado y en sus comandos usa placeholders {NOMBRE} — nunca el valor literal en argv. Los valores de credenciales nunca se muestran.")}</p>
+<p class="tiny muted full">${uiText("Un binario específico o «según política» solo autoriza si el binario figura en binaries de alguna regla POL; esta UI no edita reglas de política. El uso abierto no requiere allowlist de binarios. Con «hasta el cierre de la sesión» el grant vive lo que viva la sesión referenciada (vacío = la sesión abierta del proyecto o de un subproyecto); el agente accede a los valores por entorno inyectado y en sus comandos usa placeholders {NOMBRE} — nunca el valor literal en argv. Los valores de credenciales nunca se muestran.")}</p>
 </div>`,`<span class="pill warn">${uiText("ESCRITURA HUMANA")}</span>`);
 }
 function projectGrants(e){
@@ -734,8 +734,8 @@ function projectGrants(e){
     const label=st==='active'?uiText("Activa"):st==='revoked'?uiText("Revocada"):st==='expired'?uiText("Expirada"):st;
     const cls=st==='active'?'ok':st==='expired'?'warn':'fail';
     const confirm=cur().grantConfirm===g.id?`<div class="notice" role="status">${uiText("¿Revocar el grant")} <b>${esc(g.id)}</b>${uiText("? El agente dejará de poder usar esa credencial.")} <button class="btn-secondary" id="grantRevokeConfirm" data-grant-revoke-confirm="${esc(g.id)}">${uiText("Confirmar revocación")}</button><button class="btn-secondary" data-grant-cancel-revoke="1">${uiText("Cancelar")}</button></div>`:'';
-    const sesClosed=g.until==='session_end'&&g.session_ref&&!openSessions.some(s=>s.id===g.session_ref);
-    const life=g.until==='session_end'?`${uiText("hasta el cierre de")} ${esc(g.session_ref||'—')}${sesClosed?` ${uiText("(sesión cerrada o inexistente)")}`:''}`:`${uiText("expira")} ${esc(g.expires_at||'—')}`;
+    const sesClosed=g.until==='session_end'&&g.session_ref&&!openSessions.some(s=>s.id===g.session_ref&&(!g.session_project||s.project===g.session_project));
+    const life=g.until==='session_end'?`${uiText("hasta el cierre de")} ${esc(g.session_ref||'—')}${g.session_project?` · ${esc(g.session_project)}`:''}${sesClosed?` ${uiText("(sesión cerrada o inexistente)")}`:''}`:`${uiText("expira")} ${esc(g.expires_at||'—')}`;
     const offPolicy=!!g.binary&&g.binary!=='*'&&allowedBinaries.length&&!allowedBinaries.includes(String(g.binary));
     const offPolicyWarn=g.binary_invalid?`<div class="notice" role="status">${uiText("Binario inválido (contiene espacios): este grant nunca autoriza — recreá la autorización.")}</div>`:offPolicy?`<div class="notice" role="status">${uiText("Binario fuera de política: este grant no autorizará hasta que una regla POL lo permita.")}</div>`:'';
     return `<div class="panel section" data-grant-id="${esc(g.id)}"><div class="row between"><b>${esc(g.credential)}</b><span class="pill ${cls}">${esc(label)}</span></div><div class="tiny muted">${esc(g.id)} · ${uiText("agente")} ${esc(g.agent)} · ${esc(grantBinaryLabel(g.binary))}${g.has_execution?` · ${uiText("ejecución")} ${esc(g.execution_masked||'')}`:''}</div><p class="small">${esc(g.purpose)}</p><div class="tiny muted">${uiText("Concedida")} ${esc(g.granted_at||'—')} ${uiText("por")} ${esc(g.granted_by||'—')} · ${life}</div>${offPolicyWarn}${confirm}<div class="row">${st==='revoked'?'':`<button class="btn-secondary" data-grant-revoke="${esc(g.id)}">${uiText("Revocar")}</button>`}</div></div>`;
@@ -763,7 +763,7 @@ async function saveGrant(e){
   if(bMode==='open'&&!openConfirm){setGrantError(uiText("Confirmá el uso abierto antes de crear la autorización."));return}
   const binary=bMode==='open'?'*':bMode==='specific'?specific:'';
   const payload={project,credential,agent,purpose,ttl_minutes:ttl,binary};
-  if(uMode==='session'){payload.until='session_end';const ses=($('grantSession')?.value||'').trim();if(ses)payload.session_ref=ses}
+  if(uMode==='session'){payload.until='session_end';const opt=$('grantSession')?.selectedOptions?.[0];const ses=(opt?.value||'').trim();if(ses){payload.session_ref=ses;const sp=(opt?.dataset?.project||'').trim();if(sp)payload.session_project=sp}}
   if(execution)payload.execution=execution;
   if(binary==='*')payload.confirm_open=true;
   const btn=$('grantSave');if(btn){btn.disabled=true;btn.textContent=uiText("Guardando…")}

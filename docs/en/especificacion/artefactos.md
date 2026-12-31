@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Census of `.cortex` artifacts in the ArqUX framework
@@ -42,7 +42,7 @@ internal canon in `cerebro-canon.md`.
 | `audits/` | 0 | `<project>/.arqux/` and `docs/audits/` (or internal area if unpublished) | audits — operation output | append-only |
 | `reports/` | 0 | `<project>/.arqux/reports/` | generated reports | append-only |
 | `contexts/exec-*.cortex` | 0 | `<ws>/.arqux/contexts/` | live execution contexts | transient per execution |
-| `templates/` | template | `<ws>/.arqux/templates/` | `.md`/`.cortex`/`.yaml` molds | in-place |
+| `templates/` | template | `<ws>/.arqux/templates/` and `<project>/.arqux/templates/` | `.md`/`.cortex`/`.yaml` molds | data: consulted through `template.list`/`template.get`; explicit `template.refresh` |
 | `scripts/` | executable | `<project>/.arqux/scripts/` | enforcement hooks | versioned |
 | `backups/` | copy | `.arqux/backups/` | per-cause safety copies | operational |
 | `archive/` | history | `.arqux/archive/` | dignified retirement (hygiene sweeps, legacy) | never touched |
@@ -127,7 +127,7 @@ sub-projects (e.g. `Manhattan/BEX/.arqux`). Canon:
 
 ### 2.9 Operational
 
-`templates/` (molds), `backups/`, `archive/` (dignified retirement —
+`templates/` (molds) — consulted through the `template.list`/`template.get` handlers; files are data, not authority; `template.refresh` materializes missing files only with preview by default —, `backups/`, `archive/` (dignified retirement —
 `hygiene-2026-11-15/` includes `pulse-legacy.cortex` with **276 AUD**,
 `bak-residue/`, the retired init `.md`s). Canon: `operaciones-canon.md`.
 
@@ -153,5 +153,5 @@ sub-projects (e.g. `Manhattan/BEX/.arqux`). Canon:
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

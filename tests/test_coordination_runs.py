@@ -89,3 +89,53 @@ def test_run_pause_resume_clears_and_rebinds_lease_and_assignment(tmp_path: Path
     a2 = get_assignment(proj, aid)
     assert a2["status"] == "active" and a2["owner_run"] == rid
     assert run_list(status="active", session_ref=ses, path=str(proj), ctx=gov).fields["count"] == 1
+
+
+def test_asn_not_open_errors_include_missing_step_and_next_command(tmp_path: Path) -> None:
+    proj, ses, gov = setup(tmp_path)
+    jarvis = PermissionContext(agent_id="jarvis", role="executor")
+    aid = assignment_create(ses, "T", "O", "jarvis", path=str(proj), ctx=gov).fields["assignment_id"]
+    # run.create with a requested (not accepted) assignment -> ASN_NOT_OPEN
+    bad = run_create(ses, "jarvis", assignment_id=aid, path=str(proj), ctx=gov)
+    assert bad.profile == "OUT-ERROR"
+    assert bad.fields["code"] == "ASN_NOT_OPEN"
+    assert bad.fields["missing_step"] == "assignment.accept"
+    assert f"assignment.accept(assignment_ref='{aid}')" in bad.fields["next_command"]
+
+    # accept -> create RUN -> cancel assignment before activate -> ASN_NOT_OPEN
+    assert assignment_accept(aid, path=str(proj), ctx=jarvis).profile == "OUT-WORK"
+    rid = run_create(ses, "jarvis", assignment_id=aid, path=str(proj), ctx=gov).fields["run_id"]
+    from arqux.handlers.coordination import assignment_cancel
+
+    assert assignment_cancel(aid, "cancelado", path=str(proj), ctx=gov).profile == "OUT-WORK"
+    bad2 = run_activate(rid, path=str(proj), ctx=jarvis)
+    assert bad2.fields["code"] == "ASN_NOT_OPEN"
+    assert bad2.fields["missing_step"] == "assignment.accept"
+    assert f"assignment.accept(assignment_ref='{aid}')" in bad2.fields["next_command"]
+
+
+def test_every_asn_not_open_call_exposes_missing_step_and_next_command() -> None:
+    import ast
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parent.parent / "src/arqux/handlers/coordination.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    found = 0
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_error"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "ASN_NOT_OPEN"
+        ):
+            found += 1
+            keywords = {kw.arg: kw.value for kw in node.keywords}
+            assert "missing_step" in keywords, f"line {node.lineno}: missing_step absent"
+            assert "next_command" in keywords, f"line {node.lineno}: next_command absent"
+            for key in ("missing_step", "next_command"):
+                value = keywords[key]
+                if isinstance(value, ast.Constant):
+                    assert str(value.value).strip(), f"line {node.lineno}: {key} empty"
+    assert found >= 8, f"expected >=8 ASN_NOT_OPEN call sites, found {found}"

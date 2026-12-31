@@ -406,3 +406,86 @@ def test_bootstrap_project_only(tmp_path: Path) -> None:
     # Restore meta-brain
     if meta_brain.with_suffix(".cortex.bak").exists():
         meta_brain.with_suffix(".cortex.bak").rename(meta_brain)
+
+
+# ---------------------------------------------------------------------------
+# BLP-019: cwd-independent template resolution with explicit root
+# ---------------------------------------------------------------------------
+
+
+def test_parse_blp_template_honours_project_override_from_any_cwd(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    proj_root = _bootstrap_env(tmp_path)
+    override_dir = proj_root / ".arqux" / "templates"
+    override_dir.mkdir(parents=True, exist_ok=True)
+    (override_dir / "BLP_TEMPLATE.md").write_text(
+        "<!-- BLP:TITLE -->\n# custom\n<!-- /BLP:TITLE -->\n"
+        "<!-- BLP:1 -->\nPROJECT OVERRIDE\n<!-- /BLP:1 -->\n",
+        encoding="utf-8",
+    )
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    # No root: packaged only (never cwd/project discovery).
+    no_root = parse_blp_template()
+    assert no_root.profile == "OUT-WORK"
+    assert no_root.fields["source"] == "packaged"
+
+    # Explicit root: project override wins, independent of cwd.
+    rooted = parse_blp_template(root=proj_root)
+    assert rooted.profile == "OUT-WORK"
+    assert rooted.fields["source"] == "project"
+    assert rooted.fields["template_path"] == str(override_dir / "BLP_TEMPLATE.md")
+
+    # path= keeps compatibility as a root hint.
+    via_path = parse_blp_template(path=str(proj_root))
+    assert via_path.fields["source"] == "project"
+
+
+def test_cycle_placeholders_use_explicit_root_not_cwd(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    from arqux.handlers.cycle import _manifest_body_has_placeholders
+
+    proj_root = _bootstrap_env(tmp_path)
+    override_dir = proj_root / ".arqux" / "templates"
+    override_dir.mkdir(parents=True, exist_ok=True)
+    (override_dir / "CYCLE_MANIFEST_TEMPLATE.md").write_text(
+        "---\n---\n<!-- CYCLE:1 -->\n_ProyectoCycle_\n<!-- /CYCLE:1 -->\n",
+        encoding="utf-8",
+    )
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    manifest_text = "---\ncycle_id: X\n---\n## §1: Propósito\n_ProyectoCycle_\n"
+    found = _manifest_body_has_placeholders(manifest_text, root=proj_root)
+    assert "_ProyectoCycle_" in found
+    # Without root the helper resolves only the packaged template.
+    assert "_ProyectoCycle_" not in _manifest_body_has_placeholders(manifest_text)
+
+
+def test_create_cycle_uses_project_template_override(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    proj_root = _bootstrap_env(tmp_path)
+    override_dir = proj_root / ".arqux" / "templates"
+    override_dir.mkdir(parents=True, exist_ok=True)
+    (override_dir / "CYCLE_MANIFEST_TEMPLATE.md").write_text(
+        "---\ncycle_id: \"\"\nname: \"\"\nstatus: \"draft\"\n---\n"
+        "# Manifiesto: {name}\n## §1: Propósito\n_OverrideMarker_\n",
+        encoding="utf-8",
+    )
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    result = create_cycle(name="CYCLE-OVR", path=str(proj_root), ctx=_CONTEXT)
+    assert result.profile == "OUT-WORK", str(result.fields)
+    cid = result.fields["cycle_id"]
+    manifest = (
+        proj_root / ".arqux" / "cycles" / cid / "MANIFEST.md"
+    ).read_text(encoding="utf-8")
+    assert "_OverrideMarker_" in manifest

@@ -510,7 +510,7 @@ def execute_blueprint(
     if dry_run:
         return _dry_run_result(bp_id, bp_path, preconditions, tasks, ac_ids)
 
-    agent = (ctx or PermissionContext.from_env()).agent_id
+    agent = (ctx or PermissionContext.from_env()).effective_agent
     role = (ctx or PermissionContext.from_env()).role
 
     # -- Phase 0: budget and blocking conditions. ------------------------

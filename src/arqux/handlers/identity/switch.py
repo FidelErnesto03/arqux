@@ -429,10 +429,6 @@ def switch(
     contract = ident.fields.get("content", "")
     contract_source = ident.fields.get("source", "")
 
-    from_agent = (
-        ctx.agent_id if ctx is not None else PermissionContext.from_env().agent_id
-    )
-
     # Read current session context (preserved across the switch).
     ctx_out = context_get(path=str(start), ctx=ctx)
     has_context = ctx_out.profile != OUT_ERROR
@@ -444,6 +440,13 @@ def switch(
         if recovered is not None:
             current = recovered
             has_context = True
+
+    # BLP-002: from_agent is the previously ACTIVE identity (context pointer
+    # or recovered open session), not the stale transport actor. Fall back to
+    # the caller's effective/transport identity only when no context exists.
+    from_agent = str(current.get("agent") or "").strip() or str(
+        caller.effective_agent or caller.agent_id or ""
+    ).strip()
 
     if dry_run:
         return _switch_dry_run_result(

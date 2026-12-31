@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ... import template_store
 from ...constants import (
     CYCLE_CLOSED,
     CYCLES_DIR,
@@ -29,7 +30,6 @@ from ._helpers import (
     _atomic_persist,
     _blueprints_dir,
     _find_blueprint,
-    _find_workspace_template,
     _is_blank,
     _now_iso,
     _prefill_from_context,
@@ -162,9 +162,10 @@ def create_blueprint(
                 f"cycle {cycle_id} is closed. Cannot create blueprints in a closed cycle.",
                 code="INVALID_STATE",
             )
-        # BLP-003: validate no placeholders in cycle manifest
+        # BLP-003 / BLP-019: validate no placeholders in cycle manifest using
+        # the same root the consumer resolved (never cwd).
         from ..cycle import _manifest_body_has_placeholders
-        placeholders = _manifest_body_has_placeholders(mf_text)
+        placeholders = _manifest_body_has_placeholders(mf_text, root=root)
         if placeholders:
             return CortexOUT.error(
                 f"cycle {cycle_id} MANIFEST.md still has template placeholders. "
@@ -177,18 +178,23 @@ def create_blueprint(
     bp_dir.mkdir(parents=True, exist_ok=True)
     bp_id = next_blueprint_id_safe(bp_dir)
 
-    # Try workspace templates first, fallback to package templates.
-    template_src = _find_workspace_template(root, BLUEPRINT_TEMPLATE)
-    if template_src is None:
-        template_src = Path(__file__).resolve().parent.parent / "templates" / BLUEPRINT_TEMPLATE
+    # Resolve the effective BLP template through the single template store.
+    try:
+        template_res = template_store.resolve("blp", root=root)
+    except template_store.TemplateStoreError as exc:
+        return CortexOUT.error(
+            f"template {BLUEPRINT_TEMPLATE} not found: {exc.message}. "
+            "Inspect with template.get(kind='blp') and preview materialization "
+            "with template.refresh(dry_run=true).",
+            code=exc.code,
+            hint="template.get(kind='blp', path=<project>)",
+            next_command=f"template.get(kind='blp', path='{root}')",
+        )
 
-    if not template_src.exists():
-        return CortexOUT.error(f"template {BLUEPRINT_TEMPLATE} not found. Reinstall arqux.", code="NOT_FOUND")
-
-    template_text = template_src.read_text(encoding="utf-8")
+    template_text = template_res.content
     # Replace placeholders
     _ctx = ctx or PermissionContext.from_env(project_root=root)
-    gov = _ctx.agent_id
+    gov = _ctx.effective_agent
     body = template_text.replace('blueprint_id: ""', f'blueprint_id: "{bp_id}"')
     body = body.replace('title: ""', f'title: "{obj}"')
     body = body.replace('cycle: ""', f'cycle: "{cycle_id}"')
@@ -261,14 +267,13 @@ def _pending_placeholders(bp_path: Path, root: Path | None = None) -> list[str]:
     """
     from ..cycle import MARKER_PATTERN  # deferred: cycle imports blueprint pkg
 
-    template_src = _find_workspace_template(root, BLUEPRINT_TEMPLATE) if root else None
-    if template_src is None:
-        template_src = Path(__file__).resolve().parent.parent / "templates" / BLUEPRINT_TEMPLATE
-    if not template_src.exists():
+    try:
+        resolved = template_store.resolve("blp", root=root)
+    except template_store.TemplateStoreError:
         return []
     markers = {
         f"_{m.group(1)}_"
-        for m in MARKER_PATTERN.finditer(template_src.read_text(encoding="utf-8"))
+        for m in MARKER_PATTERN.finditer(resolved.content)
     }
     if not markers:
         return []
@@ -306,6 +311,9 @@ def ready_blueprint(
             + "; ".join(p[:60] for p in pending[:5]),
             code="VALIDATION",
             pending=pending,
+            hint="template.get(kind='blp') returns the full mold; fill each section via blueprint.update.",
+            next_command="template.get(kind='blp')",
+            template_ref="template.get(kind='blp')",
         )
 
     # BLP-003: refuse `ready` with an orphan frontmatter (empty title/cycle).
@@ -559,7 +567,7 @@ def claim_blueprint(
 
 
     env_ctx = ctx or PermissionContext.from_env(project_root=root)
-    caller = env_ctx.agent_id
+    caller = env_ctx.effective_agent
     declared = fm.get("executor", "").strip()
     # If blueprint declares an executor and caller is the governor, respect the declaration
     if declared and declared != caller:
@@ -591,6 +599,12 @@ def claim_blueprint(
 
     scope_sync = _sync_session_blp(root, bp_id, fm, ctx)
 
+    from ...timelog_capture import observe, unbound_warning
+
+    lifecycle = observe(root, ctx, event="open",
+                        operation_ref=f"blueprint:{bp_id}",
+                        activity=f"blueprint:{bp_id}")
+
     return CortexOUT.work(
         f"blueprint.claim ok id={bp_id} executor={caller} scope={normalized}",
         blueprint_id=bp_id,
@@ -599,5 +613,7 @@ def claim_blueprint(
         scope=normalized,
         cycle=resolved_cycle,
         path=str(bp_path),
+        lifecycle=lifecycle,
+        warnings=[w for w in (unbound_warning(lifecycle, action="blueprint.claim"),) if w],
         **scope_sync,
     )

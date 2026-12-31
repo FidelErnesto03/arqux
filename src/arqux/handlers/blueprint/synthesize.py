@@ -202,11 +202,15 @@ def synthesize_blueprint(
 
     # Validate the template exists. Bulk content is no longer validated or
     # written: GUIDE MODE is the only write path (issue 2026-11-18 / #2).
-    tmpl_result = parse_blp_template(path=path)
+    tmpl_result = parse_blp_template(root=root)
     if tmpl_result.profile != "OUT-WORK":
         return CortexOUT.error(
-            f"cannot validate sections: {tmpl_result.message}",
+            f"cannot validate sections: {tmpl_result.message}. "
+            "Inspect with template.get(kind='blp') and preview workspace "
+            "materialization with template.refresh(dry_run=true).",
             code="TEMPLATE_MISSING",
+            hint="template.get(kind='blp', path=<project>)",
+            next_command=f"template.get(kind='blp', path='{root}')",
         )
 
     # Find or create the BLP file. When freshly created, the helper persists
@@ -423,10 +427,13 @@ def _find_or_create_blueprint(
     from ._helpers import _clean_title
 
     display_title = _clean_title(title) or "Synthesized"
-    from ...blueprint.template import _resolve_template
-    template_path = _resolve_template(path=str(root.parent))
-    if template_path and template_path.exists():
-        body = template_path.read_text(encoding="utf-8")
+    from ... import template_store
+    try:
+        template_res = template_store.resolve("blp", root=root)
+    except template_store.TemplateStoreError:
+        template_res = None
+    if template_res is not None:
+        body = template_res.content
         body = body.replace("# BLP-NNN: Título", f"# {bp_id}: {display_title}")
     else:
         body = (
@@ -443,7 +450,7 @@ def _find_or_create_blueprint(
     # canonical ``quality_gates@`` block is preserved. Re-serializing through
     # ``_parse_md`` + ``_write_blueprint`` would flatten it into the legacy
     # ``quality_gates: "{"`` form (F-1).
-    governor = (ctx or PermissionContext.from_env(project_root=root)).agent_id
+    governor = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
     now = _now_iso()
     body = _set_frontmatter_line(body, "blueprint_id", bp_id)
     body = _set_frontmatter_line(body, "title", display_title)
@@ -507,7 +514,7 @@ def _record_pulse(
 ) -> None:
     """Append a PULSE event for the synthesize call (best-effort)."""
     try:
-        agent = (ctx or PermissionContext.from_env(project_root=root)).agent_id
+        agent = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
         record_pulse(
             root,
             task_id=bp_id,

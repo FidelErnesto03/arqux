@@ -2,6 +2,50 @@
 
 All notable changes to ArqUX are documented here.
 
+## [1.3.0] — 2026-12-30
+
+> Release de **coherencia operativa y plantillas gobernadas**: cierra CYCLE-26
+> (BLP-006..019) con arreglos de sesión, timelog, runtime y PULSE, añade el
+> resolvedor único de plantillas (`template.*`, 178→181 handlers) y homologa
+> todas las superficies a 1.3.0.
+
+### Added
+
+- **Vault — alcance heredado y selector de proyecto**: los grants de
+  credenciales se extienden a los subproyectos asociados y `session_project`
+  elige el proyecto de la sesión.
+- **Plantillas gobernadas**: `template_store` como resolvedor único y handlers
+  `template.list`, `template.get` y `template.refresh` (178→181 handlers), con
+  `arqux template` en la CLI, `TASK_TEMPLATE.md` y la guía GDE con la
+  documentación de plantillas.
+- **`handler.how_to` NANO/LITE**: guía de uso por handler y por tema en los
+  niveles NANO y LITE.
+- **`server.info` tri-estado**: estado *unprimed* explícito y fingerprint por
+  contenido que incluye los assets gobernados no-`.py`.
+- **`expected_contract` JSON acotado**: validación de contratos con salida JSON
+  limitada.
+
+### Fixed
+
+- **Timelog**: coherencia de `reopen`, intervalos y cierre pendiente
+  *fail-closed*; el barrido de hygiene excluye la sesión propia y la de destino.
+- **Sesiones**: el takeover queda anclado al actor autenticado; el lock de
+  sesión reanudada cierra la ventana TOCTOU.
+- **PULSE**: orden determinista con paginación y compactación de anclas.
+- **Blueprints**: `blueprint.update` rechaza precondiciones ambiguas antes de
+  escribir; `blueprint.ac` escribe ACs en formato tabla/checkbox; la forma de
+  los ids `task`/`AC` se valida en creación.
+- **Portal**: corregido el overflow del formulario **Autorizaciones**.
+- **Residuales BLP-020**: `serve_ui` resuelve el tour por `template_store`, el
+  gate de takeover vive en el dominio con `ctx` y `pulse_compact` reenvía el
+  `warning` del modo posicional deprecado.
+
+### Changed
+
+- **Versión 1.3.0**: homologada en `pyproject.toml`, CHANGELOG, README,
+  `UI-VERSION.json` (framework), `uv.lock`, docs públicos y superficies
+  generadas (`HANDLERS.md`, `PERMISSIONS.md`); la UI se mantiene en 0.9.0.
+
 ## [1.2.2] — 2026-12-26
 
 > Release con dos correcciones de soporte y una vía simple de actualización.

@@ -1,8 +1,8 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
-verified: 2026-11-15
+version: 1.3.0
+verified: 2026-12-29
 ---
 
 <!-- DOC-BRAND -->
@@ -12,14 +12,14 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Failure contract catalog
 
 *English translation — canonical source: `docs/es/referencia/errores.md`*
 
-Every result code ArqUX 1.0.1 can emit — meaning, typical cause, actionable recovery and the test that covers it. Extracted from the source code (`src/arqux/`); no code was invented. If the code emits a result missing here, this document is stale — report it.
+Every result code ArqUX 1.3.0 can emit — meaning, typical cause, actionable recovery and the test that covers it. Extracted from the source code (`src/arqux/`); no code was invented. If the code emits a result missing here, this document is stale — report it.
 
 ## Output conventions
 
@@ -40,6 +40,8 @@ Practical rule: an `exit 1` with `ERR_*`/`OUT-ERROR` is a product rejection (rea
 | `PermissionDenied` | library | Base exception — the server translates it to `PERMISSION_DENIED` | Same situation in programmatic use | Catch it and treat as 403 | `src/arqux/permissions.py` |
 | `IdentityVerificationError` | library | Invalid HMAC signature or replay outside the window | Wrong secret, `agent_id` mismatch, skew > 300 s | Verify `ARQUX_AGENT_ID`, that `.arqux/secrets/<agent>.key` exists (0600) and that the clock is synced | `src/arqux/security.py`, `tests/test_security_hmac.py` |
 | `SESSION_UNBOUND` | handler | Operation requires a bound session and none exists | `context_set` with no open session, or session closed | Open a session with `session.context.set` before operating | session handlers |
+| `SESSION_OWNED_BY_OTHER` | handler | Re-attach or reopen of an open/closed session owned by another identity without consent | `session.context_set(intent='resumed', session_ref=...)` on a SES owned by another agent/execution | Re-attach with `takeover=true` (governor role only, recorded in PULSE) or open your own session with `intent='new'` | `tests/test_concurrent_sessions_2026_12_11.py` |
+| `TASK_AMBIGUOUS` | handler | `evidence.record` without `cycle` and the task exists in several non-current cycles | `task_id` T-NNN duplicated across cycles (IDs restart per cycle) | Pass explicit `cycle='<CYCLE>'`; the error returns `candidates` | `tests/test_evidence.py` |
 
 ## Format and integrity
 
@@ -53,6 +55,8 @@ Practical rule: an `exit 1` with `ERR_*`/`OUT-ERROR` is a product rejection (rea
 | `PARSE_ERROR` | handler/CLI | A `.cortex` could not be parsed at the read boundary | Legacy format (G010), unreadable or corrupt artifact | Read the `kind=` + `remediation=` fields — they name the file and the `cortex-migrate` command | `src/arqux/cortex_out.py`, `tests/test_c22_migration.py` |
 | `MIGRATION_REQUIRED` | CLI boundary | Read blocked: the file predates the strict dialect; migration is the sanctioned fix | First read after `pip install -U arqux` on a 0.9.0 workspace | `arqux cortex-migrate <path>` preview → `--apply`; reread afterwards | `src/arqux/cortex/diagnostics.py`, `tests/test_c22_migration.py` |
 | `TASK_PARSE_ERROR` | handler | A task file failed strict parsing; the row is kept with `status: null` + `kind` + `remediation` | A task `.cortex` predates the dialect or is corrupt | `cortex-migrate` the workspace; healthy rows keep listing | `src/arqux/handlers/task.py` |
+| `ITEM_STATE_WOULD_BE_LOST` | handler | A BLP section rewrite would erase per-item state or notes | `blueprint.update(section=...)` without `force` on tasks/ACs/preconditions with state or `> [ts]` notes | Edit the item with the ops (`blueprint.task`/`blueprint.ac` `op=...`, §3 via `blueprint.update op=...`) or pass `force=true` (loss is recorded in PULSE) | `tests/test_blueprint_update_guards_2026_12_11.py` |
+| `STALE_SECTION` | handler | `expected_hash` does not match the current BLP | Artifact changed between `blueprint.read` and `blueprint.update` | Re-read with `blueprint.read` and retry with the current `body_hash`/`section_hashes` | `tests/test_blueprint_update_guards_2026_12_11.py` |
 
 ## Synchrony
 
@@ -81,7 +85,30 @@ Practical rule: an `exit 1` with `ERR_*`/`OUT-ERROR` is a product rejection (rea
 |---|---|---|---|---|---|
 | `MISSING_DEPENDENCY` | cortex handler | Required dependency absent | codec or module not installed in the environment | `uv sync` / reinstall the corresponding extra | `src/arqux/handlers/cortex/read_write.py` |
 | `ENGINE_UNAVAILABLE` | learning handler | Learning engine unavailable | Engine dependency absent | Reinstall `codec-cortex`/project environment | `src/arqux/handlers/cortex/learning.py` |
+| `CODE_STATE_UNPRIMED` | `server.info` handler | Process has no loaded-code snapshot: `primed=false`, `stale=null` | `server.info` invoked before `build_server()` or `server.reload` | Read `primed` before `stale`; build the server or reload before comparing | `src/arqux/handlers/runtime.py`, `tests/test_runtime_info_unprimed.py` |
+| `CODE_STALE` | `server.info` handler | Loaded code differs from disk: `primed=true`, `stale=true` | Disk edit after the process was primed | `server.reload` (governor role) or restart the MCP server | `src/arqux/handlers/runtime.py`, `tests/test_runtime_freshness_content.py` |
 | `exit 2` | click parser | Usage error: nonexistent flag, missing arg | `--key` omitted, mistyped command | `<cmd> --help` — the `cli.md` reference lists every flag | click convention |
+
+## Runtime freshness (`server.info`)
+
+`server.info` is NANO read-only and never primes state: it reports freshness as three states. Clients must read `primed` **before** `stale`; `stale` is nullable and is never `false` when the state is unknown.
+
+| `primed` | `stale` | Warning | Meaning |
+|---|---|---|---|
+| `false` | `null` | `CODE_STATE_UNPRIMED` | No loaded snapshot in this process (empty loaded fingerprint): freshness unknown, never "fresh". Build the server or reload before comparing |
+| `true` | `false` | — | Loaded fingerprint equals disk fingerprint |
+| `true` | `true` | `CODE_STALE` | Loaded and disk differ: `server.reload` (governor) or restart the MCP server |
+
+A one-off call without `build_server` (for example, a single-invocation CLI) is honestly reported as `primed=false`: the handler never self-primes because it is read-only.
+
+**Fingerprint scope:** the fingerprint is a deterministic `sha256` of **content** (relative posix path + NUL + bytes, sorted by path), not of `mtime`/`size`: a same-size edit with a preserved `mtime` still changes the fingerprint. The governed set comprises every `.py` module of the package plus the packaged assets the runtime serves:
+
+- `guides.cortex`
+- `skills/*.md`
+- `identities/*.cortex`
+- `templates/*.md`
+
+Excluded on purpose: `__pycache__`, `*.pyc`, `ui/static` and anything outside the package (the user's `.arqux` workspace governance, third-party packages). `files_loaded` and `files_disk` count hashed files of the governed set (**modules + assets**), not `.py` modules only. The disk snapshot is cached locally against a stat signature (`size` + `mtime_ns` + `ctime_ns`), so a warm call only pays the stat walk; the fingerprint itself is always a content hash.
 
 ## Generic MCP server rejections
 
@@ -89,9 +116,22 @@ Every handler rejects with `OUT-ERROR code=<CODE>`; besides the domain codes abo
 
 | Code | Meaning | Typical cause | Recovery | Evidence |
 |---|---|---|---|---|
-| `INVALID_ARGS` | Invocation arguments do not satisfy the handler schema | Required field omitted (`task_id`), wrong type | Check `handler.list`/`describe` for the handler — required fields appear in its schema | `src/arqux/server.py` |
+| `INVALID_ARGS` | Invocation arguments do not satisfy the handler schema | Required field omitted (`task_id`), wrong type, invalid enum or unknown parameter | Check `handler.how_to(name='<handler>')` for signature/input_schema/tier; the error includes bounded `field`, `type`, `enum`, `required`, `description` and `hint` | `src/arqux/server.py`, `tests/test_server_call_tool.py` |
 | `INTERNAL` / `INTERNAL_ERROR` | Unhandled exception inside the handler | Handler defect or unexpected state | Report as a bug with the invoking payload — do not retry blindly | `src/arqux/constants.py` |
 | `VALIDATION` | The read state fails structural validation | `.cortex` with pending E0xx diagnostics | Run `arqux validate` on the artifact and resolve each diagnostic | `src/arqux/server.py` |
+
+## Templates (`template.list` / `template.get` / `template.refresh`)
+
+| Code | Layer | Meaning | Typical cause | Recovery | Evidence |
+|---|---|---|---|---|---|
+| `TEMPLATE_UNKNOWN_KIND` | template handler | `kind` or alias outside the closed allowlist | typo or undeclared kind | The error returns `kinds` and `aliases`; use `template.list(path=...)` or a valid alias | `src/arqux/template_store.py`, `tests/test_template_handlers.py` |
+| `TEMPLATE_NOT_FOUND` | template store | No source in the precedence chain contains the kind's file | packaged template missing or damaged installation | Check with `template.list(path=...)`; reinstall the package if the packaged copy is missing | `src/arqux/template_store.py`, `tests/test_template_store.py` |
+| `TEMPLATE_SOURCE_UNAVAILABLE` | template store/handler | Invalid `source` or outside the kind's `scope_order` (e.g. `learn_policies` never workspace), no root for that source, or a path/symlink escaping canonical roots | asking `source='workspace'` for learn_policies, passing a path outside a project/workspace, or a symlink leaving `.arqux/templates` | Use a valid `source` (`auto`, `project`, `workspace`, `packaged`) and a `path` inside a governed project/workspace; `template.list` shows available sources | `src/arqux/template_store.py`, `tests/test_template_handlers.py` |
+| `TEMPLATE_ROOT_UNRESOLVED` | template handler | The handler got no `path` and no project resolvable from `ctx` | call without `path` from a context-less process | Pass `path` pointing at the project or workspace; the handler never reads `cwd` | `src/arqux/handlers/template.py`, `tests/test_template_handlers.py` |
+| `TEMPLATE_OVERRIDE_DIFF` | template store | `template.refresh(dry_run=false)` found a workspace override that differs from the packaged one and `force` was not passed | local customization or outdated mold | Inspect with `template.get(kind=...)`; to replace it, `template.refresh(kind=..., dry_run=false, force=true)` (creates `.bak`) | `src/arqux/template_store.py`, `tests/test_template_handlers.py` |
+| `TEMPLATE_WRITE_DENIED` | template handler | Role cannot apply `template.refresh` (auditor/anonymous) | auditor attempts `dry_run=false` or an actor-less context | Preview (`dry_run=true`) is allowed for everyone; ask governor/executor to apply | `src/arqux/handlers/template.py`, `tests/test_template_handlers.py` |
+| `CODE_TEMPLATE_STALE` | template warning | Effective override differs from the package (possible customization or old version) | edited override or updated package | Inspect with `template.get(kind=...)`; preview `template.refresh(dry_run=true)` before deciding | `src/arqux/template_store.py`, `tests/test_template_store.py` |
+| `CODE_TEMPLATE_MISSING_IN_WORKSPACE` | template warning | Workspace copy in `<ws>/.arqux/templates` is missing for that kind | workspace initialized before new templates existed | `template.refresh(dry_run=true)` previews; apply materializes missing files | `src/arqux/template_store.py`, `tests/test_template_handlers.py` |
 
 ## Validation diagnostics (`arqux validate` / `cortex.verify`)
 
@@ -143,5 +183,5 @@ Not every failure carries a symbolic code. Native exceptions (`FileNotFoundError
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-29 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

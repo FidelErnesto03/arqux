@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-12-23
 standard: "IDENTITY-CORTEX 1.0"
 ---
@@ -13,7 +13,7 @@ standard: "IDENTITY-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — IDENTITY-CORTEX 1.0 (`identities/*.cortex`)
@@ -50,9 +50,8 @@ de artefacto, ambas con el mismo layout IDENTITY-CORTEX:
   instancia `executor`, `heimdall`/`seshat`/`hypatia` instancian `auditor`
   más su canon de escritura acotado.
 
-La cadena queda: persona → perfil (canon del rol) → rol ACL de permisos.
-Los permisos se resuelven por `role`/`agent_id` como siempre; el campo
-`profile` es el eslabón declarativo entre contrato y rol.
+La cadena queda: persona → perfil (canon del rol) → rol ACL de permisos → allowlist por canon.
+Los permisos combinan el **rol base** (GOVERNOR/EXECUTOR/AUDITOR) con la **allowlist por identidad** (`IDENTITY_AUDITOR_ALLOW`), que concede exactamente las mutaciones declaradas por el contrato `.cortex` (cada entrada justificable por una sección AXM/KNW; p. ej. el ciclo de vida de sus propias asignaciones `work_kind=read`); el perfil `auditor` genérico permanece sellado. La identidad efectiva de una operación es la identidad activa de la sesión (`session.context.set`/`identity.switch`, `ctx.effective_agent`), con el actor del transporte como fallback; el campo `profile` es el eslabón declarativo entre contrato y rol.
 
 Una identidad **NO es**:
 
@@ -137,7 +136,7 @@ Luego `IDN:<agent>` con:
   incluye siempre la axioma `architect_first` (el usuario es "el Arquitecto")
   y las conductas propias del rol.
 - `$4`: todos los `LIM` del agente; `name`, `limit`, `scope`, `severity`,
-  `status`. Los límites del canon de Heimdall (`canon_writes_only`,
+  `status`. Los límites del canon de Heimdall (`canon_writes_only_v2`,
   `no_plan_mutation`) y `edit:false` son invariantes.
 
 ### 3.4 `$5 CAPABILITIES`
@@ -257,9 +256,9 @@ La normalización de identidades existentes es una operación **sin pérdida**:
 3. El contenido semántico se preserva; la traducción al inglés conserva
    literales citables y se revisa.
 4. `src/arqux/identities/*.cortex` y `<workspace>/.arqux/identities/*.cortex`
-   quedan idénticos byte a byte (SHA-256 7/7).
+   quedan idénticos byte a byte (SHA-256 8/8).
 5. Las identidades selladas (Heimdall) conservan `edit:false` y su canon,
-   `LIM:canon_writes_only`, `LIM:no_plan_mutation`, `LIM:no_escalation`.
+   `LIM:canon_writes_only_v2`, `LIM:no_plan_mutation`.
 
 ---
 
@@ -277,7 +276,7 @@ estándar. Códigos:
 | `IDENTITY_CODEC_INVALID` | CODEC-CORTEX o `cortex.verify` de ArqUX inválido |
 | `IDENTITY_PROHIBITED` | ruta personal absoluta, clave privada o token literal |
 
-La compuerta corre sobre las 7 identidades empaquetadas y vectores
+La compuerta corre sobre las 8 identidades empaquetadas y vectores
 conformes/no conformes; la suite completa y `tests/test_template_validation.py`
 también deben pasar.
 
@@ -324,5 +323,5 @@ proyecto; cada capa tiene un dueño.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

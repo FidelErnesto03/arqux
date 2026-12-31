@@ -13,10 +13,14 @@ from ...permissions import PermissionContext, enforce_ctx
 from ...sync import _read_gate_table
 from ._helpers import (
     BP_DONE,
+    BP_DRAFT,
     BP_IN_PROGRESS,
+    BP_READY,
     QUALITY_GATES,
+    TASK_LINE_RE,
     AmbiguousBlueprint,
     BlueprintCycleClosed,
+    _cross_agent_notice,
     _effective_status,
     _find_blueprint,
     _now_iso,
@@ -26,8 +30,13 @@ from ._helpers import (
     _require_writable_cycle,
     _resolve_root,
     _section,
+    _task_block,
     _task_has_evidence,
+    _validate_item_id,
     _write_blueprint,
+    inline_item_text_problem,
+    section_hashes,
+    section_state_losses,
 )
 from ._read import _body_title
 
@@ -85,6 +94,38 @@ def _section_of_offset(body: str, pos: int) -> str:
 # Any markdown header carrying a § section marker (`##§`, `#  §`, ZWSP, ...).
 _MD_SECTION_RE = re.compile(r"#{1,6}[^\S\n]*[\u200b-\u200f\u2060\ufeff]*[^\S\n]*§")
 
+# §3 precondition checkbox lines only — prose and headers are never items
+# (BLP-013). Same shape as ``_PRECOND_STATE_RE`` in _helpers.
+_PRECOND_LINE_RE = re.compile(r"^\s*-\s*\[(?P<marker>[ ~x])\]\s+(?P<text>.+)$")
+_MAX_AMBIGUOUS_CANDIDATES = 20
+
+
+def _find_precond_matches(
+    lines: list[str], needle: str | None
+) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+    """Return ``(exact, substring)`` matches for *needle* among §3 checkbox lines.
+
+    ``exact`` compares the item text (trimmed, casefolded) with the needle;
+    ``substring`` is the legacy containment search over the checkbox line.
+    Prose is ignored, so a needle that only appears in a note matches nothing
+    instead of steering an item operation (BLP-013).
+    """
+    low = (needle or "").strip().casefold()
+    exact: list[tuple[int, str]] = []
+    substring: list[tuple[int, str]] = []
+    if not low:
+        return exact, substring
+    for idx, line in enumerate(lines):
+        match = _PRECOND_LINE_RE.match(line)
+        if not match:
+            continue
+        text = match.group("text").strip()
+        if text.casefold() == low:
+            exact.append((idx, text))
+        elif low in line.casefold():
+            substring.append((idx, text))
+    return exact, substring
+
 # ---------------------------------------------------------------------------
 # blueprint.update
 # ---------------------------------------------------------------------------
@@ -99,8 +140,21 @@ def update_blueprint(
     path: str | None = None,
     cycle: str | None = None,
     ctx: PermissionContext | None = None,
+    force: bool = False,
+    expected_hash: str | None = None,
+    op: str | None = None,
+    item_id: str | None = None,
+    title: str | None = None,
 ) -> CortexOUT:
-    """Update Blueprint progress (note) or refine a single section."""
+    """Update Blueprint progress (note), refine a section or edit one precondition.
+
+    Guards (issues 2026-12-11): a full-section rewrite refuses
+    (ITEM_STATE_WOULD_BE_LOST) when it would erase task/AC/precondition state or
+    annotation notes unless force=true; a cross-agent edit while in_progress is
+    flagged (CROSS_AGENT_EDIT warning + pulse); expected_hash rejects a stale
+    write (STALE_SECTION). ``op`` edits one §3 precondition without touching any
+    other item.
+    """
     root = _resolve_root(path)
     if root is None:
         return CortexOUT.error("no project initialized", code="NOT_FOUND")
@@ -113,11 +167,137 @@ def update_blueprint(
             f"blueprint {bp_id} has no body", code="INTERNAL_STATE"
         )
 
+    # --- Cross-agent notice (issues 2026-12-11) -----------------------------
+    # A warning, not a refusal: the governor edits progress notes and certifies
+    # ACs during execution. The hard guard is the state-loss check below.
+    from ...core.protocol import content_sha256
+
+    caller = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
+    executor = str(fm.get("executor", "") or "").strip()
+    cross_agent, cross_agent_warnings = _cross_agent_notice(fm, ctx, bp_id, root)
+
+    # --- Optimistic concurrency (STALE_SECTION) ----------------------------
+    if expected_hash:
+        current_body_hash = content_sha256(body.strip())
+        acceptable = {current_body_hash}
+        if section:
+            sec_key = section.lstrip("§").strip()
+            if sec_key.startswith("BLP:"):
+                sec_key = sec_key[4:]
+            sec_hash = section_hashes(body).get(sec_key)
+            if sec_hash:
+                acceptable.add(sec_hash)
+        if expected_hash.strip() not in acceptable:
+            return CortexOUT.error(
+                f"blueprint {bp_id} changed since it was read: expected_hash does "
+                "not match the current body/section hash (STALE_SECTION)",
+                code="STALE_SECTION",
+                expected_hash=expected_hash.strip(),
+                body_hash=current_body_hash,
+            )
+
     fm["updated_at"] = _now_iso()
     markers_before = frozenset(re.findall(_BLP_OPEN_RE, body))
 
+    forced_loss: list[dict[str, str]] = []
+    section_content: str | None = None
+
+    # --- §3 precondition item operations (never touch other items) ---------
+    if op:
+        if op not in ("add", "edit", "check", "uncheck", "remove"):
+            return CortexOUT.error(
+                "op must be one of add|edit|check|uncheck|remove for §3 preconditions",
+                code="INVALID_ARGS",
+            )
+        if section and section.lstrip("§").strip().replace("BLP:", "") != "3":
+            return CortexOUT.error(
+                "item-level op is defined for §3 preconditions; use "
+                "blueprint.task / blueprint.ac for tasks and ACs",
+                code="INVALID_ARGS",
+            )
+        sec_open, sec_close = "<!-- BLP:3 -->", "<!-- /BLP:3 -->"
+        if sec_open not in body or sec_close not in body:
+            return CortexOUT.error("section 3 not found via marker pair", code="NOT_FOUND")
+        start = body.index(sec_open) + len(sec_open)
+        end = body.index(sec_close, start)
+        lines = body[start:end].splitlines()
+
+        if op == "add":
+            text = (title or item_id or "").strip()
+            if not text:
+                return CortexOUT.error(
+                    "op=add requires title (the precondition text)", code="INVALID_ARGS"
+                )
+            problem = inline_item_text_problem(text, field="title")
+            if problem:
+                return CortexOUT.error(problem, code="INVALID_ARGS")
+            insert_at = len(lines)
+            while insert_at > 0 and lines[insert_at - 1].strip() == "":
+                insert_at -= 1
+            lines.insert(insert_at, f"- [ ] {text}")
+        else:
+            needle = item_id or title
+            exact, substring = _find_precond_matches(lines, needle)
+            matches = exact or substring
+            if not matches:
+                return CortexOUT.error(
+                    f"precondition {item_id!r} not found in §3", code="NOT_FOUND"
+                )
+            if len(matches) > 1:
+                # Fail closed: an ambiguous needle never edits "the first" item.
+                candidates = [
+                    {"line": idx + 1, "text": text}
+                    for idx, text in matches[:_MAX_AMBIGUOUS_CANDIDATES]
+                ]
+                return CortexOUT.error(
+                    f"precondition needle {needle!r} matches {len(matches)} items "
+                    "in §3 — refine item_id with the full precondition text",
+                    code="AMBIGUOUS_ITEM",
+                    candidates=candidates,
+                    missing_step="item_id",
+                    next_command=(
+                        f"blueprint.update(bp_id='{bp_id}', op='{op}', "
+                        f"item_id='{matches[0][1]}')"
+                    ),
+                )
+            idx = matches[0][0]
+            line = lines[idx]
+            marker_m = re.match(r"^(\s*-\s*\[)([ ~x])(\])", line)
+            if not marker_m:
+                return CortexOUT.error(
+                    "matched line in §3 is not a checkbox precondition",
+                    code="INVALID_STATE",
+                )
+            marker = marker_m.group(2)
+            text = line[marker_m.end():].strip()
+            if op == "edit":
+                new_text = (title or "").strip()
+                if not new_text:
+                    return CortexOUT.error(
+                        "op=edit requires title (the new text)", code="INVALID_ARGS"
+                    )
+                problem = inline_item_text_problem(new_text, field="title")
+                if problem:
+                    return CortexOUT.error(problem, code="INVALID_ARGS")
+                lines[idx] = line[:marker_m.end()] + f" {new_text}"
+            elif op in ("check", "uncheck"):
+                new_marker = "x" if op == "check" else " "
+                lines[idx] = line[:marker_m.start(2)] + new_marker + line[marker_m.end(2):]
+            elif op == "remove":
+                if marker == "x" and not force:
+                    return CortexOUT.error(
+                        "cannot remove a checked precondition without force=true",
+                        code="ITEM_STATE_WOULD_BE_LOST",
+                        lost=[{"kind": "precondition", "detail": text[:200]}],
+                    )
+                if marker == "x":
+                    forced_loss.append({"kind": "precondition", "detail": text[:200]})
+                del lines[idx]
+
+        body = body[:start] + "\n".join(lines) + body[end:]
+
     # Section refinement takes priority over note
-    if section:
+    if section and not op:
         sec_input = section.lstrip("§").strip()
 
         # Build replacement content
@@ -196,6 +376,33 @@ def update_blueprint(
                 f"({open_tag} ... {close_tag})",
                 code="NOT_FOUND",
             )
+
+        # State guard (issues 2026-12-11): a full-section rewrite must not
+        # silently erase item state/evidence/notes written by the lifecycle.
+        # The old text comes from the SAME marker pair the write replaces — a
+        # header-derived read (``_section``) returns "" on a non-canonical
+        # ``## §N`` header and would fail open.
+        sec_start = body.index(open_tag) + len(open_tag)
+        sec_end = body.index(close_tag, sec_start)
+        old_section = body[sec_start:sec_end]
+        try:
+            sec_int: int | None = int(sec_num)
+        except ValueError:
+            sec_int = None
+        if sec_int is not None:
+            lost = section_state_losses(old_section, section_content, sec_num)
+            if lost and not force:
+                return CortexOUT.error(
+                    f"refusing to overwrite section {sec_num}: it would erase "
+                    "item state/evidence/notes written by blueprint.task/"
+                    "blueprint.ac (pass force=true to overwrite and record the loss)",
+                    code="ITEM_STATE_WOULD_BE_LOST",
+                    lost=lost,
+                    hint="edit items with blueprint.task/blueprint.ac ops or pass force=true",
+                )
+            if lost:
+                forced_loss.extend(lost)
+
         from ...core.updater import Updater
         body = Updater("BLP").replace(body, sec_num, section_content)
 
@@ -209,7 +416,7 @@ def update_blueprint(
             )
         body = _append_progress_note(body, f"> [{_now_iso()}] {note}")
 
-    if not section and not note:
+    if not section and not note and not op:
         return CortexOUT.error("provide 'note', 'section', or both", code="INVALID_ARGS")
 
     # BLP-003: keep quality_gates@ in sync with §18 on every update.
@@ -235,7 +442,7 @@ def update_blueprint(
     from ...core.policy_engine import evaluate_write_hooks
 
     policy_content = "\n".join(
-        t for t in (section_content if section else None, note) if t
+        t for t in (section_content if (section and not op) else None, note) if t
     )
     violations = evaluate_write_hooks(bp_path, "blueprint.update", policy_content, when="pre")
     if violations:
@@ -247,11 +454,39 @@ def update_blueprint(
 
     _write_blueprint(bp_path, fm, body, handler="blueprint.update")
 
+    if forced_loss:
+        _record_bp_evidence(
+            root, bp_id, "blueprint.update",
+            "forced overwrite lost: "
+            + "; ".join(str(l.get("detail", "")) for l in forced_loss[:10]),
+            ctx=ctx,
+        )
+    if cross_agent:
+        _record_bp_evidence(
+            root, bp_id, "blueprint.update",
+            f"cross-agent edit by {caller} (executor {executor})",
+            ctx=ctx,
+        )
+
+    from ...timelog_capture import observe, unbound_warning
+
+    lifecycle = observe(root, ctx, event="update",
+                        operation_ref=f"blueprint:{bp_id}:update",
+                        activity=f"blueprint:{bp_id}")
+
     fields = {
         "blueprint_id": bp_id,
         "section": section,
         "note": note,
+        "op": op,
+        "lifecycle": lifecycle,
+        "warnings": [w for w in (unbound_warning(lifecycle, action="blueprint.update"),) if w]
+        + cross_agent_warnings,
     }
+    if forced_loss:
+        fields["forced_state_loss"] = forced_loss
+    if cross_agent:
+        fields["cross_agent_edit"] = True
     if section:
         fields["instruction"] = "Record learning via identity.record()"
     return CortexOUT.work(
@@ -271,11 +506,13 @@ _TASK_RE = re.compile(r"^(- \[[ ~x]\] \*\*T-\d+(?:\.\d+)?:\*\* .+)$", re.MULTILI
 def task_blueprint(
     bp_id: str,
     task_id: str,
-    status: str,
+    status: str | None = None,
     evidence: str | None = None,
     path: str | None = None,
     ctx: PermissionContext | None = None,
     cycle: str | None = None,
+    op: str | None = None,
+    title: str | None = None,
 ) -> CortexOUT:
     """Update one task's checkbox in §14. Status: in_progress → [~], completed → [x].
 
@@ -295,10 +532,12 @@ def task_blueprint(
     if bp_path is None:
         return CortexOUT.error(f"blueprint {bp_id} not found", code="NOT_FOUND")
 
-    if _effective_status(fm) not in (BP_IN_PROGRESS, BP_DONE):
+    if op is None and _effective_status(fm) not in (BP_IN_PROGRESS, BP_DONE):
         return CortexOUT.error(
             f"blueprint is {fm.get('status')} — must be in_progress to update tasks",
             code="INVALID_STATE",
+            missing_step="blueprint.claim",
+            next_command=f"blueprint.claim(bp_id='{bp_id}')",
         )
 
     resolved_cycle = str(fm.get("cycle", "") or cycle or "")
@@ -306,6 +545,133 @@ def task_blueprint(
         _require_writable_cycle(root, resolved_cycle)
     except BlueprintCycleClosed as exc:
         return CortexOUT.error(str(exc), code="CYCLE_CLOSED", cycle=exc.cycle)
+
+    if op is not None:
+        # Atomic item-level task operations (issue 2026-12-11): the edit
+        # touches exactly this task line and never any other item/note.
+        if op not in ("add", "edit", "remove"):
+            return CortexOUT.error("op must be one of add|edit|remove", code="INVALID_ARGS")
+        if _effective_status(fm) not in (BP_DRAFT, BP_READY, BP_IN_PROGRESS):
+            return CortexOUT.error(
+                f"blueprint is {fm.get('status')} — item ops require draft/ready/in_progress",
+                code="INVALID_STATE",
+                missing_step="blueprint.claim",
+                next_command=f"blueprint.claim(bp_id='{bp_id}')",
+            )
+        ts = _now_iso()
+        op_caller = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
+        op_cross_agent, op_cross_warnings = _cross_agent_notice(fm, ctx, bp_id, root)
+        if op == "add":
+            invalid_id = _validate_item_id("task_id", task_id)
+            if invalid_id:
+                return invalid_id
+            if not (title or "").strip():
+                return CortexOUT.error("op=add requires title", code="INVALID_ARGS")
+            problem = inline_item_text_problem(title, field="title")
+            if problem:
+                return CortexOUT.error(problem, code="INVALID_ARGS")
+            if re.search(
+                r"^- \[[ ~x]\] \*\*" + re.escape(task_id) + r":\*\*", body, re.MULTILINE
+            ):
+                return CortexOUT.error(f"task {task_id} already exists", code="ALREADY_EXISTS")
+            close_idx = body.find("<!-- /BLP:14 -->")
+            if close_idx == -1:
+                return CortexOUT.error("section 14 not found via marker pair", code="NOT_FOUND")
+            prefix = body[:close_idx]
+            sep = "" if prefix.endswith("\n") else "\n"
+            body = prefix + sep + f"- [ ] **{task_id}:** {title.strip()}\n" + body[close_idx:]
+        elif op == "edit":
+            if not (title or "").strip():
+                return CortexOUT.error("op=edit requires title", code="INVALID_ARGS")
+            problem = inline_item_text_problem(title, field="title")
+            if problem:
+                return CortexOUT.error(problem, code="INVALID_ARGS")
+            edit_pattern = r"^(- \[[ ~x]\] \*\*" + re.escape(task_id) + r":\*\* )(.*)$"
+            edit_match = re.search(edit_pattern, body, re.MULTILINE)
+            if not edit_match:
+                return CortexOUT.error(f"task {task_id} not found in §14", code="NOT_FOUND")
+            body = body.replace(edit_match.group(0), edit_match.group(1) + title.strip(), 1)
+        else:  # remove
+            span = _task_block(body, task_id)
+            if span is None:
+                return CortexOUT.error(f"task {task_id} not found in §14", code="NOT_FOUND")
+            lines = body.splitlines(keepends=True)
+            start, end = span
+            marker_m = TASK_LINE_RE.match(lines[start])
+            marker = marker_m.group("marker") if marker_m else " "
+            annotations = [ln.strip() for ln in lines[start + 1:end] if ln.strip()]
+            if marker != " " or annotations:
+                return CortexOUT.error(
+                    f"task {task_id} has execution state; removing it would erase "
+                    "state/evidence (ITEM_STATE_WOULD_BE_LOST)",
+                    code="ITEM_STATE_WOULD_BE_LOST",
+                    lost=[{"kind": "task_state", "item": task_id,
+                           "detail": f"{task_id} state [{marker}]"}]
+                    + [{"kind": "note", "detail": a[:160]} for a in annotations],
+                )
+            del lines[start:end]
+            body = "".join(lines)
+
+        fm["updated_at"] = ts
+        _write_blueprint(bp_path, fm, body, handler="blueprint.task")
+        reread = _read_blueprint(bp_path)
+        if reread is None:
+            return CortexOUT.error(
+                "write verification failed: the blueprint could not be re-read",
+                code="WRITE_NOT_VERIFIED", task_id=task_id,
+            )
+        _, verify_body = reread
+        line_match = re.search(
+            r"^- \[[ ~x]\] \*\*" + re.escape(task_id) + r":\*\* .+$",
+            verify_body, re.MULTILINE,
+        )
+        if op in ("add", "edit"):
+            if not line_match or title.strip() not in line_match.group(0):
+                return CortexOUT.error(
+                    f"write verification failed: {task_id} text not on disk",
+                    code="WRITE_NOT_VERIFIED", task_id=task_id, cycle=resolved_cycle,
+                )
+        elif line_match:
+            return CortexOUT.error(
+                f"write verification failed: {task_id} still on disk after remove",
+                code="WRITE_NOT_VERIFIED", task_id=task_id, cycle=resolved_cycle,
+            )
+
+        evidence_event = _record_bp_evidence(
+            root, bp_id, "blueprint.task",
+            f"task {task_id} {op}" + (f" — {title.strip()}" if title else ""),
+            task_id=task_id, ctx=ctx,
+        )
+        if op_cross_agent:
+            _record_bp_evidence(
+                root, bp_id, "blueprint.task",
+                f"cross-agent edit by {op_caller} (op={op})",
+                task_id=task_id, ctx=ctx,
+            )
+        from ...timelog_capture import observe, unbound_warning
+
+        lifecycle = observe(root, ctx, event="update",
+                            operation_ref=f"blueprint:{bp_id}:task:{task_id}",
+                            activity=f"blueprint:{bp_id}:task:{task_id}")
+        op_fields = {
+            "blueprint_id": bp_id,
+            "task_id": task_id,
+            "op": op,
+            "status": "item_op",
+            "cycle": resolved_cycle,
+            "path": str(bp_path),
+            "verified": True,
+            "evidence_event": evidence_event or "UNRECORDED",
+            "lifecycle": lifecycle,
+            "warnings": [w for w in (unbound_warning(lifecycle, action="blueprint.task"),) if w]
+            + op_cross_warnings,
+        }
+        if op_cross_agent:
+            op_fields["cross_agent_edit"] = True
+        return CortexOUT.work(
+            f"blueprint.task ok id={bp_id} task={task_id} op={op}",
+            **op_fields,
+        )
 
     if status not in ("in_progress", "completed"):
         return CortexOUT.error("status must be 'in_progress' or 'completed'", code="INVALID_ARGS")
@@ -342,7 +708,7 @@ def task_blueprint(
         )
 
     ts = _now_iso()
-    agent = (ctx or PermissionContext.from_env(project_root=root)).agent_id
+    agent = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
     scope = str(fm.get("scope", "") or "sequential")
     claims = _parse_claims(body)
 
@@ -427,6 +793,15 @@ def task_blueprint(
                         f"task {task_id} marked as {status}{' — ' + evidence if evidence else ''}",
                         task_id=task_id, ctx=ctx)
 
+    from ...timelog_capture import observe, unbound_warning
+
+    lifecycle = observe(
+        root, ctx,
+        event="open" if status == "in_progress" else "close",
+        operation_ref=f"blueprint:{bp_id}:task:{task_id}",
+        activity=f"blueprint:{bp_id}:task:{task_id}",
+    )
+
     fields = {
         "blueprint_id": bp_id,
         "task_id": task_id,
@@ -436,6 +811,8 @@ def task_blueprint(
         "scope": scope,
         "verified": True,
         "evidence_event": evidence_event or "UNRECORDED",
+        "lifecycle": lifecycle,
+        "warnings": [w for w in (unbound_warning(lifecycle, action="blueprint.task"),) if w],
     }
     if status == "completed":
         fields["instruction"] = "Record learning: identity.record()"

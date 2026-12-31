@@ -191,10 +191,12 @@ def _serialize(document: dict[str, Any]) -> str:
         block_revision = block.get("revision") or document["revision"]
         last_activity = block.get("last_activity") or ""
         activity = f',last_activity:"{last_activity}"' if last_activity else ""
+        intervals = block.get("intervals") or ""
+        interval_attr = f',intervals:"{_clean_text(intervals)}"' if intervals else ""
         lines.append(
             f'{ACTIVITY_SIGIL}:{_entry_name(ref)}'
             f'{{start:"{block["start"]}",end:"{end}",state:"{block.get("state", "open")}"'
-            f'{extra}{activity},revision:"{block_revision}"}}\n'
+            f'{interval_attr}{extra}{activity},revision:"{block_revision}"}}\n'
         )
     lines.append("")
     lines.append(f"{SECTION_RECEIPTS}: RECEIPTS")
@@ -289,6 +291,9 @@ def _parse(text: str) -> dict[str, Any]:
                 "last_activity": _field(attrs, "last_activity"),
                 "revision": _field(attrs, "revision"),
             }
+            interval_val = _field(attrs, "intervals")
+            if interval_val:
+                block["intervals"] = interval_val
             agent_val = _field(attrs, "agent")
             run_val = _field(attrs, "run_id")
             if agent_val:
@@ -538,6 +543,45 @@ def append_event(
     )
 
 
+def _block_intervals(block: dict[str, Any]) -> str:
+    """Interval string of a block, deriving it from start/end when absent.
+
+    The additive ``intervals`` attribute (same ``[start/end][start/]``
+    notation as ``SES.intervals``) only appears on blocks with more than one
+    segment; single-interval blocks keep the historical ``start``/``end`` pair.
+    """
+    raw = str(block.get("intervals") or "").strip()
+    if raw:
+        return raw
+    start = str(block.get("start") or "")
+    if not start:
+        return ""
+    end = str(block.get("end") or "")
+    return f"[{start}/{end}]" if end else f"[{start}/]"
+
+
+def _append_open_interval(intervals: str, start: str) -> str:
+    segment = f"[{start}/]"
+    if not intervals:
+        return segment
+    return f"{intervals}{segment}"
+
+
+def _reopen_block(document: dict[str, Any], name: str, start: str) -> bool:
+    """Append a new open interval to an existing block without losing history."""
+    block = document["blocks"][name]
+    if block.get("state") == "open" and not block.get("end"):
+        return False  # already open: idempotent replay
+    intervals = _append_open_interval(_block_intervals(block), start)
+    block["intervals"] = intervals
+    block["start"] = start
+    block["end"] = ""
+    block["state"] = "open"
+    block["last_activity"] = start
+    block["revision"] = str(int(document["revision"] or "0") + 1)
+    return True
+
+
 def open_block(
     project_root: Path | str,
     session_id: str,
@@ -548,13 +592,17 @@ def open_block(
     agent: str | None = None,
     run_id: str | None = None,
 ) -> dict[str, Any]:
-    """Record the start of an activity. Repeating the operation is a no-op."""
+    """Record the start of an activity. Repeating the operation is a no-op.
+
+    Re-opening an operation whose block was already closed appends a new
+    interval instead of discarding the previous one (BLP-006).
+    """
     start = start or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     def mutate(document: dict[str, Any]) -> bool:
         name = _entry_name(operation_ref)
         if name in document["blocks"]:
-            return False
+            return _reopen_block(document, name, start)
         block = {
             "start": start, "end": "", "state": "open",
             "last_activity": start,
@@ -569,6 +617,35 @@ def open_block(
 
     return update(project_root, session_id, operation_ref=operation_ref,
                   expected_revision=expected_revision, mutate=mutate)
+
+
+def reopen_block(
+    project_root: Path | str,
+    session_id: str,
+    *,
+    operation_ref: str,
+    start: str | None = None,
+    expected_revision: str | None = None,
+    opened_at: str | None = None,
+) -> dict[str, Any]:
+    """Reopen a closed block, keeping every previous interval (BLP-006).
+
+    The block's ``intervals`` attribute carries the additive history in the
+    same ``[start/end][start/]`` notation used by ``SES.intervals``; the
+    historical ``start``/``end`` pair always describes the current (latest)
+    segment. An already open block is an idempotent no-op.
+    """
+    start = start or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    name = _entry_name(operation_ref)
+
+    def mutate(document: dict[str, Any]) -> bool:
+        if name not in document["blocks"]:
+            raise UnknownOperation(operation_ref)
+        return _reopen_block(document, name, start)
+
+    return update(project_root, session_id, operation_ref=operation_ref,
+                  expected_revision=expected_revision, mutate=mutate,
+                  opened_at=opened_at)
 
 
 def close_block(
@@ -591,6 +668,10 @@ def close_block(
             return False
         block["end"] = end
         block["state"] = "closed"
+        raw_intervals = str(block.get("intervals") or "")
+        if raw_intervals.endswith("/]"):
+            # Close the trailing open segment, keeping earlier ones intact.
+            block["intervals"] = f"{raw_intervals[:-2]}/{end}]"
         block["revision"] = str(int(document["revision"] or "0") + 1)
         return True
 
@@ -676,6 +757,7 @@ __all__ = [
     "load",
     "open_block",
     "parse_document",
+    "reopen_block",
     "serialize_document",
     "timelog_dir",
     "update",

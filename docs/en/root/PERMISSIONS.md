@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # ArqUX permissions model
@@ -32,11 +32,13 @@ English twin of the canonical [`PERMISSIONS.md`](../../../PERMISSIONS.md). ArqUX
 |---|---|---|
 | **GOVERNOR** | `alfred` | All registered handlers. The only role that can run `GOVERNOR_ONLY` (`workspace.init`, `project.init`, `blueprint.cancel`). |
 | **EXECUTOR** | `jarvis` | Everything except `GOVERNOR_ONLY`. |
-| **AUDITOR** | `heimdall`, `seshat` | Read-only. The model is a **denylist**: any handler except `GOVERNOR_ONLY`, `MUTATING_HANDLERS`, and the mutating invocations of `CONDITIONAL_MUTATING` is callable. Previews and `dry_run` remain allowed. |
+| **AUDITOR** | `heimdall`, `seshat`, `hypatia` | Read-only. The model is a **denylist**: any handler except `GOVERNOR_ONLY`, `MUTATING_HANDLERS`, and the mutating invocations of `CONDITIONAL_MUTATING` is callable. Previews and `dry_run` remain allowed. Each auditor identity also has a per-canon allowlist (`IDENTITY_AUDITOR_ALLOW`) — including the lifecycle of its own `work_kind=read` assignments. The generic `auditor` stays sealed with no allowlist. |
 
 Real example: `heimdall` (AUDITOR) can call `cortex.read`, `blueprint.read` and `session.resume` — those are reads — but `blueprint.ac` returns `PERMISSION_DENIED` because it mutates. That is why in this project Heimdall **audits and reports** while the governor **signs** the criteria.
 
-The identity→role mapping lives in `permissions.py` (`alfred`→GOVERNOR, `jarvis`→EXECUTOR, `heimdall`/`seshat`→AUDITOR).
+The identity→role mapping lives in `permissions.py` (`alfred`→GOVERNOR, `jarvis`→EXECUTOR, `heimdall`/`seshat`/`hypatia`→AUDITOR).
+
+**Canon over role.** The base role sets the permission floor and the **per-identity allowlist** (`IDENTITY_AUDITOR_ALLOW`) encodes the behavioral canon of the `.cortex` contract: every entry must be justified by an AXM/KNW section. An auditor identity operates its declared canon (Heimdall: security evidence and issues; Seshat/Hypatia: cortex entries) and the lifecycle of its own `work_kind=read` assignments (accept, reject, complete); the generic `auditor` stays sealed. `identity.switch` is universal (Architect decision, 2026-12-25). The caller's effective identity is the session-active one (`ctx.effective_agent`); the transport actor is only a fallback.
 
 ## 2. HMAC verification
 
@@ -63,17 +65,17 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 176 handlers — generated from REGISTRY + permissions.py -->
+<!-- 181 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `adapter.list` | AUDITOR | no | read |
-| `assignment.accept` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.accept` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall, hypatia, seshat |
 | `assignment.cancel` | EXECUTOR | no | mutates — auditor denied |
-| `assignment.complete` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.complete` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall, hypatia, seshat |
 | `assignment.create` | EXECUTOR | no | mutates — auditor denied |
 | `assignment.list` | AUDITOR | no | read |
 | `assignment.read` | AUDITOR | no | read |
-| `assignment.reject` | EXECUTOR | no | mutates — auditor denied |
+| `assignment.reject` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall, hypatia, seshat |
 | `assignment.transfer` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.ac` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.block_for_architect` | EXECUTOR | no | mutates — auditor denied |
@@ -98,7 +100,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `cortex.checkpoint` | EXECUTOR | no | mutates — auditor denied |
 | `cortex.corpus.list` | AUDITOR | no | read |
 | `cortex.corpus.query` | AUDITOR | no | read |
-| `cortex.entry.add` | EXECUTOR | no | mutates — auditor denied |
+| `cortex.entry.add` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: hypatia, seshat |
 | `cortex.entry.delete` | EXECUTOR | no | mutates — auditor denied |
 | `cortex.entry.get` | AUDITOR | no | read |
 | `cortex.entry.list` | AUDITOR | no | read |
@@ -132,27 +134,27 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `cycle.update` | EXECUTOR | no | mutates — auditor denied |
 | `evidence.list` | AUDITOR | no | read |
 | `evidence.read` | AUDITOR | no | read |
-| `evidence.record` | EXECUTOR | yes | mutates — auditor denied |
+| `evidence.record` | EXECUTOR | yes | mutates — auditor denied; per-canon allowlist: heimdall, hypatia, seshat |
 | `governance.integrity.check` | EXECUTOR* | no | auditor denied if `baseline` |
 | `governance.preflight` | AUDITOR | no | read |
 | `governance.protocol` | AUDITOR | no | read |
 | `handler.how_to` | AUDITOR | no | read |
 | `handler.list` | AUDITOR | no | read |
-| `identity.edit` | EXECUTOR* | no | auditor denied if `content` ∧ `create` |
+| `identity.edit` | EXECUTOR | no | mutates — auditor denied |
 | `identity.elevate` | EXECUTOR* | no | auditor denied if `apply` |
 | `identity.get` | AUDITOR | no | read |
 | `identity.record` | EXECUTOR | yes | mutates — auditor denied |
-| `identity.switch` | EXECUTOR | no | mutates — auditor denied |
+| `identity.switch` | AUDITOR | no | read |
 | `indicators.blueprint` | AUDITOR | no | read |
 | `indicators.coordination` | AUDITOR | no | read |
 | `indicators.cycle` | AUDITOR | no | read |
 | `indicators.project` | AUDITOR | no | read |
 | `indicators.task` | AUDITOR | no | read |
 | `indicators.workspace` | AUDITOR | no | read |
-| `issue.create` | EXECUTOR | no | mutates — auditor denied |
+| `issue.create` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall |
 | `issue.list` | AUDITOR | no | read |
 | `issue.read` | AUDITOR | no | read |
-| `issue.update` | EXECUTOR | no | mutates — auditor denied |
+| `issue.update` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall |
 | `loop.activate` | EXECUTOR | no | mutates — auditor denied |
 | `loop.advance` | EXECUTOR | no | mutates — auditor denied |
 | `loop.complete` | EXECUTOR | no | mutates — auditor denied |
@@ -199,11 +201,13 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `secret.policy.list` | AUDITOR | no | read |
 | `secret.use_plan` | AUDITOR | no | read |
 | `secret.verify` | AUDITOR | no | read |
+| `server.info` | AUDITOR | no | read |
+| `server.reload` | GOVERNOR | no | governor only |
 | `session.bootstrap` | EXECUTOR | no | mutates — auditor denied |
 | `session.close` | EXECUTOR | no | mutates — auditor denied |
 | `session.compact` | EXECUTOR* | no | auditor denied if `apply` |
 | `session.context.get` | AUDITOR | no | read |
-| `session.context.set` | EXECUTOR | no | mutates — auditor denied |
+| `session.context.set` | EXECUTOR | no | mutates — auditor denied; per-canon allowlist: heimdall, hypatia, seshat |
 | `session.handoff` | EXECUTOR | no | mutates — auditor denied |
 | `session.participant.add` | EXECUTOR | no | mutates — auditor denied |
 | `session.participant.list` | AUDITOR | no | read |
@@ -233,6 +237,9 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `task.reopen` | EXECUTOR | no | mutates — auditor denied |
 | `task.run` | EXECUTOR | no | mutates — auditor denied |
 | `task.update` | EXECUTOR | no | mutates — auditor denied |
+| `template.get` | AUDITOR | no | read |
+| `template.list` | AUDITOR | no | read |
+| `template.refresh` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
 | `timelog.project` | EXECUTOR* | no | auditor denied if `action!=preview` |
 | `timelog.purge` | EXECUTOR* | no | auditor denied if except `preview` |
 | `timelog.query` | AUDITOR | no | read |
@@ -295,5 +302,5 @@ The script imports `arqux.handlers.REGISTRY` and the sets from `arqux.permission
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-15 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

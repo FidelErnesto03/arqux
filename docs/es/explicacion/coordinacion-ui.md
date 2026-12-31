@@ -1,7 +1,7 @@
 ---
 doc_type: explanation
 status: informative
-version: 1.2.2
+version: 1.3.0
 verified: 2026-12-24
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-24
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Explicación · Informativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Explicación · Informativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Coordinación en el portal y retención de sesiones
@@ -57,8 +57,8 @@ desde la CLI.
   no exponen rutas internas, stacktraces ni secretos.
 - El refresco natural conserva scroll, foco, edición y diálogos; los archivos
   volátiles quedan fuera de `/api/rev` para evitar bucles.
-- El auditor/read-only puede leer pero cualquier acción mutante devuelve
-  `ROLE_READ_ONLY`.
+- El auditor/read-only puede leer y operar su allowlist por canon; el resto de
+  acciones mutantes devuelve `ROLE_READ_ONLY`.
 
 ## 4. Indicadores de atención
 
@@ -89,5 +89,5 @@ retención.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-24 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-24 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

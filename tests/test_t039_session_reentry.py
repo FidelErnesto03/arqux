@@ -1,14 +1,10 @@
-"""Política de sesión abierta (Arquitecto, 2026-10-28).
+"""Concurrent session policy (issue 2026-12-11, supersedes 2026-10-28).
 
-Una sesión NO cerrada significa que el trabajo no terminó: si alguien apagó la
-máquina sin cerrar, la sesión sigue viva y se puede retomar. La sesión conserva
-su fecha de inicio; las actividades registran internamente sus propias fechas.
-
-Para abrir una sesión NUEVA sobre el mismo proyecto es obligatorio cerrar la que
-está abierta o retomarla, y el sistema presenta ambas alternativas.
-
-Esta política reemplaza el contrato anterior de T-039 (re-adhesión automática
-por contexto) y la expiración en la frontera de día.
+Several open sessions per project are legal, one per execution/harness: a
+second execution opens its own session instead of being told to resume or
+close another agent's. Re-attaching an open session owned by ANOTHER identity
+requires explicit takeover (SESSION_OWNED_BY_OTHER); same-identity re-attach
+after a client restart stays allowed.
 """
 
 from __future__ import annotations
@@ -19,7 +15,6 @@ from arqux.execution import mint_execution_key
 from arqux.handlers.session import context_set
 from arqux.permissions import PermissionContext
 from arqux.session_identity import (
-    SessionOpenExists,
     brain_path,
     close_session,
     get_session,
@@ -35,8 +30,8 @@ def _open(env, *, execution=None, agent="test-governor", scope="CYCLE-A"):
                         execution=execution or mint_execution_key(), scope=scope)
 
 
-def _ctx(key):
-    return PermissionContext(agent_id="test-governor", role="governor",
+def _ctx(key, agent="test-governor"):
+    return PermissionContext(agent_id=agent, role="governor",
                              execution_key=key)
 
 
@@ -80,20 +75,21 @@ class TestResumeAnyOpenSession:
         assert len(list_sessions(env.proj_root)) == 1
 
 
-class TestNewSessionRequiresClosingOrResuming:
-    def test_new_session_is_refused_while_one_is_open(self, env):
+class TestConcurrentSessions:
+    def test_another_execution_opens_its_own_session(self, env):
         first = _open(env)
-        with pytest.raises(SessionOpenExists) as exc:
-            _open(env, scope="CYCLE-B")
+        second = _open(env, scope="CYCLE-B")
 
-        ids = [s["session_id"] for s in exc.value.alternatives]
-        assert ids == [first["session_id"]]
-        assert len(open_sessions(env.proj_root)) == 1
+        assert second["session_id"] != first["session_id"]
+        assert second["state"] == "open"
+        assert {s["session_id"] for s in open_sessions(env.proj_root)} == {
+            first["session_id"], second["session_id"]}
 
-    def test_a_different_scope_does_not_open_a_second_session(self, env):
-        _open(env, scope="CYCLE-A")
-        with pytest.raises(SessionOpenExists):
-            _open(env, scope="CYCLE-B")
+    def test_a_different_scope_opens_a_second_session(self, env):
+        first = _open(env, scope="CYCLE-A")
+        second = _open(env, scope="CYCLE-B")
+        assert second["session_id"] != first["session_id"]
+        assert len(open_sessions(env.proj_root)) == 2
 
     def test_after_closing_a_new_session_is_allowed(self, env):
         first = _open(env)
@@ -103,6 +99,14 @@ class TestNewSessionRequiresClosingOrResuming:
         second = _open(env, scope="CYCLE-B")
         assert second["session_id"] != first["session_id"]
         assert second["state"] == "open"
+
+    def test_closing_one_session_leaves_the_others_open(self, env):
+        first = _open(env)
+        second = _open(env)
+        close_session(env.proj_root, first["session_id"], agent="test-governor",
+                      summary="terminado")
+        assert get_session(env.proj_root, first["session_id"])["state"] == "closed"
+        assert get_session(env.proj_root, second["session_id"])["state"] == "open"
 
     def test_legacy_residue_lists_every_open_session(self, env):
         first = _open(env)
@@ -116,25 +120,37 @@ class TestNewSessionRequiresClosingOrResuming:
         crud_add(brain_path(env.proj_root), SESSION_SECTION, SESSION_SIGIL, "SES002",
                  value, create_section=True, force=True)
 
-        with pytest.raises(SessionOpenExists) as exc:
-            _open(env, scope="CYCLE-Z")
-        assert {s["session_id"] for s in exc.value.alternatives} == {"SES001", "SES002"}
+        assert {s["session_id"] for s in open_sessions(env.proj_root)} == {
+            "SES001", "SES002"}
+
+    def test_reattach_across_identities_refused_until_takeover(self, env):
+        first = _open(env)
+        other = _ctx(mint_execution_key(), agent="other-agent")
+        refused = context_set(project="test-proj", scope="CYCLE-A",
+                              intent="resumed", session_ref=first["session_id"],
+                              path=str(env.ws_root), ctx=other)
+        assert refused.profile == "OUT-ERROR", refused
+        assert refused.fields["code"] == "SESSION_OWNED_BY_OTHER"
+
+        governor = _ctx(mint_execution_key(), agent="alfred")
+        accepted = context_set(project="test-proj", scope="CYCLE-A",
+                               intent="resumed", session_ref=first["session_id"],
+                               takeover=True, path=str(env.ws_root), ctx=governor)
+        assert accepted.profile == "OUT-WORK", accepted
+        assert accepted.fields["session_ref"] == first["session_id"]
 
 
 class TestHandlerPresentsAlternatives:
-    def test_context_set_returns_both_commands(self, env):
-        key = mint_execution_key()
-        first = _open(env, execution=key)
+    def test_context_set_opens_its_own_session_for_a_new_execution(self, env):
+        first = _open(env)
 
         out = context_set(project="test-proj", scope="CYCLE-B",
                           path=str(env.ws_root), ctx=_ctx(mint_execution_key()))
 
-        assert out.profile == "OUT-ERROR"
-        assert out.fields["code"] == "SESSION_OPEN_EXISTS"
-        alt = out.fields["alternatives"][0]
-        assert f"session_ref='{first['session_id']}'" in alt
-        assert "intent='resumed'" in alt
-        assert "session.close" in alt
+        assert out.profile == "OUT-WORK", out
+        assert out.fields["session_ref"] != first["session_id"]
+        assert {s["session_id"] for s in open_sessions(env.proj_root)} == {
+            first["session_id"], out.fields["session_ref"]}
 
     def test_resuming_through_the_handler_works(self, env):
         key = mint_execution_key()

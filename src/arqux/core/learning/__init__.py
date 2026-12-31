@@ -54,6 +54,7 @@ from ._models import (
 from ._scan import (
     build_profile,
     list_candidates,
+    list_candidates_report,
     scan_brain,
 )
 

@@ -1,8 +1,8 @@
 ---
 doc_type: reference
 status: informative
-version: 1.2.2
-verified: 2026-12-24
+version: 1.3.0
+verified: 2026-12-30
 ---
 
 <!-- DOC-BRAND -->
@@ -12,12 +12,12 @@ verified: 2026-12-24
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Informativo · ArqUX 1.2.2</sub></p>
+<p align="center"><sub>Referencia · Informativo · ArqUX 1.3.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia de handlers MCP
 
-Total: **176** handlers en 25 dominios.
+Total: **181** handlers en 27 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -41,11 +41,13 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Room](#room) — 7 handlers
 - [Run](#run) — 10 handlers
 - [Secret](#secret) — 9 handlers
+- [Server](#server) — 2 handlers
 - [Sesiones](#sesiones) — 14 handlers
 - [Setup / PlantUML](#setup--plantuml) — 1 handlers
 - [Sincronía](#sincronía) — 2 handlers
 - [Skills](#skills) — 8 handlers
 - [Tareas](#tareas) — 9 handlers
+- [Template](#template) — 3 handlers
 - [Timelog](#timelog) — 5 handlers
 - [Workspace](#workspace) — 4 handlers
 
@@ -71,7 +73,7 @@ List available coordination adapters with capabilities and restricted flag (read
 
 ### `assignment.accept`
 
-Proposed owner accepts a requested assignment after active-membership and role validation.
+Proposed owner accepts a requested assignment after active-membership and role validation (requested->open). Next step: run.create with assignment_id requires this open assignment; run.activate then binds it (active) when the RUN references assignment_id.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -83,7 +85,7 @@ Proposed owner accepts a requested assignment after active-membership and role v
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall, hypatia, seshat)
 
 ---
 
@@ -120,13 +122,13 @@ Complete an open/active assignment with required evidence by owner, governor or 
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall, hypatia, seshat)
 
 ---
 
 ### `assignment.create`
 
-Create a formal assignment in requested state for an active participant owner.
+Create a formal assignment in requested state for an active participant owner. Preconditions: owner is an active participant of the shared session; next step is assignment.accept(assignment_ref) by that owner to move requested->open. A RUN with assignment_id requires the assignment open (ASN_NOT_OPEN otherwise).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -197,7 +199,7 @@ Proposed owner rejects a requested assignment with reason.
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall, hypatia, seshat)
 
 ---
 
@@ -224,7 +226,7 @@ Propose transfer to another active participant; new owner must accept.
 
 ### `blueprint.ac`
 
-Verify one AC in §12.
+Verify one AC in §12. op=add|edit|remove edits ONE acceptance criterion atomically without touching other items, state or notes.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -232,9 +234,11 @@ Verify one AC in §12.
 | `bp_id` | `string` | **sí** | — |  |
 | `cycle` | `string` | no | — |  |
 | `evidence` | `string` | no | — | Evidence if verified |
+| `op` | `string` | no | — | Atomic item operation on ONE AC. |
 | `path` | `string` | no | — |  |
 | `reason` | `string` | no | — | Reason if failed |
-| `status` | `string` | **sí** | — |  |
+| `status` | `string` | no | — | Required unless op is given. |
+| `title` | `string` | no | — | AC text for op=add|edit. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -283,7 +287,7 @@ Cancel a Blueprint. Governor-only. State → cancelled.
 
 ### `blueprint.claim`
 
-Executor claims the Blueprint. ready → in_progress + implicit executor assignment. Executor resolved from: agent_id param (governor) > declared executor > active session context > authenticated agent.
+Executor claims the Blueprint: ready → in_progress + implicit executor assignment. Precondition: status ready (blueprint.ready done); must precede blueprint.task (which requires in_progress); no claimed state exists. Executor resolved from: agent_id param (governor) > declared executor > active session context > authenticated agent.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -501,16 +505,18 @@ GUIDE MODE: creates or finds the BLP and returns the next pending section (secti
 
 ### `blueprint.task`
 
-Claim or close ONE task in §14. in_progress writes a claim (agent, timestamp, scope) to disk BEFORE the work runs; completed requires evidence and writes it under the task. The blueprint is the resume map.
+Claim or close ONE task in §14. Precondition: blueprint.claim done (status in_progress; draft/ready/blocked/done rejected INVALID_STATE with missing_step/next_command); no claimed status exists. in_progress writes a claim (agent, timestamp, scope) to disk BEFORE the work runs; completed requires evidence and writes it under the task. The blueprint is the resume map. op=add|edit|remove edits ONE task item atomically (title) without touching other items, state or notes; op requires draft|ready|in_progress.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
 | `cycle` | `string` | no | — | Cycle to resolve the id in; required when the id exists in several cycles. |
 | `evidence` | `string` | no | — | Required when status=completed: what the task achieved. |
+| `op` | `string` | no | — | Atomic item operation on ONE task line. |
 | `path` | `string` | no | — |  |
-| `status` | `string` | **sí** | — |  |
+| `status` | `string` | no | — | Required unless op is given. |
 | `task_id` | `string` | **sí** | — | Task ID like T-1.1 |
+| `title` | `string` | no | — | Task title text for op=add|edit. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -522,17 +528,22 @@ Claim or close ONE task in §14. in_progress writes a claim (agent, timestamp, s
 
 ### `blueprint.update`
 
-Update Blueprint progress with a note or refine a single section.
+Update Blueprint progress with a note or refine a single section. Guards: a section rewrite that would erase task/AC/precondition state or notes is refused (ITEM_STATE_WOULD_BE_LOST) unless force=true; a cross-agent edit while in_progress is flagged as a CROSS_AGENT_EDIT warning (and pulse); expected_hash rejects a stale write (STALE_SECTION). op=add|edit|check|uncheck|remove edits ONE §3 precondition atomically (item_id, title).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `bp_id` | `string` | **sí** | — |  |
 | `content` | `string` | no | — | Section content (text or markdown) |
 | `cycle` | `string` | no | — |  |
+| `expected_hash` | `string` | no | — | body_hash or section hash from blueprint.read; stale writes are rejected (STALE_SECTION). |
+| `force` | `boolean` | no | False | Allow an otherwise refused state-losing write (recorded in PULSE). |
+| `item_id` | `string` | no | — | Precondition text/needle to locate for op=edit|check|uncheck|remove. |
 | `note` | `string` | no | — | Progress note to append |
+| `op` | `string` | no | — | Atomic item operation on ONE §3 precondition. |
 | `path` | `string` | no | — |  |
 | `puml` | `string` | no | — | PlantUML source for diagram sections |
 | `section` | `string` | no | — | Section number like '§3' or '3' |
+| `title` | `string` | no | — | Precondition text for op=add|edit. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -829,7 +840,7 @@ Add a new entry to a .cortex file. Accepts a 'content' CORTEX entry string (BLP-
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: hypatia, seshat)
 
 ---
 
@@ -1058,18 +1069,28 @@ Omission report for a consolidation: given the target KNW content (or knw_name) 
 
 Elevate a learning candidate (SES->LNG or LNG->KNW).
 Default is dry-run (shows diff without applying).
-Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation to brain.cortex.
+Optional overrides lesson/cause/prevention/topic/content are merged into the patch BEFORE validation, diff and preview_hash; empty/placeholder overrides are rejected.
+scope=workspace elevates a project LNG candidate into the workspace meta-brain $3 KNOWLEDGE KNW with provenance/dedup/PULSE (fail-closed if meta-brain missing); target=AXM apply requires governor/Architect role + confirm_axm=true.
+Pass apply=true with confirm_hash from a reviewed dry-run to write the elevation.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `apply` | `boolean` | no | False | If true, apply the elevation. Default is dry-run. |
 | `candidate_id` | `string` | **sí** | — | Candidate ID from cortex.learn output |
+| `cause` | `string` | no | — | Override cause text. |
+| `confirm_axm` | `boolean` | no | False | Explicit governor/Architect confirmation required when applying target=AXM. |
 | `confirm_hash` | `string` | no | — | Preview hash from a reviewed dry-run. Required when apply=true. |
+| `content` | `string` | no | — | Override content text (e.g. KNW content). |
+| `lesson` | `string` | no | — | Override lesson text (validator still rejects empty/placeholder values). |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
+| `prevention` | `string` | no | — | Override prevention text. |
+| `scope` | `string` | no | project | project (project brain) or workspace (meta-brain $3 KNW with provenance/dedup/PULSE; apply governor-only). |
+| `target` | `string` | no | — | Workspace target sigil; default KNW. AXM apply requires governor/Architect role and confirm_axm=true. |
+| `topic` | `string` | no | — | Override topic text (e.g. KNW topic). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `PERMISSION_DENIED`
 
 **Permiso mínimo**: mutante solo con `--apply`; lectura permite auditor
 
@@ -1319,10 +1340,11 @@ Read a single evidence event by ID.
 
 ### `evidence.record`
 
-Append an evidence entry to the brain's PULSE section.
+Append an evidence entry to the brain's PULSE section. Cycle attribution is deterministic: explicit cycle must contain the task (else NOT_FOUND); without cycle the current cycle wins if it contains the task, then a unique containing cycle, else TASK_AMBIGUOUS with candidates.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `cycle` | `string` | no | — | Explicit owning cycle ID (e.g. CYCLE-26). Must contain task_id; if omitted, the current cycle wins when it contains the task, then a unique cycle, else TASK_AMBIGUOUS. |
 | `kind` | `string` | **sí** | — |  |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
 | `payload` | `string` | **sí** | — |  |
@@ -1332,7 +1354,7 @@ Append an evidence entry to the brain's PULSE section.
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall, hypatia, seshat)
 
 ---
 
@@ -1398,7 +1420,7 @@ Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen
 
 ### `identity.edit`
 
-Governed read/create/edit for agent identity contracts (BLP-015): read by agent_id; create from identity template; edit only $7 PRF with validation, atomic backup and evidence; rejects AXM/LIM/IDN/KNW core changes and edit:false identities.
+Governed read/create/edit for agent identity contracts (BLP-015): read by agent_id; create from identity template; edit $1/$2/$5/$7 sections and IDN/DESC/KNW/PRF entries with validation, atomic backup and evidence; AXM/LIM go through identity.elevate; edit:false seals the contract against executor/auditor — the governor role may override the seal (BLP-010, PULSE-audited).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -1412,7 +1434,7 @@ Governed read/create/edit for agent identity contracts (BLP-015): read by agent_
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: mutante solo con `--content`, `--create`; lectura permite auditor
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
 
 ---
 
@@ -1428,6 +1450,7 @@ Elevate a brain.cortex $8 LNG lesson into an agent identity contract (AXM or LIM
 | `contract_type` | `string` | **sí** | — | AXIOM → AXM sigil | LIMIT → LIM sigil. |
 | `lesson_id` | `string` | **sí** | — | LNG entry name in brain $8 (e.g. verify_post_write_state). |
 | `path` | `string` | no | — | Path to project root. |
+| `replaces` | `array` | no | — | BLP-010: existing 'AXM:name'/'LIM:name' entries this elevation supersedes — they are marked status:deprecated + superseded_by on apply. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -1487,7 +1510,7 @@ Hot identity switch in one atomic call (BLP-011): validate the identity exists, 
 
 **Errores posibles**: `INVALID_ARGS`, `PERMISSION_DENIED`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -1614,7 +1637,7 @@ Report a new issue (status: open) with a PULSE event. channel=local (default) wr
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall)
 
 ---
 
@@ -1672,7 +1695,7 @@ Update an issue's status/severity with a PULSE-traced transition. status=verifie
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall)
 
 ---
 
@@ -2015,16 +2038,21 @@ Release an agent binding from the current project.
 
 ### `handler.how_to`
 
-Usage guide by intent (BLP-012): curated how-to from the packaged guides.cortex corpus — exact handler sequence with example. Omit intent for self-describing help (available topics + usage). No-match returns available topics + hints to handler.list / skill.get. Read-only; accepts content CORTEX with key intent (BLP-010).
+Read-only lookup: usage guide by intent (BLP-012) OR handler schema by name. With intent/topic returns the curated GDE guide from guides.cortex; with name/handler returns description + input_schema + tier of a registered handler (dotted or MCP-safe underscore name; unknown -> NOT_FOUND with suggestions). Omit both for self-describing help. No-match returns available topics + hints to handler.list / skill.get. Accepts content CORTEX with keys intent/topic/name/handler/lang (BLP-010).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
-| `content` | `string` | no | — | CORTEX content with key intent (BLP-010). |
-| `intent` | `string` | no | — | What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Optional: omit for the topic list + usage. |
-| `lang` | `string` | no | — | Preferred guide language; defaults to es and falls back to Spanish. |
+| `content` | `string` | no | — | CORTEX content with keys intent/topic/name/handler/lang (BLP-010); parsed values override params. |
+| `handler` | `string` | no | — | Synonym of name. If both are given they must match. |
+| `intent` | `string` | no | — | What you want to do (e.g. 'cambiar de identidad', 'crear un blueprint'). Mutually exclusive with name/handler; omit for topic list + usage. |
+| `lang` | `string` | no | — | Preferred guide language for intent mode; defaults to es and falls back to Spanish. |
+| `name` | `string` | no | — | Registered handler name (dotted, e.g. 'evidence.record', or MCP-safe underscore form). Returns description, input_schema and tier. Mutually exclusive with intent/topic. |
 | `path` | `string` | no | — |  |
+| `topic` | `string` | no | — | Alias of intent. Mutually exclusive with name/handler and with a different intent. |
 
 **Retorna**: `Any` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -2197,7 +2225,7 @@ Change collaborative|mediated mode and optional mediator (governor/Architect onl
 
 ### `run.activate`
 
-Activate a requested RUN with a lease and bind an open assignment of the same owner.
+Activate a requested RUN (requested->active) with a lease/heartbeat; if the RUN references assignment_id, that assignment must be open without owner_run and match RUN session/identity (ASN_NOT_OPEN otherwise with missing_step/next_command) and is bound active; if assignment_id is empty the RUN activates without ASN (current behavior documented). Next step: run.heartbeat to renew lease.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2236,7 +2264,7 @@ Close a RUN without marking the participant left; blocks on active/non-terminal 
 
 ### `run.create`
 
-Create a logical RUN requested for an active shared-session participant; room_id empty until BLP-019.
+Create a logical RUN in requested state (not active) for an active shared-session participant; room_id empty until BLP-019. Precondition: if assignment_id is provided it must belong to this session/owner and be open without owner_run (ASN_NOT_OPEN otherwise with missing_step/next_command). Next step: run.activate(run_id) attaches lease and binds that assignment; a RUN without assignment_id may activate without ASN (unchanged behavior).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2262,7 +2290,7 @@ Create a logical RUN requested for an active shared-session participant; room_id
 
 ### `run.heartbeat`
 
-Renew the lease/heartbeat of an active RUN; expired leases are marked stale and rejected.
+Renew the lease/heartbeat of an active RUN (precondition: run.activate done and status active); expired leases are marked stale and rejected (RUN_LEASE_EXPIRED).
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2533,6 +2561,36 @@ Verify the project vault from the plaintext index: policy presence, usage integr
 
 ---
 
+## Server
+
+### `server.info`
+
+Read-only runtime freshness: loaded vs disk arqux code identity (version, source, fingerprint), stale flag and CODE_STALE warning. Never mutates.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Optional path to resolve context (unused, read-only). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `server.reload`
+
+Governor-only controlled hot reload of the arqux handler runtime in-process: purges/reimports arqux modules (keeping the MCP shell), rebinds dispatch, preserves the execution key and records PULSE runtime_reload. Does not restart the MCP stdio connection.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Optional path to resolve the PULSE audit project. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: governor únicamente
+
+---
+
 ## Sesiones
 
 ### `session.bootstrap`
@@ -2613,7 +2671,7 @@ Read the current context pointer and return the formatted header.
 
 ### `session.context.set`
 
-Set the current session context pointer (project + scope + optional BLP) and open or re-attach the real session bound to this execution. Validates project exists and returns the formatted header.
+Set the current session context pointer (project + scope + optional BLP) and open or re-attach the real session bound to this execution. Validates project exists and returns the formatted header. Several open sessions per project are allowed, one per execution/harness; reattaching an open session owned by another identity requires takeover=true.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
@@ -2623,12 +2681,13 @@ Set the current session context pointer (project + scope + optional BLP) and ope
 | `project` | `string` | **sí** | — | Project name (e.g. ARQUX) |
 | `scope` | `string` | **sí** | — | Scope within project (e.g. CYCLE-01) |
 | `session_ref` | `string` | no | — | Explicit SESxxx reference; required when intent='resumed'. |
+| `takeover` | `boolean` | no | False | Explicit Architect authorization to reattach an open session owned by another identity (SESSION_OWNED_BY_OTHER otherwise). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
 **Errores posibles**: `NOT_FOUND`
 
-**Permiso mínimo**: mutante — governor/executor; auditor denegado
+**Permiso mínimo**: mutante — governor/executor; auditor denegado (allowlist por canon: heimdall, hypatia, seshat)
 
 ---
 
@@ -3042,21 +3101,21 @@ Mark a task done and record evidence.
 
 ### `task.create`
 
-Create a governed task in the current cycle. Accepts a 'content' CORTEX entry string (BLP-009) with keys obj, pre[], proc[], ac[], blk[], assignee, complexity, priority — parsed values override individual params (merge rule: content wins; scalar list values coerce to single-item lists). obj is optional when content carries an obj key; INVALID_ARGS otherwise.
+Create a governed task in the current cycle. Accepts a 'content' CORTEX entry string (BLP-009/002) with allowed keys obj, pre[], proc[], ac[], blk[], assignee, complexity, priority, cycle — parsed values override individual params (merge rule: content wins; scalar list values coerce to single-item lists). complexity in simple|standard|complex and priority in low|medium|high are validated for params and content. obj is required (param or content key) else INVALID_ARGS. Keys outside the allowlist return content_ignored + content_accepted_keys + content_hint.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
-| `ac` | `array` | no | — |  |
-| `assignee` | `string` | no | — |  |
-| `blk` | `array` | no | — |  |
-| `complexity` | `string` | no | — |  |
-| `content` | `string` | no | — | CORTEX entry string with keys obj,pre[],proc[],ac[],blk[],assignee,complexity,priority. Lists as key:[v1,v2,v3] (a scalar value coerces to a single-item list). Parsed values override individual params (BLP-009: content wins). |
-| `cycle` | `string` | no | — | Target cycle ID (e.g. CYCLE-07). If omitted, uses the current cycle. |
-| `obj` | `string` | no | — | Objective text. Optional when content carries an obj key. |
+| `ac` | `array` | no | — | Acceptance criteria list (content key ac[]). |
+| `assignee` | `string` | no | — | Optional executor identity; empty creates task in draft status (content key assignee). |
+| `blk` | `array` | no | — | Blockers list (content key blk[]). |
+| `complexity` | `string` | no | — | Task complexity: simple|standard|complex (default standard; also validated when passed via content). |
+| `content` | `string` | no | — | CORTEX entry string. Allowed keys: obj, pre[], proc[], ac[], blk[], assignee, complexity, priority, cycle. Lists as key:[v1,v2,v3] (scalar coerces to single item). Parsed values override params (content wins). Keys outside the allowlist are returned in content_ignored with content_accepted_keys and content_hint. |
+| `cycle` | `string` | no | — | Target cycle ID (e.g. CYCLE-26). If omitted, uses the current cycle. Also accepted via content key cycle (content wins). |
+| `obj` | `string` | no | — | Objective text. Required unless content carries an obj key. |
 | `path` | `string` | no | — | Path to project root. Defaults to cwd. |
-| `pre` | `array` | no | — |  |
-| `priority` | `string` | no | — |  |
-| `proc` | `array` | no | — |  |
+| `pre` | `array` | no | — | Preconditions list (content key pre[]; scalar coerces to one item). |
+| `priority` | `string` | no | — | Task priority: low|medium|high (default medium; also validated when passed via content). |
+| `proc` | `array` | no | — | Procedure steps list (content key proc[]). |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
@@ -3176,6 +3235,61 @@ Update task progress, optionally change status.
 **Errores posibles**: `NOT_FOUND`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+## Template
+
+### `template.get`
+
+Read-only NANO retrieval of one governance template by kind or alias (blp/blueprint/plantilla, manifest/ciclo/manifiesto, task/tarea, identity/identidad, ...). Returns provenance, hashes, markers, next_handlers and format_contract plus the full content unless include_content=false (metadata only for agent budget). source=auto|project|workspace|packaged. Never writes or emits PULSE.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `include_content` | `boolean` | no | True | When false return only metadata/markers/next_handlers/size. |
+| `kind` | `string` | **sí** | — | Template kind or alias (e.g. 'blp', 'cycle_manifest', 'task', 'identity'). |
+| `path` | `string` | no | — | Project or workspace path used to resolve template roots. |
+| `source` | `string` | no | auto | Explicit source or auto (canonical precedence per kind). |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `template.list`
+
+Read-only NANO inventory of governance templates (BLP, cycle manifest, task, identity, brain, etc.) with effective source (project > workspace > packaged), sha256, override/divergence state, missing_in_workspace, size, markers_count and warnings CODE_TEMPLATE_STALE/CODE_TEMPLATE_MISSING_IN_WORKSPACE. Never writes or emits PULSE.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `include_legacy` | `boolean` | no | False | Include legacy kinds (brain_md, brain_yaml). |
+| `path` | `string` | no | — | Project or workspace path used to resolve project/workspace template roots. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `template.refresh`
+
+Conditional-mutating governed materialization of packaged templates into <ws>/.arqux/templates. dry_run=true (default) previews missing/equal/divergent overrides for every role; dry_run=false applies for governor/executor (auditor denied), materializes missing files, requires force=true to replace a divergent override (TEMPLATE_OVERRIDE_DIFF), writes atomically sealed/LF with backup and records PULSE template_refresh. Never writes project overrides or learn-policies.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `dry_run` | `boolean` | no | True | Preview only (default true). Set false to apply. |
+| `force` | `boolean` | no | False | Allow replacing a workspace override that differs from the packaged template. |
+| `kind` | `string` | no |  | Optional kind/alias or comma-separated list; empty means all non-legacy kinds. |
+| `path` | `string` | no | — | Workspace or project path used to resolve <ws>/.arqux/templates. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `PERMISSION_DENIED`
+
+**Permiso mínimo**: mutante (gate interno); auditor solo lectura
 
 ---
 
@@ -3366,6 +3480,5 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.2.2 · verificado 2026-12-24 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-30 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
-

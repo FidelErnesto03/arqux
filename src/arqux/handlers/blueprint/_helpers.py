@@ -19,6 +19,7 @@ from ...constants import (
     is_name_component,
 )
 from ...core.timeutil import now_iso as _now_iso  # noqa: F401 — re-export
+from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext
 from ...pulse import record_pulse
 from ...state import find_write_project_root, read_brain
@@ -336,18 +337,6 @@ def _read_blueprint(path: Path) -> tuple[dict[str, Any], str] | None:
     return fm, body
 
 
-def _find_workspace_template(root: Path, template_name: str) -> Path | None:
-    """Walk up from root to find .arqux/templates/<template_name>."""
-    cursor = root
-    while True:
-        tmpl = cursor / ARQUX_DIR / "templates" / template_name
-        if tmpl.exists():
-            return tmpl
-        if cursor.parent == cursor:
-            return None
-        cursor = cursor.parent
-
-
 def scan_markers(text: str) -> list[str]:
     """Scan text for all ``<!-- BLP:ID -->`` markers and return their IDs.
 
@@ -468,8 +457,18 @@ CLAIM_RE = re.compile(
 #: Shape: ``> [<iso>] done @<agent> — <evidence>``
 DONE_RE = re.compile(r"^>\s*\[(?P<ts>[^\]]+)\]\s*done\s+@(?P<agent>\S+)\s*[—-]\s*(?P<evidence>.+)$")
 
+#: Canonical id shapes: one pattern per kind, shared by the matchers, the
+#: state trackers and the op=add validators (BLP-015). Dotless T-N is part of
+#: the ratified contract (v1.2.2); ids are case-sensitive.
+_TASK_ID_CORE = r"T-\d+(?:\.\d+)?"
+_AC_ID_CORE = r"(?:AC|CA)-\d+"
+_TASK_ID_SHAPE = re.compile(rf"^{_TASK_ID_CORE}$")
+_AC_ID_SHAPE = re.compile(rf"^{_AC_ID_CORE}$")
+
 #: A §14 task line, capturing its marker and id.
-TASK_LINE_RE = re.compile(r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>T-\d+(?:\.\d+)?):\*\*")
+TASK_LINE_RE = re.compile(
+    r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>" + _TASK_ID_CORE + r"):\*\*"
+)
 
 
 def _task_block(body: str, task_id: str) -> tuple[int, int] | None:
@@ -626,8 +625,33 @@ def _section(body: str, number: int) -> str:
     return match.group(0) if match else ""
 
 
-_AC_ID_RE = re.compile(r"\b(?:AC|CA)-\d+\b")
-_TASK_ID_RE = re.compile(r"\bT-\d+(?:\.\d+)?\b")
+_AC_ID_RE = re.compile(rf"\b{_AC_ID_CORE}\b")
+_TASK_ID_RE = re.compile(rf"\b{_TASK_ID_CORE}\b")
+
+_ITEM_ID_CONTRACTS = {
+    "task_id": (_TASK_ID_SHAPE, "T-N o T-N.M", "T-1.1"),
+    "ac_id": (_AC_ID_SHAPE, "(AC|CA)-N", "AC-01"),
+}
+
+
+def _validate_item_id(kind: str, value: str) -> CortexOUT | None:
+    """INVALID_ARGS when *value* is outside the id contract, else None.
+
+    op=add validates the new id before writing: an id that the state trackers
+    cannot see (T-N/T-N.M, AC-N/CA-N) is an invisible item. edit/remove only
+    look up an existing id and are not re-validated (BLP-015).
+    """
+    pattern, expected, example = _ITEM_ID_CONTRACTS[kind]
+    if pattern.fullmatch(str(value)):
+        return None
+    return CortexOUT.error(
+        f"{kind} {value!r} does not match the id contract "
+        f"(expected {expected}, e.g. {example})",
+        code="INVALID_ARGS",
+        field=kind,
+        expected=expected,
+        example=example,
+    )
 
 
 def section_conformance(body: str) -> list[str]:
@@ -825,7 +849,7 @@ def _record_to_brain(root: Path, bp_id: str, outcome: str, evidence: str) -> str
             root,
             task_id=bp_id,
             kind="blueprint",
-            agent=PermissionContext.from_env().agent_id,
+            agent=PermissionContext.from_env().effective_agent,
             payload=f"{bp_id} {outcome}: {evidence}",
         )
     except Exception as exc:
@@ -849,7 +873,7 @@ def _record_bp_evidence(
     so a lost lifecycle event is visible (audit B-09).
     """
     try:
-        agent = (ctx or PermissionContext.from_env()).agent_id
+        agent = (ctx or PermissionContext.from_env()).effective_agent
         event_id = record_pulse(
             root,
             task_id=task_id or bp_id,
@@ -933,3 +957,164 @@ def _prefill_from_context(body: str, root: Path, cycle_id: str) -> str:
         pass
 
     return body
+
+
+# ---------------------------------------------------------------------------
+# Item state guards (issues 2026-12-11, Mesa_de_entrada_AI)
+# ---------------------------------------------------------------------------
+
+_TASK_STATE_RE = re.compile(
+    r"^- \[(?P<marker>[ ~x])\] \*\*(?P<task_id>" + _TASK_ID_CORE + r"):\*\*",
+    re.MULTILINE,
+)
+_AC_CHECKBOX_STATE_RE = re.compile(
+    r"^- \[(?P<marker>[ ~x])\] \*\*(?P<ac_id>" + _AC_ID_CORE + r")(?:\s*\([^)]*\))?:\*\*",
+    re.MULTILINE,
+)
+_AC_TABLE_STATE_RE = re.compile(
+    r"^\|\s*(?P<ac_id>" + _AC_ID_CORE + r")\s*\|[^\n]*\|\s*(?P<status>[^|\s][^|]*?)\s*\|\s*$",
+    re.MULTILINE,
+)
+_BLOCK_NOTE_RE = re.compile(r"^>\s*\[[^\]]+\]")
+_PRECOND_STATE_RE = re.compile(
+    r"^\s*-\s*\[(?P<marker>[ ~x])\]\s+(?P<text>.+)$", re.MULTILINE
+)
+
+
+def _task_markers(section: str) -> dict[str, str]:
+    return {m.group("task_id"): m.group("marker") for m in _TASK_STATE_RE.finditer(section)}
+
+
+def _ac_states(section: str) -> dict[str, str]:
+    states: dict[str, str] = {}
+    for m in _AC_CHECKBOX_STATE_RE.finditer(section):
+        if m.group("marker") != " ":
+            states[m.group("ac_id")] = m.group("marker")
+    for m in _AC_TABLE_STATE_RE.finditer(section):
+        status = m.group("status").strip().lower()
+        if status in ("verified", "failed"):
+            states[m.group("ac_id")] = status
+    return states
+
+
+def section_state_losses(old_section: str, new_section: str, section_num: str) -> list[dict[str, str]]:
+    """Per-item state that a full-section rewrite would silently erase.
+
+    Protects the evidence written by ``blueprint.task``/``blueprint.ac`` and
+    the annotation notes under items (claim/done/verified/FAIL/progress) when a
+    whole section is replaced (issues 2026-12-11, Mesa_de_entrada_AI).
+    """
+    losses: list[dict[str, str]] = []
+    new_lines = {ln.strip() for ln in new_section.splitlines() if ln.strip()}
+
+    for line in old_section.splitlines():
+        note = line.strip()
+        if _BLOCK_NOTE_RE.match(note) and note not in new_lines:
+            losses.append({"kind": "note", "detail": note[:200]})
+
+    old_tasks = _task_markers(old_section)
+    new_tasks = _task_markers(new_section)
+    for tid, marker in old_tasks.items():
+        if marker == " ":
+            continue
+        new_marker = new_tasks.get(tid)
+        if new_marker is None:
+            losses.append({
+                "kind": "task_state", "item": tid,
+                "detail": f"{tid} with state [{marker}] removed",
+            })
+        elif new_marker == " " or (marker == "x" and new_marker != "x"):
+            losses.append({
+                "kind": "task_state", "item": tid,
+                "detail": f"{tid} state [{marker}] -> [{new_marker}]",
+            })
+
+    old_acs = _ac_states(old_section)
+    new_acs = _ac_states(new_section)
+    for aid, state in old_acs.items():
+        if new_acs.get(aid) != state:
+            losses.append({
+                "kind": "ac_state", "item": aid,
+                "detail": f"{aid} state {state} lost",
+            })
+
+    if str(section_num) == "3":
+        new_pre = {
+            m.group("text").strip(): m.group("marker")
+            for m in _PRECOND_STATE_RE.finditer(new_section)
+        }
+        for m in _PRECOND_STATE_RE.finditer(old_section):
+            if m.group("marker") == "x":
+                text = m.group("text").strip()
+                if new_pre.get(text) != "x":
+                    losses.append({"kind": "precondition", "detail": text[:200]})
+    return losses
+
+
+def section_hashes(body: str) -> dict[str, str]:
+    """sha256 of each marked section body, keyed by its marker id (e.g. '14')."""
+    from ...core.protocol import content_sha256
+
+    out: dict[str, str] = {}
+    for m in re.finditer(
+        r"<!--\s*BLP:([\w.]+)\s*-->(.*?)<!--\s*/BLP:\1\s*-->", body, re.DOTALL
+    ):
+        out[m.group(1)] = content_sha256(m.group(2).strip())
+    return out
+
+
+def _cross_agent_notice(
+    fm: dict[str, Any],
+    ctx: PermissionContext | None,
+    bp_id: str,
+    root: Path,
+) -> tuple[bool, list[str]]:
+    """(is_cross, warning) when an in_progress BLP is edited off its executor.
+
+    A warning, not a refusal: the governor edits progress notes and certifies
+    ACs during execution (issues 2026-12-11). The hard guard is state loss.
+    """
+    if _effective_status(fm) != BP_IN_PROGRESS:
+        return False, []
+    caller = (ctx or PermissionContext.from_env(project_root=root)).effective_agent
+    executor = str(fm.get("executor", "") or "").strip()
+    if not (executor and caller):
+        return False, []
+    caller_clean = caller.strip()
+    if caller_clean.lower() in ("", "anonymous"):
+        return False, []
+    if caller_clean.casefold() == executor.strip().casefold():
+        return False, []
+    return True, [
+        f"CROSS_AGENT_EDIT: blueprint {bp_id} is in_progress under executor "
+        f"{executor}; caller {caller_clean} is not the executor — recorded as a "
+        "cross-agent edit"
+    ]
+
+
+_INLINE_BLP_MARKER_RE = re.compile(r"<!-+\s*/?\s*BLP\s*:", re.IGNORECASE)
+_INLINE_MD_SECTION_RE = re.compile(
+    r"#{1,6}[^\S\n]*[\u200b-\u200f\u2060\ufeff]*[^\S\n]*§"
+)
+
+
+def inline_item_text_problem(value: str | None, *, field: str = "title") -> str | None:
+    """Reason why *value* cannot be written as a one-line item text, or None.
+
+    Item ops write free text into a single checklist line; a newline or a
+    ``<!-- BLP`` marker / ``## §N:`` header inside it would inject document
+    structure (shadowing sections or flipping quality gates) while passing
+    the marker-set invariant.
+    """
+    text = str(value or "")
+    if "\n" in text or "\r" in text:
+        return (
+            f"{field} must be a single line — newlines would break section "
+            "parsing and the document structure"
+        )
+    if _INLINE_BLP_MARKER_RE.search(text) or _INLINE_MD_SECTION_RE.search(text):
+        return (
+            f"{field} must not contain '<!-- BLP' markers or '## §' headers "
+            "(blueprint.* manages them)"
+        )
+    return None

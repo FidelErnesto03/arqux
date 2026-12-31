@@ -42,6 +42,63 @@ def _compute_priority(entry: LearningEntry) -> str:
     return "P4"
 
 
+def _serialize_candidate(c: Any) -> dict[str, Any]:
+    if hasattr(c, "to_dict"):
+        return c.to_dict()
+    return {
+        "candidate_id": getattr(c, "candidate_id", ""),
+        "source_entries": getattr(c, "source_entries", []),
+        "target": getattr(c, "target", ""),
+        "promotion_score": getattr(c, "promotion_score", 0),
+        "hotness_score": getattr(c, "hotness_score", 0),
+        "risk_weight": getattr(c, "risk_weight", 0),
+        "read_priority": getattr(c, "read_priority", ""),
+        "suggested_action": getattr(c, "suggested_action", ""),
+    }
+
+
+def _partition_candidates(document, policy_set, candidates):
+    """Apply the shared generator/validator contract to candidate objects.
+
+    Returns ``(valid, suppressed)``. Both scan_brain and list_candidates call
+    this one point so invalid placeholder candidates never leak through one
+    source while being suppressed in the other.
+    """
+    from ._elevate import _validate_elevation_payload
+    from .algorithms import plan_patch, render_diff
+
+    valid: list[Any] = []
+    suppressed: list[dict[str, Any]] = []
+    for candidate in candidates:
+        value: dict[str, Any] = {}
+        try:
+            patch = plan_patch(document, policy_set, candidate)
+            value = dict(patch.new_entry_value or {})
+            diff = render_diff(document, patch)
+            errors = _validate_elevation_payload(
+                patch.new_entry_sigil, value, diff
+            )
+        except Exception as exc:  # noqa: BLE001 — invalid candidate, not crash
+            errors = [f"validation failed: {exc}"]
+        if not errors:
+            valid.append(candidate)
+            continue
+        target = str(getattr(candidate, "target", "") or "")
+        required = {"LNG": ("lesson",), "KNW": ("content",)}.get(target, ())
+        missing = [key for key in required if not str(value.get(key, "")).strip()]
+        if not value and not missing:
+            missing = ["substantive_fields"]
+        suppressed.append(
+            {
+                "candidate_id": str(getattr(candidate, "candidate_id", "") or ""),
+                "target": target,
+                "missing_fields": missing,
+                "validation_errors": errors,
+            }
+        )
+    return valid, suppressed
+
+
 def scan_brain(
     project_root: Path,
     *,
@@ -109,19 +166,9 @@ def scan_brain(
 
         if verbose:
             cands = detect_candidates(brain_doc)
-            result["candidates"] = [
-                c.to_dict() if hasattr(c, "to_dict") else {
-                    "candidate_id": getattr(c, "candidate_id", ""),
-                    "source_entries": getattr(c, "source_entries", []),
-                    "target": getattr(c, "target", ""),
-                    "promotion_score": getattr(c, "promotion_score", 0),
-                    "hotness_score": getattr(c, "hotness_score", 0),
-                    "risk_weight": getattr(c, "risk_weight", 0),
-                    "read_priority": getattr(c, "read_priority", ""),
-                    "suggested_action": getattr(c, "suggested_action", ""),
-                }
-                for c in cands
-            ]
+            valid, suppressed = _partition_candidates(brain_doc, policy_set, cands)
+            result["candidates"] = [_serialize_candidate(c) for c in valid]
+            result["suppressed_candidates"] = suppressed
 
     except Exception as exc:  # noqa: BLE001
         logger.exception("scan_brain failed")
@@ -129,6 +176,31 @@ def scan_brain(
         result["error"] = str(exc)
 
     return result
+
+
+def list_candidates_report(
+    project_root: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | dict[str, Any]:
+    """Return ``(valid_candidates, suppressed_candidates)`` or a typed error.
+
+    The suppression runs through the same shared validator as scan_brain and
+    elevate, so both scan sources report the same candidate set.
+    """
+    ok, cause = learning_engine_available()
+    if not ok:
+        return {"engine": "unavailable", "error": "learning engine unavailable", "cause": cause or "unknown"}
+
+    try:
+        brain_doc = _build_brain_doc(project_root)
+        if not brain_doc:
+            return {"engine": "unavailable", "error": "could_not_build_document", "cause": "brain unreadable"}
+        policy_set = _load_policies(project_root)
+        cands = detect_candidates(brain_doc)
+        valid, suppressed = _partition_candidates(brain_doc, policy_set, cands)
+        return [_serialize_candidate(c) for c in valid], suppressed
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("list_candidates failed")
+        return {"engine": "unavailable", "error": str(exc), "cause": str(exc)}
 
 
 def list_candidates(
@@ -142,31 +214,10 @@ def list_candidates(
     iterating — the empty list alone is NOT a valid "engine unavailable"
     signal (BLP-002 AC-05: degradation must be explicit, never silent).
     """
-    ok, cause = learning_engine_available()
-    if not ok:
-        return {"engine": "unavailable", "error": "learning engine unavailable", "cause": cause or "unknown"}
-
-    try:
-        brain_doc = _build_brain_doc(project_root)
-        if not brain_doc:
-            return {"engine": "unavailable", "error": "could_not_build_document", "cause": "brain unreadable"}
-        cands = detect_candidates(brain_doc)
-        return [
-            c.to_dict() if hasattr(c, "to_dict") else {
-                "candidate_id": getattr(c, "candidate_id", ""),
-                "source_entries": getattr(c, "source_entries", []),
-                "target": getattr(c, "target", ""),
-                "promotion_score": getattr(c, "promotion_score", 0),
-                "hotness_score": getattr(c, "hotness_score", 0),
-                "risk_weight": getattr(c, "risk_weight", 0),
-                "read_priority": getattr(c, "read_priority", ""),
-                "suggested_action": getattr(c, "suggested_action", ""),
-            }
-            for c in cands
-        ]
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("list_candidates failed")
-        return {"engine": "unavailable", "error": str(exc), "cause": str(exc)}
+    report = list_candidates_report(project_root)
+    if isinstance(report, dict):
+        return report
+    return report[0]
 
 
 def build_profile(

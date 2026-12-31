@@ -1,6 +1,13 @@
-"""Aggregation of source entries into target-shaped values (data table)."""
+"""Aggregation of source entries into target-shaped values (data table).
+
+BLP-004: the generator never emits governance placeholder vocabulary. It
+derives fields from the real source entries; validation (one contract shared
+with scan) decides whether the resulting payload is elevatable or must be
+suppressed as noise.
+"""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..protocol import LearningDocument
@@ -10,13 +17,14 @@ _LIFECYCLE_VALUES = {
     "completed", "ok", "success", "failed",
 }
 
-# Governance-owned defaults by destination sigil.
+# Structural defaults only: no placeholder prose/content. A target whose real
+# fields are absent stays incomplete and fails validation (or is suppressed).
 TARGET_FIELD_DEFAULTS: dict[str, dict[str, Any]] = {
-    "LNG": {"type": "operational", "cause": "related_occurrences", "lesson": "elevated_lesson", "prevention": "consult_this_decision"},
-    "KNW": {"topic": "elevated_knowledge", "content": "", "status": "active"},
-    "SES": {"input": "", "output": "", "outcome": "elevated_outcome", "date": ""},
-    "CNST": {"rule": "elevated_constraint", "severity": "blocking", "survive": "min"},
-    "STP": {"action": "next_action", "reason": "elevated_from_recurrent_nxt", "owner": "agent", "status": "current", "survive": "min"},
+    "LNG": {"type": "operational"},
+    "KNW": {"status": "active"},
+    "SES": {},
+    "CNST": {"severity": "blocking", "survive": "min"},
+    "STP": {"status": "current", "survive": "min"},
 }
 
 
@@ -35,9 +43,14 @@ def aggregate_value(document: LearningDocument, source_entries: list[str], targe
     # cluster of real sessions into a single generic outcome ("active"),
     # which is what produced boilerplate lessons on elevation.
     collected: dict[str, list[str]] = {}
+    keys = (
+        "topic", "outcome", "decision", "lesson", "risk", "statement",
+        "content", "cause", "prevention", "rule", "action", "reason",
+        "owner", "input", "output", "type",
+    )
     for e in _sources(document, source_entries):
         value = e.value if isinstance(e.value, dict) else {}
-        for key in ("topic", "outcome", "lesson", "risk", "statement", "content", "cause", "prevention", "rule", "action", "reason", "owner", "input", "output"):
+        for key in keys:
             v = value.get(key)
             if isinstance(v, str) and v:
                 if key not in merged:
@@ -48,43 +61,54 @@ def aggregate_value(document: LearningDocument, source_entries: list[str], targe
         if value.get("user_validated") is True or str(value.get("user_validated", "")).lower() == "true":
             merged["user_validated"] = True
 
-    # A lesson elevated from a session cluster must say something real about
-    # the cluster: distinct outcomes/inputs across sources, with the count —
-    # never a single placeholder outcome. A cluster whose only "outcomes" are
-    # lifecycle states (closed/open/active...) carries no lesson: leaving the
-    # draft empty lets validation refuse it instead of writing noise.
     if target == "LNG" and source_entries:
-        distinct = collected.get("outcome") or collected.get("output") or collected.get("input") or []
-        meaningful = [v for v in distinct if v.strip().casefold() not in _LIFECYCLE_VALUES]
+        # Every distinct signal counts: a cluster of sessions whose outcome is
+        # just a lifecycle word (closed/active) still carries its real lesson
+        # in output/input/decision. Short-circuiting on the first non-empty
+        # key dropped those real signals and produced boilerplate lessons.
+        pool = (
+            list(collected.get("lesson", []))
+            + list(collected.get("outcome", []))
+            + list(collected.get("output", []))
+            + list(collected.get("input", []))
+            + list(collected.get("decision", []))
+        )
+        meaningful = []
+        for v in pool:
+            if v.strip() and v.strip().casefold() not in _LIFECYCLE_VALUES and v not in meaningful:
+                meaningful.append(v)
         if meaningful:
-            merged["lesson"] = f"Recurring pattern across {len(source_entries)} sessions: " + "; ".join(meaningful[:5])
-        elif distinct:
-            merged["lesson"] = ""
+            merged["lesson"] = (
+                f"Recurring pattern across {len(source_entries)} sessions: "
+                + "; ".join(meaningful[:5])
+            )
+        else:
+            merged.pop("lesson", None)
         merged["evidence_ref"] = ", ".join(source_entries[:10]) + ("..." if len(source_entries) > 10 else "")
 
     defaults = dict(TARGET_FIELD_DEFAULTS.get(target, {}))
     if target == "LNG":
         merged.setdefault("type", defaults["type"])
-        merged.setdefault("cause", defaults["cause"])
-        merged.setdefault("lesson", merged.get("outcome", merged.get("topic", defaults["lesson"])))
-        merged.setdefault("prevention", defaults["prevention"])
     elif target == "KNW":
-        merged.setdefault("topic", merged.get("topic", defaults["topic"]))
-        merged.setdefault("content", merged.get("lesson", merged.get("outcome", defaults["content"])))
+        content = merged.get("content") or merged.get("lesson") or merged.get("outcome")
+        if content:
+            merged["content"] = content
+        if not str(merged.get("topic", "")).strip():
+            # KNW requires topic in the codec (E032). Derive it from the real
+            # source text (never placeholder prose); an empty payload stays
+            # incomplete and fails validation.
+            seed = str(merged.get("topic") or content or merged.get("lesson") or "").strip()
+            if seed:
+                first_sentence = re.split(r"[.;\n]", seed, maxsplit=1)[0].strip()
+                words = first_sentence.split()
+                merged["topic"] = " ".join(words[:8])[:80] or seed[:80]
         merged.setdefault("status", defaults["status"])
     elif target == "SES":
-        merged.setdefault("input", defaults["input"])
-        merged.setdefault("output", defaults["output"])
-        merged.setdefault("outcome", merged.get("outcome", defaults["outcome"]))
-        merged.setdefault("date", defaults["date"])
+        pass
     elif target == "CNST":
-        merged.setdefault("rule", merged.get("risk", merged.get("statement", defaults["rule"])))
         merged.setdefault("severity", defaults["severity"])
         merged.setdefault("survive", defaults["survive"])
     elif target == "STP":
-        merged.setdefault("action", defaults["action"])
-        merged.setdefault("reason", defaults["reason"])
-        merged.setdefault("owner", defaults["owner"])
         merged.setdefault("status", defaults["status"])
         merged.setdefault("survive", defaults["survive"])
     return merged

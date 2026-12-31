@@ -122,11 +122,16 @@ class Role(str, enum.Enum):
 _AGENT_ROLE_BY_NAME: dict[str, str] = {
     "alfred": ROLE_GOVERNOR,
     "governor": ROLE_GOVERNOR,
+    # Canonical IDN display names of the packaged role baseline identities
+    # (BLP-008 R-02: role_for_identity must not false-deny a resolved actor).
+    "governor role": ROLE_GOVERNOR,
     "jarvis": ROLE_EXECUTOR,
     "executor": ROLE_EXECUTOR,
+    "executor role": ROLE_EXECUTOR,
     "heimdall": ROLE_AUDITOR,
     "seshat": ROLE_AUDITOR,
     "auditor": ROLE_AUDITOR,
+    "auditor role": ROLE_AUDITOR,
     # BLP-010: hypatia is declared AUDITOR + scoped allowlist — not
     # executor (her LIM no_governance_mutation/scope_bound demand it)
     # and never the transport fallback (inconsistent per session).
@@ -141,19 +146,24 @@ _AGENT_ROLE_BY_NAME: dict[str, str] = {
 IDENTITY_AUDITOR_ALLOW: dict[str, frozenset[str]] = {
     # Security canon: record findings and open/track security issues,
     # join sessions — never plans, cycles, identities or cortex writes.
+    # The assignment lifecycle of their own READ work (coordination §6) is
+    # bookkeeping, not governance mutation.
     "heimdall": frozenset({
         "evidence.record", "issue.create", "issue.update",
         "session.context.set",
+        "assignment.accept", "assignment.complete", "assignment.reject",
     }),
     # Documentation canon: write entries into brains (docs live there),
     # record evidence, join sessions — never issues or governance plan.
     "seshat": frozenset({
         "cortex.entry.add", "evidence.record", "session.context.set",
+        "assignment.accept", "assignment.complete", "assignment.reject",
     }),
     # Research canon: write research findings into brains, record
     # evidence, join sessions — never issues or governance plan.
     "hypatia": frozenset({
         "cortex.entry.add", "evidence.record", "session.context.set",
+        "assignment.accept", "assignment.complete", "assignment.reject",
     }),
 }
 
@@ -198,6 +208,8 @@ GOVERNOR_ONLY: tuple[str, ...] = (
     "workspace.init",
     "project.init",
     "blueprint.cancel",
+    # CYCLE-26 / BLP-001: hot reload of the handler runtime is a governance act.
+    "server.reload",
 )
 
 # P0-B: Mutating handlers — auditor must NEVER call these.
@@ -217,6 +229,8 @@ GOVERNOR_ONLY: tuple[str, ...] = (
 # (cortex.render.diagram, cortex.render.validate_file) are caller
 # outputs, not governance state.
 MUTATING_HANDLERS: frozenset[str] = frozenset({
+    # CYCLE-26 / BLP-001: runtime hot reload mutates process state (governor-only).
+    "server.reload",
     # CYCLE-14 / BLP-004: an explicit correction always writes a revision.
     "timelog.review",
     # blueprint mutations
@@ -385,6 +399,10 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     # dry_run=False and force=True (same gate as cortex.gc).
     "project.hygiene": ("force",),
     "workspace.hygiene": ("force",),
+    # CYCLE-26 / BLP-019: template.refresh previews by default (dry_run=True);
+    # apply (dry_run=False) materializes workspace templates for
+    # governor/executor only — auditor previews, never applies.
+    "template.refresh": (),
 }
 
 def _resolve_call_kwargs(handler: str, call_kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -671,6 +689,16 @@ class PermissionContext:
             is_verified_identity=resolved_identity,
             identity_source=identity_source,
         )
+
+    @property
+    def effective_agent(self) -> str:
+        """Acting identity: active session identity, transport actor as fallback.
+
+        AXM:contextual_identity: operations resolve the caller from the session
+        context; the authenticated transport actor (``agent_id``) is only the
+        fallback when no active identity is bound.
+        """
+        return str(self.active_agent or self.agent_id or "")
 
     def check(self, handler_name: str, **call_kwargs: Any) -> None:
         """Enforce role-based access control on the given handler call.
