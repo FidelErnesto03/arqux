@@ -17,7 +17,7 @@ _TOPICS = {
     "credenciales_vault", "blueprint_lifecycle",
     "que_es_arqux", "primer_proyecto", "what_is_arqux", "first_project",
     "sesion_compartida", "run_lease", "room_canal", "coordinacion_ui",
-    "runtime_frescura", "plantillas",
+    "runtime_frescura", "plantillas", "criterio",
 }
 
 

@@ -179,7 +179,9 @@ function focusHeading(){let h=$('inner').querySelector('h1');if(h){h.tabIndex=-1
  * uso; su estado/detalle vive ahora en freshness-indicator.mjs (único punto). */
 
 const navItem=(id,n,k,count='')=>`<button class="navbtn ${cur().id===id?'active':''}" data-go="${esc(id)}" ${cur().id===id?'aria-current="page"':''}>${icon(k)}<span>${esc(n)}</span>${count!==''?`<span class="count">${esc(count)}</span>`:''}</button>`;
-function nav(){ $('nav').innerHTML=`<div class="navlabel">${uiText("Espacio de trabajo")}</div>${roots().slice(0,3).map(([i,n,k])=>navItem(i,n,k,i==='attention'?workspaceCounts().blocked.value??'—':'')).join('')}<div class="navlabel">${uiText("Proyectos destacados")}</div>${S.projects.filter(p=>p.present!==false&&!p.parent).sort((a,b)=>(b.id===BASE)-(a.id===BASE)).slice(0,3).map(p=>navItem(pid(p.id),p.name,'folder')).join('')}<div class="navlabel">${uiText("Conocimiento y control")}</div>${roots().slice(3).map(([i,n,k])=>navItem(i,n,k,i==='sources'?S.drift.length:'')).join('')}<div class="navlabel">${uiText("Favoritos")}</div>${UI.favorites.length?UI.favorites.filter(i=>E.has(i)).map(i=>navItem(i,E.get(i).name,'star')).join(''):`<p class="tiny muted" style="padding:0 10px">${uiText("Marca entidades para tenerlas a mano.")}</p>`}<div class="navlabel">${uiText("Personalizar")}</div>${navItem('ajustes',uiText("Ajustes"),'gear')}`;}
+import {mountDesk} from './deliberation.mjs'
+mountDesk(()=>token,()=>menu(false))
+function nav(){ $('nav').innerHTML=`<div class="navlabel">${uiText("Espacio de trabajo")}</div>${roots().slice(0,3).map(([i,n,k])=>navItem(i,n,k,i==='attention'?workspaceCounts().blocked.value??'—':'')).join('')}<button type="button" class="navbtn" data-desk-open aria-haspopup="dialog">${icon('trace')}<span>${tr('Mesa de criterio','Review desk')}</span></button><div class="navlabel">${uiText("Proyectos destacados")}</div>${S.projects.filter(p=>p.present!==false&&!p.parent).sort((a,b)=>(b.id===BASE)-(a.id===BASE)).slice(0,3).map(p=>navItem(pid(p.id),p.name,'folder')).join('')}<div class="navlabel">${uiText("Conocimiento y control")}</div>${roots().slice(3).map(([i,n,k])=>navItem(i,n,k,i==='sources'?S.drift.length:'')).join('')}<div class="navlabel">${uiText("Favoritos")}</div>${UI.favorites.length?UI.favorites.filter(i=>E.has(i)).map(i=>navItem(i,E.get(i).name,'star')).join(''):`<p class="tiny muted" style="padding:0 10px">${uiText("Marca entidades para tenerlas a mano.")}</p>`}<div class="navlabel">${uiText("Personalizar")}</div>${navItem('ajustes',uiText("Ajustes"),'gear')}`;}
 function tabTitle(e,state){return e?e.scope?.cycle?`${e.name} · ${e.scope.project}/${e.scope.cycle}`:e.scope?.project?`${e.name} · ${e.scope.project}`:e.name:(state?.id||state?.label||uiText("Entidad no disponible"));}
 let MD_ZOOM = 100;let REV=null;
 // Zoom se aplica a todos los lectores visibles; sin ids duplicados (W-5).
@@ -2150,7 +2152,7 @@ function renderSource(){
       ;(control||badge).focus({preventScroll:true})
     }
   }
-  $('sourceFoot').textContent=tr('Base','Base')+' · '+BASE+' · '+date+' · '+engineMode()+' · UI v0.9.0'
+  $('sourceFoot').textContent=tr('Base','Base')+' · '+BASE+' · '+date+' · '+engineMode()+' · UI v0.10.0'
   $('livectl').hidden=!token
   $('refresh').disabled=pending
 }
@@ -2239,7 +2241,7 @@ function purge(){
 }
 function recovery(message){
   const card=document.createElement('main');card.className='recovery'
-  const h=document.createElement('h1');h.textContent='ArqUX · 0.9.0'
+  const h=document.createElement('h1');h.textContent='ArqUX · 0.10.0'
   const p=document.createElement('p');p.textContent=message
   card.append(h,p)
   textAction(card,tr('Reintentar','Retry'),()=>location.reload())
@@ -2433,6 +2435,7 @@ document.addEventListener('compositionstart',()=>composing=true)
 document.addEventListener('compositionend',ev=>{composing=false;ev.target.dispatchEvent(new Event('input',{bubbles:true}))})
 document.addEventListener('keydown',ev=>{
   if(!ready||composing||ev.isComposing){ev.stopImmediatePropagation();return}
+  if(document.querySelector('#review-desk[open]'))return
   const stop=()=>{ev.preventDefault();ev.stopImmediatePropagation()}
   const modal=['arrange','zoomback','overlay'].map($).find(n=>!n.hidden)
   if(modal){

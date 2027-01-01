@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-23
 standard: "IDENTITY-CORTEX 1.0"
 ---
@@ -13,7 +13,7 @@ standard: "IDENTITY-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — IDENTITY-CORTEX 1.0 (`identities/*.cortex`)
@@ -56,8 +56,7 @@ Permissions combine the **base role** (GOVERNOR/EXECUTOR/AUDITOR) with the **per
 
 An identity **is NOT**:
 
-- memory or a lesson store (lessons live in brain `$8`; identity declares the
-  learning policy);
+- a project incident log or transcript store;
 - implementation documentation;
 - a skill (a skill teaches a procedure; identity defines the agent);
 - live state (`FCS`, runtime `LNG`, `WRK` are forbidden by E023).
@@ -200,9 +199,9 @@ Then `IDN:<agent>` with:
 
 ## 5. Evolutionary learning and elevation
 
-1. Every lesson is recorded in **brain `$8`** via `identity.record` (LNG):
+1. Every project lesson is recorded in **brain `$8`** via `identity.record` (LNG):
    `lesson`, `kind`, `cause`, `prevention`, `agent`.
-2. Identity only declares the **policy** (`$6 LEARNING`); it stores no lessons.
+2. Identity keeps its policy and approved, revisable personal guidance in `$6 LEARNING`. Use `identity.record(destination=identity)` for focused `SKL:behavior_<key>` proposals. Only the service commits the exact user-reviewed addition, replacement, consolidation, retirement or group of changes, even on sealed personas. Guidance grants no authority and leaves the edit seal and other sections unchanged.
 3. `identity.elevate` turns an approved lesson into `AXM` (`$3 AXIOMS`) or
    `LIM` (`$4 LIMITS`); it requires human approval from the Architect.
 4. `KNW`, `PRF` and the rest of the contract change through the governed
@@ -320,5 +319,5 @@ layer has one owner.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-12-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

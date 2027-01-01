@@ -1,8 +1,8 @@
 ---
 doc_type: reference
 status: informative
-version: 1.3.0
-verified: 2026-12-30
+version: 1.4.0
+verified: 2027-01-01
 ---
 
 <!-- DOC-BRAND -->
@@ -12,7 +12,7 @@ verified: 2026-12-30
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Informativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Referencia · Informativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia de handlers MCP
@@ -1246,10 +1246,13 @@ Validate all PUML blocks in a file. Returns D1-D5 checklist.
 
 ### `cortex.restore_backup`
 
-Restore a .cortex file from its .bak (generation=0) or .bak.1 (generation=1) backup — the ONLY sanctioned restore path (manual copy/rename is forbidden, AXM:no_direct_edit). A .bak/.bak.1 suffix in path selects the generation and overrides the parameter (conflicts are rejected). Validates and hashes the backup inside the writer lock; dry_run=True (default) previews without mutating and reports source_sha256 — pass it back as expected_sha256 to bind the apply to the reviewed bytes (PREVIEW_MISMATCH on drift). Applying requires dry_run=False and force=True; role checks run inside the handler, not only at dispatch. The pre-restore state is rotated into the backup chain only after the atomic swap succeeds — a failed restore is a no-op. Backups are a safety net for the last write, not history — for history use PULSE/timelog or arqux backup tarballs.
+Restore a .cortex file from its .bak (generation=0) or .bak.1 (generation=1) backup — the ONLY sanctioned restore path (manual copy/rename is forbidden, AXM:no_direct_edit). A .bak/.bak.1 suffix in path selects the generation and overrides the parameter (conflicts are rejected). Validates and hashes the backup inside the writer lock; dry_run=True (default) previews without mutating and reports source_sha256 — pass it back as expected_sha256 to bind the apply to the reviewed bytes (PREVIEW_MISMATCH on drift). Applying requires dry_run=False and force=True; role checks run inside the handler, not only at dispatch. The pre-restore state is rotated into the backup chain only after the atomic swap succeeds — a failed restore is a no-op. Backups are a safety net for the last write, not history — for history use PULSE/timelog or arqux backup tarballs. Restoring an identity .cortex whose SKL:behavior_ guidance changes additionally requires governor role plus approve_behavior=true, behavior_reason and authorization_ref; the transition is audited under .arqux/behavior-audit/.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
+| `approve_behavior` | `boolean` | no | False | Required (with governor role) when restoring an identity .cortex changes SKL:behavior_ guidance. |
+| `authorization_ref` | `string` | no | — | Required with approve_behavior: reference authorizing the guidance restore (one line, max 120). |
+| `behavior_reason` | `string` | no | — | Required with approve_behavior: why this guidance state is being restored (one line, max 180). |
 | `dry_run` | `boolean` | no | True | Preview without mutating (default true). |
 | `expected_sha256` | `string` | no | — | Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed. |
 | `force` | `boolean` | no | False | Required (with dry_run=False) to apply the restore. |
@@ -1398,21 +1401,29 @@ Declarative preflight for governed writes (audit H-06, issue D-03): reports sess
 
 ### `governance.protocol`
 
-Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen domains with their manual reference and owning BLP; action=view returns the common envelope for one domain (state, next_legal, blocking, commands, manual_ref) and reports adopted=false with blp_ref while its BLP has not executed; action=conformance returns the principle x domain matrix with pass/gap/pending. Read-only.
+Portal of the ArqUX operation protocol (BLP-012). action=index lists the sixteen domains with their manual reference and owning BLP; action=view returns the common envelope for one domain (state, next_legal, blocking, commands, manual_ref) and reports adopted=false with blp_ref while its BLP has not executed; action=conformance returns the principle x domain matrix with pass/gap/pending. explore: scope, file, query or layer for evidence and routes. reviews: advisory cases, case_id for history. Only review writes a separate case. Use review={op:propose,share:true,file,revision,observation,proposal,when,exception,point} for an explicitly shared, non-binding case. Amend with id, etag, revision, comment and reformulation. Withdraw with id and etag. A review is never authority to edit the source.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `action` | `string` | no | view |  |
+| `case_id` | `string` | no | — |  |
 | `cycle` | `string` | no | — | Cycle to disambiguate the artifact. |
 | `domain` | `string` | no | — | Domain to view (blueprint, cycle, task, session, loop, cortex, skill, issue, evidence, timelog, workspace, project, identity, vault, handlers, directives). |
+| `file` | `string` | no | — | Relative id from explore, optional. |
 | `id` | `string` | no | — | Artifact identifier for the domain view. |
+| `layer` | `string` | no | — | Layer on explore, case state on reviews. |
+| `limit` | `integer` | no | — |  |
+| `offset` | `integer` | no | — |  |
 | `path` | `string` | no | — | Project root. |
+| `query` | `string` | no | — |  |
+| `review` | `object` | no | — |  |
+| `scope` | `string` | no | — | Scope id from explore. Defaults to current. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
-**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+**Permiso mínimo**: mutante solo con `--review`; lectura permite auditor
 
 ---
 
@@ -1460,16 +1471,19 @@ Elevate a brain.cortex $8 LNG lesson into an agent identity contract (AXM or LIM
 
 ### `identity.get`
 
-Return agent identity data from .arqux/identities/<agent>.cortex or the packaged identities. Default agent_id is 'alfred'.
+Return agent identity data from .arqux/identities/<agent>.cortex or the packaged identities. Default agent_id is 'alfred'. Use view=reflection for the active identity to compare a situation or interpretation with criteria, exceptions, temporary hypotheses and outcome history before proposing a change.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `agent_id` | `string` | no | — | Agent identifier. Defaults to 'alfred'. |
+| `interpretation` | `string` | no | — | Tentative interpretation for comparison without storage. |
 | `path` | `string` | no | — | Starting path for resolving the project/workspace root. |
+| `situation` | `string` | no | — | Context or observed outcome, not a transcript. |
+| `view` | `string` | no | — |  |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
 
-**Errores posibles**: `NOT_FOUND`
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
 
 **Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
@@ -1477,19 +1491,32 @@ Return agent identity data from .arqux/identities/<agent>.cortex or the packaged
 
 ### `identity.record`
 
-Record a behavioral lesson into the authenticated agent's identity file; explicit agent_id must match the caller (BLP-002).
+Project lesson by default: lesson, cause and prevention in brain LESSONS. For personal learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn personal preferences into AXM/LIM.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
-| `agent_id` | `string` | no | — | Agent identifier (default: current agent) |
-| `cause` | `string` | no |  | What caused this lesson |
+| `action` | `string` | no | add |  |
+| `agent_id` | `string` | no | — | Required active ID for personal proposals, optional for project lessons. |
+| `cause` | `string` | **sí** | — | Required observation or reason for this lesson |
+| `changes` | `array` | no | — | Up to three additional disjoint changes for this same identity. One all-or-nothing review. |
+| `destination` | `string` | no | project |  |
+| `exception` | `string` | no | — | When to reconsider the guidance. |
 | `kind` | `string` | no | behavioral | Lesson kind: behavioral/process/format/rule/infrastructure |
-| `lesson` | `string` | **sí** | — | Lesson text |
-| `name` | `string` | no | — | Explicit LNG entry name. Recommended: without it the name is derived from the first word of the lesson, which collides on common articles (LNG:al, LNG:en, ...). |
-| `path` | `string` | no | — | Path to search up from for .arqux/identities/ |
-| `prevention` | `string` | no | — | How to prevent this lesson from recurring. Required for LNG entries. |
+| `lesson` | `string` | no | — | Lesson, or exact current text to retire. |
+| `name` | `string` | no | — | Personal key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects. |
+| `outcome` | `string` | no | — | Assess the current revision. Omit lesson. |
+| `path` | `string` | no | — | Start at project or workspace root. |
+| `pending` | `string` | no | — | Temporary reference to resolve on add, replace, consolidate or discard. |
+| `prevention` | `string` | no | — | How to prevent this lesson from recurring. Required only for project LNG entries. |
+| `retain_days` | `integer` | no | — | Required only for defer. |
+| `review` | `boolean` | no | False | Request user review, never an approval. |
+| `revision` | `string` | no | — | Current event for replace, retire or assess. |
+| `sources` | `object` | no | — | For consolidate, map every source name to its current event. |
+| `when` | `string` | no | — | Context where the guidance applies. |
 
 **Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
 
@@ -3480,5 +3507,5 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-30 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2027-01-01 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

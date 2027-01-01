@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-30
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-30
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guide · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Guide · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # CI/CD pattern on GitHub Actions: per-OS smokes and publish with fan-in
@@ -130,5 +130,5 @@ The pattern stores **no PyPI secrets**: publication uses OIDC Trusted Publishing
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-30 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-12-30 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

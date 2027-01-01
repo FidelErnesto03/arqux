@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler tier × role matrix
@@ -111,7 +111,7 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `evidence.record` | evidence | LITE | governor+executor (auditor: solo lectura/dry-run; allowlist por canon: heimdall, hypatia, seshat) |
 | `governance.integrity.check` | governance | FULL | todos (mutación condicional por flag) |
 | `governance.preflight` | governance | FULL | todos (lectura) |
-| `governance.protocol` | governance | FULL | todos (lectura) |
+| `governance.protocol` | governance | FULL | todos (mutación condicional por review) |
 | `handler.how_to` | handler | NANO | todos (lectura) |
 | `handler.list` | handler | NANO | todos (lectura) |
 | `identity.elevate` | identity | FULL | todos (mutación condicional por flag) |
@@ -205,5 +205,5 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

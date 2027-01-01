@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-29
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-29
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Blueprint production line — canon of the governed assembly
@@ -519,5 +519,5 @@ precedent: three lenses, three identities, one anchor (T-001, CYCLE-26).
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-29 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-12-29 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

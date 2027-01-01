@@ -72,6 +72,18 @@ class TestBackup:
             names = tar.getnames()
         assert not any("__pycache__" in n for n in names), "__pycache__ leaked into backup"
 
+    def test_backup_excludes_behavior_pending(self, workspace_with_state: Path, monkeypatch) -> None:
+        pending = workspace_with_state / ".arqux" / "behavior-pending"
+        pending.mkdir()
+        (pending / "alfred.0123456789abcdef0123.json").write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(workspace_with_state)
+        backup()
+        tars = list(workspace_with_state.glob("arqux-*.tar.gz"))
+        with tarfile.open(tars[0], "r:gz") as tar:
+            names = tar.getnames()
+        assert not any("behavior-pending" in n for n in names), "behavior-pending leaked into backup"
+        assert any("sentinel.txt" in n for n in names), "Sentinel file not in backup"
+
     def test_should_exclude_patterns(self) -> None:
         assert _should_exclude("__pycache__")
         assert _should_exclude("file.pyc")

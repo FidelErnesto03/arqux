@@ -231,6 +231,7 @@ def close(
             f"session.pulse.compact(session_id='{event_id}', ses_ref='{ses_ref}') "
             "if you want the census instead of the trail"
         )
+    fields["reflection_hint"]="If this changed your judgment, compare experience and expectation via identity.get(view=reflection). Skip routine closures."
     return CortexOUT.work("session.close ok", **fields)
 
 
@@ -484,9 +485,18 @@ def resume(
         return CortexOUT.error(error["message"], code=error["code"],
                                **{k: v for k, v in error.items() if k not in ("code", "message")})
 
+    # Never adopt the identity of a historical session being inspected.
+    from .identity.behavior import owner, summary
+    from .identity.get import get_handler
+    active = owner(root,ctx or PermissionContext.from_env())
+    guidance = {}
+    if session is not None and str(session.get("agent","")).casefold()==active:
+        identity=get_handler(agent_id=active,path=str(root),ctx=ctx)
+        guidance=summary(identity.fields.get("content",""),limit=3,situation=str(session.get("summary","")))
     if session is not None:
         return CortexOUT.work(
             "session.resume ok",
+            **guidance,
             selected_by=_selected_by(session_ref, execution, session),
             session_ref=session["session_id"],
             state=session.get("state", ""),

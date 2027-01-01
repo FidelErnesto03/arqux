@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Handler → GDE guide map
@@ -108,14 +108,14 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |
 | `governance.integrity.check` | FULL | leer_evidencia |
-| `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
-| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
+| `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle, criterio |
+| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle, criterio |
 | `handler.how_to` | NANO | sesion_boot |
 | `handler.list` | NANO | sesion_boot |
-| `identity.elevate` | FULL | cambiar_identidad, lecciones |
+| `identity.elevate` | FULL | cambiar_identidad, lecciones, criterio |
 | `identity.edit` | FULL | cambiar_identidad |
-| `identity.get` | FULL | cambiar_identidad |
-| `identity.record` | FULL | lecciones |
+| `identity.get` | FULL | cambiar_identidad, criterio |
+| `identity.record` | FULL | lecciones, criterio |
 | `identity.switch` | FULL | cambiar_identidad |
 | `indicators.workspace` | NANO | indicadores, coordinacion_ui |
 | `indicators.project` | NANO | indicadores, coordinacion_ui |
@@ -211,5 +211,5 @@ Generated from `guides.cortex` (each GDE's `handlers` field). Verified by `tests
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-11-23 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

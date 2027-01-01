@@ -13,6 +13,7 @@ import hashlib
 import os
 import shutil
 import tempfile
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -101,6 +102,47 @@ def _sha256_file(path: str) -> str | None:
         return None
 
 
+_approved: ContextVar[tuple[str, str, str] | None] = ContextVar("behavior_transition",default=None)
+
+
+@contextlib.contextmanager
+def approved_transition(path: Path, before: str, after: str):
+    """Internal one-write scope, inaccessible as a handler argument."""
+    token = _approved.set((str(path.resolve()),before,after))
+    try:
+        yield
+    finally:
+        _approved.reset(token)
+
+
+def guidance_projection(text: str) -> list[tuple[str, str]]:
+    """Personal ``SKL:behavior_`` lines with the section that contains them."""
+    section = ""
+    result = []
+    for line in text.splitlines():
+        if line.startswith("$"):
+            section = line
+        if line.lstrip().startswith("SKL:behavior_"):
+            result.append((section, line))
+    return result
+
+
+def guidance_differs(before: str, after: str) -> bool:
+    return guidance_projection(before) != guidance_projection(after)
+
+
+def guard_guidance(path: Path, after: str) -> None:
+    """Inside the target lock, preserve personal entries across other writes."""
+    path=path.resolve()
+    if path.parent.name.casefold()!="identities" or path.suffix.casefold()!=".cortex":
+        return
+    before=path.read_text(encoding="utf-8") if path.exists() else ""
+    if _approved.get()==(str(path),before,after):
+        return
+    if guidance_projection(before)!=guidance_projection(after):
+        raise AtomicWriteError("Personal guidance requires a reviewed identity.record transition")
+
+
 def atomic_write_text(
     text: str,
     path: str,
@@ -162,6 +204,7 @@ def atomic_write_text(
     # elevate) is now covered by default.
     try:
         with reentrant_file_lock(Path(path + ".lock")):
+            guard_guidance(Path(path),text)
             result = _replace_file(path, text, bytes_to_write, keep_backup=keep_backup)
     except AtomicWriteError:
         raise

@@ -19,8 +19,8 @@ Tus agentes cambian. Tus proyectos evolucionan. Tu criterio permanece.
 
 ArqUX es un framework de código abierto para gobernar tus proyectos con agentes de IA. Delega con límites, conserva las decisiones y revisa las pruebas.
 
-[![Version](https://img.shields.io/badge/version-1.3.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
-[![UI](https://img.shields.io/badge/UI-v0.9.0-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
+[![Version](https://img.shields.io/badge/version-1.4.0-167A55?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/CHANGELOG.md)
+[![UI](https://img.shields.io/badge/UI-v0.10.0-2E9C8B?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/src/arqux/ui/static/UI-VERSION.json)
 [![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-2EC98D?style=flat-square&labelColor=050807)](https://github.com/FidelErnesto03/arqux/blob/master/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-8FE3C0?style=flat-square&labelColor=050807)](https://www.python.org/)
 [![Coverage](https://img.shields.io/badge/coverage-74%25-orange)](https://github.com/FidelErnesto03/arqux/actions/workflows/ci.yml)
@@ -42,7 +42,7 @@ ArqUX es un framework de código abierto para gobernar tus proyectos con agentes
 
 ```bash
 pip install arqux
-arqux --version            # → arqux 1.3.0
+arqux --version            # → arqux 1.4.0
 ```
 
 **Evalúalo:** [ejecuta una prueba de relevo](examples/handoff-evaluation/README.md#español)
@@ -77,7 +77,7 @@ Delega con límites, conserva las decisiones y revisa las pruebas. Todo en archi
 export ARQUX_AGENT_ID=alfred
 export ARQUX_AGENT_ROLE=governor
 arqux init          # workspace gobernado
-arqux ui            # portal local incluido (UI v0.9.0)
+arqux ui            # portal local incluido (UI v0.10.0)
 ```
 
 En Windows PowerShell: `$env:ARQUX_AGENT_ID="alfred"; $env:ARQUX_AGENT_ROLE="governor"`.
@@ -140,6 +140,7 @@ Tres ideas sostienen el diseño:
 |---|---|
 | **ArqUX Framework** | Gobernanza, handlers, ciclo de vida e identidad |
 | **CODEC-CORTEX** | Formato y motor de memoria; no certifica la gobernanza |
+| **[Mesa de criterio](docs/es/guias/mesa-de-criterio.md)** | Contrasta lineamientos con tus agentes, revisa su procedencia y evalúa el resultado de cada cambio |
 | **Portal local** | Consulta y revisión humana del estado; las escrituras pasan por el protocolo |
 
 <details>
@@ -177,7 +178,7 @@ Cada proyecto tiene su cerebro, su ciclo activo, sus objetivos, riesgos, decisio
 | **Aprendizaje** | SES → LNG → KNW; lección local y conocimiento compartido, con excepciones que quedan en el proyecto |
 | **Autonomía** | Loops, watchdog de stalls, skills con procedencia e issues |
 | **Multi-harness** | Instrucciones para Codex, Claude Code, Gemini CLI y OpenCode; `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.opencode/` con detección de drift |
-| **Portal local** | Workbench UI v0.9.0 incluida: proyectos, ciclos, blueprints, tareas, evidencia, búsqueda y gráficos ampliables |
+| **Portal local** | Workbench UI v0.10.0 incluida: proyectos, ciclos, blueprints, tareas, evidencia, búsqueda y gráficos ampliables |
 
 ## Portal local
 
@@ -186,10 +187,10 @@ en loopback y con token de workspace. La interfaz prioriza la consulta y la
 revisión; el servidor conserva rutas de escritura gobernadas para credenciales,
 políticas, identidades y CORTEX, no todas expuestas en cada build. Los gráficos de negocio
 son SVG con **D3 modular** vendorizado (ISC); el grafo relacional y el ciclotrack
-siguen custom. La **UI v0.9.0** se incluye en el paquete; `ARQUX_UI_STATIC` queda solo como override para un build propio.
+siguen custom. La **UI v0.10.0** se incluye en el paquete; `ARQUX_UI_STATIC` queda solo como override para un build propio.
 
 <p align="center">
-  <img alt="Workbench UI v0.9.0 — Inicio" src="https://raw.githubusercontent.com/FidelErnesto03/arqux/master/docs/assets/portal/workbench-1440.png" width="900">
+  <img alt="Workbench UI v0.10.0 — Inicio" src="https://raw.githubusercontent.com/FidelErnesto03/arqux/master/docs/assets/portal/workbench-1440.png" width="900">
 </p>
 
 | Entrada | Cómo |
@@ -239,7 +240,7 @@ sequenceDiagram
 | `ARQUX_UI_AUTOSTART` | `1` | `0` desactiva el autostart desde stdio |
 | `ARQUX_UI_PORT` | `43100` | Puerto preferido; si está ocupado, efímero |
 | `ARQUX_UI_CLIENT_GRACE` | `15` | Segundos sin clientes antes de apagar |
-| `ARQUX_UI_STATIC` | — | Override opcional del frontend; por defecto se sirve la UI v0.9.0 incluida |
+| `ARQUX_UI_STATIC` | — | Override opcional del frontend; por defecto se sirve la UI v0.10.0 incluida |
 | `ARQUX_UI_LAUNCHER` | — | Ejecutable usado por `arqux://portal` |
 
 </details>
@@ -366,7 +367,7 @@ arqux call blueprint.create obj="Primer blueprint gobernado"
 El cliente debe arrancar `arqux serve` con `cwd` en el workspace y las variables
 de identidad y rol en `env`; el binario debe ser una ruta absoluta. En Windows el
 comando es `.venv\Scripts\arqux.exe` (y `cwd` una ruta absoluta de Windows). El
-portal se sirve desde la UI v0.9.0 incluida; `ARQUX_UI_STATIC` solo hace falta si
+portal se sirve desde la UI v0.10.0 incluida; `ARQUX_UI_STATIC` solo hace falta si
 usas otro build. Ábrelo con `arqux ui` o con `arqux://portal`.
 
 ### 7. Mantén ArqUX al día
@@ -513,5 +514,5 @@ Tus datos quedan en tu terreno.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

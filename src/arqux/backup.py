@@ -75,7 +75,12 @@ def backup(path: str | None = None, ctx: Any = None) -> CortexOUT:
 
     with tarfile.open(backup_path, "w:gz") as tar:
         for entry in arqux_dir.rglob("*"):
-            if entry.is_file() and not _should_exclude(entry.name):
+            rel_parts = entry.relative_to(arqux_dir).parts
+            if (
+                entry.is_file()
+                and "behavior-pending" not in rel_parts
+                and not _should_exclude(entry.name)
+            ):
                 arcname = entry.relative_to(ws_root)
                 tar.add(entry, arcname=arcname)
 

@@ -1,4 +1,4 @@
-"""Local Workbench UI 0.9.0. Reads plus dedicated authenticated state, vault and contract routes.
+"""Local Workbench UI 0.10.0. Reads plus dedicated authenticated state, vault and contract routes.
 
 Spec v0.31 §12.1-12.2 + ADR-002: a single process exposes the workbench UI
 and a *read-only* dispatcher equivalent to the MCP stdio path. The allowlist below admits only read handlers, and every
@@ -266,6 +266,7 @@ class ServeLock:
         self.stale_after = stale_after
         self.path = workspace / ARQUX_DIR / "serve.lock"
         self._hb: threading.Event | None = None
+        self._writer: threading.Thread | None = None
         self.port: int | None = None
 
     def _read(self) -> dict[str, Any]:
@@ -315,15 +316,20 @@ class ServeLock:
                     info = self._read()
                     if int(info.get("pid") or 0) == os.getpid():
                         info["hb"] = time.time()
-                        self.path.write_text(json.dumps(info), encoding="utf-8")
+                        _atomic_json(self.path, info)
                 except Exception:
                     return
 
-        threading.Thread(target=beat, daemon=True).start()
+        self._writer = threading.Thread(target=beat, daemon=True, name="arqux-ui-lock")
+        self._writer.start()
 
     def release(self) -> None:
         if self._hb:
             self._hb.set()
+        # Never race the final heartbeat against removal of serve.lock.
+        if self._writer and self._writer is not threading.current_thread():
+            self._writer.join()
+            self._writer = None
         try:
             info = self._read()
             if int(info.get("pid") or 0) == os.getpid():
@@ -761,7 +767,7 @@ def _revision_payload(workspace: Path) -> dict[str, Any]:
     skip_dirs = {
         ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
         ".pytest_cache", ".mypy_cache", ".ruff_cache", "archive", "backups",
-        "serve-clients", "contexts",
+        "behavior-pending", "serve-clients", "contexts",
     }
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not d.startswith(".git"))
@@ -2282,7 +2288,7 @@ class _LocalThreadingHTTPServer(ThreadingHTTPServer):
 
 def _make_handler(state: _PortalState, ctx: PermissionContext):
     class PortalHandler(BaseHTTPRequestHandler):
-        server_version = f"{PRODUCT_NAME_TITLE}UI/0.9.0"
+        server_version = f"{PRODUCT_NAME_TITLE}UI/0.10.0"
         protocol_version = "HTTP/1.1"
 
         # Silence default logging -> stderr only (stdout stays clean).
@@ -2626,8 +2632,46 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
         def _secret_bindings_write(self) -> None:
             return self._secret_governed_write(_secret_bindings_payload)
 
+        def _deliberation(self, *, write: bool = False) -> None:
+            from .deliberation import ReviewError, change, explore
+            # Early denials may leave an unread body on the connection.
+            if write:
+                self.close_connection = True
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403,{"error":"forbidden"})
+            try:
+                if write:
+                    if self.headers.get_content_type()!="application/json":
+                        return self._json(415,{"error":"expected-json"})
+                    n=int(self.headers.get("Content-Length","0"))
+                    if not 0<n<=16384:
+                        return self._reject_too_large("invalid review size",n)
+                    body=json.loads(self.rfile.read(n))
+                    if not isinstance(body,dict) or set(body)!={"scope","review"}:
+                        raise ReviewError("INVALID_REQUEST")
+                    result=change(state.workspace,body["scope"],body["review"],ctx,portal=True)
+                else:
+                    opts={key:values[-1] for key,values in parse_qs(urlparse(self.path).query).items()}
+                    if set(opts)-{"scope","action","file","layer","query","offset","limit","case_id"}:
+                        raise ReviewError("UNKNOWN_FIELD")
+                    for k in ("offset","limit"):
+                        if k in opts:
+                            opts[k]=int(opts[k])
+                    result=explore(state.workspace,**opts)
+                return self._json(200,{"ok":True,"data":result})
+            except PermissionDenied:
+                return self._json(403,{"error":"permission-denied"})
+            except ReviewError as exc:
+                return self._json(409,{"error":str(exc)})
+            except (TypeError,ValueError,OSError):
+                return self._json(400,{"error":"unavailable"})
+
         def do_POST(self) -> None:  # noqa: N815
             route = unquote(urlparse(self.path).path)
+            if route=="/api/deliberation":
+                return self._deliberation(write=True)
             if route == "/api/portal-state":
                 return self._write_portal_state()
             if route == "/api/vault_init":
@@ -2682,6 +2726,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 if not self._authed():
                     return self._reject()
                 return self._plantuml(route)
+            if route=="/api/deliberation":
+                return self._deliberation()
             if route.startswith("/api/"):
                 if not self._authed():
                     return self._reject()
@@ -2880,7 +2926,7 @@ def run_ui_server(
     client_grace: float | None = None,
     rotate_token: bool = False,
 ) -> int:
-    """Start the embedded read-only UI portal. Returns exit code."""
+    """Start the embedded local UI portal. Returns exit code."""
     workspace = _find_workspace(path)
     if workspace is None:
         sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] serve-ui: no governed workspace (.arqux/) found\n")
@@ -2915,7 +2961,7 @@ def run_ui_server(
 
     url = write_serve_url(workspace, actual_port)
     # URL + token on stderr only — stdout stays clean for MCP framing (RNF-01).
-    sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] UI portal (read-only)\n")
+    sys.stderr.write(f"[{PRODUCT_NAME_TITLE}] Local UI portal (governed actions)\n")
     sys.stderr.write(f"  url     : {url}\n")
     sys.stderr.write(f"  token   : (en {ARQUX_DIR}/serve.token, 0600)\n")
     sys.stderr.write(f"  static  : {static_root}\n")

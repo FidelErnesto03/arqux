@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-29
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-29
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Línea de producción de blueprints — canon del ensamblaje gobernado
@@ -519,5 +519,5 @@ inmediato: tres lentes, tres identidades, un solo ancla (T-001, CYCLE-26).
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-29 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-12-29 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

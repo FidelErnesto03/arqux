@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Referencia CLI `arqux`
@@ -373,7 +373,7 @@ SIGNATURE_VALID key_id:e4178958…
 
 ### `arqux backup`
 
-Respaldo `.tar.gz` de `.arqux/` con timestamp + archivo `.sha256` hermano, en el directorio actual.
+Respaldo `.tar.gz` de `.arqux/` con timestamp + archivo `.sha256` hermano, en el directorio actual. Excluye residuos (`*.bak`, `*.lock`, `__pycache__`, `.arqux/behavior-pending/` y patrones afines) para que la caducidad de hipótesis de conducta sea local.
 
 ```bash
 $ arqux backup
@@ -646,5 +646,5 @@ El validador es sólo lectura y no sustituye el validador de layout completo del
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-12-12 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

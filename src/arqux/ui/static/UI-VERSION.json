@@ -1,6 +1,6 @@
 {
-  "framework_version": "1.3.0",
-  "ui_version": "0.9.0",
-  "ui_build": "V9",
+  "framework_version": "1.4.0",
+  "ui_version": "0.10.0",
+  "ui_build": "V10",
   "bundled_path": "arqux/ui/static"
 }

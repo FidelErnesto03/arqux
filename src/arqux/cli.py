@@ -98,6 +98,9 @@ def _call_handler(name: str, raw_args: list[str]) -> str:
 
     from .security import verify_transport_hmac
 
+    if name in ("identity.record", "session.bootstrap", "session.resume"):
+        from .permissions import apply_active_identity_role
+        apply_active_identity_role(ctx,handler=name,path=kwargs.get("path"))
     hmac_ok, hmac_reason = verify_transport_hmac(ctx, name, kwargs)
     if not hmac_ok:
         return CortexOUT.profile(
@@ -882,7 +885,7 @@ def cmd_call(handler: str, args: tuple[str, ...]):
     Examples:
         arqux call workspace.status
         arqux call blueprint.create obj="OAuth2 endpoint" cycle=CYCLE-01
-        arqux call identity.record lesson="Always verify P0" kind=behavioral
+        arqux call identity.record lesson="Verify P0" cause="Missing evidence" prevention="Check results"
         arqux call blueprint.list status=done cycle=CYCLE-01
     """
     result = _call_handler(handler, list(args))

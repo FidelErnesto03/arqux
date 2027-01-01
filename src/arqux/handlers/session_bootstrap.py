@@ -21,6 +21,7 @@ from typing import Any
 
 from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
 from ..cortex_out import CortexOUT
+from ..deliberation import reminder
 from ..execution import authoritative_execution_key
 from ..permissions import PermissionContext
 from ..pulse import record_pulse
@@ -88,7 +89,7 @@ def _identity_summary(content: str) -> dict[str, list[str]]:
 
 def _identity_reference(
     agent_id: str,
-    bases: list[tuple[Path, str]],
+    bases: list[tuple[Path, str]], situation: str = "",
 ) -> tuple[dict[str, Any], str]:
     """Bounded identity reference for the bootstrap ``cortex_context``.
 
@@ -99,6 +100,7 @@ def _identity_reference(
     summary. Returns ``(reference, source)``; ``source`` is "" when no
     identity file resolved under *bases*.
     """
+    from .identity.behavior import summary as _behavior_summary
     for base, source in bases:
         candidate = base / f"{agent_id}.cortex"
         if not candidate.exists():
@@ -112,6 +114,7 @@ def _identity_reference(
             "source": source,
             "path": str(candidate),
             "contracts": _identity_summary(content),
+            **_behavior_summary(content,limit=3,situation=situation),
         }, source
     return {
         "agent_id": agent_id,
@@ -235,6 +238,7 @@ def _bootstrap_workspace(
         f"skills={len(skills)}",
         found=True,
         kind="workspace",
+        **reminder(ws_root),
         start=str(start),
         agent_id=agent_id,
         cortex_context=cortex_context,
@@ -336,7 +340,7 @@ def _bootstrap_project(
     if enclosing_ws is not None:
         identity_bases.append((enclosing_ws / "identities", "workspace"))
     identity_bases.append((_IDENTITIES_DIR, "package"))
-    identity_ref, identity_source = _identity_reference(agent_id, identity_bases)
+    identity_ref, identity_source = _identity_reference(agent_id, identity_bases,project_name+" "+sections.get("FOCUS",""))
 
     # Build canal-I cortex_context dict.
     cortex_context: dict[str, Any] = {
@@ -457,6 +461,8 @@ def _bootstrap_project(
         f"cycles={len(cycles)} agents={len(agents)} skills={len(skills)}",
         found=True,
         kind="project",
+        **reminder(project_arqux),
+        **({"workspace_reviews":pending} if enclosing_ws and (pending:=reminder(enclosing_ws)) else {}),
         start=str(start),
         agent_id=agent_id,
         cortex_context=cortex_context,
@@ -515,7 +521,8 @@ def bootstrap(
     # The authenticated context is authoritative.  An explicit agent_id is
     # presentation-only input and must not be allowed to impersonate another
     # identity (BLP-002).
-    authenticated_agent = (ctx or PermissionContext.from_env()).agent_id or "alfred"
+    from .identity.behavior import owner
+    authenticated_agent = owner(start,ctx or PermissionContext.from_env()) or "alfred"
     if agent_id and agent_id.casefold() != authenticated_agent.casefold():
         return CortexOUT.error(
             f"requested agent_id={agent_id!r} does not match authenticated agent={authenticated_agent!r}",

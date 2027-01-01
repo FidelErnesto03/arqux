@@ -23,6 +23,9 @@ def get_handler(
     agent_id: str | None = None,
     *,
     path: str | None = None,
+    view: str = "contract",
+    situation: str = "",
+    interpretation: str = "",
     ctx: PermissionContext | None = None,
 ) -> CortexOUT:
     """Return agent identity data.
@@ -51,6 +54,52 @@ def get_handler(
     canonical_agent_id = agent_id.casefold()
 
     start = Path(path or os.getcwd()).resolve()
+
+    if view == "reflection":
+        from .behavior import _ID, Invalid, _check, owner, seal_cortex_text
+        from .reflection import reflect
+
+        try:
+            effective = ctx or PermissionContext.from_env()
+            _check(
+                _ID.fullmatch(canonical_agent_id) and canonical_agent_id == owner(start, effective),
+                "IDENTITY_MISMATCH",
+                "Only the active identity may deliberate",
+            )
+            ws = find_workspace_root(start=start)
+            project = find_project_root(start=start)
+            _check(ws and not ws.is_symlink(), "WORKSPACE_REQUIRED", "No local workspace")
+            _check(
+                not (
+                    project and (project / "identities" / f"{canonical_agent_id}.cortex").exists()
+                ),
+                "IDENTITY_SHADOWED",
+                "Resolve project override",
+            )
+            target = ws / "identities" / f"{canonical_agent_id}.cortex"
+            _check(
+                target.is_file() and not target.parent.is_symlink() and not target.is_symlink(),
+                "IDENTITY_NOT_LOCAL",
+                "Expected local identity",
+            )
+            content = target.read_text(encoding="utf8")
+            _check(
+                content == seal_cortex_text(content) and f"\nIDN:{canonical_agent_id}{{" in content,
+                "INVALID_IDENTITY",
+                "Check integrity before reflection",
+            )
+            return CortexOUT.work(
+                "Reflect before changing guidance",
+                **reflect(target, canonical_agent_id, content, situation, interpretation),
+            )
+        except Invalid as exc:
+            return CortexOUT.error(str(exc), code=exc.code)
+        except (OSError, ValueError, KeyError, TypeError):
+            return CortexOUT.error(
+                "Review local evidence and integrity", code="REFLECTION_UNAVAILABLE"
+            )
+    if view != "contract" or situation or interpretation:
+        return CortexOUT.error("Use view=reflection for situational recall", code="INVALID_ARGS")
 
     # 1. Project identities.
     project_arqux = find_project_root(start=start)
@@ -88,12 +137,8 @@ def get_handler(
         code="NOT_FOUND",
         agent_id=agent_id,
         searched=[
-            str(project_arqux / "identities" / f"{agent_id}.cortex")
-            if project_arqux
-            else None,
-            str(workspace_arqux / "identities" / f"{agent_id}.cortex")
-            if workspace_arqux
-            else None,
+            str(project_arqux / "identities" / f"{agent_id}.cortex") if project_arqux else None,
+            str(workspace_arqux / "identities" / f"{agent_id}.cortex") if workspace_arqux else None,
             str(candidate),
         ],
     )
@@ -111,6 +156,13 @@ def _emit(
     except OSError as exc:
         return CortexOUT.error(str(exc), code="READ_ERROR")
 
+    from .behavior import summary
+
+    guidance = summary(content)
+    if guidance.get("behavior_error"):
+        return CortexOUT.error(
+            "Unable to validate personal guidance", code=guidance["behavior_error"]
+        )
     return CortexOUT.work(
         f"identity.get ok agent_id={agent_id} source={source}",
         agent_id=agent_id,
@@ -118,4 +170,5 @@ def _emit(
         source=source,
         content=content,
         size_bytes=len(content),
+        **guidance,
     )

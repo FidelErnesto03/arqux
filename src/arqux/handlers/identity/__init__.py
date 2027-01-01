@@ -31,11 +31,14 @@ handler_schemas = [
         "fn": get_handler,
         "description": (
             "Return agent identity data from .arqux/identities/<agent>.cortex "
-            "or the packaged identities. Default agent_id is 'alfred'."
+            "or the packaged identities. Default agent_id is 'alfred'. Use view=reflection for the active identity to compare a situation or interpretation with criteria, exceptions, temporary hypotheses and outcome history before proposing a change."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
+                "view":{"type":"string","enum":["contract","reflection"]},
+                "situation":{"type":"string","maxLength":360,"description":"Context or observed outcome, not a transcript."},
+                "interpretation":{"type":"string","maxLength":320,"description":"Tentative interpretation for comparison without storage."},
                 "agent_id": {
                     "type": "string",
                     "description": "Agent identifier. Defaults to 'alfred'.",

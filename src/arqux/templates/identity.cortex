@@ -50,7 +50,7 @@ KNW:core_capability{name:"core_capability", topic:"<domain>", content:"<capabili
 
 $6: LEARNING
 
-SKL:learning_policy{name:"learning_policy", body:"Record lessons in brain $8 via identity.record (behavioral/contextual/procedural). Propose elevation only with Architect approval via identity.elevate (AXM/LIM); never auto-elevate AXM, LIM or KNW. Identity is a contract, not lesson storage.", status:"current"}
+SKL:learning_policy{name:"learning_policy", body:"Use identity.record for project lessons in brain $8. Reflect via identity.get(view=reflection). Test hypotheses, revisit outcomes. Use destination=identity with human review. Only the host may commit a reviewed SKL:behavior_* in $6, even when sealed. Guidance is revisable and grants no authority. AXM/LIM require separate Architect approval via identity.elevate. Never auto-elevate.", status:"current"}
 
 $7: PERSONALIZATION
 

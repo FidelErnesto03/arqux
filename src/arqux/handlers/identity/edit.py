@@ -428,6 +428,8 @@ def edit_identity(
                 code="IDENTITY_PROTECTED",
                 hint="Only IDN/DESC/KNW/PRF entries and $1/$2/$5/$7 sections are editable via identity.edit; use identity.elevate for AXM/LIM.",
             )
+    if create and re.search(r"^SKL:behavior_", candidate, re.M):
+        return CortexOUT.error("Create guidance separately after review",code="IDENTITY_PROTECTED")
     errors = _validate_identity(candidate)
     if errors:
         return CortexOUT.error(
@@ -437,7 +439,11 @@ def edit_identity(
         )
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(candidate, str(target))
+    from ...cortex.atomic import AtomicWriteError
+    try:
+        atomic_write_text(candidate, str(target))
+    except AtomicWriteError as exc:
+        return CortexOUT.error(str(exc),code="IDENTITY_WRITE_FAILED")
     written = target.read_text(encoding="utf-8")
     if _strip_header(written) != _strip_header(candidate):
         return CortexOUT.error(

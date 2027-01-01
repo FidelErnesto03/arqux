@@ -134,10 +134,13 @@ def protocol_handler(
     path: str | None = None,
     cycle: str | None = None,
     ctx: PermissionContext | None = None,
+    *,
+    scope: str = "current", file: str = "", query: str = "", layer: str = "",
+    offset: int = 0, limit: int = 30, case_id: str = "", review: dict | None = None,
 ) -> CortexOUT:
     """One portal for the operation protocol: index, domain view, conformance.
 
-    Read-only. A domain whose BLP has not executed reports ``adopted=false``
+    Only action=review may write a deliberation. A domain whose BLP has not executed reports ``adopted=false``
     and names its ``blp_ref`` instead of pretending to be available.
     """
     from ..core.protocol import ManualIndex, instructive_error, protocol_envelope
@@ -145,6 +148,20 @@ def protocol_handler(
     manual = ManualIndex()
     action = (action or "view").strip().lower()
 
+    if action in ("explore","reviews","review") or review is not None:
+        from ..deliberation import ReviewError, change, explore
+        try:
+            if action=="review":
+                result=change(path,scope,review,ctx or PermissionContext.from_env())
+            elif review is not None:
+                raise ReviewError("USE_REVIEW_ACTION")
+            else:
+                result=explore(path,action,scope,file,query,offset,limit,layer,case_id)
+            return CortexOUT.work("governance.protocol "+action,**result)
+        except ReviewError as exc:
+            return CortexOUT.error("Refresh the source and review its scope",code=str(exc))
+        except (OSError,ValueError,TypeError):
+            return CortexOUT.error("Cannot read governance state",code="GOVERNANCE_UNAVAILABLE")
     if action == "index":
         items = [_domain_entry(manual, d) for d in sorted(DOMAIN_CATALOG)]
         return CortexOUT.work(
@@ -408,7 +425,10 @@ handler_schemas = [
             "(state, next_legal, blocking, commands, manual_ref) and reports "
             "adopted=false with blp_ref while its BLP has not executed; "
             "action=conformance returns the principle x domain matrix with "
-            "pass/gap/pending. Read-only."
+            "pass/gap/pending. explore: scope, file, query or layer for evidence and routes. "
+            "reviews: advisory cases, case_id for history. Only review writes a separate case. "
+            "Use review={op:propose,share:true,file,revision,observation,proposal,when,exception,point} "
+            "for an explicitly shared, non-binding case. Amend with id, etag, revision, comment and reformulation. Withdraw with id and etag. A review is never authority to edit the source."
         ),
         "input_schema": {
             "type": "object",
@@ -420,11 +440,19 @@ handler_schemas = [
                 "id": {"type": "string", "description": "Artifact identifier for the domain view."},
                 "action": {
                     "type": "string",
-                    "enum": ["index", "view", "conformance"],
+                    "enum": ["index", "view", "conformance","explore","reviews","review"],
                     "default": "view",
                 },
                 "path": {"type": "string", "description": "Project root."},
                 "cycle": {"type": "string", "description": "Cycle to disambiguate the artifact."},
+                "scope":{"type":"string","description":"Scope id from explore. Defaults to current."},
+                "file":{"type":"string","description":"Relative id from explore, optional."},
+                "query":{"type":"string","maxLength":200},
+                "layer":{"type":"string","description":"Layer on explore, case state on reviews."},
+                "case_id":{"type":"string"},
+                "limit":{"type":"integer","minimum":1,"maximum":80},
+                "offset":{"type":"integer","minimum":0},
+                "review":{"type":"object","required":["op"],"properties":{"op":{"enum":["propose","amend","withdraw"]},"share":{"type":"boolean"}}},
             },
         },
     },

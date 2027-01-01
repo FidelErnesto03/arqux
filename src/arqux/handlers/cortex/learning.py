@@ -104,27 +104,43 @@ def _derive_lesson_name(
 
 
 def record_lesson_handler(
-    lesson: str, kind: str | None = None, cause: str | None = None,
+    lesson: str = "", kind: str | None = None, cause: str | None = None,
     prevention: str | None = None, name: str | None = None,
     agent_id: str | None = None,
     path: str | None = None, ctx: PermissionContext | None = None,
+    destination: str = "project", action: str = "add", revision: str | None = None,
+    when: str | None = None, exception: str | None = None, review: bool = False,
+    sources: dict | None = None, outcome: str | None = None, changes: list | None = None,
+    retain_days: int | None = None,pending: str | None = None,
 ) -> CortexOUT:
-    """Record a lesson into the project brain ``$8`` with HMAC verification.
+    """Record a project lesson, or return a non-writing personal preview.
 
-    Architect rule 2026-11-15: ``brain.cortex`` is the ONLY lesson surface.
+    The default project destination retains the historical LNG contract.
     All kinds (behavioral, technical, process, infrastructure) are filed as
     ``LNG`` entries in ``$8`` with the originating ``agent`` preserved as a
     field. Elevation to ``$11`` KNW or to an identity ``AXM``/``LIM`` is a
     separate governed step (``cortex.learn.elevate`` / ``identity.elevate``).
     """
+    if destination == "identity":
+        from ..identity.behavior import preview
+        agent_ctx = ctx or PermissionContext.from_env()
+        agent_ctx.check("identity.record", destination=destination)
+        if os.environ.get("ARQUX_STRICT_SECURITY")=="1":
+            agent_ctx.require_verified("identity.record")
+        return preview(agent_ctx,{"lesson": lesson,"kind": kind,"cause": cause,"prevention": prevention,
+                                       "name": name,"agent_id": agent_id,"path": path,"action": action,
+                                       "revision": revision,"when": when,"exception": exception,
+                                       "sources":sources,"outcome":outcome,"changes":changes,"retain_days":retain_days,"pending":pending})
+    if destination!="project" or action!="add" or revision or when or exception or review or any(x is not None for x in (sources,outcome,changes,retain_days,pending)):
+        return CortexOUT.error("Use destination=identity for a personal review",code="INVALID_ARGS")
     authenticated = enforce_ctx(
         ctx, "identity.record",
         require_hmac=os.environ.get("ARQUX_STRICT_SECURITY") == "1",
     )
-    canonical_agent = authenticated.agent_id.casefold()
+    canonical_agent = authenticated.effective_agent.casefold()
     if agent_id and agent_id.casefold() != canonical_agent:
         return CortexOUT.error(
-            f"requested agent_id={agent_id!r} does not match authenticated agent={authenticated.agent_id!r}",
+            f"requested agent_id={agent_id!r} does not match active agent={authenticated.effective_agent!r}",
             code="IDENTITY_MISMATCH",
         )
     return record_lesson_handler_legacy(
@@ -133,7 +149,7 @@ def record_lesson_handler(
         cause=cause or "",
         prevention=prevention or "",
         name=name,
-        agent_id=authenticated.agent_id,
+        agent_id=authenticated.effective_agent,
         path=path or "",
         ctx=ctx,
     )

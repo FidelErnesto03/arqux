@@ -240,6 +240,18 @@ class TestCheckOrphanDirs:
         assert "custom-dir" in result.message
         assert "serve-clients" not in result.message
 
+    def test_behavior_dirs_are_not_orphan(self, tmp_path: Path) -> None:
+        arqux = tmp_path / ".arqux"
+        (arqux / "behavior-pending").mkdir(parents=True)
+        (arqux / "behavior-audit").mkdir()
+        result = check_orphan_dirs(arqux, "workspace")
+        assert result.status == "pass", result.message
+
+    def test_behavior_pending_gitignore_pattern(self) -> None:
+        from arqux.doctor import _GITIGNORE_RESIDUE_PATTERNS
+
+        assert ".arqux/behavior-pending/" in _GITIGNORE_RESIDUE_PATTERNS
+
 
 class TestCheckResult:
     """P0-E: CheckResult dataclass."""

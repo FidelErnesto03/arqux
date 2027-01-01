@@ -1,4 +1,4 @@
-"""Static contract for the bundled Workspace UI v0.9.
+"""Static contract for the bundled Workspace UI v0.10.
 
 The UI is plain ES modules served from ``arqux/ui/static``; these checks keep
 the version and the data-truth labels aligned with the framework contract.
@@ -15,11 +15,11 @@ ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "src" / "arqux" / "ui"
 
 
-def test_bundled_ui_is_v09() -> None:
+def test_bundled_ui_is_v010() -> None:
     metadata = json.loads((UI / "static" / "UI-VERSION.json").read_text(encoding="utf-8"))
     assert metadata["framework_version"] == ARQUX_VERSION
-    assert metadata["ui_version"] == "0.9.0"
-    assert metadata["ui_build"] == "V9"
+    assert metadata["ui_version"] == "0.10.0"
+    assert metadata["ui_build"] == "V10"
     assert (UI / "static" / "index.html").is_file()
     shell = (UI / "static" / "index.html").read_text(encoding="utf-8")
     assert "connect-src 'self'" in shell

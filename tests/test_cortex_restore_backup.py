@@ -350,3 +350,100 @@ class TestExpectedSha256Validation:
             expected_sha256=12345,
         )
         assert not _ok(result), result.to_text()
+
+
+IDENTITY_BEFORE = """$0
+
+$0:format{cortex:1.0, encoding:UTF-8}
+
+# Sigil | Name | Type | Risk | Cognitive Layer | Description
+# IDN   | identity  | attrs | B | Semantic | Actor identity
+IDN:idn_contract{type:"attrs", weight:"B", fields:"value:any?", focus:"value", desc:"Actor identity", open:true}
+
+$1: IDENTITY
+IDN:alfred{name:"Alfred", role:"governor"}
+
+$6: LEARNING
+SKL:behavior_old{name:"behavior_old", body:"Old guidance", event:"e1"}
+"""
+
+IDENTITY_AFTER = IDENTITY_BEFORE.replace("behavior_old", "behavior_new").replace(
+    "Old guidance", "New guidance"
+)
+
+
+@pytest.fixture
+def identity_rotated(tmp_path: Path) -> Path:
+    identities = tmp_path / ".arqux" / "identities"
+    identities.mkdir(parents=True)
+    target = identities / "alfred.cortex"
+    target.write_text(IDENTITY_BEFORE, encoding="utf-8")
+    target.with_name("alfred.cortex.bak").write_text(IDENTITY_AFTER, encoding="utf-8")
+    return target
+
+
+class TestIdentityBehaviorRestore:
+    def _ctx(self, role: str):
+        from arqux.constants import ROLE_EXECUTOR, ROLE_GOVERNOR
+        from arqux.permissions import PermissionContext
+
+        return PermissionContext(agent_id="alfred", role=ROLE_GOVERNOR if role == "governor" else ROLE_EXECUTOR)
+
+    def test_preview_reports_behavior_change(self, identity_rotated: Path) -> None:
+        result = restore_backup_handler(str(identity_rotated), ctx=self._ctx("governor"))
+        assert _ok(result), result.to_text()
+        assert result.fields["behavior_change"] is True
+        assert result.fields["requires_behavior_approval"] is True
+
+    def test_apply_requires_governor_approval_and_audits(self, identity_rotated: Path) -> None:
+        denied = restore_backup_handler(
+            str(identity_rotated), dry_run=False, force=True, ctx=self._ctx("governor")
+        )
+        assert not _ok(denied), denied.to_text()
+        assert "BEHAVIOR_REVIEW_REQUIRED" in denied.to_text()
+        assert "behavior_old" in identity_rotated.read_text(encoding="utf-8")
+
+        executor = restore_backup_handler(
+            str(identity_rotated),
+            dry_run=False,
+            force=True,
+            approve_behavior=True,
+            behavior_reason="restore known-good contract",
+            authorization_ref="architect-test",
+            ctx=self._ctx("executor"),
+        )
+        assert not _ok(executor), executor.to_text()
+        assert "PERMISSION_DENIED" in executor.to_text()
+
+        missing_reason = restore_backup_handler(
+            str(identity_rotated),
+            dry_run=False,
+            force=True,
+            approve_behavior=True,
+            ctx=self._ctx("governor"),
+        )
+        assert not _ok(missing_reason), missing_reason.to_text()
+        assert "INVALID_ARGS" in missing_reason.to_text()
+
+        applied = restore_backup_handler(
+            str(identity_rotated),
+            dry_run=False,
+            force=True,
+            approve_behavior=True,
+            behavior_reason="restore known-good contract",
+            authorization_ref="architect-test",
+            ctx=self._ctx("governor"),
+        )
+        assert _ok(applied), applied.to_text()
+        restored = identity_rotated.read_text(encoding="utf-8")
+        assert "behavior_new" in restored
+        assert "behavior_old" not in restored
+        receipts = list((identity_rotated.parent.parent / "behavior-audit").glob("*.json"))
+        assert len(receipts) == 1
+        import json
+
+        receipt = json.loads(receipts[0].read_text(encoding="utf-8"))
+        assert receipt["state"] == "applied"
+        assert receipt["action"] == "restore"
+        assert receipt["agent"] == "alfred"
+        assert receipt["changes"] == []

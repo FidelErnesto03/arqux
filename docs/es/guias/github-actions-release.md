@@ -1,7 +1,7 @@
 ---
 doc_type: guide
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-30
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-30
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Guía · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Guía · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Patrón CI/CD en GitHub Actions: smokes por SO y publicación con fan-in
@@ -128,5 +128,5 @@ El patrón **no guarda secretos de PyPI**: la publicación usa OIDC Trusted Publ
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-30 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-12-30 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

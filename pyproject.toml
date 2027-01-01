@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arqux"
-version = "1.3.0"
+version = "1.4.0"
 description = "Open-source project governance for AI agents: limits, decisions and evidence."
 readme = "README.md"
 license = "Apache-2.0"
@@ -100,6 +100,7 @@ where = ["src"]
 "arqux" = [
     "guides.cortex",
     "templates/*.cortex",
+    "templates/*.yaml",
     "templates/*.md",
     "templates/*.cortex.tmpl",
     "templates/*.md.tmpl",

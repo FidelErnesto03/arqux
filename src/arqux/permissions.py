@@ -362,6 +362,7 @@ CONDITIONAL_MUTATING: dict[str, tuple[str, ...]] = {
     # baseline=False (default) is a read-only comparison; baseline=True
     # (re)builds the integrity registry.
     "governance.integrity.check": ("baseline",),
+    "governance.protocol": ("review",),
     # apply=False (default) previews the AXM/LIM proposal; apply=True
     # mutates the agent identity contract (requires confirm_hash).
     "identity.elevate": ("apply",),
@@ -535,6 +536,7 @@ class PermissionContext:
     # compare it); the canon allowlist resolves on this field instead so a
     # switched auditor keeps its grants without impersonating the actor.
     active_agent: str | None = None
+    artifact_id: str | None = None  # stable local id, distinct from display name
 
     @staticmethod
     def _normalize_project_root(root: str | Path) -> Path:
@@ -688,6 +690,7 @@ class PermissionContext:
             unverified=True,
             is_verified_identity=resolved_identity,
             identity_source=identity_source,
+            artifact_id=raw_agent_id if resolved_identity else None,
         )
 
     @property
@@ -812,6 +815,10 @@ class PermissionContext:
                     self.agent_id, self.role, handler_name,
                     "governor-only handler; auditor cannot call",
                 )
+            # A personal proposal has no writer of its own. The host commits
+            # only a human-reviewed $6 change for a real identity (not a role).
+            if handler_name == "identity.record" and call_kwargs.get("destination") == "identity":
+                return
             allow = auditor_allow_for(self.active_agent or self.agent_id)
             if handler_name in MUTATING_HANDLERS and handler_name not in allow:
                 raise PermissionDenied(
@@ -960,8 +967,13 @@ def apply_active_identity_role(
     if handler in ROLE_CONTROL_HANDLERS:
         return ctx
     active = _resolve_active_identity(path)
+    from .handlers.identity.behavior import standby
+    selection = standby(Path(path or ".").resolve(),ctx,clear=bool(active))
     if active:
         ctx.active_agent, ctx.role = active
+    elif selection:
+        ctx.active_agent = selection
+        ctx.role = role_for_identity(selection) or ROLE_AUDITOR
     return ctx
 
 

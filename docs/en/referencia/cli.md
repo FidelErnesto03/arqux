@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-12
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-12-12
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Reference · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Reference · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # `arqux` CLI reference
@@ -349,7 +349,7 @@ SIGNATURE_VALID key_id:e4178958…
 
 ### `arqux backup`
 
-`.tar.gz` backup of `.arqux/` with timestamp + sibling `.sha256` file, in the current directory.
+`.tar.gz` backup of `.arqux/` with timestamp + sibling `.sha256` file, in the current directory. It excludes residue (`*.bak`, `*.lock`, `__pycache__`, `.arqux/behavior-pending/` and similar patterns) so behavior-hypothesis expiry stays local.
 
 ```bash
 $ arqux backup
@@ -622,5 +622,5 @@ The validator is read-only and does not replace the full run-layout validator in
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-12-12 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

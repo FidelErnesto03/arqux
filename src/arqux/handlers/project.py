@@ -428,7 +428,7 @@ def lessons(path: str | None = None, ctx: PermissionContext | None = None) -> Co
     lesson_lines = [ln for ln in lessons_raw.splitlines() if ln.strip()]
 
     return CortexOUT.work(
-        f"contextual_lessons={len(lesson_lines)} (behavioral lessons live in identity .cortex)",
+        f"contextual_lessons={len(lesson_lines)} (project lessons, including legacy behavioral LNG)",
         count=len(lesson_lines),
         kind="contextual",
         brain_path=str(root / BRAIN_CORTEX),

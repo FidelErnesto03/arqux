@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-23
 standard: "IDENTITY-CORTEX 1.0"
 ---
@@ -13,7 +13,7 @@ standard: "IDENTITY-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Canon · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — IDENTITY-CORTEX 1.0 (`identities/*.cortex`)
@@ -55,8 +55,7 @@ Los permisos combinan el **rol base** (GOVERNOR/EXECUTOR/AUDITOR) con la **allow
 
 Una identidad **NO es**:
 
-- memoria ni almacén de lecciones (las lecciones viven en brain `$8`; la
-  identidad declara la política de aprendizaje);
+- un registro de incidentes ni un archivo de conversaciones;
 - documentación de implementación;
 - un skill (el skill enseña un procedimiento; la identidad define al agente);
 - estado vivo (`FCS`, `LNG` runtime, `WRK` están prohibidos por E023).
@@ -201,10 +200,9 @@ Luego `IDN:<agent>` con:
 
 ## 5. Aprendizaje evolutivo y elevación
 
-1. Toda lección se registra en **brain `$8`** vía `identity.record` (LNG):
+1. Cada lección de proyecto se registra en **brain `$8`** vía `identity.record` (LNG):
    `lesson`, `kind`, `cause`, `prevention`, `agent`.
-2. La identidad solo declara la **política** (`$6 LEARNING`); no almacena
-   lecciones.
+2. La identidad conserva la política y las pautas personales aprobadas en `$6 LEARNING`. Cada entrada `SKL:behavior_<clave>` es revisable, tiene procedencia y no otorga autoridad. La identidad solo propone. El servicio aplica el cambio o conjunto explícito de cambios que el usuario confirmó para esa identidad, incluso en identidades selladas, sin modificar el sello de edición ni el resto del contrato. Ver [aprendizaje personal](../guias/aprendizaje-personal.md).
 3. `identity.elevate` convierte una lección aprobada en `AXM` (`$3 AXIOMS`) o
    `LIM` (`$4 LIMITS`); requiere aprobación humana del Arquitecto.
 4. `KNW`, `PRF` y el resto del contrato se cambian por la vía gobernada de
@@ -323,5 +321,5 @@ proyecto; cada capa tiene un dueño.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-12-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-11-15
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-15
     <img alt="ArqUX" src="./docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Modelo de permisos de ArqUX
@@ -137,7 +137,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `evidence.record` | EXECUTOR | sí | muta — auditor denegado; allowlist por canon: heimdall, hypatia, seshat |
 | `governance.integrity.check` | EXECUTOR* | no | auditor denegado si `baseline` |
 | `governance.preflight` | AUDITOR | no | lectura |
-| `governance.protocol` | AUDITOR | no | lectura |
+| `governance.protocol` | EXECUTOR* | no | auditor denegado si `review` |
 | `handler.how_to` | AUDITOR | no | lectura |
 | `handler.list` | AUDITOR | no | lectura |
 | `identity.edit` | EXECUTOR | no | muta — auditor denegado |
@@ -301,5 +301,5 @@ El script importa `arqux.handlers.REGISTRY` y los conjuntos de `arqux.permission
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-11-15 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

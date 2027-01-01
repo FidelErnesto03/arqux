@@ -227,7 +227,11 @@ handler_schemas = [
             "dispatch. The pre-restore state is rotated into the backup "
             "chain only after the atomic swap succeeds — a failed restore is "
             "a no-op. Backups are a safety net for the last write, not "
-            "history — for history use PULSE/timelog or arqux backup tarballs."
+            "history — for history use PULSE/timelog or arqux backup tarballs. "
+            "Restoring an identity .cortex whose SKL:behavior_ guidance "
+            "changes additionally requires governor role plus "
+            "approve_behavior=true, behavior_reason and authorization_ref; "
+            "the transition is audited under .arqux/behavior-audit/."
         ),
         "input_schema": {
             "type": "object",
@@ -254,6 +258,19 @@ handler_schemas = [
                 "expected_sha256": {
                     "type": "string",
                     "description": "Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed.",
+                },
+                "approve_behavior": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Required (with governor role) when restoring an identity .cortex changes SKL:behavior_ guidance.",
+                },
+                "behavior_reason": {
+                    "type": "string",
+                    "description": "Required with approve_behavior: why this guidance state is being restored (one line, max 180).",
+                },
+                "authorization_ref": {
+                    "type": "string",
+                    "description": "Required with approve_behavior: reference authorizing the guidance restore (one line, max 120).",
                 },
             },
             "required": ["path"],
@@ -330,19 +347,33 @@ handler_schemas = [
     {
         "name": "identity.record",
         "fn": record_lesson_handler,
-        "description": "Record a behavioral lesson into the authenticated agent's identity file; explicit agent_id must match the caller (BLP-002).",
+        "description": "Project lesson by default: lesson, cause and prevention in brain LESSONS. For personal learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn personal preferences into AXM/LIM.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "lesson": {"type": "string", "description": "Lesson text"},
+                "lesson": {"type": "string", "description": "Lesson, or exact current text to retire."},
+                "destination":{"type":"string","enum":["project","identity"],"default":"project"},
+                "action":{"type":"string","enum":["add","replace","retire","defer","discard","consolidate","assess"],"default":"add"},
+                "revision":{"type":"string","description":"Current event for replace, retire or assess."},
+                "sources":{"type":"object","minProperties":2,"maxProperties":6,"additionalProperties":{"type":"string"},"description":"For consolidate, map every source name to its current event."},
+                "changes":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object"},"description":"Up to three additional disjoint changes for this same identity. One all-or-nothing review."},
+                "retain_days":{"type":"integer","minimum":1,"maximum":30,"description":"Required only for defer."},
+                "pending":{"type":"string","description":"Temporary reference to resolve on add, replace, consolidate or discard."},
+                "outcome":{"type":"string","enum":["helped","mixed","contradicted"],"description":"Assess the current revision. Omit lesson."},
+                "when":{"type":"string","description":"Context where the guidance applies."},
+                "exception":{"type":"string","description":"When to reconsider the guidance."},
+                "review":{"type":"boolean","default":False,"description":"Request user review, never an approval."},
                 "kind": {"type": "string", "description": "Lesson kind: behavioral/process/format/rule/infrastructure", "default": "behavioral"},
-                "cause": {"type": "string", "description": "What caused this lesson", "default": ""},
-                "prevention": {"type": "string", "description": "How to prevent this lesson from recurring. Required for LNG entries."},
-                "name": {"type": "string", "description": "Explicit LNG entry name. Recommended: without it the name is derived from the first word of the lesson, which collides on common articles (LNG:al, LNG:en, ...)."},
-                "agent_id": {"type": "string", "description": "Agent identifier (default: current agent)"},
-                "path": {"type": "string", "description": "Path to search up from for .arqux/identities/"},
+                "cause": {"type": "string", "description": "Required observation or reason for this lesson"},
+                "prevention": {"type": "string", "description": "How to prevent this lesson from recurring. Required only for project LNG entries."},
+                "name": {"type": "string", "description": "Personal key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects."},
+                "agent_id": {"type": "string", "description": "Required active ID for personal proposals, optional for project lessons."},
+                "path": {"type": "string", "description": "Start at project or workspace root."},
             },
-            "required": ["lesson"],
+            "required": ["cause"],
+            "if": {"required":["destination"],"properties":{"destination":{"const":"identity"}}},
+            "then": {"required":["agent_id","name"],"if":{"required":["action"],"properties":{"action":{"enum":["assess","discard"]}}},"else":{"required":["lesson"]}},
+            "else": {"required":["lesson","prevention"]},
         },
     },
     {

@@ -1,7 +1,7 @@
 ---
 doc_type: reference
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-11-23
 ---
 
@@ -12,7 +12,7 @@ verified: 2026-11-23
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Referencia · Normativo · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Referencia · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Mapa handler → guía GDE
@@ -108,14 +108,14 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `evidence.read` | FULL | leer_evidencia, pares_handlers |
 | `evidence.record` | LITE | evidencia_pulse |
 | `governance.integrity.check` | FULL | leer_evidencia |
-| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
-| `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle |
+| `governance.protocol` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle, criterio |
+| `governance.preflight` | FULL | arqux_operation_manual, leer_evidencia, blueprint_lifecycle, criterio |
 | `handler.how_to` | NANO | sesion_boot, arqux_operation_manual, blueprint_lifecycle, que_es_arqux, primer_proyecto, what_is_arqux, first_project |
 | `handler.list` | NANO | sesion_boot, arqux_operation_manual |
-| `identity.elevate` | FULL | cambiar_identidad, lecciones |
+| `identity.elevate` | FULL | cambiar_identidad, lecciones, criterio |
 | `identity.edit` | FULL | cambiar_identidad |
-| `identity.get` | FULL | cambiar_identidad, identidad |
-| `identity.record` | FULL | lecciones |
+| `identity.get` | FULL | cambiar_identidad, identidad, criterio |
+| `identity.record` | FULL | lecciones, criterio |
 | `identity.switch` | FULL | cambiar_identidad |
 | `indicators.workspace` | NANO | indicadores, coordinacion_ui |
 | `indicators.project` | NANO | indicadores, coordinacion_ui |
@@ -211,5 +211,5 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -134,7 +134,7 @@ def _learning_instruction(action: str) -> str:
     return (
         f"Record learning for {action}: call identity.record("
         "lesson='<what changed or failed>', kind='process', "
-        "cause='<blueprint evidence>') before closing this governance step."
+        "cause='<blueprint evidence>', prevention='<next action>') before closing this governance step."
     )
 
 

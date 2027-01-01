@@ -19,13 +19,18 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
+import re
+import secrets
 import shutil
 import tempfile
+import unicodedata
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ...concurrency import reentrant_file_lock
-from ...constants import PERMISSION_DENIED
+from ...constants import PERMISSION_DENIED, ROLE_GOVERNOR
 from ...cortex.reader import cortex_structure_problems
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext, PermissionDenied
@@ -113,6 +118,83 @@ def _coerce_generation(value: object) -> tuple[int | None, str | None]:
     return None, f"invalid generation={value!r} (must be 0 for .bak or 1 for .bak.1)"
 
 
+def _is_identity_target(target: Path) -> bool:
+    return target.parent.name.casefold() == "identities" and target.suffix.casefold() == ".cortex"
+
+
+_PRIVATE_RE = re.compile(
+    r"-----BEGIN .*PRIVATE KEY|/home/|\b(?:sk|ghp|gho|xox[baprs])-[\w-]{12,}"
+)
+
+
+def _plain(value: object, size: int, label: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a string")
+    text = unicodedata.normalize("NFC", value.strip())
+    if not text or len(text) > size or any(not c.isprintable() or c in "{}" for c in text):
+        raise ValueError(f"{label}: one plain line, max {size}, no braces or controls")
+    if _PRIVATE_RE.search(text):
+        raise ValueError(f"{label}: remove sensitive content")
+    return text
+
+
+def _behavior_receipt(
+    target: Path,
+    event: str,
+    ctx: PermissionContext,
+    *,
+    state: str,
+    before_text: str,
+    after_text: str,
+    source_sha256: str,
+    reason: str,
+    authorization_ref: str,
+    restored_from: str,
+) -> str:
+    """Audit receipt for a governor-approved identity restore.
+
+    The filename is a 20-hex event id so the personal-learning audit readers
+    can index it; ``changes`` stays empty so it never counts as guidance
+    history or consumes a pending hypothesis.
+    """
+    from ...cortex.atomic import atomic_write_text
+
+    audit = target.parent.parent / "behavior-audit"
+    if audit.is_symlink() or (audit.exists() and not audit.is_dir()):
+        raise OSError("Linked or invalid audit directory")
+    audit.mkdir(mode=0o700, exist_ok=True)
+    receipt = audit / f"{event}.json"
+    if state == "approved" and (
+        receipt.exists()
+        or receipt.is_symlink()
+        or Path(str(receipt) + ".lock").is_symlink()
+    ):
+        raise OSError("Review already used")
+    info = {
+        "agent": target.stem,
+        "actor": ctx.agent_id,
+        "action": "restore",
+        "name": "restore",
+        "changes": [],
+        "event": event,
+        "transport": "cortex.restore_backup",
+        "before": hashlib.sha256(before_text.encode("utf-8")).hexdigest(),
+        "after": hashlib.sha256(after_text.encode("utf-8")).hexdigest(),
+        "source_sha256": source_sha256,
+        "reason": reason,
+        "authorization_ref": authorization_ref,
+        "restored_from": restored_from,
+        "utc": datetime.now(timezone.utc).isoformat(),
+    }
+    payload = json.dumps(dict(info, state=state), sort_keys=True) + "\n"
+    atomic_write_text(payload, str(receipt), keep_backup=False)
+    if receipt.read_text(encoding="utf-8") != payload:
+        raise OSError("audit receipt readback failed")
+    return str(receipt)
+
+
 def restore_backup_handler(
     path: str,
     generation: int | None = None,
@@ -120,6 +202,9 @@ def restore_backup_handler(
     force: bool = False,
     ctx: PermissionContext | None = None,
     expected_sha256: str | None = None,
+    approve_behavior: bool = False,
+    behavior_reason: str | None = None,
+    authorization_ref: str | None = None,
 ) -> CortexOUT:
     """Restore a .cortex file from its .bak / .bak.1 generation.
 
@@ -136,6 +221,9 @@ def restore_backup_handler(
     if err:
         return CortexOUT.error(err, code="INVALID_ARGS")
     force, err = _coerce_bool(force, "force", False)
+    if err:
+        return CortexOUT.error(err, code="INVALID_ARGS")
+    approve_behavior, err = _coerce_bool(approve_behavior, "approve_behavior", False)
     if err:
         return CortexOUT.error(err, code="INVALID_ARGS")
     gen_arg, err = _coerce_generation(generation)
@@ -224,6 +312,33 @@ def restore_backup_handler(
         "target_exists": target.exists(),
         "target_bytes": target.stat().st_size if target.exists() else None,
     }
+    behavior_change = False
+    behavior_before = behavior_after = 0
+    behavior_check = "not_identity"
+    if _is_identity_target(target) and target.exists():
+        try:
+            from ...cortex.atomic import guidance_differs, guidance_projection
+
+            preview_before = target.read_text(encoding="utf-8")
+            preview_after = bak.read_text(encoding="utf-8")
+            behavior_change = guidance_differs(preview_before, preview_after)
+            behavior_before = len(guidance_projection(preview_before))
+            behavior_after = len(guidance_projection(preview_after))
+            behavior_check = "ok"
+        except (OSError, UnicodeError):
+            behavior_change = None
+            behavior_check = "unreadable"
+    if _is_identity_target(target):
+        details.update(
+            {
+                "behavior_target": True,
+                "behavior_change": behavior_change,
+                "behavior_entries_before": behavior_before,
+                "behavior_entries_after": behavior_after,
+                "behavior_check": behavior_check,
+                "requires_behavior_approval": behavior_change is True,
+            }
+        )
     if expected_sha256 is not None:
         details["expected_sha256"] = expected_sha256
         details["sha256_matches"] = (
@@ -251,11 +366,40 @@ def restore_backup_handler(
             code="NOT_FOUND",
         )
 
+    behavior_event: str | None = None
+    behavior_reason_text = ""
+    behavior_auth = ""
+    before_text = ""
+    after_text = ""
+
     # Same lock the writers use (core/state/_crud.py). EVERYTHING that can
     # fail — lock, stat, staging, parse, replace, rotation — lives inside
     # this try so any OSError surfaces as RESTORE_FAILED, never raw.
     try:
         with reentrant_file_lock(target.with_name(target.name + ".lock")):
+            from ...cortex.atomic import (
+                AtomicWriteError,
+                approved_transition,
+                guard_guidance,
+                guidance_differs,
+                guidance_projection,
+            )
+            is_identity = _is_identity_target(target)
+            if is_identity:
+                try:
+                    before_text = target.read_text(encoding="utf-8")
+                    after_text = bak.read_text(encoding="utf-8")
+                except (OSError, UnicodeError) as exc:
+                    return CortexOUT.error(
+                        f"cannot read restore texts: {exc}", code="RESTORE_FAILED"
+                    )
+                behavior_change = guidance_differs(before_text, after_text)
+                details["behavior_change"] = behavior_change
+                details["behavior_entries_before"] = len(guidance_projection(before_text))
+                details["behavior_entries_after"] = len(guidance_projection(after_text))
+                details["requires_behavior_approval"] = behavior_change
+            else:
+                behavior_change = False
             # TOCTOU fix: re-hash the backup INSIDE the lock and bind it to
             # the preview when expected_sha256 was given — the bytes we are
             # about to restore are the bytes that were reviewed.
@@ -276,6 +420,61 @@ def restore_backup_handler(
                     f"{expected_sha256.strip().lower()} actual={locked_sha256}",
                     code="PREVIEW_MISMATCH",
                 )
+            if behavior_change:
+                if eff_ctx.role != ROLE_GOVERNOR:
+                    return CortexOUT.error(
+                        "restoring personal guidance requires governor",
+                        code=PERMISSION_DENIED,
+                    )
+                if not approve_behavior:
+                    return CortexOUT.error(
+                        "identity restore changes SKL:behavior_ guidance; pass "
+                        "approve_behavior=true with behavior_reason and authorization_ref",
+                        code="BEHAVIOR_REVIEW_REQUIRED",
+                        behavior_change=True,
+                        behavior_entries_before=details["behavior_entries_before"],
+                        behavior_entries_after=details["behavior_entries_after"],
+                        requires_behavior_approval=True,
+                    )
+                try:
+                    behavior_reason_text = _plain(behavior_reason, 180, "behavior_reason")
+                    behavior_auth = _plain(authorization_ref, 120, "authorization_ref")
+                except ValueError as exc:
+                    return CortexOUT.error(str(exc), code="INVALID_ARGS")
+                if not behavior_reason_text or not behavior_auth:
+                    return CortexOUT.error(
+                        "behavior_reason and authorization_ref are required",
+                        code="INVALID_ARGS",
+                    )
+                behavior_event = secrets.token_hex(10)
+                try:
+                    _behavior_receipt(
+                        target,
+                        behavior_event,
+                        eff_ctx,
+                        state="approved",
+                        before_text=before_text,
+                        after_text=after_text,
+                        source_sha256=locked_sha256,
+                        reason=behavior_reason_text,
+                        authorization_ref=behavior_auth,
+                        restored_from=bak.name,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    return CortexOUT.error(
+                        f"cannot record behavior restore approval: {exc}",
+                        code="RESTORE_FAILED",
+                    )
+                try:
+                    with approved_transition(target, before_text, after_text):
+                        guard_guidance(target, after_text)
+                except (AtomicWriteError, UnicodeError) as exc:
+                    return CortexOUT.error(str(exc), code="IDENTITY_PROTECTED")
+            else:
+                try:
+                    guard_guidance(target, after_text)
+                except (AtomicWriteError, UnicodeError) as exc:
+                    return CortexOUT.error(str(exc), code="IDENTITY_PROTECTED")
 
             tmps: list[str] = []
             try:
@@ -363,6 +562,26 @@ def restore_backup_handler(
                     with contextlib.suppress(OSError):
                         os.remove(tmp)
 
+            if behavior_event is not None:
+                try:
+                    restored_text = target.read_text(encoding="utf-8")
+                    _behavior_receipt(
+                        target,
+                        behavior_event,
+                        eff_ctx,
+                        state="applied",
+                        before_text=before_text,
+                        after_text=restored_text,
+                        source_sha256=locked_sha256,
+                        reason=behavior_reason_text,
+                        authorization_ref=behavior_auth,
+                        restored_from=bak.name,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    rotation_warning = (
+                        (rotation_warning + "; ") if rotation_warning else ""
+                    ) + f"behavior audit receipt stayed approved: {exc}"
+
             fields = {
                 "dry_run": False,
                 "rotated_to": rotated_to,
@@ -402,7 +621,11 @@ handler_schemas = [
             "rotated into the backup chain only after the atomic swap "
             "succeeds — a failed restore is a no-op. Backups are a safety "
             "net for the last write, not history — for history use "
-            "PULSE/timelog or arqux backup tarballs."
+            "PULSE/timelog or arqux backup tarballs. Restoring an identity "
+            ".cortex whose SKL:behavior_ guidance changes additionally "
+            "requires governor role plus approve_behavior=true, "
+            "behavior_reason and authorization_ref; the transition is "
+            "audited under .arqux/behavior-audit/."
         ),
         "input_schema": {
             "type": "object",
@@ -429,6 +652,19 @@ handler_schemas = [
                 "expected_sha256": {
                     "type": "string",
                     "description": "Optional sha256 of the backup bytes from a prior preview — apply aborts with PREVIEW_MISMATCH if the backup changed.",
+                },
+                "approve_behavior": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Required (with governor role) when restoring an identity .cortex changes SKL:behavior_ guidance.",
+                },
+                "behavior_reason": {
+                    "type": "string",
+                    "description": "Required with approve_behavior: why this guidance state is being restored (one line, max 180).",
+                },
+                "authorization_ref": {
+                    "type": "string",
+                    "description": "Required with approve_behavior: reference authorizing the guidance restore (one line, max 120).",
                 },
             },
             "required": ["path"],

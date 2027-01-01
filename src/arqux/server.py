@@ -177,6 +177,9 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                     f"expected={_clip_error_text(expected, _MAX_ERROR_EXPECTED)}"
                     f"{contract} hint={_error_hint(name)}",
                 ).to_text()
+            if name == "identity.record" and kwargs.get("destination") == "identity":
+                from .handlers.identity.behavior import review
+                result = await review(result,ctx,kwargs)
             # Convert to plain string — MCP expects text output
             if hasattr(result, "to_text"):
                 text_out = str(result.to_text())

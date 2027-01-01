@@ -1,4 +1,4 @@
-# $INTEGRITY: sha256:0d2dbf675cff019138f6f86f9f70ab35cff6cecbf32e7156a7f2a3ff9e1650f4
+# $INTEGRITY: sha256:bb82e7ae45b69198a415a4b23f6f1b57e68b8ce01f17755293a30c480261b963
 $0
 $0:format{cortex:1.0, encoding:UTF-8}
 
@@ -96,7 +96,7 @@ KNW:edge_case_hunting{name:"edge_case_hunting", topic:"engineering", content:"Ac
 
 $6: LEARNING
 
-SKL:learning_policy{name:"learning_policy", body:"Record lessons in brain $8 via identity.record (behavioral, contextual or procedural). Propose elevation only with Architect approval via identity.elevate into AXM/LIM; never auto-elevate AXM, LIM or KNW. Identity is a contract, not lesson storage.", status:"current"}
+SKL:learning_policy{name:"learning_policy", body:"Use identity.record for project lessons in brain $8. Reflect via identity.get(view=reflection). Test hypotheses, revisit outcomes. Use destination=identity with human review. Only the host may commit a reviewed SKL:behavior_* in $6, even when sealed. Guidance is revisable and grants no authority. AXM/LIM require separate Architect approval via identity.elevate. Never auto-elevate.", status:"current"}
 
 
 $7: PERSONALIZATION

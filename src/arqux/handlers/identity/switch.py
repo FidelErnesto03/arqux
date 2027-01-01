@@ -420,6 +420,8 @@ def switch(
     # Step 1+2 — existence + contract hydration (read-only composition).
     ident = get_handler(agent_id=canonical, path=str(start), ctx=ctx)
     if ident.profile == OUT_ERROR:
+        if ident.fields.get("code") in {"INVALID_INTEGRITY", "INVALID_BEHAVIOR"}:
+            return ident
         return CortexOUT.error(
             f"identity not found for agent_id={agent_id!r}",
             code="IDENTITY_NOT_FOUND",
@@ -454,6 +456,22 @@ def switch(
             contract, contract_source, available,
         )
 
+    # In workspace STANDBY there is no project to receive a handoff.
+    # Keep the conversational selection inside this live execution only.
+    from .behavior import note_switch, owner
+    from .behavior import summary as behavior_summary
+    workspace = find_workspace_root(start=start)
+    if (not has_context and workspace and start in (workspace, workspace.parent)
+            and not (summary or blps or tasks)):
+        from_agent = owner(start,caller)
+        if not (caller.execution_key or authoritative_execution_key()):
+            return CortexOUT.error("Unbound standby execution",code="SESSION_BINDING_REQUIRED")
+        note_switch(start,caller,canonical,False)
+        return CortexOUT.work("identity.switch standby", agent_id=canonical, from_agent=from_agent,
+                              contract=contract, contract_source=contract_source,
+                              available_identities=available, context_updated=False,
+                              standby=True, handoff_path="", session_rebound=False, **behavior_summary(contract,limit=3,situation=str(summary or "")))
+
     # Step 3 — handoff record + PULSE audit (composed, not copied).
     handoff_fields, handoff_error = _register_handoff(
         canonical, summary, blps, tasks, from_agent, current, start, ctx
@@ -471,6 +489,7 @@ def switch(
 
     header = _build_header(canonical, current) if has_context else None
 
+    note_switch(start, caller, canonical, has_context)
     _record_switch_pulse(start, from_agent, canonical, context_updated, ctx)
     lifecycle = _observe_switch_boundary(start, from_agent, canonical, ctx)
     from ...timelog_capture import unbound_warning
@@ -490,6 +509,7 @@ def switch(
         contract=contract,
         contract_source=contract_source,
         available_identities=available,
+        **behavior_summary(contract,limit=3,situation=str(summary or "")),
         handoff_path=handoff_fields.get("handoff_ref")
         or handoff_fields.get("handoff_path", ""),
         context_updated=context_updated,

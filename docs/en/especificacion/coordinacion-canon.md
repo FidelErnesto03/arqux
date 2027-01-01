@@ -1,7 +1,7 @@
 ---
 doc_type: canon
 status: normative
-version: 1.3.0
+version: 1.4.0
 verified: 2026-12-30
 standard: "COORDINATION-CORTEX 1.0"
 ---
@@ -13,7 +13,7 @@ standard: "COORDINATION-CORTEX 1.0"
     <img alt="ArqUX" src="../../../docs/assets/brand/arqux-logo-primary-light.svg" width="240">
   </picture>
 </p>
-<p align="center"><sub>Canon · Normative · ArqUX 1.3.0</sub></p>
+<p align="center"><sub>Canon · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
 # Canon — COORDINATION-CORTEX 1.0
@@ -406,5 +406,5 @@ final decision.
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.3.0 · verified 2026-12-30 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verified 2026-12-30 · <a href="../../../docs/en/README.md">documentation index</a></sub></p>
 <!-- /DOC-FOOT -->

@@ -389,7 +389,17 @@ def check_nested_arqux(arqux_dir: Path) -> CheckResult:
 # .arqux/ is residue (empty dirs from older models, misplaced project-level
 # concepts) — workspace audit 2026-10-16 removed cycles/blueprints/handoffs/
 # issues/backups that had no business at workspace level.
-_WS_DIRS = {"archive", "contexts", "identities", "issues", "packages", "skills", "templates"}
+_WS_DIRS = {
+    "archive",
+    "behavior-audit",
+    "behavior-pending",
+    "contexts",
+    "identities",
+    "issues",
+    "packages",
+    "skills",
+    "templates",
+}
 _PROJ_DIRS = {
     "archive",
     "audits",
@@ -515,6 +525,7 @@ def check_residue(arqux_dir: Path) -> CheckResult:
 
 _GITIGNORE_RESIDUE_PATTERNS = (
     ".arqux/**/*.lock",
+    ".arqux/behavior-pending/",
     "*.cortex.lock",
     "*.bak",
     "*.bak-*",
