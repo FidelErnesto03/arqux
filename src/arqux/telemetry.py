@@ -25,31 +25,26 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-ENV_ENABLED = "ARQUX_TELEMETRY"
-ENV_DIR = "ARQUX_TELEMETRY_DIR"
-ENV_MAX_BYTES = "ARQUX_TELEMETRY_MAX_BYTES"
+from . import config as runtime_config
 
-DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 RECORD_FIELDS = ("ts", "handler", "duration_ms", "status", "agent_id", "role")
 
 
-def enabled() -> bool:
-    """True when telemetry is explicitly opted in (env toggle only)."""
-    return os.environ.get(ENV_ENABLED) == "1"
+def enabled(root: str | Path | None = None) -> bool:
+    """True when telemetry is explicitly opted in (telemetry.enabled)."""
+    return bool(runtime_config.get("telemetry.enabled", path=root))
 
 
 def telemetry_dir(root: str | Path | None = None) -> Path:
-    override = os.environ.get(ENV_DIR)
+    override = str(runtime_config.get("telemetry.dir", path=root) or "")
     if override:
         return Path(override)
     base = Path(root) if root else Path.cwd()
     return base / ".arqux" / "telemetry"
 
 
-def _max_bytes() -> int:
-    with contextlib.suppress(TypeError, ValueError):
-        return int(os.environ.get(ENV_MAX_BYTES, ""))
-    return DEFAULT_MAX_BYTES
+def _max_bytes(root: str | Path | None = None) -> int:
+    return int(runtime_config.get("telemetry.max_bytes", path=root))
 
 
 def record(
@@ -61,13 +56,13 @@ def record(
     root: str | Path | None = None,
 ) -> None:
     """Append one telemetry line. Best-effort: never raises, never blocks."""
-    if not enabled():
+    if not enabled(root):
         return
     try:
         directory = telemetry_dir(root)
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / "handlers.jsonl"
-        if path.exists() and path.stat().st_size > _max_bytes():
+        if path.exists() and path.stat().st_size > _max_bytes(root):
             with contextlib.suppress(OSError):
                 os.replace(path, path.with_suffix(".jsonl.1"))
         entry = {

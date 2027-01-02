@@ -48,6 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import config as runtime_config
 from .newlines import to_lf, to_lf_bytes, write_text_lf
 
 # Optional Ed25519 support (only if 'cryptography' is installed).
@@ -84,9 +85,6 @@ SECRETS_DIR: str = "secrets"
 
 #: Default secret file for the active agent (mode 0600).
 AGENT_SECRET_FILE: str = "agent.key"
-
-#: Maximum clock skew allowed for HMAC timestamp validation (seconds).
-MAX_CLOCK_SKEW_SECONDS: int = 300  # 5 minutes
 
 #: Strict mode flag (set via ARQUX_STRICT_SECURITY=1).
 STRICT_MODE: bool = os.environ.get("ARQUX_STRICT_SECURITY", "0") == "1"
@@ -207,7 +205,7 @@ def verify_request(
     signature: str,
     timestamp: int,
     secret_store: Path | None = None,
-    max_skew: int = MAX_CLOCK_SKEW_SECONDS,
+    max_skew: int | None = None,
 ) -> bool:
     """Verify a HMAC-SHA256 signature for a handler request.
 
@@ -228,6 +226,10 @@ def verify_request(
             or timestamp is outside the allowed skew window.
     """
     # 1. Validate timestamp freshness (replay protection).
+    if max_skew is None:
+        max_skew = int(
+            runtime_config.get("security.max_clock_skew_s", path=secret_store)
+        )
     now = int(time.time())
     if abs(now - timestamp) > max_skew:
         raise IdentityVerificationError(

@@ -18,7 +18,7 @@ from arqux.telemetry import enabled, record, report
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(telemetry.ENV_ENABLED, raising=False)
+    monkeypatch.delenv("ARQUX_TELEMETRY", raising=False)
 
 
 def test_disabled_by_default(tmp_path: Path) -> None:
@@ -30,8 +30,8 @@ def test_disabled_by_default(tmp_path: Path) -> None:
 def test_enabled_records_only_allowed_fields(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(telemetry.ENV_ENABLED, "1")
-    monkeypatch.setenv(telemetry.ENV_DIR, str(tmp_path / "tel"))
+    monkeypatch.setenv("ARQUX_TELEMETRY", "1")
+    monkeypatch.setenv("ARQUX_TELEMETRY_DIR", str(tmp_path / "tel"))
     record("loop.list", 12.5, "ok", agent_id="jarvis", role="executor")
     record("cortex.write", 3.0, "error", agent_id="jarvis", role="executor")
 
@@ -43,8 +43,8 @@ def test_enabled_records_only_allowed_fields(
 
 
 def test_never_records_arguments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(telemetry.ENV_ENABLED, "1")
-    monkeypatch.setenv(telemetry.ENV_DIR, str(tmp_path / "tel"))
+    monkeypatch.setenv("ARQUX_TELEMETRY", "1")
+    monkeypatch.setenv("ARQUX_TELEMETRY_DIR", str(tmp_path / "tel"))
     record("cortex.write", 1.0, "ok", root=tmp_path)
     raw = (tmp_path / "tel" / "handlers.jsonl").read_text(encoding="utf-8")
     # Whatever keys exist, none may carry payloads: only the fixed schema.
@@ -53,8 +53,8 @@ def test_never_records_arguments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 def test_report_aggregates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(telemetry.ENV_ENABLED, "1")
-    monkeypatch.setenv(telemetry.ENV_DIR, str(tmp_path / "tel"))
+    monkeypatch.setenv("ARQUX_TELEMETRY", "1")
+    monkeypatch.setenv("ARQUX_TELEMETRY_DIR", str(tmp_path / "tel"))
     for _ in range(3):
         record("loop.list", 10.0, "ok")
     record("cortex.write", 40.0, "error")
@@ -72,9 +72,9 @@ def test_report_aggregates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_toggle_does_not_change_behavior(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """record() is a no-op when disabled and never raises when enabled."""
-    monkeypatch.setenv(telemetry.ENV_ENABLED, "1")
-    monkeypatch.setenv(telemetry.ENV_DIR, str(tmp_path / "tel"))
+    monkeypatch.setenv("ARQUX_TELEMETRY", "1")
+    monkeypatch.setenv("ARQUX_TELEMETRY_DIR", str(tmp_path / "tel"))
     # Unwritable dir: record must swallow the failure.
-    monkeypatch.setenv(telemetry.ENV_DIR, str(tmp_path / "file" / "blocked"))
+    monkeypatch.setenv("ARQUX_TELEMETRY_DIR", str(tmp_path / "file" / "blocked"))
     (tmp_path / "file").write_text("not a dir", encoding="utf-8")
     record("loop.list", 1.0, "ok")  # must not raise

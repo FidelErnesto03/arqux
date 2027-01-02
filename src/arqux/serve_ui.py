@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import config as runtime_config
 from .constants import ARQUX_DIR, PRODUCT_NAME_TITLE, PRODUCT_NAME_UPPER, ROLE_AUDITOR
 from .cortex_out import _out_fields
 from .cycle_gates import parse_cycle_gates as _parse_cycle_gates
@@ -180,7 +181,6 @@ CSP = (
 # each request took ~43 s. A short TTL plus single-flight keeps one
 # computation per window and serves the rest from memory: the portal stays
 # live, and generated_at still tells the truth (≤ TTL old).
-_SNAPSHOT_TTL = 10.0
 _SNAPSHOT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _SNAPSHOT_LOCK = threading.Lock()
 _SNAPSHOT_REFRESHING: set[str] = set()
@@ -198,7 +198,7 @@ def _portal_collect(workspace: Path, ctx: PermissionContext) -> dict[str, Any]:
 def _cached_workspace(
     workspace: Path,
     ctx: PermissionContext,
-    ttl: float = _SNAPSHOT_TTL,
+    ttl: float | None = None,
 ) -> dict[str, Any]:
     """Return collect_workspace() with TTL + single-flight + stale-while-revalidate.
 
@@ -208,6 +208,8 @@ def _cached_workspace(
     gets the previous snapshot. This keeps the portal responsive under several
     tabs and avoids the 42-50 s saturation behind H-011.
     """
+    if ttl is None:
+        ttl = float(runtime_config.get("portal.snapshot_ttl_s", path=workspace))
     key = str(workspace.resolve())
     now = time.time()
     with _SNAPSHOT_LOCK:
@@ -339,9 +341,6 @@ class ServeLock:
 
 
 CLIENTS_DIR = "serve-clients"
-CLIENT_HEARTBEAT = 2.0
-CLIENT_STALE = 10.0
-CLIENT_GRACE = float(os.environ.get("ARQUX_UI_CLIENT_GRACE", "15"))
 AUTOSTART_PORT = int(os.environ.get("ARQUX_UI_PORT", "43100"))
 
 
@@ -409,9 +408,11 @@ class ClientLease:
     by race.
     """
 
-    def __init__(self, workspace: Path, heartbeat: float = CLIENT_HEARTBEAT) -> None:
+    def __init__(self, workspace: Path, heartbeat: float | None = None) -> None:
         self.workspace = workspace
         self.path = _clients_dir(workspace) / f"{os.getpid()}.json"
+        if heartbeat is None:
+            heartbeat = float(runtime_config.get("portal.client_heartbeat_s", path=workspace))
         self.heartbeat = heartbeat
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -444,8 +445,10 @@ class ClientLease:
             self.path.unlink(missing_ok=True)
 
 
-def live_clients(workspace: Path, now: float | None = None, stale: float = CLIENT_STALE, prune: bool = False) -> list[dict[str, Any]]:
+def live_clients(workspace: Path, now: float | None = None, stale: float | None = None, prune: bool = False) -> list[dict[str, Any]]:
     """Clients with a live pid and a fresh heartbeat; optionally prune stale files."""
+    if stale is None:
+        stale = float(runtime_config.get("portal.client_stale_s", path=workspace))
     moment = time.time() if now is None else now
     out: list[dict[str, Any]] = []
     directory = _clients_dir(workspace)
@@ -1918,7 +1921,6 @@ def _tour_payload(
 
     import hashlib
 
-    from .constants import ONBOARDING_VIDEO_URL
     from .onboarding_i18n import msg, resolve_lang
     from .template_store import resolve
 
@@ -1999,7 +2001,10 @@ def _tour_payload(
         "next_action": msg("next_tour", lang),
     }
 
-    video_url = (os.environ.get("ARQUX_ONBOARDING_VIDEO_URL") or ONBOARDING_VIDEO_URL or "").strip()
+    try:
+        video_url = str(runtime_config.get("onboarding.video_url", path=workspace) or "").strip()
+    except Exception:  # noqa: BLE001 — a config failure must not break the tour
+        video_url = ""
     if video_url:
         payload["video"] = {"url": video_url, "label": "Introducción en 90 segundos"}
     return payload
@@ -2969,7 +2974,11 @@ def run_ui_server(
     sys.stderr.write("  Ctrl+C / EOF to stop (<=5s)\n")
 
     stop = threading.Event()
-    grace = CLIENT_GRACE if client_grace is None else client_grace
+    grace = (
+        float(runtime_config.get("portal.client_grace_s", path=workspace))
+        if client_grace is None
+        else client_grace
+    )
 
     if watch_clients:
         def _watch() -> None:

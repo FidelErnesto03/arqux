@@ -11,7 +11,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
-MAX_SIZE = 262144
+from . import config as runtime_config
+
 # The listener already owns ServeLock. Also serialize concurrent HTTP threads.
 _LOCK = threading.RLock()
 _TOP = {"schema_version", "tabs", "active", "next", "favorites", "recent", "compare", "showHidden", "prefs", "saved_at"}
@@ -129,10 +130,10 @@ def _read(path: Path) -> tuple[dict[str, Any] | None, str]:
         raise ValueError("invalid file")
     try:
         with path.open("rb") as stream:
-            body = stream.read(MAX_SIZE + 1)
+            body = stream.read(int(runtime_config.get("portal.max_prefs_bytes", path=path)) + 1)
     except FileNotFoundError:
         return None, '"empty"'
-    if len(body) > MAX_SIZE:
+    if len(body) > int(runtime_config.get("portal.max_prefs_bytes", path=path)):
         raise ValueError("state too large")
     value = json.loads(body.decode("utf-8"))
     if not _validate(value):
@@ -149,7 +150,7 @@ def portal_state(path: Path, body: bytes | None = None, match: str | None = None
             return 409, {"error": "state-unreadable"}, ""
         if body is None:
             return 200, {"ok": True, "state": old, "etag": tag}, tag
-        if not 0 < len(body) <= MAX_SIZE:
+        if not 0 < len(body) <= int(runtime_config.get("portal.max_prefs_bytes", path=path)):
             return 413, {"error": "state-size"}, tag
         try:
             new = json.loads(body.decode("utf-8"))
@@ -165,7 +166,7 @@ def portal_state(path: Path, body: bytes | None = None, match: str | None = None
             raw = json.dumps(new, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         except (ValueError, RecursionError):
             return 400, {"error": "invalid-state"}, tag
-        if len(raw) > MAX_SIZE:
+        if len(raw) > int(runtime_config.get("portal.max_prefs_bytes", path=path)):
             return 413, {"error": "state-size"}, tag
         if match is None and any("workbench" in (d or {}).get("prefs", {}) for d in (old, new)):
             return 428, {"error": "revision-required"}, tag
