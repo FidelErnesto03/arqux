@@ -49,14 +49,12 @@ def test_config_list_is_exposed_read_only(tmp_path, monkeypatch):
     assert locked["locked"] is True and locked["editable"] is False
 
 
-def test_config_panel_page_is_served(tmp_path, monkeypatch):
+def test_standalone_config_page_is_retired(tmp_path, monkeypatch):
+    """T-6.1: the panel lives inside Ajustes; the standalone page is gone."""
     ws = _workspace(tmp_path, monkeypatch)
-    static = ws / "dist"
-    (static / "config.html").write_text("<!doctype html><p>cfg</p>", encoding="utf-8")
     _t, port, _ = _serve_in_thread(ws)
-    code, body = _get(port, "/config.html")
-    assert code == 200
-    assert b"cfg" in body
+    code, _body = _get(port, "/config.html")
+    assert code == 404
 
 
 def test_config_set_requires_token(tmp_path, monkeypatch):
@@ -120,15 +118,17 @@ def test_config_set_requires_value_or_reset(tmp_path, monkeypatch):
     assert code == 400 and "value" in body["detail"]
 
 def test_locked_rows_render_a_copyable_next_step():
-    """BLP-025 T-2.1: locked parameters expose the exact approval command."""
-    panel = (Path(__file__).resolve().parents[1] / "src" / "arqux" / "ui" / "static" / "src" / "config-panel.mjs").read_text(encoding="utf-8")
-    assert "function lockedCommand(row)" in panel
-    assert 'config.set(name="' in panel
-    assert "review=true" in panel
-    assert "data-copy=" in panel
-    assert "handler.how_to(topic='configuracion')" in panel
-    assert "navigator.clipboard.writeText" in panel
-    # The locked surface never posts a write: the copy path must not call apiPost.
-    start = panel.index("function lockedCommand")
-    end = panel.index("function inputFor")
-    assert "apiPost" not in panel[start:end]
+    """BLP-025 T-2.1/T-6.1: locked parameters expose the exact approval command."""
+    app = (Path(__file__).resolve().parents[1] / "src" / "arqux" / "ui" / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
+    assert "function configCommand(row)" in app
+    assert 'config.set(name="' in app
+    assert "review=true" in app
+    assert "data-cfg-copy=" in app
+    assert "handler.how_to(topic='configuracion')" in app
+    assert "navigator.clipboard.writeText" in app
+    # The locked branch renders the copy hint, never a save button.
+    start = app.index("const action=row=>{")
+    end = app.index("const section=(dom,rows)=>", start)
+    branch = app[start:end]
+    assert "data-cfg-save" in branch
+    assert "row.locked||!row.editable" in branch

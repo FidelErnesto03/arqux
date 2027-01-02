@@ -128,3 +128,12 @@ body.dark .app .top #theme9 .th-moon{display:none}
 .app .md-tools{flex-wrap:wrap;justify-content:flex-end}
 .app .head{flex-wrap:wrap}
 .app .head .row{max-width:100%}
+
+/* BLP-025 — configuración runtime dentro de Ajustes */
+.app .cfg-table{display:flex;flex-direction:column;gap:6px}
+.app .cfg-row{border-bottom:1px solid var(--line);padding:8px 2px;font-size:.9rem}
+.app .cfg-row .cfg-name code{font-size:.85rem}
+.app .cfg-row .cfg-edit{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.app .cfg-row .cfg-edit input[type=number],.app .cfg-row .cfg-edit input[type=text]{width:140px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:.85rem}
+.app .cfg-row .cfg-cmd{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.app .cfg-row .cfg-cmd code{font-size:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 7px;user-select:all}
