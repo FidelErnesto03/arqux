@@ -40,18 +40,18 @@ artifact classes, both using the same IDENTITY-CORTEX layout:
 
 - **`usage:"profile"`** — a **role** contract: what occupying the role means
   (the role's baseline axioms, limits and capabilities). It is a behavioral
-  template, **not a persona**: it is not switched to as a primary actor and
+  template, **not an agent**: it is not switched to as a primary actor and
   carries no `default_agent`. The native profiles are `governor`, `executor`
   and `auditor` — the latter also doubles as the sealed fallback for
-  transports without a declared persona.
-- **`usage:"identity"`** — a **persona** instantiating a profile: proper
+  transports without a declared agent.
+- **`usage:"identity"`** — an **agent** instantiating a profile: proper
   name, character, its own `PRF` and a specialized canon that **extends**
   the profile (never contradicts it). It declares the explicit link in `IDN`
   via `profile:"<role>"`. Examples: `alfred` instantiates `governor`,
   `jarvis` instantiates `executor`, `heimdall`/`seshat`/`hypatia` instantiate
   `auditor` plus their scoped write canon.
 
-The chain is: persona → profile (role canon) → ACL permissions role → per-canon allowlist.
+The chain is: agent → profile (role canon) → ACL permissions role → per-canon allowlist.
 Permissions combine the **base role** (GOVERNOR/EXECUTOR/AUDITOR) with the **per-identity allowlist** (`IDENTITY_AUDITOR_ALLOW`), which grants exactly the mutations declared by the `.cortex` contract (every entry justifiable by an AXM/KNW section; e.g. the lifecycle of its own `work_kind=read` assignments); the generic `auditor` profile stays sealed. The effective identity of an operation is the session-active identity (`session.context.set`/`identity.switch`, `ctx.effective_agent`), with the transport actor as fallback; `profile` is the declarative link between contract and role.
 
 An identity **is NOT**:
@@ -120,7 +120,7 @@ Then `IDN:<agent>` with:
   (text), `master:"the Architect"`, `version` (semver), `status`
   (`current|blocked|deprecated|planned`);
 - `profile:"<role>"` **mandatory on `usage:"identity"`**: the role profile
-  the persona instantiates (`governor`, `executor`, `auditor`). Not used on
+  the agent instantiates (`governor`, `executor`, `auditor`). Not used on
   `usage:"profile"` artifacts — a profile does not instantiate a profile;
 - optional `default_agent:"true|false"`;
 - `edit:false` mandatory on read-only identities (e.g. Heimdall).
@@ -201,7 +201,7 @@ Then `IDN:<agent>` with:
 
 1. Every project lesson is recorded in **brain `$8`** via `identity.record` (LNG):
    `lesson`, `kind`, `cause`, `prevention`, `agent`.
-2. Identity keeps its policy and approved, revisable personal guidance in `$6 LEARNING`. Use `identity.record(destination=identity)` for focused `SKL:behavior_<key>` proposals. Only the service commits the exact user-reviewed addition, replacement, consolidation, retirement or group of changes, even on sealed personas. Guidance grants no authority and leaves the edit seal and other sections unchanged.
+2. Identity keeps its policy and approved, revisable agent guidance in `$6 LEARNING`. Use `identity.record(destination=identity)` for focused `SKL:behavior_<key>` proposals. Only the service commits the exact user-reviewed addition, replacement, consolidation, retirement or group of changes, even on sealed agents. Guidance grants no authority and leaves the edit seal and other sections unchanged.
 3. `identity.elevate` turns an approved lesson into `AXM` (`$3 AXIOMS`) or
    `LIM` (`$4 LIMITS`); it requires human approval from the Architect.
 4. `KNW`, `PRF` and the rest of the contract change through the governed

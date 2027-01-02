@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).parent.parent
 TEMPLATES = [
     "src/arqux/templates/meta-brain.cortex",
     "src/arqux/templates/learn-policies.cortex",
+    "src/arqux/templates/config.cortex",
     "src/arqux/templates/brain.cortex",
     "src/arqux/UPGRADE.cortex",
     "src/arqux/identities/jarvis.cortex",

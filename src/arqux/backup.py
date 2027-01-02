@@ -79,6 +79,11 @@ def backup(path: str | None = None, ctx: Any = None) -> CortexOUT:
             if (
                 entry.is_file()
                 and "behavior-pending" not in rel_parts
+                # BLP-023: the OS-user profile and its pending/audit
+                # namespaces stay out of workspace backups by contract.
+                and "users" not in rel_parts
+                and "user-pending" not in rel_parts
+                and "user-audit" not in rel_parts
                 and not _should_exclude(entry.name)
             ):
                 arcname = entry.relative_to(ws_root)

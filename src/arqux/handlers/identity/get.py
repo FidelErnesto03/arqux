@@ -161,7 +161,7 @@ def _emit(
     guidance = summary(content)
     if guidance.get("behavior_error"):
         return CortexOUT.error(
-            "Unable to validate personal guidance", code=guidance["behavior_error"]
+            "Unable to validate agent guidance", code=guidance["behavior_error"]
         )
     return CortexOUT.work(
         f"identity.get ok agent_id={agent_id} source={source}",

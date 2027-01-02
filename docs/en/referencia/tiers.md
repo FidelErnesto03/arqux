@@ -67,6 +67,10 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `blueprint.synthesize` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.task` | blueprint | LITE | governor+executor (auditor: solo lectura/dry-run) |
 | `blueprint.update` | blueprint | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `config.get` | config | FULL | todos (lectura) |
+| `config.list` | config | FULL | todos (lectura) |
+| `config.set` | config | FULL | governor+executor (auditor: solo lectura/dry-run) |
+| `config.validate` | config | FULL | todos (lectura) |
 | `context.detect` | context | FULL | todos (lectura) |
 | `context.full` | context | FULL | todos (lectura) |
 | `cortex.archive` | cortex | FULL | todos (mutación condicional por flag) |
@@ -198,6 +202,8 @@ Generated from `handlers/handler.py` + `permissions.py`. Verified by `tests/test
 | `timelog.query` | timelog | LITE | todos (lectura) |
 | `timelog.review` | timelog | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `timelog.summary` | timelog | FULL | todos (lectura) |
+| `user.get` | user | FULL | todos (lectura) |
+| `user.record` | user | FULL | governor+executor (auditor: solo lectura/dry-run) |
 | `workspace.hygiene` | workspace | FULL | todos (mutación condicional por flag) |
 | `workspace.init` | workspace | FULL | governor |
 | `workspace.lessons` | workspace | FULL | todos (lectura) |

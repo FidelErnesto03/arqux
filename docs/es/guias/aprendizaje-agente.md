@@ -15,7 +15,7 @@ verified: 2027-01-01
 <p align="center"><sub>Guía · Normativo · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
-# Aprendizaje personal en ArqUX 1.4.0
+# Aprendizaje agéntico en ArqUX 1.4.0
 
 Una identidad puede conservar lo que aprende de una conversación, incluso si no hubo tarea, proyecto o error. Cada pauta vigente vive en el contrato de la identidad del workspace, en `.arqux/identities/<id>.cortex`, sección `$6 LEARNING`. Su entrada `SKL:behavior_<clave>` acompaña a la identidad entre proyectos. Las pautas orientan el criterio y admiten excepciones. Las facultades, los límites y las decisiones de impacto mantienen su gobierno habitual.
 
@@ -62,8 +62,8 @@ La clave admite una letra minúscula inicial y hasta 47 caracteres adicionales e
 
 - En el entorno del servidor MCP, `ARQUX_BEHAVIOR_REVIEW=mcp` es la opción predeterminada. Requiere un cliente de confianza con formularios MCP de elicitación que muestre íntegramente el mensaje y deje la decisión a la persona. Si el cliente delega la respuesta al modelo o acepta automáticamente, no utilizar ese canal.
 - Para un servidor local con sesión gráfica y Python con Tk, configurar explícitamente `ARQUX_BEHAVIOR_REVIEW=desktop` al iniciar el servidor. El proceso de revisión usa el mismo Python instalado en modo aislado y se abre en el escritorio del servidor. No usar en servidores remotos sin acceso de la persona a esa pantalla. Si el canal elegido falla, se cancela la operación. No hay sustitución automática por otro canal.
-- El límite es de 180 segundos por revisión. La CLI devuelve solo una propuesta personal. Ningún argumento de herramienta acepta el cambio por la persona. Cerrar la ventana, rechazar y agotar el tiempo preservan la identidad.
-- El servicio de revisión está autorizado exclusivamente para la pauta propia. Los auditores nominales conservan sus restricciones de escritura, incluido el sello de Heimdall. El perfil genérico de rol no es una persona. Cuando `session.bootstrap` está restringido por registrar PULSE, usar `identity.get`.
+- El límite es de 180 segundos por revisión. La CLI devuelve solo una propuesta agéntica. Ningún argumento de herramienta acepta el cambio por la persona. Cerrar la ventana, rechazar y agotar el tiempo preservan la identidad.
+- El servicio de revisión está autorizado exclusivamente para la pauta propia. Los auditores nominales conservan sus restricciones de escritura, incluido el sello de Heimdall. El perfil genérico de rol no es un agente. Cuando `session.bootstrap` está restringido por registrar PULSE, usar `identity.get`.
 - El proceso de revisión confía en el cliente o escritorio y en el sistema operativo local. El registro demuestra la respuesta recibida por el servidor. No acredita biométricamente al usuario ni protege contra un proceso con acceso irrestricto al mismo directorio. Conservar las protecciones y la autenticación del despliegue. La revisión de este flujo no reemplaza la de las rutas preexistentes de edición o elevación contractual.
 - El cambio de identidad en espera, sin proyecto y sin contenido de relevo, dura en la ejecución MCP actual. Al reiniciar, seleccionar nuevamente la identidad. La pauta guardada sí sobrevive al reinicio. Las sesiones vinculadas a proyecto siguen usando el relevo existente.
 
@@ -209,6 +209,10 @@ Se pueden adjuntar hasta tres operaciones adicionales mediante `changes` a un al
 ```
 
 Comprobar `written`, `verified`, `identity_changed` y `cleanup_required`. Una evaluación o una hipótesis aprobada puede devolver `written=true` e `identity_changed=false`. Informar con precisión qué quedó vigente y qué sigue abierto. El mecanismo no modifica los pesos del modelo ni observa conversaciones por su cuenta. La iniciativa y la interpretación corresponden a la identidad activa que utiliza el protocolo.
+
+## El perfil del usuario
+
+Las mismas pautas pueden describir a la persona con la que se trabaja, no solo al agente. El artefacto `.arqux/users/<usuario>.cortex` (`usage:"user-profile"`) conserva las preferencias y protocolos del usuario del sistema operativo con idéntica revisión humana, sellado y namespaces separados (`user-pending/`, `user-audit/`); `arqux quickstart` puede sembrarlo con un mínimo de preguntas al inicializar el workspace. El detalle está en la [guía del perfil de usuario](perfil-usuario.md).
 
 <!-- DOC-FOOT -->
 <hr>

@@ -1,0 +1,170 @@
+# $INTEGRITY: sha256:df0b857c6af0df26b229f9a7f2e91505af9d4fa5360e10ec1e0674b3eb28e987
+$0
+$0:format{cortex:1.0, encoding:UTF-8}
+
+
+# -- $0: GLOSSARY --
+# Sigil | Name | Type | Risk | Description
+# ARQX   | artifact   | attrs      | B | Semantic       | ArqUX artifact metadata
+# CFG    | config     | attrs      | M | Working        | Runtime configuration parameter
+# IDN    | identity   | attrs      | B | Semantic       | Identity descriptor
+# Canonical sigil declarations (codec-cortex 0.5.0+ compliance)
+ARQX:arqx_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"ArqUX ARQX entry", open:true}
+
+ARQX:arqx_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"ArqUX ARQX entry", open:true}
+
+IDN:idn_contract{type:"attrs", weight:"B", focus:"value", fields:"value:any?", desc:"Identity descriptor", layer:"Semantic", open:true}
+
+CFG:cfg_contract{type:"attrs", weight:"M", focus:"name", fields:"name:text|value:any?", desc:"Runtime configuration parameter", layer:"Working", open:true}
+
+
+$19: ARQUX METADATA
+
+ARQX:artifact{level:2, name:"config", usage:"runtime", kind:"native"}
+
+
+$1: FILE IDENTITY
+
+IDN:runtime_config{name:"arqux_runtime_config", version:"1.0.0", schema_version:"1.0.0", status:"current"}
+
+
+$2: IDENTITY
+
+# -- identity --
+CFG:identity.max_bytes{type:"int", default:12288, min:2048, max:1048576, editable:true, locked:false, hot_reload:true, env:"", description:"Max bytes for .arqux/identities/<id>.cortex contract files"}
+
+CFG:identity.max_lines{type:"int", default:200, min:20, max:2000, editable:true, locked:false, hot_reload:true, env:"", description:"Max lines for identity contract files"}
+
+
+$3: SESSION
+
+# -- session --
+CFG:session.max_ses_bytes{type:"int", default:4096, min:512, max:65536, editable:true, locked:false, hot_reload:true, env:"", description:"Max bytes per SES pulse entry"}
+
+CFG:session.max_active_participants{type:"int", default:32, min:1, max:256, editable:true, locked:false, hot_reload:true, env:"", description:"Max active participants per session"}
+
+CFG:session.retention_older_than_days{type:"int", default:30, min:1, max:3650, editable:true, locked:false, hot_reload:true, env:"", description:"Session retention horizon in days for hygiene sweeps"}
+
+
+$4: LEARNING
+
+# -- learning --
+CFG:learning.max_candidates{type:"int", default:10, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Max learning candidates kept per scan"}
+
+CFG:learning.min_sessions_for_lng{type:"int", default:2, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Min sessions before a pattern may become a lesson"}
+
+CFG:learning.min_occurrences{type:"int", default:2, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Min occurrences required for lesson elevation"}
+
+CFG:learning.min_confidence{type:"float", default:0.7, min:0.0, max:1.0, editable:true, locked:false, hot_reload:true, env:"", description:"Min confidence score for lesson elevation"}
+
+CFG:learning.ttl_cycles{type:"int", default:30, min:1, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Lesson time-to-live measured in cycles"}
+
+
+$5: LOOPS
+
+# -- loops --
+CFG:loops.max_attempts_per_blueprint{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Max execution attempts per blueprint"}
+
+CFG:loops.max_blueprints_per_validation{type:"int", default:5, min:1, max:50, editable:true, locked:false, hot_reload:true, env:"", description:"Max blueprints validated per validation pass"}
+
+CFG:loops.blueprints_per_window{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Max blueprint claims per rate-limit window"}
+
+CFG:loops.window_seconds{type:"int", default:20, min:1, max:3600, editable:true, locked:false, hot_reload:true, env:"", description:"Rate-limit window for blueprint claims in seconds"}
+
+CFG:loops.max_verification_loops{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Max verification loops per blueprint"}
+
+CFG:loops.default_max_attempts{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Default max attempts when a loop declares none"}
+
+CFG:loops.max_retries{type:"int", default:3, min:0, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Max retries for transient loop failures"}
+
+CFG:loops.max_ambiguous_candidates{type:"int", default:20, min:1, max:200, editable:true, locked:false, hot_reload:true, env:"", description:"Max ambiguous candidates surfaced per loop step"}
+
+CFG:loops.claim_ttl_s{type:"int", default:600, min:10, max:86400, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds a surfaced loop claim stays valid"}
+
+CFG:loops.wake_claim_ttl_s{type:"int", default:120, min:5, max:3600, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds a wake drain-claim marker stays valid"}
+
+CFG:loops.max_text{type:"int", default:500, min:50, max:100000, editable:true, locked:false, hot_reload:true, env:"", description:"Max characters kept for loop text fields"}
+
+
+$6: PLATFORM
+
+# -- pagination --
+# -- pulse --
+# -- remote --
+# -- rooms --
+# -- bootstrap --
+# -- issues --
+# -- timelog --
+# -- server --
+CFG:pagination.default_limit{type:"int", default:50, min:1, max:500, editable:true, locked:false, hot_reload:true, env:"", description:"Default page size for list handlers"}
+
+CFG:pagination.cortex_list_limit{type:"int", default:50, min:1, max:500, editable:true, locked:false, hot_reload:true, env:"", description:"Cortex entry list page size"}
+
+CFG:pagination.handler_limit{type:"int", default:50, min:1, max:500, editable:true, locked:false, hot_reload:true, env:"", description:"handler.list page size"}
+
+CFG:pulse.keep_count{type:"int", default:20, min:1, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Newest non-exempt PULSE entries always retained"}
+
+CFG:pulse.keep_days{type:"int", default:5, min:1, max:365, editable:true, locked:false, hot_reload:true, env:"", description:"PULSE entries younger than N days always retained"}
+
+CFG:pulse.sweep_at{type:"int", default:40, min:5, max:100000, editable:true, locked:false, hot_reload:true, env:"", description:"Auto-sweep triggers when total PULSE entries exceed this"}
+
+CFG:remote.request_limit{type:"int", default:65536, min:1024, max:16777216, editable:true, locked:false, hot_reload:true, env:"", description:"Max bytes accepted for a remote request envelope"}
+
+CFG:remote.reply_limit{type:"int", default:262144, min:1024, max:67108864, editable:true, locked:false, hot_reload:true, env:"", description:"Max bytes accepted for a remote reply envelope"}
+
+CFG:remote.reply_timeout_s{type:"float", default:10.0, min:0.5, max:120.0, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds to wait for a remote reply"}
+
+CFG:rooms.starting_grace_s{type:"float", default:30.0, min:0.0, max:600.0, editable:true, locked:false, hot_reload:true, env:"", description:"Grace seconds for a room in starting state"}
+
+CFG:rooms.stop_grace_s{type:"float", default:10.0, min:0.0, max:600.0, editable:true, locked:false, hot_reload:true, env:"", description:"Grace seconds for a room in stopping state"}
+
+CFG:bootstrap.identity_summary_cap{type:"int", default:100, min:10, max:5000, editable:true, locked:false, hot_reload:true, env:"", description:"Max characters of identity summary injected at bootstrap"}
+
+CFG:bootstrap.lessons_top_n{type:"int", default:5, min:1, max:50, editable:true, locked:false, hot_reload:true, env:"", description:"Top N lessons surfaced at session bootstrap"}
+
+CFG:bootstrap.lesson_min_chars{type:"int", default:40, min:0, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Min chars for a lesson to surface at bootstrap"}
+
+CFG:bootstrap.lessons_min_chars{type:"int", default:40, min:0, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Min chars filter applied by the lessons handler"}
+
+CFG:issues.title_max{type:"int", default:120, min:10, max:500, editable:true, locked:false, hot_reload:true, env:"", description:"Max characters for an issue title"}
+
+CFG:timelog.hygiene_stale_hours{type:"int", default:8, min:1, max:168, editable:true, locked:false, hot_reload:true, env:"", description:"Hours without progress before a timelog entry is stale"}
+
+CFG:timelog.hygiene_max_elapsed_hours{type:"int", default:12, min:1, max:720, editable:true, locked:false, hot_reload:true, env:"", description:"Max elapsed hours a timelog entry may run before hygiene flags it"}
+
+CFG:server.max_error_description{type:"int", default:60, min:10, max:2000, editable:true, locked:false, hot_reload:true, env:"", description:"Max chars kept for error.description in OUT envelopes"}
+
+CFG:server.max_error_hint{type:"int", default:160, min:10, max:5000, editable:true, locked:false, hot_reload:true, env:"", description:"Max chars kept for error.hint in OUT envelopes"}
+
+CFG:server.max_error_expected{type:"int", default:240, min:10, max:5000, editable:true, locked:false, hot_reload:true, env:"", description:"Max chars kept for error.expected in OUT envelopes"}
+
+CFG:server.max_error_contract{type:"int", default:800, min:10, max:20000, editable:true, locked:false, hot_reload:true, env:"", description:"Max chars kept for error.contract in OUT envelopes"}
+
+CFG:server.max_error_reason{type:"int", default:200, min:10, max:5000, editable:true, locked:false, hot_reload:true, env:"", description:"Max chars kept for error.reason in OUT envelopes"}
+
+
+$7: EDGE
+
+# -- portal --
+# -- security --
+# -- telemetry --
+# -- onboarding --
+CFG:portal.snapshot_ttl_s{type:"float", default:10.0, min:0.5, max:300.0, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds a portal snapshot stays fresh"}
+
+CFG:portal.client_heartbeat_s{type:"float", default:2.0, min:0.5, max:60.0, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds between portal client heartbeats"}
+
+CFG:portal.client_stale_s{type:"float", default:10.0, min:1.0, max:300.0, editable:true, locked:false, hot_reload:true, env:"", description:"Seconds without heartbeat before a portal client is stale"}
+
+CFG:portal.client_grace_s{type:"float", default:15.0, min:0.0, max:3600.0, editable:true, locked:false, hot_reload:true, env:"ARQUX_UI_CLIENT_GRACE", description:"Grace seconds before a stale portal client is dropped"}
+
+CFG:portal.max_prefs_bytes{type:"int", default:262144, min:1024, max:10485760, editable:true, locked:false, hot_reload:true, env:"", description:"Max bytes for persisted portal preferences"}
+
+CFG:security.max_clock_skew_s{type:"int", default:300, min:0, max:3600, editable:false, locked:true, hot_reload:true, env:"", description:"HMAC anti-replay clock skew tolerance in seconds; locked: governor plus review transport only"}
+
+CFG:telemetry.enabled{type:"bool", default:false, editable:true, locked:false, hot_reload:true, env:"ARQUX_TELEMETRY", description:"Opt-in handler telemetry toggle"}
+
+CFG:telemetry.dir{type:"str", default:"", max_len:4096, editable:true, locked:false, hot_reload:true, env:"ARQUX_TELEMETRY_DIR", description:"Directory for telemetry records; empty uses the default location"}
+
+CFG:telemetry.max_bytes{type:"int", default:5242880, min:1024, max:104857600, editable:true, locked:false, hot_reload:true, env:"ARQUX_TELEMETRY_MAX_BYTES", description:"Max bytes retained by the telemetry store"}
+
+CFG:onboarding.video_url{type:"str", default:"", max_len:2048, editable:true, locked:false, hot_reload:true, env:"ARQUX_ONBOARDING_VIDEO_URL", description:"Optional onboarding video URL shown in the portal"}

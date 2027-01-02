@@ -35,8 +35,10 @@ def test_handler_count_is_135() -> None:
     issue added secret.policy.
     BLP-001 CYCLE-24 added secret.kinds and secret.use_plan.
     CYCLE-26 / BLP-001 added server.info and server.reload.
-    CYCLE-26 / BLP-019 added template.list, template.get and template.refresh."""
-    assert handler_count() == 181
+    CYCLE-26 / BLP-019 added template.list, template.get and template.refresh.
+    CYCLE-26 / BLP-024 added config.list, config.get, config.set and
+    config.validate (governed runtime configuration)."""
+    assert handler_count() == 187
 
 
 def test_handler_list_accepts_mcp_context() -> None:
@@ -75,12 +77,13 @@ def test_handler_names_follow_module_convention() -> None:
     names = list_handlers()
     modules: set[str] = {
         "workspace", "project", "cycle", "task", "evidence", "issue", "protocol",
-        "session", "assignment", "run", "room", "adapter", "cortex", "identity", "skill", "blueprint", "setup",
+        "session", "assignment", "run", "room", "adapter", "cortex", "identity", "skill", "blueprint", "setup", "user",
         "context", "handler", "sync", "timelog", "loop", "indicators",
         "governance",
         "secret",
         "server",
         "template",
+        "config",
     }
     for name in names:
         module = name.split(".", 1)[0]
@@ -217,6 +220,7 @@ def test_module_handler_counts() -> None:
         "secret": 9,  # BLP-009/010 + BLP-001 CYCLE-24 + BLP-012: list, verify, exec_env, policy, policy.get, policy.list, kinds, use_plan, grant.list
         "server": 2,  # CYCLE-26 / BLP-001: server.info, server.reload
         "template": 3,  # CYCLE-26 / BLP-019: template.list, template.get, template.refresh
+        "user": 2,  # BLP-023 CYCLE-26: user.record, user.get
     }
     counts: dict[str, int] = {}
     for name in list_handlers():

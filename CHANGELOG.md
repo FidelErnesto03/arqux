@@ -6,14 +6,14 @@ All notable changes to ArqUX are documented here.
 
 - Mesa de criterio para el portal local 0.10.0 y el agente. Incluye fuentes trazables, comparación, devolución, acuerdo, comprobación del cambio y evaluación posterior por ámbito.
 - Se amplía governance.protocol con explore, reviews y review. Solo la última modalidad escribe registros compartidos. Ninguna concede autoridad sobre el archivo fuente.
-- La actualización directa desde 1.3.0 incorpora el trabajo de aprendizaje personal del candidato 1.3.1 sin instalarlo primero.
-- `identity.record` para lecciones de proyecto exige `cause` y `prevention`; las pautas personales `SKL:behavior_` siguen la vía de revisión consentida.
+- La actualización directa desde 1.3.0 incorpora el trabajo de aprendizaje agéntico del candidato 1.3.1 sin instalarlo primero.
+- `identity.record` para lecciones de proyecto exige `cause` y `prevention`; las pautas agénticas `SKL:behavior_` siguen la vía de revisión consentida.
 - `cortex.restore_backup` admite restaurar una identidad cuyo respaldo cambia pautas `SKL:behavior_` solo con rol governor, `approve_behavior=true`, `behavior_reason` y `authorization_ref`, con recibo en `.arqux/behavior-audit/`.
 - `arqux backup`, doctor y la UI excluyen `.arqux/behavior-pending/` de respaldos y sincronización de revisiones para que la caducidad de hipótesis sea local.
 
 - Se incorporan reflexión contextual, hipótesis temporales consentidas, devolución para reformular, evaluación por revisión y consolidación de criterios. Una identidad puede presentar cambios relacionados en una sola revisión.
 
-- Cada identidad puede proponer pautas personales revisables en $6 mediante `identity.record`. El usuario revisa cada alta, sustitución o retiro a través del cliente MCP.
+- Cada identidad puede proponer pautas agénticas revisables en $6 mediante `identity.record`. El usuario revisa cada alta, sustitución o retiro a través del cliente MCP.
 - Se conserva la autoría al cambiar de identidad y se permite reflexionar en el workspace sin abrir un proyecto. El aprendizaje conductual no exige un incidente.
 - Se corrigen el tipo de la identidad nativa Hypatia, la descripción del registro de proyecto y la inclusión de las plantillas YAML en el paquete.
 

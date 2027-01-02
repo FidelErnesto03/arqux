@@ -116,7 +116,7 @@ def approved_transition(path: Path, before: str, after: str):
 
 
 def guidance_projection(text: str) -> list[tuple[str, str]]:
-    """Personal ``SKL:behavior_`` lines with the section that contains them."""
+    """Agent ``SKL:behavior_`` lines with the section that contains them."""
     section = ""
     result = []
     for line in text.splitlines():
@@ -132,15 +132,63 @@ def guidance_differs(before: str, after: str) -> bool:
 
 
 def guard_guidance(path: Path, after: str) -> None:
-    """Inside the target lock, preserve personal entries across other writes."""
+    """Inside the target lock, preserve agent entries across other writes.
+
+    BLP-023: the same protection covers ``users/*.cortex`` — ``SKL:
+    behavior_`` guidance there changes only through a reviewed
+    ``user.record`` transition (``approved_transition``), never through
+    generic cortex writes, entry edits, restores or migrations.
+    """
     path=path.resolve()
-    if path.parent.name.casefold()!="identities" or path.suffix.casefold()!=".cortex":
+    owner_dir = path.parent.name.casefold()
+    if owner_dir not in ("identities", "users") or path.suffix.casefold() != ".cortex":
         return
     before=path.read_text(encoding="utf-8") if path.exists() else ""
     if _approved.get()==(str(path),before,after):
         return
     if guidance_projection(before)!=guidance_projection(after):
-        raise AtomicWriteError("Personal guidance requires a reviewed identity.record transition")
+        handler = "user.record" if owner_dir == "users" else "identity.record"
+        raise AtomicWriteError(f"Agent guidance requires a reviewed {handler} transition")
+
+
+_config_write: ContextVar[str | None] = ContextVar("config_write", default=None)
+
+
+@contextlib.contextmanager
+def config_write_scope(path: Path | str):
+    """Internal one-file write scope for ``.arqux/config.cortex``.
+
+    ``config.set`` (and first-seed materialization) is the only governed
+    writer of the runtime config artifact. The scope names the exact
+    resolved target so a nested write to any other path still hits the
+    guard — same posture as ``approved_transition``: unreachable as a
+    handler argument.
+    """
+    token = _config_write.set(str(Path(path).resolve()))
+    try:
+        yield
+    finally:
+        _config_write.reset(token)
+
+
+def guard_config_write(path: Path) -> None:
+    """BLP-024 / issue 2027-01-01: config.cortex mutates only via config.set.
+
+    Every governed write funnels through ``atomic_write_text``; outside a
+    matching ``config_write_scope`` the file is read-only at this layer —
+    covering ``cortex.write``, ``cortex.entry.*``, patch, migrate and
+    restore uniformly. Native filesystem writes stay outside MCP
+    enforcement (the integrity baseline detects them), the same boundary
+    every other ``.cortex`` artifact already has.
+    """
+    p = path.resolve()
+    if p.name.casefold() != "config.cortex" or p.parent.name.casefold() != ".arqux":
+        return
+    if _config_write.get() == str(p):
+        return
+    raise AtomicWriteError(
+        ".arqux/config.cortex mutates only via config.set (governed write)"
+    )
 
 
 def atomic_write_text(
@@ -205,6 +253,7 @@ def atomic_write_text(
     try:
         with reentrant_file_lock(Path(path + ".lock")):
             guard_guidance(Path(path),text)
+            guard_config_write(Path(path))
             result = _replace_file(path, text, bytes_to_write, keep_backup=keep_backup)
     except AtomicWriteError:
         raise

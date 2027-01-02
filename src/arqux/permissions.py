@@ -302,6 +302,10 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     # tuple let auditors rewrite identities via the content-only path.
     # Reads stay available through identity.get.
     "identity.edit",
+    # BLP-023: user.record mutates the OS-user guidance artifact — same
+    # reviewed-transition machinery as identity.record, so it joins the
+    # mutating set (auditor denied) and HMAC_REQUIRED below.
+    "user.record",
     # BLP-011 retrospective: identity.switch validates the target, writes
     # the handoff file + a PULSE event and updates the session context —
     # unconditional writes, so the auditor must be denied.
@@ -326,6 +330,12 @@ MUTATING_HANDLERS: frozenset[str] = frozenset({
     # loop.list and loop.suggest stay read-only.
     "loop.register", "loop.activate", "loop.deactivate", "loop.advance",
     "loop.complete", "loop.remove", "loop.wake",
+    # CYCLE-26 / BLP-024: config.set rewrites .arqux/config.cortex — a
+    # workspace-global runtime artifact. Unconditional mutator: the
+    # auditor is denied; locked params additionally require governor +
+    # the review=true transport inside the handler. config.list/get/
+    # validate stay read-only (outside this set).
+    "config.set",
     # workspace init (also GOVERNOR_ONLY)
     "workspace.init",
 })
@@ -473,6 +483,7 @@ def _mutating_flag(call_kwargs: dict[str, Any], flag: str) -> bool:
 # Handlers that require HMAC signature verification (CRÍTICO-1 fix).
 HMAC_REQUIRED: tuple[str, ...] = (
     "identity.record",       # anyone can claim to be any agent — must verify
+    "user.record",           # user guidance is more sensitive than identity — must verify
     "evidence.record",       # evidence must be attributable to verified agent
     "blueprint.re_delegate", # re-delegation is a governance action
 )
@@ -815,7 +826,7 @@ class PermissionContext:
                     self.agent_id, self.role, handler_name,
                     "governor-only handler; auditor cannot call",
                 )
-            # A personal proposal has no writer of its own. The host commits
+            # An agent proposal has no writer of its own. The host commits
             # only a human-reviewed $6 change for a real identity (not a role).
             if handler_name == "identity.record" and call_kwargs.get("destination") == "identity":
                 return

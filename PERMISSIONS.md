@@ -65,7 +65,7 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 `Rol mínimo` = el rol más bajo que puede invocar el handler. `EXECUTOR*` marca handlers de `CONDITIONAL_MUTATING`: el auditor solo es denegado cuando los flags listados son truthy (y `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerar: python scripts/generate_permissions_md.py -->
-<!-- 181 handlers — generado desde REGISTRY + permissions.py -->
+<!-- 187 handlers — generado desde REGISTRY + permissions.py -->
 | Handler | Rol mínimo | HMAC | Condición |
 |---|---|---|---|
 | `adapter.list` | AUDITOR | no | lectura |
@@ -93,6 +93,10 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `blueprint.synthesize` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.task` | EXECUTOR | no | muta — auditor denegado |
 | `blueprint.update` | EXECUTOR | no | muta — auditor denegado |
+| `config.get` | AUDITOR | no | lectura |
+| `config.list` | AUDITOR | no | lectura |
+| `config.set` | EXECUTOR | no | muta — auditor denegado |
+| `config.validate` | AUDITOR | no | lectura |
 | `context.detect` | AUDITOR | no | lectura |
 | `context.full` | AUDITOR | no | lectura |
 | `cortex.archive` | EXECUTOR* | no | sin flag — muta siempre; dry_run/preview permiten lectura |
@@ -245,6 +249,8 @@ Las reglas `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` en `learn-policies.cortex` 
 | `timelog.query` | AUDITOR | no | lectura |
 | `timelog.review` | EXECUTOR | no | muta — auditor denegado |
 | `timelog.summary` | AUDITOR | no | lectura |
+| `user.get` | AUDITOR | no | lectura |
+| `user.record` | EXECUTOR | sí | muta — auditor denegado |
 | `workspace.hygiene` | EXECUTOR* | no | auditor denegado si `force` |
 | `workspace.init` | GOVERNOR | no | solo gobernador |
 | `workspace.lessons` | AUDITOR | no | lectura |

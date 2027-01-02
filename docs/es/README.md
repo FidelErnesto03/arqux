@@ -99,6 +99,10 @@ verified: 2026-11-15   # fecha ISO del último check contra el código
 | `docs/es/guias/despliegue.md` | guide | Despliegue 1.0.0 — modos, env vars, hardening, journal compartido, perf medido |
 | `docs/es/guias/github-actions-release.md` | guide | Patrón CI/CD GitHub Actions — smokes por SO en paralelo, fan-in y publicación PyPI con OIDC |
 | `docs/es/guias/actualizar-a-1-0.md` | guide | Upgrade 0.9.0→1.0.0 — error accionable, `cortex-migrate` idempotente, `.bak`, FAQ |
+| `docs/es/guias/aprendizaje-agente.md` | guide | Aprendizaje agéntico 1.4.0 — `SKL:behavior_` con revisión humana, hipótesis, evaluaciones y consolidación |
+| `docs/es/guias/perfil-usuario.md` | guide | Perfil de usuario — `.arqux/users/<os>.cortex`, `user_record`/`user_get`, onboarding y exclusiones de privacidad |
+| `docs/es/guias/mesa-de-criterio.md` | guide | Mesa de criterio — propuestas desde dos perspectivas, desacuerdos razonados y criterio verificable |
+| `docs/es/guias/primeros-pasos.md` | guide | Primeros pasos — incorporación del usuario nuevo y autoconfiguración del harness por el agente |
 | `docs/es/formato-documental.md` | canon | Formato documental oficial — cabecera/pie de marca generados, tokens del Brand Kit v1.0, excepciones |
 | `docs/es/referencia/formatos.md` | reference | Spec de artefactos de producto — seal, bundle, journal, firma, HCORTEX |
 | `docs/es/referencia/cli.md` | reference | Referencia CLI exhaustiva — toda la superficie `arqux`, flags, exit codes, ejemplos |

@@ -1,4 +1,4 @@
-"""1.4.0 — reviewed personal guidance through a real isolated MCP stdio transport."""
+"""1.4.0 — reviewed agent guidance through a real isolated MCP stdio transport."""
 
 import json
 import os
@@ -128,7 +128,7 @@ async def test_reversible(ws):
         assert len(prompts) == 6
 
 
-async def test_standby_and_all_personas(ws):
+async def test_standby_and_all_agents(ws):
     async with host(ws, decisions=[True] * 5) as (call, prompts):
         for who in ("alfred", "jarvis", "heimdall", "hypatia", "seshat"):
             if who != "alfred":
@@ -286,7 +286,7 @@ async def test_isolation(ws):
         assert "behavior_new_year" not in target(ws, "jarvis").read_text()
 
 
-def test_profile_is_not_a_persona(ws, monkeypatch):
+def test_profile_is_not_an_agent(ws, monkeypatch):
     monkeypatch.setenv("ARQUX_AGENT_ID", "auditor")
     ctx = PermissionContext.from_env()
     opts = {**BASE, "agent_id": "auditor", "path": str(ws)}
@@ -345,14 +345,14 @@ def event_of(out):
     return re.search(r"event=([0-9a-f]+)", out)[1]
 
 
-PERSONAL = {"destination": "identity", "agent_id": "alfred", "review": True}
+GUIDANCE = {"destination": "identity", "agent_id": "alfred", "review": True}
 REFLECT = {"view": "reflection", "agent_id": "alfred"}
 
 
 async def test_joint_reformulation_and_deferral(ws):
     before = target(ws).read_bytes()
     request = {
-        **PERSONAL,
+        **GUIDANCE,
         "name": "critique",
         "lesson": "Revise every challenged decision.",
         "cause": "User asked why.",
@@ -415,7 +415,7 @@ async def test_joint_reformulation_and_deferral(ws):
 
 async def test_batch_relevance_consolidation_and_assessment(ws):
     base = {
-        **PERSONAL,
+        **GUIDANCE,
         "name": "reason",
         "lesson": "Explain a decision.",
         "when": "technical critique",
@@ -465,7 +465,7 @@ async def test_batch_relevance_consolidation_and_assessment(ws):
         )
         assert "possible_overlap" in report and '"possible_tension": true' in report, report
         assess = {
-            **PERSONAL,
+            **GUIDANCE,
             "action": "assess",
             "name": "reason",
             "revision": rev,
@@ -510,7 +510,7 @@ async def test_expiry_and_discard(ws, monkeypatch):
     from arqux.handlers.identity.get import get_handler
 
     request = {
-        **PERSONAL,
+        **GUIDANCE,
         "action": "defer",
         "name": "pause",
         "lesson": "Check if a pause helps.",
@@ -523,7 +523,7 @@ async def test_expiry_and_discard(ws, monkeypatch):
         event = event_of(await call(**request, retain_days=1))
         event_of(
             await call(
-                **PERSONAL, name="pause", cause="Misinterpretation", action="discard", pending=event
+                **GUIDANCE, name="pause", cause="Misinterpretation", action="discard", pending=event
             )
         )
         assert not list(folder.glob("*.json"))

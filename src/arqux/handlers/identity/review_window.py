@@ -39,7 +39,7 @@ def show(message: str) -> int:
     from tkinter import ttk
 
     root = tk.Tk()
-    root.title("ArqUX · Revisar aprendizaje personal")
+    root.title("ArqUX · Revisar aprendizaje agéntico")
     root.minsize(480, 360)
     root.geometry("730x530")
     accepted = False

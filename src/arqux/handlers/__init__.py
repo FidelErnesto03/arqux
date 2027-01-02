@@ -27,6 +27,7 @@ from typing import Any
 #   from arqux.handlers.cortex.entries import add_entry
 from . import (
     blueprint,
+    config,
     coordination,
     cortex,
     cortex_corpus,
@@ -50,6 +51,7 @@ from . import (
 )
 from . import context as context_pkg
 from . import identity as identity_pkg
+from . import user as user_pkg
 from . import (
     vault as vault_handlers,
 )
@@ -74,7 +76,7 @@ def _register(spec: HandlerSpec) -> None:
 
 # --- Register all handlers from each module ---------------------------------
 
-for mod in (workspace, project, cycle, task, template, evidence, issue, protocol, session, runtime, coordination, cortex, cortex_corpus, skill, blueprint, sync, timelog, context_pkg, identity_pkg, loops, handler, indicators, governance, vault_handlers):
+for mod in (workspace, project, cycle, task, template, evidence, issue, protocol, session, runtime, coordination, cortex, cortex_corpus, skill, blueprint, config, sync, timelog, context_pkg, identity_pkg, user_pkg, loops, handler, indicators, governance, vault_handlers):
     for info in mod.handler_schemas:
         _register(HandlerSpec(**info))
 

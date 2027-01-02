@@ -1,4 +1,4 @@
-"""Personal guidance in IDENTITY-CORTEX $6. No project, grant or new sigil.
+"""Agent guidance in IDENTITY-CORTEX $6. No project, grant or new sigil.
 
 Two boundaries: a tool argument can only propose; the MCP host reviews the
 exact transition outside the tool arguments. The write compares the review
@@ -104,7 +104,7 @@ def _text(value: Any, size: int, label: str, required: bool = True) -> str:
             r"-----BEGIN .*PRIVATE KEY|/home/|\b(?:sk|ghp|gho|xox[baprs])-[\w-]{12,}", value
         ),
         "PRIVATE_DATA",
-        "Remove sensitive content from personal guidance",
+        "Remove sensitive content from agent guidance",
     )
     return value
 
@@ -265,12 +265,12 @@ def _plan(ctx: PermissionContext, args: dict, event: str, issued: str = "") -> P
     _check(
         re.search(r'\bstatus:\s*"current"', identity_line),
         "INACTIVE_IDENTITY",
-        "Only an active persona can record personal guidance",
+        "Only an active agent can record agent guidance",
     )
     _check(
         args.get("kind") in (None, "behavioral") and not args.get("prevention"),
         "INVALID_ARGS",
-        "For personal learning use cause, when and exception",
+        "For agentic learning use cause, when and exception",
     )
     from .reflection import _now, transition
 
@@ -358,7 +358,7 @@ def preview(ctx: PermissionContext, args: dict) -> CortexOUT:
     except (ValueError, OSError):
         return CortexOUT.error("Unreadable identity", code="INVALID_IDENTITY")
     return CortexOUT.work(
-        "Personal guidance preview only",
+        "Agent guidance preview only",
         destination="identity",
         agent=p.agent,
         event=p.event,
@@ -371,8 +371,12 @@ def preview(ctx: PermissionContext, args: dict) -> CortexOUT:
     )
 
 
-async def _ask(message: str) -> str:
-    """Only a trusted host can answer. No chat parsing or tool-supplied consent."""
+async def _ask(message: str, *, subject: str = "identity") -> str:
+    """Only a trusted host can answer. No chat parsing or tool-supplied consent.
+
+    ``subject`` parametrizes the approval field title: ``identity`` (default)
+    for agent contracts, ``user`` for user-profile guidance (BLP-023).
+    """
     if os.environ.get("ARQUX_BEHAVIOR_REVIEW") == "desktop":
         # An optional, separate local window for hosts without MCP forms.
         # Never fall back from a refusal, a cancelled request or an error.
@@ -398,7 +402,11 @@ async def _ask(message: str) -> str:
                     "properties": {
                         "approve": {
                             "type": "boolean",
-                            "title": "Apruebo este cambio exacto para la identidad indicada",
+                            "title": {
+                                "identity": "Apruebo este cambio exacto para la identidad indicada",
+                                "user": "Apruebo este cambio exacto para el perfil del usuario indicado",
+                                "config": "Apruebo este cambio exacto de configuración runtime",
+                            }.get(subject, "Apruebo este cambio exacto para la identidad indicada"),
                             "default": False,
                         },
                         "correction": {
@@ -547,7 +555,7 @@ def _commit(plan: Plan, args: dict) -> CortexOUT:
     except Exception:
         pulse = None
     return CortexOUT.work(
-        "Personal review verified",
+        "Agent review verified",
         identity_changed=plan.before != plan.after,
         cleanup_required=cleanup_required,
         changes=json.loads(plan.changes),

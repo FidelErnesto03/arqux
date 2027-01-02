@@ -405,7 +405,7 @@ def identity_view(root: Path, ident: str, cycle: str | None = None) -> dict[str,
         "identity", state="current",
         commands={"get": f"identity.get(agent_id='{agent}')",
                   "switch": f"identity.switch(agent_id='{agent}')",
-                  "record": "identity.record(lesson=...,cause=...,prevention=...) for project lessons. Personal: compare identity.get(view=reflection), discuss, then destination=identity, agent_id, name, cause, review=true via MCP. Actions: add, replace, retire, defer, discard, assess, consolidate"},
+                  "record": "identity.record(lesson=...,cause=...,prevention=...) for project lessons. Agent guidance: compare identity.get(view=reflection), discuss, then destination=identity, agent_id, name, cause, review=true via MCP. Actions: add, replace, retire, defer, discard, assess, consolidate"},
         manual_ref=manual_ref, agent_id=fields.get("agent_id") or agent,
         size_bytes=fields.get("size_bytes"), source=fields.get("source"),
     )

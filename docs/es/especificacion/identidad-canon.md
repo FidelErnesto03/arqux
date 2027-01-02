@@ -39,18 +39,18 @@ perfil operativo personalizable ofrece. Es un artefacto CORTEX de **nivel 1**.
 de artefacto, ambas con el mismo layout IDENTITY-CORTEX:
 
 - **`usage:"profile"`** — contrato de **rol**: qué significa ocuparlo (axiomas,
-  límites y capacidades base del rol). Es plantilla conductual, **no una
-  persona**: no se conmuta como actor principal ni lleva `default_agent`.
+  límites y capacidades base del rol). Es plantilla conductual, **no un
+  agente**: no se conmuta como actor principal ni lleva `default_agent`.
   Los perfiles nativos son `governor`, `executor` y `auditor` — este último
-  es además el fallback sellado para transportes sin persona declarada.
-- **`usage:"identity"`** — **persona** que instancia un perfil: nombre propio,
+  es además el fallback sellado para transportes sin agente declarado.
+- **`usage:"identity"`** — **agente** que instancia un perfil: nombre propio,
   carácter, `PRF` propio y canon especializado que **extiende** el perfil
   (nunca lo contradice). Declara el enlace explícito en `IDN` con
   `profile:"<rol>"`. Ejemplos: `alfred` instancia `governor`, `jarvis`
   instancia `executor`, `heimdall`/`seshat`/`hypatia` instancian `auditor`
   más su canon de escritura acotado.
 
-La cadena queda: persona → perfil (canon del rol) → rol ACL de permisos → allowlist por canon.
+La cadena queda: agente → perfil (canon del rol) → rol ACL de permisos → allowlist por canon.
 Los permisos combinan el **rol base** (GOVERNOR/EXECUTOR/AUDITOR) con la **allowlist por identidad** (`IDENTITY_AUDITOR_ALLOW`), que concede exactamente las mutaciones declaradas por el contrato `.cortex` (cada entrada justificable por una sección AXM/KNW; p. ej. el ciclo de vida de sus propias asignaciones `work_kind=read`); el perfil `auditor` genérico permanece sellado. La identidad efectiva de una operación es la identidad activa de la sesión (`session.context.set`/`identity.switch`, `ctx.effective_agent`), con el actor del transporte como fallback; el campo `profile` es el eslabón declarativo entre contrato y rol.
 
 Una identidad **NO es**:
@@ -120,7 +120,7 @@ Luego `IDN:<agent>` con:
   `purpose` (texto), `master:"el Arquitecto"`, `version` (semver),
   `status` (`current|blocked|deprecated|planned`);
 - `profile:"<rol>"` **obligatorio en `usage:"identity"`**: el perfil de rol
-  que la persona instancia (`governor`, `executor`, `auditor`). No aplica a
+  que el agente instancia (`governor`, `executor`, `auditor`). No aplica a
   artefactos `usage:"profile"` — un perfil no instancia otro perfil;
 - `default_agent:"true|false"` opcional;
 - `edit:false` obligatorio en identidades read-only (p. ej. Heimdall).
@@ -202,7 +202,7 @@ Luego `IDN:<agent>` con:
 
 1. Cada lección de proyecto se registra en **brain `$8`** vía `identity.record` (LNG):
    `lesson`, `kind`, `cause`, `prevention`, `agent`.
-2. La identidad conserva la política y las pautas personales aprobadas en `$6 LEARNING`. Cada entrada `SKL:behavior_<clave>` es revisable, tiene procedencia y no otorga autoridad. La identidad solo propone. El servicio aplica el cambio o conjunto explícito de cambios que el usuario confirmó para esa identidad, incluso en identidades selladas, sin modificar el sello de edición ni el resto del contrato. Ver [aprendizaje personal](../guias/aprendizaje-personal.md).
+2. La identidad conserva la política y las pautas agénticas aprobadas en `$6 LEARNING`. Cada entrada `SKL:behavior_<clave>` es revisable, tiene procedencia y no otorga autoridad. La identidad solo propone. El servicio aplica el cambio o conjunto explícito de cambios que el usuario confirmó para esa identidad, incluso en identidades selladas, sin modificar el sello de edición ni el resto del contrato. Ver [aprendizaje agéntico](../guias/aprendizaje-agente.md).
 3. `identity.elevate` convierte una lección aprobada en `AXM` (`$3 AXIOMS`) o
    `LIM` (`$4 LIMITS`); requiere aprobación humana del Arquitecto.
 4. `KNW`, `PRF` y el resto del contrato se cambian por la vía gobernada de

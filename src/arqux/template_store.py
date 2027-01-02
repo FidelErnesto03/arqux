@@ -92,6 +92,17 @@ KINDS: dict[str, TemplateKind] = {
         next_handlers=("cortex.learn",),
         project_rel_dir=ARQUX_DIR,
     ),
+    "config": TemplateKind(
+        "config",
+        "config.cortex",
+        ("config", "configuracion", "configuration"),
+        format="cortex",
+        scope_order=("workspace", "packaged"),
+        next_handlers=("config.list", "config.get", "config.set", "config.validate"),
+        project_rel_dir=ARQUX_DIR,
+        workspace_rel_dir=ARQUX_DIR,
+        materialize_workspace=False,
+    ),
     "delegation_envelope": TemplateKind(
         "delegation_envelope",
         "delegation-envelope.cortex",

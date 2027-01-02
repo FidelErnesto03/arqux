@@ -15,7 +15,7 @@ verified: 2027-01-01
 <p align="center"><sub>Guide · Normative · ArqUX 1.4.0</sub></p>
 <!-- /DOC-BRAND -->
 
-# Personal learning in ArqUX 1.4.0
+# Agentic learning in ArqUX 1.4.0
 
 An identity can keep what it learns from a conversation, even when there was no task, project or error. Each active guideline lives in the workspace identity contract, in `.arqux/identities/<id>.cortex`, section `$6 LEARNING`. Its `SKL:behavior_<key>` entry accompanies the identity across projects. The guidelines orient judgment and admit exceptions. Faculties, limits and impact decisions keep their usual governance.
 
@@ -62,7 +62,7 @@ The key accepts one lowercase initial letter and up to 47 additional characters 
 
 - In the MCP server environment, `ARQUX_BEHAVIOR_REVIEW=mcp` is the default option. It requires a trusted client with MCP elicitation forms that show the message in full and leave the decision to the person. If the client delegates the response to the model or accepts automatically, do not use that channel.
 - For a local server with a graphical session and Python with Tk, explicitly set `ARQUX_BEHAVIOR_REVIEW=desktop` when starting the server. The review process uses the same installed Python in isolated mode and opens on the server's desktop. Do not use it on remote servers without the person having access to that screen. If the chosen channel fails, the operation is cancelled. There is no automatic substitution by another channel.
-- The limit is 180 seconds per review. The CLI returns only a personal proposal. No tool argument accepts the change on behalf of the person. Closing the window, rejecting and exhausting time preserve the identity.
+- The limit is 180 seconds per review. The CLI returns only an agent proposal. No tool argument accepts the change on behalf of the person. Closing the window, rejecting and exhausting time preserve the identity.
 - The review service is authorized exclusively for the person's own guideline. Nominal auditors keep their write restrictions, including Heimdall's seal. The generic role profile is not a person. When `session.bootstrap` is restricted because PULSE must be recorded, use `identity.get`.
 - The review process trusts the client or desktop and the local operating system. The record proves the response received by the server. It does not biometrically authenticate the user nor protect against a process with unrestricted access to the same directory. Keep the deployment protections and authentication. The review of this flow does not replace the review of the preexisting editing or contractual elevation paths.
 - The pending identity change, without project and without handoff content, lasts for the current MCP execution. After a restart, select the identity again. The saved guideline does survive a restart. Project-bound sessions keep using the existing handoff.
@@ -209,6 +209,10 @@ Up to three additional operations can be attached through `changes` to an add, r
 ```
 
 Check `written`, `verified`, `identity_changed` and `cleanup_required`. An approved assessment or hypothesis can return `written=true` and `identity_changed=false`. Report precisely what became current and what remains open. The mechanism does not modify model weights nor observes conversations on its own. Initiative and interpretation belong to the active identity using the protocol.
+
+## The user profile
+
+The same guidelines can describe the person being worked with, not only the agent. The `.arqux/users/<user>.cortex` artifact (`usage:"user-profile"`) keeps the operating-system user's preferences and protocols with identical human review, sealing and separate namespaces (`user-pending/`, `user-audit/`); `arqux quickstart` can seed it with a minimal set of questions when initializing a workspace. The details are in the [user profile guide](perfil-usuario.md).
 
 <!-- DOC-FOOT -->
 <hr>

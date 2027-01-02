@@ -2,7 +2,7 @@
 doc_type: reference
 status: normative
 version: 1.4.0
-verified: 2026-11-23
+verified: 2027-01-01
 ---
 
 <!-- DOC-BRAND -->
@@ -65,6 +65,10 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `blueprint.synthesize` | FULL | ciclo_blueprint, pares_handlers, reanudar_blueprint, blueprint_lifecycle |
 | `blueprint.task` | LITE | ciclo_blueprint, reanudar_blueprint, tarea_blueprint_checkbox, blueprint_lifecycle |
 | `blueprint.update` | FULL | ciclo_blueprint, reanudar_blueprint, blueprint_lifecycle |
+| `config.get` | FULL | configuracion |
+| `config.list` | FULL | configuracion |
+| `config.set` | FULL | configuracion |
+| `config.validate` | FULL | configuracion |
 | `context.detect` | FULL | sesion_boot |
 | `context.full` | FULL | sesion_boot |
 | `cortex.archive` | FULL | respaldos |
@@ -198,6 +202,8 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 | `timelog.query` | LITE | registro_tiempo, timelog |
 | `timelog.review` | FULL | registro_tiempo |
 | `timelog.summary` | FULL | registro_tiempo |
+| `user.get` | FULL | perfil_usuario |
+| `user.record` | FULL | perfil_usuario |
 | `workspace.hygiene` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.init` | FULL | lecciones, leer_evidencia, pares_handlers |
 | `workspace.lessons` | FULL | lecciones |
@@ -211,5 +217,5 @@ Generado de `guides.cortex` (campo `handlers` de cada GDE). Verificado por `test
 
 <!-- DOC-FOOT -->
 <hr>
-<p align="center"><sub>ArqUX 1.4.0 · verificado 2026-11-23 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
+<p align="center"><sub>ArqUX 1.4.0 · verificado 2027-01-01 · <a href="../../../docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->

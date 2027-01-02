@@ -347,7 +347,7 @@ handler_schemas = [
     {
         "name": "identity.record",
         "fn": record_lesson_handler,
-        "description": "Project lesson by default: lesson, cause and prevention in brain LESSONS. For personal learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn personal preferences into AXM/LIM.",
+        "description": "Project lesson by default: lesson, cause and prevention in brain LESSONS. For agentic learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn agent preferences into AXM/LIM.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -366,8 +366,8 @@ handler_schemas = [
                 "kind": {"type": "string", "description": "Lesson kind: behavioral/process/format/rule/infrastructure", "default": "behavioral"},
                 "cause": {"type": "string", "description": "Required observation or reason for this lesson"},
                 "prevention": {"type": "string", "description": "How to prevent this lesson from recurring. Required only for project LNG entries."},
-                "name": {"type": "string", "description": "Personal key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects."},
-                "agent_id": {"type": "string", "description": "Required active ID for personal proposals, optional for project lessons."},
+                "name": {"type": "string", "description": "Agent key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects."},
+                "agent_id": {"type": "string", "description": "Required active ID for agent proposals, optional for project lessons."},
                 "path": {"type": "string", "description": "Start at project or workspace root."},
             },
             "required": ["cause"],

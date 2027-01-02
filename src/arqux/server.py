@@ -180,6 +180,12 @@ def _wrap_handler(name: str, handler: Any) -> Any:
             if name == "identity.record" and kwargs.get("destination") == "identity":
                 from .handlers.identity.behavior import review
                 result = await review(result,ctx,kwargs)
+            if name == "user.record":
+                from .handlers.user.profile import review as user_review
+                result = await user_review(result,ctx,kwargs)
+            if name == "config.set":
+                from .handlers.config import review as config_review
+                result = await config_review(result,ctx,kwargs)
             # Convert to plain string — MCP expects text output
             if hasattr(result, "to_text"):
                 text_out = str(result.to_text())

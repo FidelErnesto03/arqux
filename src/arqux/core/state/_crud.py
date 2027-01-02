@@ -199,14 +199,15 @@ def _declares_identity_usage_doc(doc: object) -> bool:
     """True when the parsed artifact declares ``usage:"identity"`` or ``"profile"``.
 
     BLP-010: role baseline contracts (executor/governor/auditor) declare
-    ``usage:"profile"`` — same contract treatment as persona identities.
+    ``usage:"profile"`` — same contract treatment as agent identities.
+    BLP-023: user profile artifacts declare ``usage:"user-profile"``.
     """
     for s in getattr(doc, "sections", []):
         for e in getattr(s, "entries", []):
             if getattr(e, "sigil", "") != "ARQX":
                 continue
             value = getattr(e, "value", None)
-            if isinstance(value, dict) and str(value.get("usage", "")).casefold() in ("identity", "profile"):
+            if isinstance(value, dict) and str(value.get("usage", "")).casefold() in ("identity", "profile", "user-profile"):
                 return True
     return False
 

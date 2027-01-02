@@ -399,6 +399,10 @@ _WS_DIRS = {
     "packages",
     "skills",
     "templates",
+    # BLP-023: OS-user profile artifact + its pending/audit namespaces.
+    "users",
+    "user-pending",
+    "user-audit",
 }
 _PROJ_DIRS = {
     "archive",
@@ -526,6 +530,7 @@ def check_residue(arqux_dir: Path) -> CheckResult:
 _GITIGNORE_RESIDUE_PATTERNS = (
     ".arqux/**/*.lock",
     ".arqux/behavior-pending/",
+    ".arqux/user-pending/",
     "*.cortex.lock",
     "*.bak",
     "*.bak-*",

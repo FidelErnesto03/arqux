@@ -17,7 +17,7 @@ verified: 2027-01-01
 
 # Referencia de handlers MCP
 
-Total: **181** handlers en 27 dominios.
+Total: **187** handlers en 29 dominios.
 
 Generado del registro real. No editar a mano: regenerar con `python scripts/generate_handlers_md.py`.
 
@@ -27,6 +27,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Assignment](#assignment) — 8 handlers
 - [Blueprints](#blueprints) — 16 handlers
 - [Ciclos](#ciclos) — 8 handlers
+- [Config](#config) — 4 handlers
 - [Contexto](#contexto) — 2 handlers
 - [Cortex / memoria](#cortex--memoria) — 29 handlers
 - [Evidencia](#evidencia) — 3 handlers
@@ -49,6 +50,7 @@ Generado del registro real. No editar a mano: regenerar con `python scripts/gene
 - [Tareas](#tareas) — 9 handlers
 - [Template](#template) — 3 handlers
 - [Timelog](#timelog) — 5 handlers
+- [User](#user) — 2 handlers
 - [Workspace](#workspace) — 4 handlers
 
 ## Adapter
@@ -694,6 +696,73 @@ Write ONE MANIFEST.md section deterministically (BLP parity): replaces the body 
 **Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`, `POLICY_BLOCK`
 
 **Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+## Config
+
+### `config.get`
+
+Return one runtime config parameter: effective typed value, origin (file/env/default), full schema spec (type, default, bounds, editable/locked/hot_reload, env alias, description) and whether a file override is active. Read-only.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `name` | `string` | **sí** | — | Dotted parameter name, e.g. identity.max_bytes. |
+| `path` | `string` | no | — | Start path for resolving workspace/project roots. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `config.list`
+
+List runtime configuration parameters (CYCLE-26 / BLP-024): effective value, origin (file/env/default), type, bounds, editable/locked/hot_reload flags, env alias and description for every CFG:* in the schema. Optional domain filter. Also reports file overrides, orphan CFG:* entries unknown to the schema and the declared schema_version. Read-only; never writes or emits PULSE.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `domain` | `string` | no | — | Optional domain filter: identity, session, learning, loops, pagination, pulse, remote, rooms, bootstrap, issues, timelog, server, portal, security, telemetry, onboarding. |
+| `path` | `string` | no | — | Start path for resolving workspace/project roots. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `config.set`
+
+Set or reset one runtime config parameter (governed write, CYCLE-26 / BLP-024). Validates type/bounds against the declarative schema, persists the value as the CFG:<name> value attr in .arqux/config.cortex under reentrant_file_lock, verifies readback and records PULSE config_set. Editable parameters write directly; locked/non-editable parameters require the governor role AND review=true (preview first, written=true only after human approval — same machinery as user.record/identity.record). reset=true removes the file override so the parameter returns to env>default. override=true is required when the new limit would sit below an existing artifact (identity sizes, PULSE/timelog retention) and emits a PULSE warning. Pass exactly one of value or reset=true.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `name` | `string` | **sí** | — | Dotted parameter name, e.g. loops.claim_ttl_s. |
+| `override` | `boolean` | no | False | Required to lower a limit below existing artifacts (retroactive guard). |
+| `path` | `string` | no | — | Start path for resolving workspace/project roots. |
+| `reset` | `boolean` | no | False | Remove the file override; parameter returns to env>default. |
+| `review` | `boolean` | no | False | Request the human review transport; mandatory for locked parameters. |
+| `value` | `?` | no | — | New value matching the parameter type (string/number/boolean). Omit when reset=true. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
+### `config.validate`
+
+Validate the resolved .arqux/config.cortex against the code schema (dry-run, auditor-safe): parses every CFG:* entry, checks each file value against type/bounds, and reports orphans (CFG:* unknown to the schema), missing schema entries and schema_version drift. Never writes.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `path` | `string` | no | — | Start path for resolving workspace/project roots. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
 
 ---
 
@@ -1491,19 +1560,19 @@ Return agent identity data from .arqux/identities/<agent>.cortex or the packaged
 
 ### `identity.record`
 
-Project lesson by default: lesson, cause and prevention in brain LESSONS. For personal learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn personal preferences into AXM/LIM.
+Project lesson by default: lesson, cause and prevention in brain LESSONS. For agentic learning including positive interactions, use destination=identity, agent_id (active id), name, lesson (revisable guidance), cause (observation), when and exception. No project needed. Preview first. review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Read identity.get for event revisions. Check identity.get(view=reflection) before acting. Defer a tentative interpretation only with retention consent. Assess a current revision or consolidate overlapping sources. Group related changes for one identity. Never turn agent preferences into AXM/LIM.
 
 | Parámetro | Tipo | Requerido | Default | Descripción |
 |---|---|---|---|---|
 | `action` | `string` | no | add |  |
-| `agent_id` | `string` | no | — | Required active ID for personal proposals, optional for project lessons. |
+| `agent_id` | `string` | no | — | Required active ID for agent proposals, optional for project lessons. |
 | `cause` | `string` | **sí** | — | Required observation or reason for this lesson |
 | `changes` | `array` | no | — | Up to three additional disjoint changes for this same identity. One all-or-nothing review. |
 | `destination` | `string` | no | project |  |
 | `exception` | `string` | no | — | When to reconsider the guidance. |
 | `kind` | `string` | no | behavioral | Lesson kind: behavioral/process/format/rule/infrastructure |
 | `lesson` | `string` | no | — | Lesson, or exact current text to retire. |
-| `name` | `string` | no | — | Personal key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects. |
+| `name` | `string` | no | — | Agent key [a-z][a-z0-9_]{0,47}. Optional stable LNG name for projects. |
 | `outcome` | `string` | no | — | Assess the current revision. Omit lesson. |
 | `path` | `string` | no | — | Start at project or workspace root. |
 | `pending` | `string` | no | — | Temporary reference to resolve on add, replace, consolidate or discard. |
@@ -3430,6 +3499,57 @@ Read-only aggregate of the native record by period: day (blocks starting today),
 
 ---
 
+## User
+
+### `user.get`
+
+Return the OS-user profile artifact .arqux/users/<user>.cortex. Default subject is the OS user. view=contract returns the descriptor plus a bounded guidance summary; view=reflection recalls situation matches, pending hypotheses and outcome history before proposing a change.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `interpretation` | `string` | no | — | Tentative interpretation for comparison without storage. |
+| `path` | `string` | no | — | Starting path for resolving the workspace root. |
+| `situation` | `string` | no | — | Context or observed outcome, not a transcript. |
+| `user` | `string` | no | — | Profile subject key. Defaults to the OS user. |
+| `view` | `string` | no | — |  |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Errores posibles**: `INVALID_ARGS`, `NOT_FOUND`
+
+**Permiso mínimo**: lectura — cualquier rol, incluido auditor
+
+---
+
+### `user.record`
+
+Record contextual guidance for the OS user in .arqux/users/<user>.cortex — guidance for agents about how to interact with this user, never canon and never agent identity. Actions: add, replace, retire, consolidate, defer (hypothesis only, 1-30 days), discard, assess. Provide lesson plus cause, when and exception; name is the stable key. user selects the profile subject (defaults to the OS user). Preview first; review=true requests an independent human decision via MCP for exactly this change. Only written=true means applied. Check user.get(view=reflection) before acting. Group related changes for one review.
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `action` | `string` | no | add |  |
+| `agent_id` | `string` | no | — | Required active proposing identity. |
+| `cause` | `string` | **sí** | — | Observed reason for this guidance. |
+| `changes` | `array` | no | — | Up to three additional disjoint changes for this same user. One all-or-nothing review. |
+| `exception` | `string` | no | — | When to reconsider the guidance. |
+| `lesson` | `string` | no | — | Declarative knowledge about the user (third person), or exact current text to retire. |
+| `name` | `string` | no | — | Stable guidance key [a-z][a-z0-9_]{0,47}. |
+| `outcome` | `string` | no | — | Assess the current revision. Omit lesson. |
+| `path` | `string` | no | — | Start at project or workspace root. |
+| `pending` | `string` | no | — | Temporary reference to resolve on add, replace, consolidate or discard. |
+| `retain_days` | `integer` | no | — | Required only for defer. |
+| `review` | `boolean` | no | False | Request user review, never an approval. |
+| `revision` | `string` | no | — | Current event for replace, retire or assess. |
+| `sources` | `object` | no | — | For consolidate, map every source name to its current event. |
+| `user` | `string` | no | — | Profile subject key. Defaults to the OS user. |
+| `when` | `string` | no | — | Context where the guidance applies. |
+
+**Retorna**: `CortexOUT` → `OUT-WORK` / `OUT-ERROR`
+
+**Permiso mínimo**: mutante — governor/executor; auditor denegado
+
+---
+
 ## Workspace
 
 ### `workspace.hygiene`
@@ -3509,3 +3629,4 @@ Este documento deriva 100% del registro: `scripts/generate_handlers_md.py` lee `
 <hr>
 <p align="center"><sub>ArqUX 1.4.0 · verificado 2027-01-01 · <a href="./docs/es/README.md">índice de documentación</a></sub></p>
 <!-- /DOC-FOOT -->
+

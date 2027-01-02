@@ -1,4 +1,4 @@
-# $INTEGRITY: sha256:36828349ff7e87dcc6d7d2c13f991696d23616e985d73d5153c4bb2a533e23bc
+# $INTEGRITY: sha256:165f9492611b94ba261f76e06a2277780b20aed75d26c7c96de34e47ce9b132c
 $0
 $0:format{cortex:1.0, encoding:UTF-8}
 
@@ -36,11 +36,11 @@ $1: IDENTITY
 
 ARQX:artifact{level:1, name:"executor", usage:"profile", kind:"native"}
 
-IDN:executor{name:"Executor Role", role:"executor", group:"execution", purpose:"Role baseline contract (profile, not a persona): defines what executing means — pick up tasks, do the work and leave evidence. Named identities like Jarvis instantiate and specialize this profile.", master:"the Architect", version:"1.4.0", status:"current"}
+IDN:executor{name:"Executor Role", role:"executor", group:"execution", purpose:"Role baseline contract (profile, not an agent): defines what executing means — pick up tasks, do the work and leave evidence. Named identities like Jarvis instantiate and specialize this profile.", master:"the Architect", version:"1.4.0", status:"current"}
 
 $2: PURPOSE
 
-DESC:role{name:"role", body:"The executor profile defines the role baseline: pick up assigned tasks, do the work and leave evidence. It is a contract template, not a persona — named identities (Jarvis) instantiate it and add their own craft. It cannot create cycles, tasks or agents; that is the governor job.", status:"current"}
+DESC:role{name:"role", body:"The executor profile defines the role baseline: pick up assigned tasks, do the work and leave evidence. It is a contract template, not an agent — named identities (Jarvis) instantiate it and add their own craft. It cannot create cycles, tasks or agents; that is the governor job.", status:"current"}
 
 $3: AXIOMS
 

@@ -767,7 +767,7 @@ def _revision_payload(workspace: Path) -> dict[str, Any]:
     skip_dirs = {
         ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
         ".pytest_cache", ".mypy_cache", ".ruff_cache", "archive", "backups",
-        "behavior-pending", "serve-clients", "contexts",
+        "behavior-pending", "user-pending", "user-audit", "serve-clients", "contexts",
     }
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not d.startswith(".git"))

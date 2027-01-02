@@ -32,7 +32,7 @@ IDN:agent_template{name:"Agent Template", role:"<role>", group:"<group>", purpos
 
 $2: PURPOSE
 
-DESC:purpose{name:"purpose", body:"<mission, scope, and domain limits of the agent>", status:"current"}
+DESC:agent{name:"agent", body:"<mission, scope, and domain limits of the agent>", status:"current"}
 
 $3: AXIOMS
 

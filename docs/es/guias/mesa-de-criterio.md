@@ -30,7 +30,7 @@ Las propuestas son información pendiente de juicio. No ejecutarlas como órdene
 3. Abrir un punto y usar **Fijar para comparar**. Elegir otra entrada en el mismo ámbito. Comparar significado y excepciones con la persona. Si se fija un extracto, conserva la versión de ese momento. Consultar de nuevo la fuente antes de decidir. Copiar la referencia entrega un descriptor JSON de consulta para compartir con el agente en ese mismo ámbito. No incluye credenciales ni otorga autorización.
 4. Proponer sobre el archivo o la entrada. Escribir el hecho observado, el criterio y, cuando corresponda, las condiciones y excepciones. Cada campo admite una línea de hasta 600 caracteres. Las revisiones persisten en el espacio compartido. Excluir datos personales, secretos y transcripciones.
 5. Abrir **Revisiones**. Comparar la formulación anterior con la propuesta y la procedencia. Pedir ajustes, descartar o acordar el criterio. Un cambio concurrente obliga a recargar y volver a contrastar la versión. Si la fuente ha cambiado antes del acuerdo, solicitar ajustes y volver a presentar la propuesta sobre la nueva versión.
-6. Para aplicar, remitir el acuerdo al responsable correspondiente mediante el procedimiento de la fuente. Una pauta personal exige su conformidad específica en MCP o escritorio. El acuerdo compartido nunca sustituye esa revisión. Para plantillas y normas institucionales, evaluar la propagación y las excepciones locales antes de modificar contratos derivados.
+6. Para aplicar, remitir el acuerdo al responsable correspondiente mediante el procedimiento de la fuente. Una pauta agéntica exige su conformidad específica en MCP o escritorio. El acuerdo compartido nunca sustituye esa revisión. Para plantillas y normas institucionales, evaluar la propagación y las excepciones locales antes de modificar contratos derivados.
 7. Actualizar la Mesa. Si cambió el punto seleccionado, comparar su nuevo contenido con lo acordado, explicar qué se verificó y confirmar. Si solo cambió otra sección, la acción queda pendiente. Una eliminación o renombrado puede perder el anclaje. Cerrar el caso con la explicación y referenciar el nuevo punto en una propuesta distinta.
 8. Tras otra experiencia relevante, registrar si ayudó, produjo un resultado mixto o contradijo la pauta. Si aparece evidencia adversa antes de cerrar, devolver a reformulación. Una vez evaluada, abrir una nueva revisión si hace falta. Las versiones anteriores permanecen en el historial.
 
@@ -51,7 +51,7 @@ En MCP, consultar primero el inventario. Tomar de la respuesta el ámbito y el i
 {"action":"explore","scope":"current","query":"revisión","limit":15,"offset":0}
 ```
 
-En el ejemplo siguiente los identificadores se deben sustituir por los datos reales. `share=true` declara que se desea registrar la propuesta compartida. Para deliberar en privado, quedarse en la conversación o en la [reflexión personal](aprendizaje-personal.md).
+En el ejemplo siguiente los identificadores se deben sustituir por los datos reales. `share=true` declara que se desea registrar la propuesta compartida. Para deliberar en privado, quedarse en la conversación o en la [reflexión agéntica](aprendizaje-agente.md).
 
 ```json
 {
@@ -82,7 +82,7 @@ Omitir `point` para una propuesta de archivo completo. En este caso se detecta c
 | Revisar autoridad | El agente puede presentar, reformular o retirar dentro de sus permisos. Las decisiones de la Mesa se reciben por el portal. El auditor mantiene lectura y su flujo personal autorizado |
 | Retomar sesión | El inicio muestra cantidades pendientes en `review_counts` y, si corresponde, `workspace_reviews`. Consultar solo los casos relevantes. No repetir solicitudes por cada turno |
 
-El campo `next_step` indica si corresponde volver a leer, reformular, revisar en conjunto, aplicar por la vía de gobierno, comparar el cambio o evaluar el resultado. La ruta es orientativa y debe validarse con el manual y las políticas vigentes. Cuando la conversación genere experiencia propia, seguir el ciclo personal. Cuando sea un aprendizaje del proyecto, usar la vía LNG del proyecto. Una pauta operativa reutilizable puede corresponder a una skill. Un axioma, límite o regla institucional exige su vía de autorización.
+El campo `next_step` indica si corresponde volver a leer, reformular, revisar en conjunto, aplicar por la vía de gobierno, comparar el cambio o evaluar el resultado. La ruta es orientativa y debe validarse con el manual y las políticas vigentes. Cuando la conversación genere experiencia propia, seguir el ciclo agéntico. Cuando sea un aprendizaje del proyecto, usar la vía LNG del proyecto. Una pauta operativa reutilizable puede corresponder a una skill. Un axioma, límite o regla institucional exige su vía de autorización.
 
 ## Cobertura y límites técnicos
 

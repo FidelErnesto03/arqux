@@ -30,7 +30,7 @@ Proposals are information pending judgment. Do not execute them as orders. Proje
 3. Open a point and use **Pin for comparison**. Choose another entry in the same scope. Compare meaning and exceptions with the person. If an excerpt is pinned, it keeps that moment's version. Consult the source again before deciding. Copying the reference yields a JSON query descriptor to share with the agent in that same scope. It includes no credentials and grants no authorization.
 4. Propose on the file or the entry. Write the observed fact, the criterion and, when applicable, the conditions and exceptions. Each field accepts one line of up to 600 characters. Reviews persist in the shared space. Exclude personal data, secrets and transcripts.
 5. Open **Reviews**. Compare the previous wording with the proposal and its provenance. Request adjustments, discard or agree on the criterion. A concurrent change forces a reload and a fresh comparison of the version. If the source changed before agreement, request adjustments and resubmit the proposal on the new version.
-6. To apply, refer the agreement to the responsible owner through the source's procedure. A personal rule requires its specific consent in MCP or on the desktop. Shared agreement never replaces that review. For templates and institutional norms, evaluate propagation and local exceptions before modifying derived contracts.
+6. To apply, refer the agreement to the responsible owner through the source's procedure. An agent rule requires its specific consent in MCP or on the desktop. Shared agreement never replaces that review. For templates and institutional norms, evaluate propagation and local exceptions before modifying derived contracts.
 7. Refresh the board. If the selected point changed, compare its new content with what was agreed, explain what was verified and confirm. If only another section changed, the action stays pending. A deletion or rename may lose the anchor. Close the case with the explanation and reference the new point in a separate proposal.
 8. After another relevant experience, record whether it helped, produced a mixed result or contradicted the rule. If adverse evidence appears before closing, return to reformulation. Once evaluated, open a new review if needed. Previous versions remain in the history.
 
@@ -51,7 +51,7 @@ In MCP, consult the inventory first. Take the scope and file identifier from the
 {"action":"explore","scope":"current","query":"review","limit":15,"offset":0}
 ```
 
-In the example below the identifiers must be replaced with real data. `share=true` declares that you want to register the shared proposal. To deliberate privately, stay in the conversation or in the [personal reflection](aprendizaje-personal.md).
+In the example below the identifiers must be replaced with real data. `share=true` declares that you want to register the shared proposal. To deliberate privately, stay in the conversation or in the [agent reflection](aprendizaje-agente.md).
 
 ```json
 {
@@ -82,7 +82,7 @@ Omit `point` for a whole-file proposal. In that case any file modification is de
 | Review authority | The agent can present, reformulate or withdraw within its permissions. Board decisions are received through the portal. The auditor keeps read access and its own authorized personal flow |
 | Resume session | Startup shows pending counts in `review_counts` and, when applicable, `workspace_reviews`. Query only relevant cases. Do not repeat requests every turn |
 
-The `next_step` field indicates whether to read again, reformulate, review together, apply through the governance path, compare the change or evaluate the result. The path is orienting and must be validated against the manual and current policies. When the conversation generates its own experience, follow the personal cycle. When it is project learning, use the project's LNG path. A reusable operational rule may belong to a skill. An axiom, limit or institutional rule requires its own authorization path.
+The `next_step` field indicates whether to read again, reformulate, review together, apply through the governance path, compare the change or evaluate the result. The path is orienting and must be validated against the manual and current policies. When the conversation generates its own experience, follow the agentic cycle. When it is project learning, use the project's LNG path. A reusable operational rule may belong to a skill. An axiom, limit or institutional rule requires its own authorization path.
 
 ## Coverage and technical limits
 

@@ -113,7 +113,7 @@ def record_lesson_handler(
     sources: dict | None = None, outcome: str | None = None, changes: list | None = None,
     retain_days: int | None = None,pending: str | None = None,
 ) -> CortexOUT:
-    """Record a project lesson, or return a non-writing personal preview.
+    """Record a project lesson, or return a non-writing agent preview.
 
     The default project destination retains the historical LNG contract.
     All kinds (behavioral, technical, process, infrastructure) are filed as
@@ -132,7 +132,7 @@ def record_lesson_handler(
                                        "revision": revision,"when": when,"exception": exception,
                                        "sources":sources,"outcome":outcome,"changes":changes,"retain_days":retain_days,"pending":pending})
     if destination!="project" or action!="add" or revision or when or exception or review or any(x is not None for x in (sources,outcome,changes,retain_days,pending)):
-        return CortexOUT.error("Use destination=identity for a personal review",code="INVALID_ARGS")
+        return CortexOUT.error("Use destination=identity for an agent review",code="INVALID_ARGS")
     authenticated = enforce_ctx(
         ctx, "identity.record",
         require_hmac=os.environ.get("ARQUX_STRICT_SECURITY") == "1",

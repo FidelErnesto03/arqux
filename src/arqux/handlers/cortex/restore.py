@@ -155,7 +155,7 @@ def _behavior_receipt(
 ) -> str:
     """Audit receipt for a governor-approved identity restore.
 
-    The filename is a 20-hex event id so the personal-learning audit readers
+    The filename is a 20-hex event id so the agentic-learning audit readers
     can index it; ``changes`` stays empty so it never counts as guidance
     history or consumes a pending hypothesis.
     """
@@ -423,7 +423,7 @@ def restore_backup_handler(
             if behavior_change:
                 if eff_ctx.role != ROLE_GOVERNOR:
                     return CortexOUT.error(
-                        "restoring personal guidance requires governor",
+                        "restoring agent guidance requires governor",
                         code=PERMISSION_DENIED,
                     )
                 if not approve_behavior:

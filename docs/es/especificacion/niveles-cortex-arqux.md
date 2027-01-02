@@ -26,7 +26,7 @@ verified: 2026-11-15
 
 | Nivel | Nombre | Pregunta | Tipo | Actualización |
 |-------|--------|----------|------|---------------|
-| **0** | PACKAGE | ¿Qué tengo? | Personal Library | Frecuente (aprendizaje) |
+| **0** | PACKAGE | ¿Qué tengo? | Agent Library | Frecuente (aprendizaje) |
 | **1** | BEHAVIORAL | ¿Quién soy? | Identity | Solo por elevación |
 | **2** | SKILL | ¿Qué sé hacer? | Procedimental | Por diseño/evolución |
 | **3** | BRAIN | ¿Qué estoy haciendo? | Estado | Continua (en tiempo real) |
@@ -55,9 +55,9 @@ Cada archivo `.cortex` tiene un nivel que determina:
 
 ---
 
-## §2: Nivel 0 — Biblioteca Personal del Agente
+## §2: Nivel 0 — Biblioteca del Agente
 
-**Tipo:** `personal-library`  
+**Tipo:** `agent-library`  
 **Archivos:** Documentos densos, clasificados, de uso práctico para el agente.
 
 | Propiedad | Valor |
@@ -73,7 +73,7 @@ Cada archivo `.cortex` tiene un nivel que determina:
 
 ### Propósito
 
-Biblioteca personal del agente: textos densos, clasificados, de uso práctico para recuperación fácil durante el trabajo rutinario. Son documentos VIVOS que pueden ser actualizados con el tiempo y los cambios que la gestión y gobierno vayan requiriendo.
+Biblioteca del agente: textos densos, clasificados, de uso práctico para recuperación fácil durante el trabajo rutinario. Son documentos VIVOS que pueden ser actualizados con el tiempo y los cambios que la gestión y gobierno vayan requiriendo.
 
 ### Uso Típico
 
@@ -125,7 +125,7 @@ Las atribuciones y limitaciones que se confieren a una identidad en un momento d
 - Alfred como **gobernador** → tiene atribuciones y restricciones específicas
 - Alfred como **ejecutor** → tiene atribuciones y restricciones diferentes
 
-**Importante:** Una misma identidad puede asumir roles diferentes. Alfred gobernador no es el mismo Alfred ejecutor. Esto permite ejecutar la misma acción con personalidades diferentes (Jarvis, Heimdall), produciendo resultados diferentes debido a sus valores y disciplinas distintas.
+**Importante:** Una misma identidad puede asumir roles diferentes. Alfred gobernador no es el mismo Alfred ejecutor. Esto permite ejecutar la misma acción con agentes diferentes (Jarvis, Heimdall), produciendo resultados diferentes debido a sus valores y disciplinas distintas.
 
 ### Regla Fundamental
 
@@ -136,26 +136,26 @@ Las **SKILL** no forman parte directa de este nivel — son **procedimentales**,
 | Tipo | Archivos | Ejemplo |
 |---|---|---|
 | Identidad | `<agent>.cortex` | `alfred.cortex`, `jarvis.cortex` |
-| Rol (alias) | Contrato de rol separado, **no persona** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
+| Rol (alias) | Contrato de rol separado, **no agente** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
 
 ### Alias de rol (governor / executor / auditor)
 
 > **Decisión del Arquitecto (2026-11-20):** los archivos de rol se mantienen en
-> `identities/` como **alias de rol**, no como personas.
+> `identities/` como **alias de rol**, no como agentes.
 
 - Existen para que un cliente que se conecte con el `agent_id` literal
   `governor`, `executor` o `auditor` resuelva un contrato de rol.
 - El rol efectivo **no** se lee de ese archivo: lo decide el nombre del agente
   activo (`_AGENT_ROLE_BY_NAME`) y los bindings (`protocol.adopt`,
   `project.bind`). El archivo documenta el rol; no es la fuente de verdad.
-- No son personas ni agentes de trabajo: las sesiones reales usan
+- No son identidades de trabajo: las sesiones reales usan
   **Alfred / Jarvis / Heimdall / Seshat**. Las entradas `IDN:governor`,
   `IDN:executor` e `IDN:auditor` del meta-brain son alias registrados.
 - **No escribirles aprendizaje conductual**: `identity.record` /
-  `identity.elevate` van a la identidad de la persona que ejecuta, nunca a un
+  `identity.elevate` van a la identidad del agente que ejecuta, nunca a un
   alias de rol.
 - `identity.switch(agent_id=auditor)` es posible pero no recomendado: entrega
-  el contrato de rol, no una persona.
+  el contrato de rol, no un agente.
 
 ### Sistema de Aprendizaje por Identidad
 
@@ -479,7 +479,7 @@ Esto se aplica en TODOS los niveles sin excepción y no es bypassable.
 
 | Nivel | Nombre | Tipo | Archivos | Estado vivo | Error clave |
 |---|---|---|---|---|---|
-| 0 | PACKAGE | Personal Library | Documentos densos (`<agent>.lessons.cortex` **deprecado** 2026-11-15 — lecciones solo en brain `$8`) | **VIVO** (se actualiza) | — |
+| 0 | PACKAGE | Agent Library | Documentos densos (`<agent>.lessons.cortex` **deprecado** 2026-11-15 — lecciones solo en brain `$8`) | **VIVO** (se actualiza) | — |
 | 1 | BEHAVIORAL | Identity | `<agent>.cortex` | PROHIBIDO (solo por elevación) | E023_LEVEL1_LIVE_STATE |
 | 2 | SKILL | Procedimental | `.md` con contenido cortex | Por diseño/evolución | — |
 | 3 | BRAIN | Estado | `brain.cortex`, `meta-brain.cortex` | REQUERIDO (FCS+OBJ) | E024_LEVEL3_MISSING_FOCUS |
@@ -500,7 +500,7 @@ package "CORTEX\n(Formato)" as cortex {
   [Tipos: attrs, cuerpo] as types
 }
 
-package "Nivel 0: Personal Library" as l0 {
+package "Nivel 0: Agent Library" as l0 {
   [Documentos densos] as docs
   [Clasificados] as classified
   [Uso práctico] as practical

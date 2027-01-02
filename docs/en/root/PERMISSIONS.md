@@ -65,7 +65,7 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 `Minimum role` = the lowest role that can invoke the handler. `EXECUTOR*` marks `CONDITIONAL_MUTATING` handlers: the auditor is denied only when the listed flags are truthy (and `dry_run` falsy).
 
 <!-- GENERATED:PERMISSIONS_TABLE — regenerate: python scripts/generate_permissions_md.py --lang en --write docs/en/root/PERMISSIONS.md -->
-<!-- 181 handlers — generated from REGISTRY + permissions.py -->
+<!-- 187 handlers — generated from REGISTRY + permissions.py -->
 | Handler | Minimum role | HMAC | Condition |
 |---|---|---|---|
 | `adapter.list` | AUDITOR | no | read |
@@ -93,6 +93,10 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `blueprint.synthesize` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.task` | EXECUTOR | no | mutates — auditor denied |
 | `blueprint.update` | EXECUTOR | no | mutates — auditor denied |
+| `config.get` | AUDITOR | no | read |
+| `config.list` | AUDITOR | no | read |
+| `config.set` | EXECUTOR | no | mutates — auditor denied |
+| `config.validate` | AUDITOR | no | read |
 | `context.detect` | AUDITOR | no | read |
 | `context.full` | AUDITOR | no | read |
 | `cortex.archive` | EXECUTOR* | no | no flag — always mutates; dry_run/preview allow reads |
@@ -245,6 +249,8 @@ The `RUL`/`POL`/`GTE`/`THR`/`KNW`/`PRT`/`IDN` rules in `learn-policies.cortex` *
 | `timelog.query` | AUDITOR | no | read |
 | `timelog.review` | EXECUTOR | no | mutates — auditor denied |
 | `timelog.summary` | AUDITOR | no | read |
+| `user.get` | AUDITOR | no | read |
+| `user.record` | EXECUTOR | yes | mutates — auditor denied |
 | `workspace.hygiene` | EXECUTOR* | no | auditor denied if `force` |
 | `workspace.init` | GOVERNOR | no | governor only |
 | `workspace.lessons` | AUDITOR | no | read |

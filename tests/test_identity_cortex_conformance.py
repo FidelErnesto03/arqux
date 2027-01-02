@@ -85,7 +85,7 @@ IDN:demo-agent{name:"Demo Agent", role:"executor", group:"demo", purpose:"Demo a
 
 $2: PURPOSE
 
-DESC:purpose{name:"purpose", body:"Demonstrates a compliant identity contract for conformance vectors and structural validation.", status:"current"}
+DESC:agent{name:"agent", body:"Demonstrates a compliant identity contract for conformance vectors and structural validation.", status:"current"}
 
 $3: AXIOMS
 
@@ -344,9 +344,9 @@ def test_heimdall_sealed_canon_invariants() -> None:
 
 
 def test_identity_vs_profile_declared() -> None:
-    """BLP-010: profiles carry usage:"profile"; personas carry profile:"<role>"."""
+    """BLP-010: profiles carry usage:"profile"; agents carry profile:"<role>"."""
     profiles = {"governor", "executor", "auditor"}
-    personas = {
+    agents = {
         "alfred": "governor", "jarvis": "executor",
         "heimdall": "auditor", "seshat": "auditor", "hypatia": "auditor",
     }
@@ -355,4 +355,4 @@ def test_identity_vs_profile_declared() -> None:
         if path.stem in profiles:
             assert f'name:"{path.stem}", usage:"profile"' in text
         else:
-            assert f'profile:"{personas[path.stem]}"' in text, path.stem
+            assert f'profile:"{agents[path.stem]}"' in text, path.stem

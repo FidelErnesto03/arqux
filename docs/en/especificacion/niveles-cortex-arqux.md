@@ -28,7 +28,7 @@ verified: 2026-11-15
 
 | Level | Name | Question | Type | Update |
 |-------|------|----------|------|--------|
-| **0** | PACKAGE | What do I have? | Personal Library | Frequent (learning) |
+| **0** | PACKAGE | What do I have? | Agent Library | Frequent (learning) |
 | **1** | BEHAVIORAL | Who am I? | Identity | Only by elevation |
 | **2** | SKILL | What can I do? | Procedural | By design/evolution |
 | **3** | BRAIN | What am I doing? | State | Continuous (real time) |
@@ -57,9 +57,9 @@ Every `.cortex` file has a level that determines:
 
 ---
 
-## §2: Level 0 — Agent's Personal Library
+## §2: Level 0 — Agent Library
 
-**Type:** `personal-library`
+**Type:** `agent-library`
 **Files:** Dense, classified documents of practical use for the agent.
 
 | Property | Value |
@@ -75,7 +75,7 @@ Every `.cortex` file has a level that determines:
 
 ### Purpose
 
-The agent's personal library: dense, classified texts of practical use for easy retrieval during routine work. They are LIVE documents that can be updated over time as management and governance require.
+The agent's library: dense, classified texts of practical use for easy retrieval during routine work. They are LIVE documents that can be updated over time as management and governance require.
 
 ### Typical Use
 
@@ -127,7 +127,7 @@ The attributions and limitations conferred on an identity at a given moment.
 - Alfred as **governor** → has specific attributions and restrictions
 - Alfred as **executor** → has different attributions and restrictions
 
-**Important:** The same identity may assume different roles. Governor Alfred is not the same as executor Alfred. This allows executing the same action with different personalities (Jarvis, Heimdall), producing different results due to their distinct values and disciplines.
+**Important:** The same identity may assume different roles. Governor Alfred is not the same as executor Alfred. This allows executing the same action with different agents (Jarvis, Heimdall), producing different results due to their distinct values and disciplines.
 
 ### Fundamental Rule
 
@@ -138,26 +138,26 @@ The attributions and limitations conferred on an identity at a given moment.
 | Type | Files | Example |
 |---|---|---|
 | Identity | `<agent>.cortex` | `alfred.cortex`, `jarvis.cortex` |
-| Role (alias) | Separate role contract, **not a persona** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
+| Role (alias) | Separate role contract, **not an agent** | `governor.cortex`, `executor.cortex`, `auditor.cortex` |
 
 ### Role aliases (governor / executor / auditor)
 
 > **Architect's decision (2026-11-20):** role files stay in `identities/` as
-> **role aliases**, not as personas.
+> **role aliases**, not as agents.
 
 - They exist so a client connecting with the literal `agent_id`
   `governor`, `executor` or `auditor` resolves a role contract.
 - The effective role is **not** read from that file: it is decided by the
   active agent name (`_AGENT_ROLE_BY_NAME`) and bindings (`protocol.adopt`,
   `project.bind`). The file documents the role; it is not the source of truth.
-- They are not personas or working agents: real sessions use
+- They are not identities or working agents: real sessions use
   **Alfred / Jarvis / Heimdall / Seshat**. The meta-brain entries `IDN:governor`,
   `IDN:executor` and `IDN:auditor` are registered aliases.
 - **Never write behavioral learning to them**: `identity.record` /
-  `identity.elevate` target the executing persona's identity, never a role
+  `identity.elevate` target the executing agent's identity, never a role
   alias.
 - `identity.switch(agent_id=auditor)` is possible but not recommended: it
-  yields the role contract, not a persona.
+  yields the role contract, not an agent.
 
 ### Identity Learning System
 
@@ -485,7 +485,7 @@ This applies at ALL levels without exception and is not bypassable.
 
 | Level | Name | Type | Files | Live state | Key error |
 |---|---|---|---|---|---|
-| 0 | PACKAGE | Personal Library | Dense documents (`<agent>.lessons.cortex` **deprecated** 2026-11-15 — lessons only in brain `$8`) | **LIVE** (updates) | — |
+| 0 | PACKAGE | Agent Library | Dense documents (`<agent>.lessons.cortex` **deprecated** 2026-11-15 — lessons only in brain `$8`) | **LIVE** (updates) | — |
 | 1 | BEHAVIORAL | Identity | `<agent>.cortex` | FORBIDDEN (elevation only) | E023_LEVEL1_LIVE_STATE |
 | 2 | SKILL | Procedural | `.md` with cortex content | By design/evolution | — |
 | 3 | BRAIN | State | `brain.cortex`, `meta-brain.cortex` | REQUIRED (FCS+OBJ) | E024_LEVEL3_MISSING_FOCUS |
@@ -506,7 +506,7 @@ package "CORTEX\n(Format)" as cortex {
   [Types: attrs, cuerpo] as types
 }
 
-package "Level 0: Personal Library" as l0 {
+package "Level 0: Agent Library" as l0 {
   [Dense documents] as docs
   [Classified] as classified
   [Practical use] as practical

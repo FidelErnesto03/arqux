@@ -124,6 +124,49 @@ def _identity_reference(
     }, ""
 
 
+def _user_subject() -> str:
+    """OS-user profile key for bootstrap injection (BLP-023).
+
+    Resolution mirrors ``user.get``: explicit param is not available at
+    bootstrap, so the OS user applies. Any failure yields "" — a missing
+    subject must never break bootstrap.
+    """
+    try:
+        from .user.profile import resolve
+
+        return resolve()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _user_reference(subject: str, ws_root: Path | None, situation: str = "") -> dict[str, Any]:
+    """Bounded user-profile reference for the bootstrap ``cortex_context``.
+
+    Mirrors ``_identity_reference`` for the OS-user artifact: resolved
+    ``path``, sigil ``contracts`` summary and at most three ranked
+    ``SKL:behavior_`` guidance entries. A missing profile or subject is
+    normal — the reference comes back null-shaped, never an error.
+    """
+    empty: dict[str, Any] = {"user": subject or None, "source": None, "path": None, "contracts": {}}
+    if not subject or ws_root is None:
+        return empty
+    from .identity.behavior import summary as _behavior_summary
+    candidate = ws_root / "users" / f"{subject}.cortex"
+    if not candidate.exists():
+        return empty
+    try:
+        content = candidate.read_text(encoding="utf-8")
+    except OSError:
+        return empty
+    return {
+        "user": subject,
+        "source": "workspace",
+        "path": str(candidate),
+        "contracts": _identity_summary(content),
+        **_behavior_summary(content, limit=3, situation=situation),
+    }
+
+
 def _list_projects_from_meta(ws_root: Path) -> list[dict[str, str]]:
     """Extract project DOM entries from the workspace meta-brain.cortex.
 
@@ -190,6 +233,7 @@ def _bootstrap_workspace(
         "brain": {},
         "identity": identity_ref,
         "identity_source": identity_source,
+        "user": _user_reference(_user_subject(), ws_root),
         "agent_id": agent_id,
     }
 
@@ -365,6 +409,9 @@ def _bootstrap_project(
         },
         "identity": identity_ref,
         "identity_source": identity_source,
+        "user": _user_reference(
+            _user_subject(), enclosing_ws, project_name + " " + sections.get("FOCUS", "")
+        ),
         "agent_id": agent_id,
     }
 

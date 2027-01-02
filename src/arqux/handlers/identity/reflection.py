@@ -1,6 +1,6 @@
 """Contextual recall, consent-bound hypotheses and evidence for deliberation.
 
-These are signals for the active persona. Neither frequency nor similarity
+These are signals for the active agent. Neither frequency nor similarity
 authorizes a change. An approved criterion lives only in its identity.
 """
 
@@ -71,19 +71,19 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def _folder(root, kind):
-    directory = root / ("behavior-" + kind)
+def _folder(root, kind, prefix="behavior"):
+    directory = root / (prefix + "-" + kind)
     b._check(not directory.is_symlink(), "UNSAFE_PATH", "Linked learning directory")
     return directory
 
 
-def _file(root, agent, event):
+def _file(root, agent, event, prefix="behavior"):
     b._check(
         b._ID.fullmatch(agent) and isinstance(event, str) and _EVENT.fullmatch(event),
         "INVALID_ARGS",
         "Invalid reference",
     )
-    path = _folder(root, "pending") / f"{agent}.{event}.json"
+    path = _folder(root, "pending", prefix) / f"{agent}.{event}.json"
     b._check(not path.is_symlink(), "UNSAFE_PATH", "Linked hypothesis")
     return path
 
@@ -95,13 +95,17 @@ def _load(file):
     return data if isinstance(data, dict) else {}
 
 
-def pending(root, agent, *, cleanup=False):
+def pending(root, agent, *, cleanup=False, prefix="behavior", owner_key="agent"):
     """Only the named owner's reflection or an authorized review reads drafts.
 
     An applied receipt binds the exact temporary note. Expired data is never
     returned. Deletion is lazy to work with a stdio server that may be offline.
+    ``prefix`` selects the ``<prefix>-pending``/``<prefix>-audit`` namespace
+    (``behavior`` for identities, ``user`` for user profiles) and
+    ``owner_key`` the receipt field that names the guidance owner
+    (``agent`` for identities, ``subject`` for user profiles).
     """
-    directory = _folder(root, "pending")
+    directory = _folder(root, "pending", prefix)
     result = {}
     paths = list(directory.glob(f"{agent}.*.json"))
     if not paths:
@@ -109,25 +113,25 @@ def pending(root, agent, *, cleanup=False):
     # A committed adoption or discard consumes the reference, even after
     # a crash between publishing the receipt and unlinking the note.
     consumed = set()
-    for receipt in _folder(root, "audit").glob("*.json"):
+    for receipt in _folder(root, "audit", prefix).glob("*.json"):
         if not _EVENT.fullmatch(receipt.stem):
             continue
         row = _load(receipt)
         if (
-            row.get("agent") == agent
+            row.get(owner_key) == agent
             and row.get("state") == "applied"
             and row.get("event") == receipt.stem
         ):
             consumed.update(item["pending"] for item in row.get("changes", []) if "pending" in item)
     for path in paths:
         event = path.stem.rsplit(".", 1)[-1]
-        if not _EVENT.fullmatch(event) or _file(root, agent, event) != path:
+        if not _EVENT.fullmatch(event) or _file(root, agent, event, prefix) != path:
             continue
-        stamp = _load(_folder(root, "audit") / (event + ".json"))
+        stamp = _load(_folder(root, "audit", prefix) / (event + ".json"))
         if (
             stamp.get("event") != event
             or stamp.get("state") not in ("approved", "applied")
-            or stamp.get("agent") != agent
+            or stamp.get(owner_key) != agent
             or stamp.get("action") != "defer"
         ):
             continue
@@ -146,8 +150,10 @@ def pending(root, agent, *, cleanup=False):
     return result
 
 
-def save_pending(plan):
-    path = _file(plan.path.parent.parent, plan.agent, plan.event)
+def save_pending(plan, *, prefix="behavior", owner=None):
+    path = _file(
+        plan.path.parent.parent, owner or plan.agent, plan.event, prefix
+    )
     b._check(not path.with_name(path.name + ".lock").is_symlink(), "UNSAFE_PATH", "Unexpected link")
     path.parent.mkdir(mode=0o700, exist_ok=True)
     b._check(not path.exists(), "REPLAY", "Duplicate hypothesis")
@@ -156,21 +162,21 @@ def save_pending(plan):
         raise OSError("Pending verification failed")
 
 
-def remove_pending(plan, event):
-    _file(plan.path.parent.parent, plan.agent, event).unlink(missing_ok=True)
+def remove_pending(plan, event, *, prefix="behavior", owner=None):
+    _file(plan.path.parent.parent, owner or plan.agent, event, prefix).unlink(missing_ok=True)
 
 
-def evidence(root, agent, rows):
+def evidence(root, agent, rows, *, prefix="behavior", owner_key="agent"):
     history = []
     counts = {name: Counter() for name in rows}
     skipped = 0
-    for path in _folder(root, "audit").glob("*.json"):
+    for path in _folder(root, "audit", prefix).glob("*.json"):
         if not _EVENT.fullmatch(path.stem):
             continue
         try:
             record = _load(path)
             if (
-                record.get("agent") != agent
+                record.get(owner_key) != agent
                 or record.get("state") != "applied"
                 or record.get("event") != path.stem
             ):
@@ -201,13 +207,13 @@ def evidence(root, agent, rows):
     }
 
 
-def reflect(target, agent, content, situation, interpretation):
+def reflect(target, agent, content, situation, interpretation, *, prefix="behavior", owner_key="agent"):
     rows = b.entries(content)
     root = target.parent.parent
     draft = b._text(interpretation, 320, "interpretation", False)
     scene = b._text(situation, 360, "situation", False)
-    drafts = pending(root, agent, cleanup=True)
-    signals = evidence(root, agent, rows)
+    drafts = pending(root, agent, cleanup=True, prefix=prefix, owner_key=owner_key)
+    signals = evidence(root, agent, rows, prefix=prefix, owner_key=owner_key)
     query = words(scene + " " + draft)
     matches = []
     for name, row in ranked(rows.items(), scene + " " + draft):
@@ -264,8 +270,13 @@ def reflect(target, agent, content, situation, interpretation):
     }
 
 
-def transition(args, old, event, root, agent, issued):
-    """Plan the entire review in memory against one source revision."""
+def transition(args, old, event, root, agent, issued, *, prefix="behavior", owner_key="agent"):
+    """Plan the entire review in memory against one source revision.
+
+    ``agent`` is the guidance owner used to resolve pending/audit references;
+    ``prefix``/``owner_key`` select the learning namespace (``behavior`` for
+    identities, ``user`` for user profiles).
+    """
     extra = args.get("changes") or []
     b._check(
         isinstance(extra, list) and len(extra) <= 3,
@@ -322,7 +333,7 @@ def transition(args, old, event, root, agent, issued):
                 "INVALID_ARGS",
                 "Resolve one hypothesis per review",
             )
-            previous = pending(root, agent).get(reference)
+            previous = pending(root, agent, prefix=prefix, owner_key=owner_key).get(reference)
             b._check(
                 previous and previous["name"] == key,
                 "STALE_HYPOTHESIS",
@@ -418,7 +429,7 @@ def transition(args, old, event, root, agent, issued):
                 "INVALID_ARGS",
                 "One hypothesis for 1–30 days",
             )
-            existing = pending(root, agent)
+            existing = pending(root, agent, prefix=prefix, owner_key=owner_key)
             b._check(
                 len(existing) < 8 and not any(x["name"] == key for x in existing.values()),
                 "PENDING_CONFLICT",
@@ -439,7 +450,7 @@ def transition(args, old, event, root, agent, issued):
             msg.extend(
                 [
                     "Guardar solo como hipótesis provisional, sin efecto conductual.",
-                    "Archivo local de texto en behavior-pending, lectura por esta identidad. Caduca en UTC y se elimina al volver a consultar. Recibo técnico persistente.",
+                    "Archivo local de texto en " + prefix + "-pending, lectura por esta identidad. Caduca en UTC y se elimina al volver a consultar. Recibo técnico persistente.",
                     note,
                 ]
             )

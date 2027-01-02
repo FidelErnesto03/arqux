@@ -343,7 +343,7 @@ class ArtifactUsage(Enum):
     BRAIN = "brain"        # project brain / meta-brain (shared live mind)
     STATE = "state"        # generic governed state artifact (task, cycle, …)
     SKILL = "skill"        # procedural skill file
-    IDENTITY = "identity"  # agent identity contract (persona)
+    IDENTITY = "identity"  # agent identity contract (agent)
     PROFILE = "profile"    # role baseline contract (BLP-010: governor/executor/auditor)
     LESSON = "lesson"      # raw lesson store (Nivel 0)
     CONFIG = "config"      # configuration / glossary

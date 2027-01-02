@@ -96,7 +96,7 @@ def _validate_identity(text: str) -> list[str]:
     if not re.search(r"ARQX:artifact\{[^}]*\blevel:\s*1\b", text):
         errors.append("ARQX artifact level 1 missing")
     # BLP-010: role baseline contracts declare usage:"profile" — same
-    # IDENTITY-CORTEX structure, different artifact kind (persona vs role).
+    # IDENTITY-CORTEX structure, different artifact kind (agent vs role).
     if not re.search(r'usage:\s*"(identity|profile)"', text):
         errors.append("ARQX usage identity/profile missing")
     idn = re.search(r"IDN:[A-Za-z0-9_.-]+\{([^}]*)\}", secs.get("1", ""))

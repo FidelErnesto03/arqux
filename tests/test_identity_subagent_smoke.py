@@ -38,7 +38,7 @@ def test_migrated_identity_boots_with_its_contract(tmp_path: Path) -> None:
         "AXM:architect_first",
         "AXM:handlers_only",
         "LIM:no_auto_commit",
-        "DESC:persona",
+        "DESC:agent",
         "ARQX:artifact",
     ):
         assert token in artifact.payload, f"contract entry missing: {token}"
