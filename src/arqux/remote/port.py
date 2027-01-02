@@ -26,6 +26,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from .. import config as runtime_config
 from ..cortex_out import CortexOUT
 from ..execution import authoritative_execution_key
 from .catalog import (
@@ -40,10 +41,6 @@ from .catalog import (
 )
 from .target import Destination, identifier
 from .views import Fault, remote_error, remote_work, require, trace_of, validator
-
-REQUEST_LIMIT = 65536
-REPLY_LIMIT = 262144
-REPLY_TIMEOUT = 10.0
 
 
 def _unique(pairs: list) -> dict:
@@ -188,11 +185,17 @@ class StdioTransport:
         *,
         cwd: str | None = None,
         env: Mapping[str, str] | None = None,
-        timeout: float = REPLY_TIMEOUT,
+        timeout: float | None = None,
     ) -> None:
         child_env = dict(os.environ) if env is None else dict(env)
         child_env["PYTHONUTF8"] = "1"
-        self._timeout = timeout
+        self._timeout = (
+            float(timeout)
+            if timeout is not None
+            else float(runtime_config.get("remote.reply_timeout_s", path=cwd))
+        )
+        self._request_limit = int(runtime_config.get("remote.request_limit", path=cwd))
+        self._reply_limit = int(runtime_config.get("remote.reply_limit", path=cwd))
         self._proc = subprocess.Popen(
             list(argv),
             cwd=cwd,
@@ -210,7 +213,7 @@ class StdioTransport:
         self._reader.start()
 
     def _collect(self) -> None:
-        for line in iter(lambda: self._stdout.readline(REPLY_LIMIT + 1), b""):
+        for line in iter(lambda: self._stdout.readline(self._reply_limit + 1), b""):
             self._inbox.put_nowait(line)
         self._inbox.put_nowait(None)
 
@@ -219,7 +222,7 @@ class StdioTransport:
         if not valid_request(message):
             raise Fault("INVALID_ARGUMENT")
         line = json.dumps(message, ensure_ascii=False).encode() + b"\n"
-        if len(line) > REQUEST_LIMIT:
+        if len(line) > self._request_limit:
             raise Fault("INVALID_ARGUMENT")
         self._stdin.write(line)
         self._stdin.flush()
@@ -227,7 +230,7 @@ class StdioTransport:
             reply = self._inbox.get(timeout=self._timeout)
         except queue.Empty:
             raise TimeoutError() from None
-        if not reply or len(reply) > REPLY_LIMIT or not reply.endswith(b"\n"):
+        if not reply or len(reply) > self._reply_limit or not reply.endswith(b"\n"):
             raise EOFError()
         return json.loads(reply, object_pairs_hook=_unique)
 

@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from . import config as runtime_config
 from . import coordination_store
 from .delegation import render_envelope
 from .execution import mint_execution_key
@@ -36,8 +37,6 @@ from .state import find_project_root
 # Terminal and non-terminal assignment statuses per coordination_store.
 _NON_TERMINAL_ASSIGNMENT = ("requested", "open", "active", "blocked")
 # Grace window for a persisted "starting" host before it is reported degraded.
-STARTING_GRACE_SECONDS = 30.0
-DEFAULT_STOP_GRACE_SECONDS = 10.0
 STATES = ("requested", "starting", "active", "paused", "degraded", "stopping", "stopped")
 
 # Closed handler list a ROOM worker may declare (no forbidden handlers).
@@ -177,13 +176,14 @@ def _lease_expired(state: dict[str, Any]) -> bool:
     return bool(until) and time.time() > until
 
 
-def _derived_status(state: dict[str, Any]) -> str:
+def _derived_status(state: dict[str, Any], path: str | None = None) -> str:
     declared = str(state.get("state") or "requested")
     if declared in ("stopped", "stopping"):
         return declared
     if declared == "starting":
         started = _epoch(str(state.get("started_at") or ""))
-        if not _pid_alive(state.get("pid")) and (not started or time.time() - started > STARTING_GRACE_SECONDS):
+        starting_grace = float(runtime_config.get("rooms.starting_grace_s", path=path))
+        if not _pid_alive(state.get("pid")) and (not started or time.time() - started > starting_grace):
             return "degraded"
         return "starting"
     if declared in ("active", "paused"):
@@ -197,14 +197,14 @@ def _derived_status(state: dict[str, Any]) -> str:
     return declared
 
 
-def _public_state(state: dict[str, Any]) -> dict[str, Any]:
+def _public_state(state: dict[str, Any], path: str | None = None) -> dict[str, Any]:
     """Host state without PIDs, paths or secrets (honesty rule)."""
     return {
         "room_id": state.get("room_id"),
         "identity": state.get("identity"),
         "run_id": state.get("run_id"),
         "session_id": state.get("session_id"),
-        "state": _derived_status(state),
+        "state": _derived_status(state, path=path),
         "declared_state": state.get("state"),
         "lease_until": state.get("lease_until"),
         "cursor_seq": state.get("cursor"),
@@ -313,7 +313,7 @@ def start(
     worker_argv: list[str] | None = None,
     lease_seconds: int = 900,
     harness_timeout: float = 120.0,
-    stop_grace: float = DEFAULT_STOP_GRACE_SECONDS,
+    stop_grace: float | None = None,
     cycles: int = 1,
     once: bool = False,
     poll_interval: float = 1.0,
@@ -328,6 +328,8 @@ def start(
     root = find_project_root(start=project or path or os.getcwd())
     if root is None:
         raise HostError("NOT_FOUND", "no project initialized")
+    if stop_grace is None:
+        stop_grace = float(runtime_config.get("rooms.stop_grace_s", path=str(root)))
     _actor_context(root, identity, ctx)
     run = _prevalidate(root, identity, room, run_id, session, lease_seconds, harness_timeout)
     selected_run = str(run.get("run_id") or "")
@@ -343,7 +345,7 @@ def start(
         existing = _read_state(state_file)
         declared = str(existing.get("state") or "")
         if declared in ("active", "paused", "starting") and _pid_alive(existing.get("pid")):
-            out = _public_state(existing)
+            out = _public_state(existing, path=str(root))
             out["already_active"] = True
             return out
         if declared in ("active", "paused", "stopping"):
@@ -407,7 +409,7 @@ def start(
         existing = _read_state(state_file)
         declared = str(existing.get("state") or "")
         if declared in ("active", "paused", "starting") and _pid_alive(existing.get("pid")):
-            out = _public_state(existing)
+            out = _public_state(existing, path=str(root))
             out["already_active"] = True
             return out
         if declared in ("active", "paused", "stopping"):
@@ -449,7 +451,7 @@ def start(
     state["state"] = "active"
     state["envelope_sha256"] = envelope_sha[:16]
     _write_state(state_file, state)
-    return _public_state(state)
+    return _public_state(state, path=str(root))
 
 
 def status(
@@ -463,7 +465,7 @@ def status(
     if root is None:
         raise HostError("NOT_FOUND", "no project initialized")
     state = _read_state(_state_path(root, identity, room))
-    return _public_state(state)
+    return _public_state(state, path=str(root))
 
 
 def stop(
@@ -498,7 +500,7 @@ def stop(
     state["state"] = "stopping"
     _write_state(state_file, state)
     pid = state.get("pid")
-    stop_grace = float(state.get("stop_grace") or DEFAULT_STOP_GRACE_SECONDS)
+    stop_grace = float(state.get("stop_grace") or runtime_config.get("rooms.stop_grace_s", path=str(root)))
     terminated = "not_running"
     if _pid_alive(pid):
         try:
