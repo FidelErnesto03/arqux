@@ -322,17 +322,17 @@ def test_dry_run_no_muta_estado(tmp_path: Path) -> None:
 
 def test_d6_presupuesto_de_intentos_acotado(tmp_path: Path) -> None:
     """CA-12: agotado el presupuesto el ciclo se detiene con motivo."""
-    from arqux.handlers.blueprint.execute import (
-        DEFAULT_MAX_ATTEMPTS,
-        budget_exhausted,
-    )
+    from arqux.config_schema import spec_for
+    from arqux.handlers.blueprint.execute import budget_exhausted
+
+    default_max_attempts = spec_for("loops.default_max_attempts").default
 
     assert budget_exhausted({"_execution_attempts": 0}, 3) is False
     assert budget_exhausted({"_execution_attempts": 2}, 3) is False
     assert budget_exhausted({"_execution_attempts": 3}, 3) is True
     # Un valor corrupto no debe romper niтриear el presupuesto.
     assert budget_exhausted({"_execution_attempts": "x"}, 3) is False
-    assert DEFAULT_MAX_ATTEMPTS > 0
+    assert default_max_attempts > 0
 
 
 def test_d6_presupuesto_bloquea_ejecucion(tmp_path: Path) -> None:
