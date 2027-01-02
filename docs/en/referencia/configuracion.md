@@ -118,6 +118,7 @@ Operational limits that used to live as code constants now resolve from `.arqux/
 | 3 | Schema `default` (`config_schema.py`) | Identical to the migrated constant's historical value |
 
 - **Schema**: 51 parameters across 15 domains (identity, session, learning, loops, pagination, pulse, remote, rooms, bootstrap, issues, timelog, server, portal, telemetry, onboarding) plus `security.max_clock_skew_s`. Each entry declares type, range, `editable`, `locked`, `hot_reload`, `env` and description.
+- **Single read API**: `config.resolve(name)` returns `Resolution` (value + origin + spec) — the complete read API; `config.get(name)` is a thin wrapper returning only the value. Use `get` when you only need the value; use `resolve` when provenance matters (panels, diagnostics, docs).
 - **Handlers**: `config.list` (table with effective value and origin), `config.get`, `config.validate` and `config.set` (mutating; `reset=true` returns to the default). `config.set` on a `locked` parameter requires the governor role **and** the review transport (`review=true` → interactive approval).
 - **UI panel**: `serve-ui` serves `/config.html` — domain-grouped table, editor for `editable`, `locked` visible but not editable, "restart required" notice when `hot_reload=false`; writes always go through server-side `config.set` (`/api/config_set`), never touch the file directly.
 - **Serialization**: writes under `reentrant_file_lock` + sidecar; every `config.set` emits PULSE (`config_set`).

@@ -116,6 +116,7 @@ Los límites operativos que antes vivían como constantes en el código se resue
 | 3 | `default` del esquema (`config_schema.py`) | Idéntico al valor histórico de la constante migrada |
 
 - **Esquema**: 51 parámetros en 15 dominios (identity, session, learning, loops, pagination, pulse, remote, rooms, bootstrap, issues, timelog, server, portal, telemetry, onboarding) más `security.max_clock_skew_s`. Cada entrada declara tipo, rango, `editable`, `locked`, `hot_reload`, `env` y descripción.
+- **Lectura única**: `config.resolve(nombre)` devuelve `Resolution` (valor + origen + spec) — es la API de lectura completa; `config.get(nombre)` es un wrapper delgado que devuelve solo el valor. Usa `get` cuando solo necesites el valor; usa `resolve` cuando importe la procedencia (paneles, diagnóstico, docs).
 - **Handlers**: `config.list` (tabla con valor efectivo y origen), `config.get`, `config.validate` y `config.set` (mutante; `reset=true` vuelve al default). `config.set` sobre un parámetro `locked` exige rol gobernador **y** transporte de revisión (`review=true` → aprobación interactiva).
 - **Panel UI**: `serve-ui` sirve `/config.html` — tabla agrupada por dominio, editor para `editable`, `locked` visible pero no editable, aviso «requiere reinicio» cuando `hot_reload=false`; la escritura siempre pasa por `config.set` server-side (`/api/config_set`), nunca toca el archivo directo.
 - **Serialización**: escrituras bajo `reentrant_file_lock` + sidecar; cada `config.set` emite PULSE (`config_set`).

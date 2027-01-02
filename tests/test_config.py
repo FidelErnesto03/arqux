@@ -294,3 +294,9 @@ def test_packaged_template_seed_matches_schema() -> None:
         if e.get("sigil") == "CFG" and e.get("name") != "cfg_contract"
     }
     assert names == set(config_schema.PARAMS)
+
+def test_get_is_a_thin_wrapper_of_resolve(tmp_path: Path) -> None:
+    """BLP-025 T-3.1: one read API — get must equal resolve().value for all params."""
+    config.reload()
+    for name in config_schema.param_names():
+        assert config.get(name, path=tmp_path) == config.resolve(name, path=tmp_path).value, name

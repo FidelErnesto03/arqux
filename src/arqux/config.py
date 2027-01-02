@@ -211,7 +211,13 @@ def _validate_layer(name: str, spec: config_schema.ParamSpec, raw: Any,
 
 
 def resolve(name: str, path: str | Path | None = None) -> Resolution:
-    """Resolve one parameter to its effective typed value and origin."""
+    """Resolve one parameter to its effective typed value and origin.
+
+    This is the single read API: ``Resolution`` carries the value, where it
+    came from (``file``/``env``/``default``) and the schema spec. Use it
+    whenever provenance matters (UI panels, diagnostics, docs). Callers that
+    only need the value use :func:`get`, which delegates here.
+    """
     spec = config_schema.spec_for(name)
     if spec is None:
         raise ConfigError(f"unknown config parameter: {name!r}")
@@ -238,7 +244,13 @@ def resolve(name: str, path: str | Path | None = None) -> Resolution:
 
 
 def get(name: str, path: str | Path | None = None) -> Any:
-    """Effective typed value of *name* (file > env > default)."""
+    """Effective typed value of *name* (file > env > default).
+
+    Thin wrapper over :func:`resolve` for call sites that only need the
+    value. When the origin (which layer supplied the value) or the schema
+    spec is needed, call ``resolve`` instead — ``get`` never carries logic
+    of its own, so both APIs can never disagree.
+    """
     return resolve(name, path=path).value
 
 
