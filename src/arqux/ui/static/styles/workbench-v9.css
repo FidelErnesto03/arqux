@@ -129,11 +129,16 @@ body.dark .app .top #theme9 .th-moon{display:none}
 .app .head{flex-wrap:wrap}
 .app .head .row{max-width:100%}
 
-/* BLP-025 — configuración runtime dentro de Ajustes */
-.app .cfg-table{display:flex;flex-direction:column;gap:6px}
-.app .cfg-row{border-bottom:1px solid var(--line);padding:8px 2px;font-size:.9rem}
-.app .cfg-row .cfg-name code{font-size:.85rem}
-.app .cfg-row .cfg-edit{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
-.app .cfg-row .cfg-edit input[type=number],.app .cfg-row .cfg-edit input[type=text]{width:140px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:.85rem}
-.app .cfg-row .cfg-cmd{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
-.app .cfg-row .cfg-cmd code{font-size:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 7px;user-select:all}
+/* BLP-025 — configuración runtime dentro de Ajustes (master-detail) */
+.app .cfg-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:middle}
+.app .cfg-dot.file{background:var(--green)}
+.app .cfg-dot.env{background:var(--teal)}
+.app .cfg-item-val{display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums;color:var(--muted);flex:none;white-space:nowrap}
+.app .cfg-detail{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel)}
+.app .cfg-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.app .cfg-detail-head code{font-size:.95rem}
+.app .cfg-detail p.small{margin:6px 0 10px}
+.app .cfg-edit-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.app .cfg-edit-row input[type=number],.app .cfg-edit-row input[type=text]{width:200px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:.95rem}
+.app .cfg-cmd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.app .cfg-cmd code{font-size:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 7px;user-select:all}

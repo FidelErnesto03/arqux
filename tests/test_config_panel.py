@@ -127,8 +127,26 @@ def test_locked_rows_render_a_copyable_next_step():
     assert "handler.how_to(topic='configuracion')" in app
     assert "navigator.clipboard.writeText" in app
     # The locked branch renders the copy hint, never a save button.
-    start = app.index("const action=row=>{")
-    end = app.index("const section=(dom,rows)=>", start)
+    start = app.index("const editor=editable")
+    end = app.index("return `<div class=\"cfg-detail\">", start)
     branch = app[start:end]
-    assert "data-cfg-save" in branch
-    assert "row.locked||!row.editable" in branch
+    locked_branch = branch.split(":", 1)[1]
+    assert "data-cfg-copy" in locked_branch
+    assert "data-cfg-save" not in locked_branch
+
+
+def test_config_panel_uses_master_detail():
+    """BLP-025 T-7.1: search + domain filter + overrides toggle + list/detail."""
+    app = (Path(__file__).resolve().parents[1] / "src" / "arqux" / "ui" / "static" / "src" / "v5" / "app.mjs").read_text(encoding="utf-8")
+    start = app.index("function configSettings(){")
+    end = app.index("function ajustes(){", start)
+    section = app[start:end]
+    assert "knowledge-explorer" in section
+    assert 'id="cfgQ"' in section
+    assert "data-cfg-domain" in section
+    assert "data-cfg-only" in section
+    assert "data-cfg-sel=" in section
+    assert "cur().cfgOverrides" in section
+    # The list never renders the editor inline: editing lives in the detail pane.
+    assert "cfgInput(p)" in app
+    assert "cfgDetail(" in app
