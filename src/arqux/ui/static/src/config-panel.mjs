@@ -32,6 +32,9 @@ const T = {
     resetDone: 'Restablecido al valor por defecto:',
     savedHint: 'Cambio aplicado sin reinicio (hot reload).',
     savedHintReload: 'Cambio registrado. Este parámetro requiere reiniciar el proceso para aplicar.',
+    copy: 'Copiar comando',
+    copied: 'Comando copiado:',
+    lockedNext: 'Aprobación en el transporte de revisión (cliente MCP / desktop)',
     invalid: 'Valor rechazado:',
     schema: 'Esquema',
     file: 'Archivo',
@@ -59,6 +62,9 @@ const T = {
     resetDone: 'Reset to default:',
     savedHint: 'Change applied without restart (hot reload).',
     savedHintReload: 'Change recorded. This parameter requires a process restart to apply.',
+    copy: 'Copy command',
+    copied: 'Command copied:',
+    lockedNext: 'Approval happens on the review transport (MCP client / desktop)',
     invalid: 'Value rejected:',
     schema: 'Schema',
     file: 'File',
@@ -158,9 +164,16 @@ function inputFor(row) {
   return `<input type="text" id="${esc(id)}" data-name="${esc(row.name)}" data-type="str" value="${esc(row.value)}" ${disabled ? 'disabled' : ''}>`;
 }
 
+function lockedCommand(row) {
+  return `config.set(name="${row.name}", value=${JSON.stringify(row.value)}, review=true)`;
+}
+
 function actionsFor(row) {
   if (row.locked || !row.editable) {
-    return `<span class="ro">${esc(t('locked'))}</span>`;
+    return `<span class="ro">${esc(t('locked'))}</span>` +
+      `<div class="next-step"><code class="locked-cmd" id="cmd-${esc(row.name)}">${esc(lockedCommand(row))}</code>` +
+      `<button type="button" data-copy="${esc(row.name)}">${esc(t('copy'))}</button></div>` +
+      `<div class="ro tiny">${esc(t('lockedNext'))} · <code>handler.how_to(topic='configuracion')</code></div>`;
   }
   const reset = row.origin === 'file' ? `<button type="button" data-reset="${esc(row.name)}">${esc(t('reset'))}</button>` : '';
   return `<button type="button" data-save="${esc(row.name)}">${esc(t('save'))}</button>${reset}`;
@@ -255,6 +268,27 @@ function wire(data) {
       } finally {
         btn.disabled = false;
       }
+    });
+  });
+  app.querySelectorAll('button[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.copy;
+      const row = byName.get(name);
+      if (!row) return;
+      const cmd = lockedCommand(row);
+      try {
+        await navigator.clipboard.writeText(cmd);
+      } catch {
+        const el = document.getElementById('cmd-' + name);
+        if (el) {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+      banner('ok', `${t('copied')} ${name}`);
     });
   });
   app.querySelectorAll('button[data-reset]').forEach((btn) => {

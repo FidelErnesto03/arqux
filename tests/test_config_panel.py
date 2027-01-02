@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from arqux.serve_ui import READ_ALLOWLIST
 
@@ -117,3 +118,17 @@ def test_config_set_requires_value_or_reset(tmp_path, monkeypatch):
     _t, port, _ = _serve_in_thread(ws)
     code, body = _post(port, "/api/config_set", {"name": "identity.max_bytes"})
     assert code == 400 and "value" in body["detail"]
+
+def test_locked_rows_render_a_copyable_next_step():
+    """BLP-025 T-2.1: locked parameters expose the exact approval command."""
+    panel = (Path(__file__).resolve().parents[1] / "src" / "arqux" / "ui" / "static" / "src" / "config-panel.mjs").read_text(encoding="utf-8")
+    assert "function lockedCommand(row)" in panel
+    assert 'config.set(name="' in panel
+    assert "review=true" in panel
+    assert "data-copy=" in panel
+    assert "handler.how_to(topic='configuracion')" in panel
+    assert "navigator.clipboard.writeText" in panel
+    # The locked surface never posts a write: the copy path must not call apiPost.
+    start = panel.index("function lockedCommand")
+    end = panel.index("function inputFor")
+    assert "apiPost" not in panel[start:end]
