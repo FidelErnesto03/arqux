@@ -145,6 +145,9 @@ READ_ALLOWLIST: dict[str, str] = {
     "skill_list": "skill.list",
     "skill_get": "skill.get",
     "identity_get": "identity.get",
+    # BLP-024: runtime configuration read (writes use /api/config_set).
+    "config_list": "config.list",
+    "config_get": "config.get",
     # BLP-009: project credential metadata, read-only for the portal.
     "secret_list": "secret.list",
     "secret_verify": "secret.verify",
@@ -1220,6 +1223,57 @@ def _identity_edit_payload(
         detail = result.get("code") or result.get("error")
         errors = result.get("errors")
         raise _LockError(f"identity.edit rejected: {detail}" + (f" {errors}" if errors else ""))
+    return result
+
+
+def _config_set_payload(
+    workspace: Path, data: dict[str, Any], ctx: PermissionContext
+) -> dict[str, Any]:
+    """Governed runtime-config write through config.set (BLP-024).
+
+    The panel is an editable-only surface: locked parameters require the
+    governor role plus the review transport, so they are refused here and
+    only ever shown read-only in the UI.
+    """
+    from .config_schema import spec_for
+    from .handlers import REGISTRY
+
+    if not isinstance(data, dict):
+        raise _LockError("body must be a json object")
+    if str(getattr(ctx, "agent_id", "") or "").strip().lower() in ("", "anonymous"):
+        raise _LockError(
+            "the portal has no resolved identity; a governed write cannot be "
+            "audited without an actor"
+        )
+    name = str(data.get("name") or "").strip()
+    spec = spec_for(name)
+    if spec is None:
+        raise _LockError(f"unknown config parameter {name!r}")
+    if spec.locked or not spec.editable:
+        raise _LockError(
+            f"{name} is locked: it requires the governor role and the review "
+            "transport (config.set from a governed client)"
+        )
+    reset = data.get("reset") is True
+    value = data.get("value")
+    if not reset and value is None:
+        raise _LockError("value is required unless reset=true")
+    handler = REGISTRY.get("config.set")
+    if handler is None:
+        raise _LockError("config.set handler is not registered")
+    result = _out_fields(
+        handler.fn(
+            name=name,
+            value=None if reset else value,
+            reset=reset,
+            override=data.get("override") is True,
+            path=str(workspace),
+            ctx=ctx,
+        )
+    )
+    if result.get("error") or result.get("code"):
+        detail = result.get("code") or result.get("error")
+        raise _LockError(f"config.set rejected: {detail}")
     return result
 
 
@@ -2540,6 +2594,34 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._json(500, {"error": "identity-edit-failed", "detail": str(exc)})
             self._json(200, {"ok": True, "data": result})
 
+        def _config_set(self) -> None:
+            """Governed runtime-config write through config.set (BLP-024)."""
+            if not self._authed():
+                return self._reject()
+            if not self._same_site():
+                return self._json(403, {"error": "forbidden"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._json(400, {"error": "invalid content-length"})
+            if length <= 0 or length > 16384:
+                return self._reject_too_large("body too large or empty", length)
+            try:
+                data = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._json(400, {"error": "invalid json"})
+            if not isinstance(data, dict):
+                return self._json(400, {"error": "body must be a json object"})
+            try:
+                result = _config_set_payload(state.workspace, data, ctx)
+            except PermissionDenied as exc:
+                return self._json(403, {"error": "forbidden", "detail": str(exc)})
+            except _LockError as exc:
+                return self._json(400, {"error": "config-set-rejected", "detail": str(exc)})
+            except Exception as exc:  # noqa: BLE001 — surface a bounded local error
+                return self._json(500, {"error": "config-set-failed", "detail": str(exc)})
+            self._json(200, {"ok": True, "data": result})
+
         def _cortex_entry_update(self) -> None:
             """Governed write for any editable CORTEX artifact (BLP-005)."""
             if not self._authed():
@@ -2699,6 +2781,8 @@ def _make_handler(state: _PortalState, ctx: PermissionContext):
                 return self._coordination_action()
             if route == "/api/identity_edit":
                 return self._identity_edit()
+            if route == "/api/config_set":
+                return self._config_set()
             if route == "/api/identity_entry_update":
                 return self._identity_entry_update()
             if route == "/api/cortex_entry_update":
