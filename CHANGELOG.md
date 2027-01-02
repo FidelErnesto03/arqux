@@ -2,7 +2,27 @@
 
 All notable changes to ArqUX are documented here.
 
-## [1.4.0] — 2027-01-01
+## [1.4.0] — 2027-01-02
+
+### Configuración runtime gobernada (BLP-024)
+
+- **`config.cortex` gobernado en el workspace**: 51 parámetros en 15 dominios más `security.max_clock_skew_s` (`locked`), declarados en un único esquema (`config_schema.py`) con tipo, rango, `editable`/`locked`, `hot_reload`, alias `env` y descripción. Precedencia **archivo > entorno > default**.
+- **Handlers `config.list`, `config.get`, `config.set`, `config.validate`**: `config.set` valida tipo/rango, escribe bajo `reentrant_file_lock` con verificación de lectura y emite PULSE `config_set`; `locked` exige rol gobernador y transporte de revisión; `reset=true` vuelve al default; `override=true` habilita límites retroactivos con aviso.
+- **Guard anti-bypass**: toda escritura atómica a `.arqux/config.cortex` fuera de la vía soportada se rechaza (`AtomicWriteError`), cerrando el issue de escritura que evadía la validación de esquema.
+- **Migración de constantes de runtime en 9 familias** (identity, session/learning, loops, pagination, pulse, remote/rooms, timelog/server, portal/security/telemetry/onboarding); se retiraron 3 constantes declaradas sin consumo y 3 parámetros huérfanos.
+- **Panel de configuración en el portal**: sección dentro de Ajustes con patrón maestro-detalle (búsqueda, filtro por dominio, «solo con override», editor enfocado y comando copiable para `locked`); la escritura siempre pasa por `config.set` server-side.
+
+### Perfil de usuario consentido (BLP-023)
+
+- **`user.record` / `user.get`**: perfil del usuario del sistema en `.arqux/users/<os>.cortex` con la misma maquinaria de revisión consentida que las identidades (preview → aprobación humana → commit), namespaces `user-pending/` y `user-audit/`.
+- **Onboarding de 4 preguntas** en `quickstart`, inyección del perfil en `session.bootstrap` y guía GDE `perfil_usuario`; exclusiones de respaldo, integridad, UI y doctor para los namespaces de usuario.
+
+### Ergonomía y correcciones
+
+- **Criterios de aceptación con id canónico `AC-NN`**: la plantilla de BLP los enseña así y un guard de formato impide que un blueprint nazca con criterios invisibles al verificador.
+- Documentación ES/EN de la configuración runtime, del panel y del perfil de usuario; HANDLERS.md y PERMISSIONS.md regenerados (187 handlers).
+
+### Mesa de criterio y aprendizaje agéntico
 
 - Mesa de criterio para el portal local 0.10.0 y el agente. Incluye fuentes trazables, comparación, devolución, acuerdo, comprobación del cambio y evaluación posterior por ámbito.
 - Se amplía governance.protocol con explore, reviews y review. Solo la última modalidad escribe registros compartidos. Ninguna concede autoridad sobre el archivo fuente.
