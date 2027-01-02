@@ -1,4 +1,4 @@
-# $INTEGRITY: sha256:df0b857c6af0df26b229f9a7f2e91505af9d4fa5360e10ec1e0674b3eb28e987
+# $INTEGRITY: sha256:86fa07ea43be3662f5a02b570a6f6131b27132d20fb477314545d2862665b967
 $0
 $0:format{cortex:1.0, encoding:UTF-8}
 
@@ -122,7 +122,6 @@ CFG:bootstrap.identity_summary_cap{type:"int", default:100, min:10, max:5000, ed
 
 CFG:bootstrap.lessons_top_n{type:"int", default:5, min:1, max:50, editable:true, locked:false, hot_reload:true, env:"", description:"Top N lessons surfaced at session bootstrap"}
 
-CFG:bootstrap.lesson_min_chars{type:"int", default:40, min:0, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Min chars for a lesson to surface at bootstrap"}
 
 CFG:bootstrap.lessons_min_chars{type:"int", default:40, min:0, max:1000, editable:true, locked:false, hot_reload:true, env:"", description:"Min chars filter applied by the lessons handler"}
 

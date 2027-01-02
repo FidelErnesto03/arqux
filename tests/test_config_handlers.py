@@ -75,7 +75,7 @@ def test_config_list_get_validate_readonly_for_auditor(tmp_path: Path) -> None:
     listed = config_list(path=str(proj), ctx=AUDITOR)
     assert listed.profile == "OUT-WORK", listed.to_text()
     rows = {r["name"]: r for r in listed.fields["params"]}
-    assert len(rows) == 54
+    assert len(rows) == 53
     assert rows["loops.claim_ttl_s"]["value"] == 600
     assert rows["loops.claim_ttl_s"]["origin"] == "default"
     assert rows["loops.claim_ttl_s"]["editable"] is True
@@ -98,8 +98,8 @@ def test_config_list_get_validate_readonly_for_auditor(tmp_path: Path) -> None:
     valid = config_validate(path=str(proj), ctx=AUDITOR)
     assert valid.profile == "OUT-WORK", valid.to_text()
     assert valid.fields["valid"] is True
-    assert valid.fields["entries"] == 54
-    assert valid.fields["known"] == 54
+    assert valid.fields["entries"] == 53
+    assert valid.fields["known"] == 53
     assert valid.fields["errors"] == []
 
     after = {

@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-LESSON_MIN_CHARS: int = 40
+from . import config as runtime_config
 
 
 def lessons_from_brain(
@@ -25,6 +25,7 @@ def lessons_from_brain(
 ) -> list[dict[str, Any]]:
     """Extract non-stub lessons from *brain_path* with *source* label."""
     path = Path(brain_path)
+    min_chars = int(runtime_config.get("bootstrap.lessons_min_chars", path=brain_path))
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
@@ -55,7 +56,7 @@ def lessons_from_brain(
                         continue
                 else:
                     lesson = str(value.get("lesson") or value.get("content") or "").strip()
-                    if len(lesson) < LESSON_MIN_CHARS:
+                    if len(lesson) < min_chars:
                         continue
                 item: dict[str, Any] = {
                     "source": source,
@@ -93,7 +94,7 @@ def lessons_from_brain(
         if not in_lessons or not stripped.startswith("-"):
             continue
         lesson = stripped.lstrip("-").strip().lstrip("- ").strip()
-        if len(lesson) < LESSON_MIN_CHARS:
+        if len(lesson) < min_chars:
             continue
         item = {
             "source": source,
@@ -119,4 +120,4 @@ def lessons_from_brain(
     return out
 
 
-__all__ = ["LESSON_MIN_CHARS", "lessons_from_brain"]
+__all__ = ["lessons_from_brain"]

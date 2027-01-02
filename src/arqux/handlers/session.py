@@ -59,7 +59,6 @@ from ..state import (  # noqa: F401
 )
 from .session_bootstrap import (  # noqa: F401
     _IDENTITY_ENTRY_RE,
-    _IDENTITY_SUMMARY_CAP,
     _bootstrap_project,
     _bootstrap_workspace,
     _identity_reference,

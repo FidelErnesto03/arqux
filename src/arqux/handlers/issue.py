@@ -41,6 +41,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .. import config as runtime_config
 from ..cortex_out import CortexOUT
 from ..permissions import PermissionContext
 from ..pulse import read_pulse_from_brain, record_pulse
@@ -96,15 +97,13 @@ def _slugify(desc: str) -> str:
 
 #: Longest header line accepted. The header is read by humans and by tools
 #: (issue.list, a future board); a 3.000-character title is unusable.
-TITLE_MAX = 120
-
-
-def _truncate_title(text: str) -> str:
+def _truncate_title(text: str, path: str | Path | None = None) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= TITLE_MAX else text[: TITLE_MAX - 1].rstrip() + "…"
+    title_max = int(runtime_config.get("issues.title_max", path=path))
+    return text if len(text) <= title_max else text[: title_max - 1].rstrip() + "…"
 
 
-def _split_title(desc: str, title: str | None) -> tuple[str, str]:
+def _split_title(desc: str, title: str | None, path: str | Path | None = None) -> tuple[str, str]:
     """Return ``(title_for_the_header, full_body)``.
 
     ``desc`` keeps its line structure: the first line is the title when the
@@ -114,9 +113,9 @@ def _split_title(desc: str, title: str | None) -> tuple[str, str]:
     """
     body = (desc or "").strip()
     if title:
-        return _truncate_title(title), body
+        return _truncate_title(title, path=path), body
     first = body.split("\n", 1)[0].strip()
-    return _truncate_title(first or body), body
+    return _truncate_title(first or body, path=path), body
 
 
 def _parse_header(text: str) -> dict[str, str] | None:
@@ -243,14 +242,14 @@ def _gh_repo(root: Path, override: str | None = None) -> tuple[str | None, str]:
     return _upstream_repo(), f"(fell back to upstream; checkout resolution failed: {err})"
 
 
-def _gh_file_url(repo: str, title: str, body: str) -> str:
+def _gh_file_url(repo: str, title: str, body: str, path: str | Path | None = None) -> str:
     """Prefilled `issues/new` URL — the zero-dependency path for external
     reporters when the gh CLI is absent or unauthenticated."""
     from urllib.parse import quote
 
     return (
         f"https://github.com/{repo}/issues/new"
-        f"?title={quote(_truncate_title(title))}"
+        f"?title={quote(_truncate_title(title, path=path))}"
         f"&body={quote(body[:4000])}"
     )
 
@@ -267,7 +266,7 @@ def _gh(args: list[str], *, timeout: int = 30) -> tuple[bool, str, str]:
 
 
 def _gh_create_issue(repo: str, title: str, body: str,
-                     severity: str) -> dict[str, str]:
+                     severity: str, path: str | Path | None = None) -> dict[str, str]:
     """Create a GitHub issue; returns {url, number} or raises RuntimeError.
 
     Labels are best-effort: repos that lack ``severity:*``/``source:arqux``
@@ -279,7 +278,7 @@ def _gh_create_issue(repo: str, title: str, body: str,
         raise RuntimeError(f"github channel unavailable: {reason}")
     body_with_origin = f"{body}\n\n---\n_reported via ArqUX issue.create (github channel)_"
     args = ["issue", "create", "-R", repo,
-            "--title", _truncate_title(title),
+            "--title", _truncate_title(title, path=path),
             "--body", body_with_origin]
     gh_ok, out, err = _gh(
         args + ["--label", f"severity:{severity}", "--label", "source:arqux"],
@@ -399,7 +398,7 @@ def create_issue(
     body = (desc or "").strip()
     if not body:
         return CortexOUT.error("desc is required", code="INVALID_ARGS")
-    header_title, body = _split_title(body, title)
+    header_title, body = _split_title(body, title, path=path)
     # `|` stripped: a handler carrying `| Channel: ...` must never reach the
     # header line — channel forgery via handler (audit 2026-11-18 N1).
     handler = " ".join((handler or "").replace("|", " ").split())
@@ -417,15 +416,15 @@ def create_issue(
         if gh_repo is None:
             return CortexOUT.error(repo_note, code="GITHUB_REPO_UNRESOLVED")
         try:
-            gh = _gh_create_issue(gh_repo, header_title, body, severity)
+            gh = _gh_create_issue(gh_repo, header_title, body, severity, path=path)
         except RuntimeError as exc:
             # Zero-dependency egress: even without gh/auth the reporter gets
             # a ready-to-submit URL — the report never dies silently.
             return CortexOUT.error(
-                f"{exc} — file manually: {_gh_file_url(gh_repo, header_title, body)}"
+                f"{exc} — file manually: {_gh_file_url(gh_repo, header_title, body, path=path)}"
                 + (f" {repo_note}" if repo_note else ""),
                 code="GITHUB_UNAVAILABLE",
-                file_url=_gh_file_url(gh_repo, header_title, body),
+                file_url=_gh_file_url(gh_repo, header_title, body, path=path),
                 github_repo=gh_repo,
             )
         gh_url = gh["url"]
@@ -504,12 +503,13 @@ def create_issue(
         fields["github_repo"] = gh_repo
     if channel in ("github", "both") and repo_note:
         fields["repo_resolution"] = repo_note
-    if title is None and len(" ".join(body.split())) > TITLE_MAX:
+    title_max = int(runtime_config.get("issues.title_max", path=str(root)))
+    if title is None and len(" ".join(body.split())) > title_max:
         # The caller handed a long paragraph and no title: the header carries a
         # truncated first line while the body keeps the whole text. Say so
         # instead of accepting the ambiguity silently.
         fields["warning"] = (
-            f"desc exceeds {TITLE_MAX} chars and no title was given; the header "
+            f"desc exceeds {title_max} chars and no title was given; the header "
             "shows the truncated first line — pass title= to control it"
         )
     # BLP-007 BUG-4: an issue report is governance work — warn loudly when no
@@ -853,8 +853,9 @@ handler_schemas = [
             "channel=github creates a GitHub issue + local gh- mirror; "
             "channel=both keeps the local file canonical and links a GH issue. "
             "Severity: low|medium|high|blocking. The header uses title when "
-            "given, else the first line of desc, truncated to "
-            f"{TITLE_MAX} chars; the full desc is the body under ## PROBLEM."
+            "given, else the first line of desc, truncated to the "
+            "issues.title_max limit (default 120); the full desc is the body "
+            "under ## PROBLEM."
         ),
         "input_schema": {
             "type": "object",
@@ -862,8 +863,9 @@ handler_schemas = [
                 "severity": {"type": "string", "enum": list(VALID_SEVERITIES)},
                 "desc": {"type": "string", "description": "Problem description (full body)."},
                 "title": {"type": "string",
-                          "description": (f"Short header line (max {TITLE_MAX} chars). "
-                                          "Defaults to the first line of desc.")},
+                          "description": ("Short header line (max issues.title_max "
+                                          "chars, default 120). Defaults to the "
+                                          "first line of desc.")},
                 "handler": {"type": "string", "description": "Who detected it (defaults to caller)."},
                 "channel": {
                     "type": "string",

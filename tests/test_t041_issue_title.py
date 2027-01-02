@@ -10,10 +10,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from arqux.handlers.issue import TITLE_MAX, create_issue
+from arqux.config_schema import spec_for
+from arqux.handlers.issue import create_issue
 from arqux.permissions import PermissionContext
 
 GOV = PermissionContext(agent_id="alfred", role="governor")
+TITLE_MAX = spec_for("issues.title_max").default
 
 LONG_DESC = (
     "TIMELOG: el bloque de sesion abierto no tiene duracion y total_seconds "

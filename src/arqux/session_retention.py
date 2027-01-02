@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from . import config as runtime_config
 from . import coordination_store
 from .brain_paths import brain_lock, brain_path
 from .cortex_out import CortexOUT
@@ -17,7 +18,6 @@ from .permissions import PermissionContext
 from .session_identity import _session_section, list_sessions
 from .state import cortex_write, crud_delete, find_project_root
 
-DEFAULT_OLDER_THAN_DAYS = 30
 _SES_LINE_RE = re.compile(r"^SES:([A-Za-z0-9_.-]+)\{(.*)\}\s*$")
 _FIELD_RE = re.compile(r'([A-Za-z0-9_]+):"((?:[^"\\]|\\.)*)"')
 
@@ -222,7 +222,11 @@ def retention(
         return CortexOUT.error("auditor is read-only", code="ROLE_READ_ONLY")
     if ctx.role != "governor":
         return CortexOUT.error("session.retention requires governor/Architect authority", code="NOT_AUTHORIZED")
-    days = DEFAULT_OLDER_THAN_DAYS if older_than_days is None else int(older_than_days)
+    days = (
+        int(older_than_days)
+        if older_than_days is not None
+        else int(runtime_config.get("session.retention_older_than_days", path=root))
+    )
     refs = [s.strip() for s in str(session_refs or "").split(",") if s.strip()]
     plan, err = _plan(root, older_than_days=days, session_refs=refs)
     if err:

@@ -7,13 +7,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from . import config as runtime_config
 from .brain_paths import brain_lock, brain_path, timelog_name
 from .permissions import PermissionContext
 from .session_identity import _session_section, get_session
 from .state import crud_update
 
-MAX_ACTIVE_PARTICIPANTS = 32
-MAX_SES_BYTES = 4096
 PARTICIPANT_ROLES = ("orchestrator", "member", "auditor", "observer")
 PARTICIPANT_STATUSES = ("active", "left")
 CANONICAL_TIMELOG_RE = re.compile(r"^SES\d{3,}_\d{8}_\d{6}\.cortex$")
@@ -143,7 +142,7 @@ def update_session_fields(
         if session is None:
             raise ValueError("SESSION_NOT_FOUND")
         candidate = {**session, **changes}
-        if ses_size_bytes(candidate) > MAX_SES_BYTES:
+        if ses_size_bytes(candidate) > runtime_config.get("session.max_ses_bytes", path=root):
             raise ValueError("SESSION_METADATA_TOO_LARGE")
         bp = brain_path(root)
         sec = _session_section(bp)

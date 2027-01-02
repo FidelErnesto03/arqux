@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .. import config as runtime_config
 from .. import coordination_store
 from ..coordination_adapter import list_adapters as list_adapters_impl
 from ..cortex_out import CortexOUT
@@ -14,7 +15,6 @@ from ..permissions import PermissionContext, role_for_identity
 from ..pulse import record_pulse
 from ..session_identity import get_session
 from ..session_shared import (
-    MAX_ACTIVE_PARTICIPANTS,
     PARTICIPANT_ROLES,
     active_count,
     agent_exists,
@@ -198,8 +198,9 @@ def session_participant_add(
             existing["left_at"] = ""
             existing["joined_at"] = existing.get("joined_at") or now
     else:
-        if active_count(participants) >= MAX_ACTIVE_PARTICIPANTS:
-            return _error("SESSION_PARTICIPANT_LIMIT", f"active participant limit is {MAX_ACTIVE_PARTICIPANTS}")
+        participant_limit = runtime_config.get("session.max_active_participants", path=str(root))
+        if active_count(participants) >= participant_limit:
+            return _error("SESSION_PARTICIPANT_LIMIT", f"active participant limit is {participant_limit}")
         participants.append({
             "agent": agent, "role": role, "status": "active",
             "joined_at": now, "left_at": "", "context_ref": "",

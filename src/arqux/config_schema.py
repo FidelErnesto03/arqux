@@ -161,8 +161,6 @@ _PARAMS: tuple[ParamSpec, ...] = (
        description="Max characters of identity summary injected at bootstrap"),
     _p("bootstrap.lessons_top_n", "int", 5, minimum=1, maximum=50,
        description="Top N lessons surfaced at session bootstrap"),
-    _p("bootstrap.lesson_min_chars", "int", 40, minimum=0, maximum=1000,
-       description="Min chars for a lesson to surface at bootstrap"),
     _p("bootstrap.lessons_min_chars", "int", 40, minimum=0, maximum=1000,
        description="Min chars filter applied by the lessons handler"),
     # -- issues -----------------------------------------------------------

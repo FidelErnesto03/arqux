@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .. import config as runtime_config
 from ..constants import ARQUX_DIR, BRAIN_CORTEX, META_BRAIN_CORTEX
 from ..cortex_out import CortexOUT
 from ..deliberation import reminder
@@ -60,18 +61,16 @@ def _resolve_bootstrap_scope(start: Path) -> tuple[str, Path] | None:
         cursor = cursor.parent
 
 
-#: Cap on entry heads included in the bootstrap identity contract summary.
-_IDENTITY_SUMMARY_CAP = 100
-
 #: Head of a CORTEX entry — ``SIGIL:name`` at line start.
 _IDENTITY_ENTRY_RE = re.compile(r"(?m)^([A-Z][A-Z0-9]{1,11}):([^\s{:]+)")
 
 
-def _identity_summary(content: str) -> dict[str, list[str]]:
+def _identity_summary(content: str, path: str | Path | None = None) -> dict[str, list[str]]:
     """sigil → entry names — a bounded contract summary of an identity file.
 
     GSIG glossary declarations are schema, not contract, and are skipped.
     """
+    summary_cap = int(runtime_config.get("bootstrap.identity_summary_cap", path=path))
     summary: dict[str, list[str]] = {}
     count = 0
     for m in _IDENTITY_ENTRY_RE.finditer(content):
@@ -82,7 +81,7 @@ def _identity_summary(content: str) -> dict[str, list[str]]:
         if name not in names:
             names.append(name)
             count += 1
-            if count >= _IDENTITY_SUMMARY_CAP:
+            if count >= summary_cap:
                 break
     return summary
 
@@ -113,7 +112,7 @@ def _identity_reference(
             "agent_id": agent_id,
             "source": source,
             "path": str(candidate),
-            "contracts": _identity_summary(content),
+            "contracts": _identity_summary(content, path=str(candidate)),
             **_behavior_summary(content,limit=3,situation=situation,path=str(candidate)),
         }, source
     return {
@@ -162,7 +161,7 @@ def _user_reference(subject: str, ws_root: Path | None, situation: str = "") -> 
         "user": subject,
         "source": "workspace",
         "path": str(candidate),
-        "contracts": _identity_summary(content),
+        "contracts": _identity_summary(content, path=str(candidate)),
         **_behavior_summary(content, limit=3, situation=situation, path=str(candidate)),
     }
 
@@ -520,11 +519,6 @@ def _bootstrap_project(
     )
 
 
-_LESSONS_TOP_N = 5
-#: A lesson bullet shorter than this is noise (stub/placeholder), not knowledge.
-_LESSON_MIN_CHARS = 40
-
-
 def _lessons_from_brain(brain_path: Path, source: str) -> list[dict[str, str]]:
     """Extract compact lessons from a brain artifact (BLP-011 shared helper)."""
     from ..lessons import lessons_from_brain
@@ -533,13 +527,14 @@ def _lessons_from_brain(brain_path: Path, source: str) -> list[dict[str, str]]:
 
 
 def _top_lessons(project_arqux: Path, workspace_root: Path | None) -> list[dict[str, str]]:
-    """Up to ``_LESSONS_TOP_N`` lessons: project brain first, meta-brain after."""
+    """Top lessons: project brain first, meta-brain after."""
     lessons = _lessons_from_brain(project_arqux / "brain.cortex", "project")
     if workspace_root is not None:
         lessons += _lessons_from_brain(
             workspace_root / ".arqux" / "meta-brain.cortex", "workspace"
         )
-    return lessons[-_LESSONS_TOP_N:]
+    top_n = int(runtime_config.get("bootstrap.lessons_top_n", path=project_arqux))
+    return lessons[-top_n:]
 
 
 def bootstrap(
