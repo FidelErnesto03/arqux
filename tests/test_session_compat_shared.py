@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from arqux.config_schema import spec_for
 from arqux.handlers.coordination import session_participant_add, session_participant_list
 from arqux.handlers.cortex.maintenance import archive_handler
 from arqux.handlers.project import init_project
@@ -9,7 +10,9 @@ from arqux.handlers.session_context import context_set
 from arqux.handlers.workspace import init_workspace
 from arqux.permissions import PermissionContext
 from arqux.session_identity import list_sessions
-from arqux.session_shared import MAX_SES_BYTES, ses_size_bytes, timelog_reference
+from arqux.session_shared import ses_size_bytes, timelog_reference
+
+MAX_SES_BYTES = spec_for("session.max_ses_bytes").default
 
 
 def _setup(tmp_path: Path):

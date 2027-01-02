@@ -1,4 +1,4 @@
-# $INTEGRITY: sha256:4c98773031ce9861fd50d467443683afdb629a2f7b8615e33c6e9af9bce2db3f
+# $INTEGRITY: sha256:b2f4c32365f1b96c12b7efce5f6d2219730a0a77ae99bf37df6381fbfe0d1985
 $0
 $0:format{cortex:1.0, encoding:UTF-8}
 
@@ -70,7 +70,6 @@ CFG:loops.blueprints_per_window{type:"int", default:3, min:1, max:20, editable:t
 
 CFG:loops.window_seconds{type:"int", default:20, min:1, max:3600, editable:true, locked:false, hot_reload:true, env:"", description:"Rate-limit window for blueprint claims in seconds"}
 
-CFG:loops.max_verification_loops{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Max verification loops per blueprint"}
 
 CFG:loops.default_max_attempts{type:"int", default:3, min:1, max:20, editable:true, locked:false, hot_reload:true, env:"", description:"Default max attempts when a loop declares none"}
 

@@ -114,8 +114,6 @@ _PARAMS: tuple[ParamSpec, ...] = (
        description="Max blueprint claims per rate-limit window"),
     _p("loops.window_seconds", "int", 20, minimum=1, maximum=3600,
        description="Rate-limit window for blueprint claims in seconds"),
-    _p("loops.max_verification_loops", "int", 3, minimum=1, maximum=20,
-       description="Max verification loops per blueprint"),
     _p("loops.default_max_attempts", "int", 3, minimum=1, maximum=20,
        description="Default max attempts when a loop declares none"),
     _p("loops.max_retries", "int", 3, minimum=0, maximum=20,

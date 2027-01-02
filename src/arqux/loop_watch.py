@@ -21,10 +21,9 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from . import config as runtime_config
 from . import loops as loops_mod
 from .core.state._crud import crud_update
-
-DEFAULT_MAX_RETRIES = 3
 
 
 def _watch_file(project_root: str | Path) -> Path:
@@ -59,11 +58,17 @@ def tick(project_root: str | Path, *, now: float | None = None) -> dict:
                         checkpoint=loop.get("checkpoint", "")):
                     summary["wakes"].append(name)
             continue
+        raw_max = loop.get("max_retries")
         try:
             retries = int(loop.get("retries") or 0)
-            max_retries = int(loop.get("max_retries") or DEFAULT_MAX_RETRIES)
+            max_retries = (
+                int(raw_max)
+                if raw_max
+                else int(runtime_config.get("loops.max_retries", path=project_root))
+            )
         except (TypeError, ValueError):
-            retries, max_retries = 0, DEFAULT_MAX_RETRIES
+            retries = 0
+            max_retries = int(runtime_config.get("loops.max_retries", path=project_root))
 
         if retries >= max_retries:
             res = crud_update(brain, f"LOOP:{name}",

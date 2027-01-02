@@ -8,16 +8,18 @@ its expiry is not an approval.
 
 from __future__ import annotations
 
+from arqux.config_schema import spec_for
 from arqux.handlers.loop_control import (
-    BLUEPRINTS_PER_WINDOW,
-    MAX_ATTEMPTS_PER_BLUEPRINT,
-    MAX_BLUEPRINTS_PER_VALIDATION,
     LoopController,
     LoopState,
     check,
     record_attempt,
     summary,
 )
+
+BLUEPRINTS_PER_WINDOW = spec_for("loops.blueprints_per_window").default
+MAX_ATTEMPTS_PER_BLUEPRINT = spec_for("loops.max_attempts_per_blueprint").default
+MAX_BLUEPRINTS_PER_VALIDATION = spec_for("loops.max_blueprints_per_validation").default
 
 # ---------------------------------------------------------------------------
 # Attempt budget — rule 29

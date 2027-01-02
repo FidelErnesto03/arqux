@@ -24,6 +24,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from ... import config as runtime_config
 from ...cortex.parse_content import parse_content_entry
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext
@@ -50,9 +51,6 @@ from ._helpers import (
 #: certify, by construction — role is assigned by the permission model and
 #: cannot be self-declared at certification time (BLP-005 CA-08).
 CERTIFIER_ROLES: frozenset[str] = frozenset({"auditor", "governor"})
-
-#: Maximum execution attempts per blueprint before the loop gives up.
-DEFAULT_MAX_ATTEMPTS: int = 3
 
 #: Attempts recorded per blueprint. Stored in the blueprint frontmatter so
 #: the budget survives across invocations — an in-memory counter would reset
@@ -514,7 +512,7 @@ def execute_blueprint(
     role = (ctx or PermissionContext.from_env()).role
 
     # -- Phase 0: budget and blocking conditions. ------------------------
-    max_attempts = DEFAULT_MAX_ATTEMPTS
+    max_attempts = int(runtime_config.get("loops.default_max_attempts", path=str(bp_path)))
     blocked_reason = _preflight_blocker(fm, body, max_attempts)
     if blocked_reason is not None:
         return _blocked_result(bp_id, bp_path, blocked_reason, tasks, ac_ids, agent)

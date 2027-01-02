@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ... import config as runtime_config
 from ...cortex_out import CortexOUT
 from ...permissions import PermissionContext, enforce_ctx
 from ...sync import _read_gate_table
@@ -97,7 +98,6 @@ _MD_SECTION_RE = re.compile(r"#{1,6}[^\S\n]*[\u200b-\u200f\u2060\ufeff]*[^\S\n]*
 # §3 precondition checkbox lines only — prose and headers are never items
 # (BLP-013). Same shape as ``_PRECOND_STATE_RE`` in _helpers.
 _PRECOND_LINE_RE = re.compile(r"^\s*-\s*\[(?P<marker>[ ~x])\]\s+(?P<text>.+)$")
-_MAX_AMBIGUOUS_CANDIDATES = 20
 
 
 def _find_precond_matches(
@@ -245,9 +245,12 @@ def update_blueprint(
                 )
             if len(matches) > 1:
                 # Fail closed: an ambiguous needle never edits "the first" item.
+                max_candidates = int(
+                    runtime_config.get("loops.max_ambiguous_candidates", path=str(root))
+                )
                 candidates = [
                     {"line": idx + 1, "text": text}
-                    for idx, text in matches[:_MAX_AMBIGUOUS_CANDIDATES]
+                    for idx, text in matches[:max_candidates]
                 ]
                 return CortexOUT.error(
                     f"precondition needle {needle!r} matches {len(matches)} items "

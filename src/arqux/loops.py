@@ -4,7 +4,7 @@ Concurrency model (multi-session, same project): writes are serialised by
 the brain file lock; *delivery* is made exclusive by a lease —
 ``claimed_by``/``claim_ts`` stamped on the loop entry when a caller
 surfaces it. A fresh claim by another execution defers the candidate;
-the lease expires after ``CLAIM_TTL_S`` so a dead claimant never blocks
+the lease expires after ``loops.claim_ttl_s`` so a dead claimant never blocks
 resurrection. Wake-file draining uses an O_EXCL claim marker so two
 processes cannot consume the same signal.
 
@@ -33,11 +33,10 @@ import re
 import time
 from pathlib import Path
 
+from . import config as runtime_config
+
 LOOPS_TITLE = "LOOPS"
 LOOP_STATES = ("armed", "active", "paused", "stalled", "done", "removed")
-_MAX_TEXT = 500
-CLAIM_TTL_S = 600        # a surfaced claim must be renewed (advance/etc.) in 10 min
-_WAKE_CLAIM_TTL_S = 120  # stale drain-claim markers self-heal
 
 _LOOP_RE = re.compile(r"LOOP:([\w.-]+)\{([^}]*)\}", re.DOTALL)
 _FIELD_RE = re.compile(r'(\w+):"([^"]*)"')
@@ -180,7 +179,7 @@ def write_wake(project_root: str | Path, name: str, *, reason: str,
         d.mkdir(parents=True, exist_ok=True)
         target = d / f"{name}.wake"
         tmp = d / f".{name}.wake.tmp"
-        safe_cp = _sanitize(checkpoint)
+        safe_cp = _sanitize(checkpoint, path=project_root)
         tmp.write_text(
             f'WAKE:{name}{{reason:"{reason}", checkpoint:"{safe_cp}", '
             f'ts:"{time.time():.0f}"}}\n',
@@ -203,13 +202,14 @@ def drain_wakes(project_root: str | Path) -> list[dict]:
         return out
     for f in files:
         # Atomic claim (O_EXCL): only one concurrent process consumes a
-        # wake; stale markers self-heal after _WAKE_CLAIM_TTL_S.
+        # wake; stale markers self-heal after loops.wake_claim_ttl_s.
+        wake_ttl = int(runtime_config.get("loops.wake_claim_ttl_s", path=project_root))
         marker = d / f".{f.name}.claim"
         try:
             os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
         except FileExistsError:
             try:
-                if time.time() - marker.stat().st_mtime < _WAKE_CLAIM_TTL_S:
+                if time.time() - marker.stat().st_mtime < wake_ttl:
                     continue
                 marker.unlink(missing_ok=True)
             except OSError:
@@ -242,20 +242,23 @@ def drain_wakes(project_root: str | Path) -> list[dict]:
 # Universal dispatcher — fail-silent, annexed output (V-01)
 # ---------------------------------------------------------------------------
 
-def _claim_fresh(loop: dict, now: float) -> bool:
+def _claim_fresh(loop: dict, now: float, path: str | Path | None = None) -> bool:
     try:
         ts = float(loop.get("claim_ts") or 0)
     except (TypeError, ValueError):
         return False
-    return bool(loop.get("claimed_by")) and ts > 0 and now - ts < CLAIM_TTL_S
+    claim_ttl = int(runtime_config.get("loops.claim_ttl_s", path=path))
+    return bool(loop.get("claimed_by")) and ts > 0 and now - ts < claim_ttl
 
 
-def _claimed_by_other(loop: dict, claimant: str, now: float) -> bool:
-    return _claim_fresh(loop, now) and loop.get("claimed_by") != claimant
+def _claimed_by_other(
+    loop: dict, claimant: str, now: float, path: str | Path | None = None
+) -> bool:
+    return _claim_fresh(loop, now, path=path) and loop.get("claimed_by") != claimant
 
 
 def _stamp_claim(brain_path: Path, name: str, claimant: str) -> None:
-    """Mark the loop as surfaced to *claimant* (lease, CLAIM_TTL_S)."""
+    """Mark the loop as surfaced to *claimant* (lease, loops.claim_ttl_s)."""
     if not claimant:
         return
     # set_loop_fields addresses the stored name verbatim — crud_update's
@@ -298,7 +301,7 @@ def dispatch_pending_loops(brain_path: str | Path, *,
         if wakes:
             w = wakes[0]
             loop = next((l for l in loops if l["name"] == w["loop"]), None) or {}
-            if not (loop and _claimed_by_other(loop, claimant, now)):
+            if not (loop and _claimed_by_other(loop, claimant, now, path=project_root)):
                 _stamp_claim(brain_path, w["loop"], claimant)
                 return {"loop": w["loop"], "phase": phase_name(loop) if loop else "",
                         "next": loop.get("next", ""), "reason": w.get("reason", "manual"),
@@ -309,7 +312,7 @@ def dispatch_pending_loops(brain_path: str | Path, *,
 
         for loop in loops:
             if (_is_due(loop, now, on_heartbeat)
-                    and not _claimed_by_other(loop, claimant, now)):
+                    and not _claimed_by_other(loop, claimant, now, path=project_root)):
                 _stamp_claim(brain_path, loop["name"], claimant)
                 return {"loop": loop["name"], "phase": phase_name(loop),
                         "next": loop.get("next", ""), "reason": "due",
@@ -362,16 +365,18 @@ def _legacy_pending_loop(brain_path: Path) -> dict | None:
 # Schema validation (V-04) + timelog trail
 # ---------------------------------------------------------------------------
 
-def _sanitize(text: str) -> str:
-    return _CTRL_RE.sub("", str(text))[:_MAX_TEXT]
+def _sanitize(text: str, path: str | Path | None = None) -> str:
+    max_text = int(runtime_config.get("loops.max_text", path=path))
+    return _CTRL_RE.sub("", str(text))[:max_text]
 
 
-def validate_loop_text(text: str) -> str | None:
+def validate_loop_text(text: str, path: str | Path | None = None) -> str | None:
     """Return an error string if *text* violates the schema bounds (V-04)."""
+    max_text = int(runtime_config.get("loops.max_text", path=path))
     if _CTRL_RE.search(text or ""):
         return "control characters not allowed in loop fields"
-    if len(text or "") > _MAX_TEXT:
-        return f"field exceeds {_MAX_TEXT} chars"
+    if len(text or "") > max_text:
+        return f"field exceeds {max_text} chars"
     return None
 
 
@@ -388,7 +393,7 @@ def log_event(project_root: str | Path, session: str, loop: str,
         append_event(
             project_root, session, "LOOP",
             re.sub(r"[^A-Za-z0-9_]", "_", f"{loop}_{event}_{ts}"),
-            {"event": event, "detail": _sanitize(detail), "loop": loop, "ts": str(ts)},
+            {"event": event, "detail": _sanitize(detail, path=project_root), "loop": loop, "ts": str(ts)},
         )
     except Exception:
         pass

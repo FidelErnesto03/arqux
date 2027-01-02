@@ -74,7 +74,7 @@ def loop_register(path: str, name: str, phases: list | None = None,
                   content: str | None = None, ctx: Any = None) -> Any:
     canon = _canon_name(name)
     for text in (next_, checkpoint):
-        err = loops_mod.validate_loop_text(text)
+        err = loops_mod.validate_loop_text(text, path=path)
         if err:
             return CortexOUT.error(err, code="INVALID_ARGS")
     if not canon or canon == "_":
@@ -90,7 +90,7 @@ def loop_register(path: str, name: str, phases: list | None = None,
          "phases": phases or [], "recurrence": recurrence,
          "max_stall": str(max_stall or "60"),
          "expected_duration": str(expected_duration or ""),
-         "next": loops_mod._sanitize(next_), "checkpoint": loops_mod._sanitize(checkpoint),
+         "next": loops_mod._sanitize(next_, path=path), "checkpoint": loops_mod._sanitize(checkpoint, path=path),
          "owner": owner, "session": session,
          "claimed_by": "", "claim_ts": "0",
          "created": f"{time.time():.0f}", "last_run": "0", "last_activity": "0"},
@@ -160,7 +160,7 @@ def loop_deactivate(path: str, name: str, claimant: str = "", ctx: Any = None) -
 
 def loop_advance(path: str, name: str, checkpoint: str = "",
                  next_: str = "", claimant: str = "", ctx: Any = None) -> Any:
-    err = loops_mod.validate_loop_text(checkpoint) or loops_mod.validate_loop_text(next_)
+    err = loops_mod.validate_loop_text(checkpoint, path=path) or loops_mod.validate_loop_text(next_, path=path)
     if err:
         return CortexOUT.error(err, code="INVALID_ARGS")
     loop = _find(path, name)
@@ -179,8 +179,8 @@ def loop_advance(path: str, name: str, checkpoint: str = "",
         return err
     now = f"{time.time():.0f}"
     idx = int(loop.get("index") or 0) + 1
-    fields = {"index": str(idx), "checkpoint": loops_mod._sanitize(checkpoint),
-              "next": loops_mod._sanitize(next_), "last_run": now, "last_activity": now}
+    fields = {"index": str(idx), "checkpoint": loops_mod._sanitize(checkpoint, path=path),
+              "next": loops_mod._sanitize(next_, path=path), "last_run": now, "last_activity": now}
     res = _set(path, loop["name"], fields)
     if "error" in res:
         return CortexOUT.error(str(res["error"]), code=res.get("code", "WRITE_FAILED"))

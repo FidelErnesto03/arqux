@@ -25,17 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-#: Rule 29. Retries of a single blueprint before the loop escalates.
-MAX_ATTEMPTS_PER_BLUEPRINT = 3
-
-#: Rule 30. Blueprints that may close without a Heimdall ruling.
-MAX_BLUEPRINTS_PER_VALIDATION = 5
-
-#: CP-07. Closed blueprints between control windows.
-BLUEPRINTS_PER_WINDOW = 3
-
-#: CP-07. How long a window stays open, in seconds.
-WINDOW_SECONDS = 20
+from .. import config as runtime_config
 
 
 class LoopControlError(Exception):
@@ -118,8 +108,20 @@ def _with(state: LoopState, **changes: Any) -> LoopState:
 # ---------------------------------------------------------------------------
 
 
+def _limits(path: str | None = None) -> dict[str, int]:
+    return {
+        "attempts": int(runtime_config.get("loops.max_attempts_per_blueprint", path=path)),
+        "validation": int(runtime_config.get("loops.max_blueprints_per_validation", path=path)),
+        "window_every": int(runtime_config.get("loops.blueprints_per_window", path=path)),
+        "window_seconds": int(runtime_config.get("loops.window_seconds", path=path)),
+    }
+
+
 def record_attempt(
-    state: LoopState, blueprint_id: str, limit: int = MAX_ATTEMPTS_PER_BLUEPRINT
+    state: LoopState,
+    blueprint_id: str,
+    limit: int | None = None,
+    path: str | None = None,
 ) -> Verdict:
     """Count one attempt at a blueprint and judge the retry budget.
 
@@ -132,6 +134,8 @@ def record_attempt(
         A :class:`Verdict`. ``escalate`` once the limit is reached, so the
         loop stops re-running a deterministic failure (R-16).
     """
+    if limit is None:
+        limit = _limits(path)["attempts"]
     used = state.attempts_for(blueprint_id) + 1
     new_state = _with(state, attempts={**state.attempts, blueprint_id: used})
     # Heimdall V-4: escalate only *after* the budget is spent. The previous
@@ -154,7 +158,10 @@ def record_attempt(
 
 
 def record_close(
-    state: LoopState, validated: bool = True, window_every: int = BLUEPRINTS_PER_WINDOW
+    state: LoopState,
+    validated: bool = True,
+    window_every: int | None = None,
+    path: str | None = None,
 ) -> Verdict:
     """Count a closed blueprint and report whether a window is due.
 
@@ -172,23 +179,26 @@ def record_close(
         ``open_window``: exhausting the validation budget is more urgent
         than a routine checkpoint.
     """
+    limits = _limits(path)
+    if window_every is None:
+        window_every = limits["window_every"]
     closed = state.closed + 1
     pending = 0 if validated else state.without_validation + 1
     new_state = _with(state, closed=closed, without_validation=pending)
 
-    if pending >= MAX_BLUEPRINTS_PER_VALIDATION:
+    if pending >= limits["validation"]:
         return Verdict(
             "escalate",
             "validation_budget_exhausted",
             f"{pending} blueprints closed without a Heimdall ruling; rule 30 "
-            f"stops the loop at {MAX_BLUEPRINTS_PER_VALIDATION}",
+            f"stops the loop at {limits['validation']}",
             new_state,
         )
     if closed >= window_every:
         return Verdict(
             "open_window",
             "window_due",
-            f"{closed} blueprints closed; CP-07 opens a {WINDOW_SECONDS}s window",
+            f"{closed} blueprints closed; CP-07 opens a {limits['window_seconds']}s window",
             _with(new_state, closed=0, windows=new_state.windows + 1),
         )
     return Verdict(
@@ -220,7 +230,7 @@ def note_window_closed(state: LoopState) -> LoopState:
     return _with(state, lapsed=state.lapsed + 1)
 
 
-def check(state: LoopState, window_every: int = BLUEPRINTS_PER_WINDOW) -> Verdict:
+def check(state: LoopState, window_every: int | None = None, path: str | None = None) -> Verdict:
     """Ask whether the loop must stop right now.
 
     Useful before selecting new work, so a loop that is due to yield does
@@ -233,7 +243,10 @@ def check(state: LoopState, window_every: int = BLUEPRINTS_PER_WINDOW) -> Verdic
     Returns:
         A :class:`Verdict`; ``continue`` when nothing is due.
     """
-    if state.without_validation >= MAX_BLUEPRINTS_PER_VALIDATION:
+    limits = _limits(path)
+    if window_every is None:
+        window_every = limits["window_every"]
+    if state.without_validation >= limits["validation"]:
         return Verdict(
             "escalate",
             "validation_budget_exhausted",
@@ -250,7 +263,7 @@ def check(state: LoopState, window_every: int = BLUEPRINTS_PER_WINDOW) -> Verdic
     return Verdict("continue", "clear", "no limit reached", state)
 
 
-def summary(state: LoopState, window_every: int = BLUEPRINTS_PER_WINDOW) -> dict[str, Any]:
+def summary(state: LoopState, window_every: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Render loop state as a plain dict for §7 and PULSE records.
 
     Args:
@@ -261,13 +274,16 @@ def summary(state: LoopState, window_every: int = BLUEPRINTS_PER_WINDOW) -> dict
         A JSON-serialisable summary with an explicit ``window`` line so
         the manifest shows the countdown rather than implying it.
     """
+    limits = _limits(path)
+    if window_every is None:
+        window_every = limits["window_every"]
     return {
         "closed_since_window": state.closed,
         "window_every": window_every,
         "windows_opened": state.windows,
         "windows_lapsed": state.lapsed,
         "without_validation": state.without_validation,
-        "validation_limit": MAX_BLUEPRINTS_PER_VALIDATION,
+        "validation_limit": limits["validation"],
         "attempts": dict(state.attempts),
         "window": (
             "due" if state.closed >= window_every else f"{state.closed}/{window_every}"
@@ -296,26 +312,30 @@ class LoopController:
     """
 
     def __init__(
-        self, state: LoopState | None = None, window_every: int = BLUEPRINTS_PER_WINDOW
+        self,
+        state: LoopState | None = None,
+        window_every: int | None = None,
+        path: str | None = None,
     ) -> None:
         self.state = state or LoopState()
         self.window_every = window_every
+        self._path = path
 
     def attempt(self, blueprint_id: str) -> Verdict:
         """Record an attempt and advance the stored state."""
-        verdict = record_attempt(self.state, blueprint_id)
+        verdict = record_attempt(self.state, blueprint_id, path=self._path)
         self.state = verdict.state
         return verdict
 
     def close(self, validated: bool = True) -> Verdict:
         """Record a closed blueprint and advance the stored state."""
-        verdict = record_close(self.state, validated, self.window_every)
+        verdict = record_close(self.state, validated, self.window_every, path=self._path)
         self.state = verdict.state
         return verdict
 
     def due(self) -> Verdict:
         """Ask whether the loop must yield, without advancing state."""
-        return check(self.state, self.window_every)
+        return check(self.state, self.window_every, path=self._path)
 
     def window_lapsed(self) -> None:
         """Acknowledge that a control window expired unattended."""

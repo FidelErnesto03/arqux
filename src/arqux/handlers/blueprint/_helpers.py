@@ -31,7 +31,6 @@ _log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 BLUEPRINT_TEMPLATE = "BLP_TEMPLATE.md"
-MAX_VERIFICATION_LOOPS = 3
 LEARNING_GATE = "has_learning_recorded"
 
 

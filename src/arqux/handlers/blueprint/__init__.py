@@ -23,7 +23,6 @@ from ._helpers import (
     BP_DRAFT,
     BP_IN_PROGRESS,
     BP_READY,
-    MAX_VERIFICATION_LOOPS,
     QUALITY_GATES,
     VALID_TRANSITIONS,
     next_blueprint_id_safe,
@@ -63,7 +62,6 @@ __all__ = [
     "BP_DRAFT",
     "BP_IN_PROGRESS",
     "BP_READY",
-    "MAX_VERIFICATION_LOOPS",
     "QUALITY_GATES",
     "VALID_TRANSITIONS",
     # Public helpers
