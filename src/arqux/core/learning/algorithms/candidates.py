@@ -22,11 +22,9 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
+from .... import config as runtime_config
 from ..protocol import LearningEntry
 from .scoring import score_candidate
-
-MAX_CANDIDATES = 10
-MIN_SESSIONS_FOR_LNG = 2
 
 #: Lifecycle statuses that say nothing about what was learned. Counting them
 #: as decisions produced generic SES->LNG proposals ("Recurring pattern across
@@ -110,6 +108,7 @@ def _entry_selector(entry: LearningEntry) -> str:
 def detect_candidates(
     document,
     index=None,
+    path=None,
 ) -> list[Candidate]:
     """Return the candidate list derived from the brain document.
 
@@ -122,6 +121,7 @@ def detect_candidates(
     for _section, entry in document.iter_entries():
         by_sigil.setdefault(entry.sigil, []).append(entry)
 
+    max_candidates = int(runtime_config.get("learning.max_candidates", path=path))
     candidates: list[Candidate] = []
     for source, target in _TARGET_BY_SOURCE.items():
         source_entries = by_sigil.get(source, [])
@@ -185,7 +185,7 @@ def detect_candidates(
                 suggested_action=_action_for(target),
             )
         )
-        if len(candidates) >= MAX_CANDIDATES:
+        if len(candidates) >= max_candidates:
             break
 
     return candidates

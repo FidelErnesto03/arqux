@@ -1,4 +1,4 @@
-# $INTEGRITY: sha256:86fa07ea43be3662f5a02b570a6f6131b27132d20fb477314545d2862665b967
+# $INTEGRITY: sha256:4c98773031ce9861fd50d467443683afdb629a2f7b8615e33c6e9af9bce2db3f
 $0
 $0:format{cortex:1.0, encoding:UTF-8}
 
@@ -51,7 +51,6 @@ $4: LEARNING
 # -- learning --
 CFG:learning.max_candidates{type:"int", default:10, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Max learning candidates kept per scan"}
 
-CFG:learning.min_sessions_for_lng{type:"int", default:2, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Min sessions before a pattern may become a lesson"}
 
 CFG:learning.min_occurrences{type:"int", default:2, min:1, max:100, editable:true, locked:false, hot_reload:true, env:"", description:"Min occurrences required for lesson elevation"}
 

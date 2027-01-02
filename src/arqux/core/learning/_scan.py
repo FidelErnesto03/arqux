@@ -165,7 +165,7 @@ def scan_brain(
         result["entries"] = entries
 
         if verbose:
-            cands = detect_candidates(brain_doc)
+            cands = detect_candidates(brain_doc, path=project_root)
             valid, suppressed = _partition_candidates(brain_doc, policy_set, cands)
             result["candidates"] = [_serialize_candidate(c) for c in valid]
             result["suppressed_candidates"] = suppressed
@@ -195,7 +195,7 @@ def list_candidates_report(
         if not brain_doc:
             return {"engine": "unavailable", "error": "could_not_build_document", "cause": "brain unreadable"}
         policy_set = _load_policies(project_root)
-        cands = detect_candidates(brain_doc)
+        cands = detect_candidates(brain_doc, path=project_root)
         valid, suppressed = _partition_candidates(brain_doc, policy_set, cands)
         return [_serialize_candidate(c) for c in valid], suppressed
     except Exception as exc:  # noqa: BLE001

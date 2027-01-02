@@ -34,9 +34,6 @@ from ._elevate import (
     elevate_candidate,
 )
 from ._lesson import (
-    DEFAULT_MIN_CONFIDENCE,
-    DEFAULT_MIN_OCCURRENCES,
-    DEFAULT_TTL_CYCLES,
     LessonStore,
 )
 

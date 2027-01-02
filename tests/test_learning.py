@@ -233,7 +233,7 @@ def test_scan_and_list_candidates_filter_through_same_contract(
                 "promotion_score": self.promotion_score,
             }
 
-    monkeypatch.setattr(scan_mod, "detect_candidates", lambda doc, index=None: [Bad()])
+    monkeypatch.setattr(scan_mod, "detect_candidates", lambda doc, index=None, path=None: [Bad()])
     scan = scan_mod.scan_brain(tmp_path, verbose=True)
     assert scan["candidates"] == []
     assert scan["suppressed_candidates"][0]["candidate_id"] == "cand_bad"

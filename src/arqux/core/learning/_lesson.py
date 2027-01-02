@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from ... import config as runtime_config
 from ...concurrency import reentrant_file_lock
 from ...constants import W003_LEARNING_DEBT_BEHAVIORAL
 from ...newlines import write_text_lf
@@ -33,12 +34,6 @@ def _lock_path(path: Path) -> Path:
 
 
 # --- LessonStore (Nivel 0 behavioral container) ------------------------------
-
-#: Default thresholds per BLP-038 §11 (Decision de Elevación).
-DEFAULT_MIN_OCCURRENCES: int = 2
-DEFAULT_MIN_CONFIDENCE: float = 0.70
-#: Default TTL in cycles before W003_LEARNING_DEBT_BEHAVIORAL is emitted.
-DEFAULT_TTL_CYCLES: int = 30
 
 
 class LessonStore:
@@ -65,13 +60,21 @@ class LessonStore:
         path: Path | str,
         *,
         agent: str,
-        min_occurrences: int = DEFAULT_MIN_OCCURRENCES,
-        min_confidence: float = DEFAULT_MIN_CONFIDENCE,
+        min_occurrences: int | None = None,
+        min_confidence: float | None = None,
     ) -> None:
         self.path = Path(path)
         self.agent = agent
-        self.min_occurrences = min_occurrences
-        self.min_confidence = min_confidence
+        self.min_occurrences = (
+            min_occurrences
+            if min_occurrences is not None
+            else int(runtime_config.get("learning.min_occurrences", path=self.path))
+        )
+        self.min_confidence = (
+            min_confidence
+            if min_confidence is not None
+            else float(runtime_config.get("learning.min_confidence", path=self.path))
+        )
         self._hooks: dict[str, list[Callable[[Lesson], None]]] = {
             "on_capture": [],
             "on_elevate": [],
@@ -151,7 +154,7 @@ class LessonStore:
         evidence_ref: str = "",
         confidence: float = 0.0,
         occurrences: int = 1,
-        ttl: int = DEFAULT_TTL_CYCLES,
+        ttl: int | None = None,
         lesson_id: str | None = None,
     ) -> Lesson:
         """Append a new LNG lesson to the store (Rule 3 — Append-Only).
@@ -161,6 +164,11 @@ class LessonStore:
         self.ensure_container()
         if lesson_id is None:
             lesson_id = self._next_lesson_id()
+        ttl_val = (
+            int(ttl)
+            if ttl is not None
+            else int(runtime_config.get("learning.ttl_cycles", path=self.path))
+        )
 
         lesson = Lesson(
             lesson_id=lesson_id,
@@ -170,7 +178,7 @@ class LessonStore:
             evidence_ref=evidence_ref,
             confidence=float(confidence),
             occurrences=int(occurrences),
-            ttl=int(ttl),
+            ttl=ttl_val,
             status="raw",
             captured_at=_now_epoch(),
             line="behavioral",
@@ -211,6 +219,7 @@ class LessonStore:
             return []
         text = self.path.read_text(encoding="utf-8")
         lessons: list[Lesson] = []
+        ttl_default = int(runtime_config.get("learning.ttl_cycles", path=self.path))
         for m in _LNG_RE.finditer(text):
             attrs = _parse_lng_attrs(m.group("attrs"))
             name = m.group("name")
@@ -239,9 +248,9 @@ class LessonStore:
             except ValueError:
                 occurrences = 1
             try:
-                ttl_val = int(attrs.get("ttl", str(DEFAULT_TTL_CYCLES)))
+                ttl_val = int(attrs.get("ttl", str(ttl_default)))
             except ValueError:
-                ttl_val = DEFAULT_TTL_CYCLES
+                ttl_val = ttl_default
             lesson = Lesson(
                 lesson_id=name,
                 agent=self.agent,
@@ -395,6 +404,7 @@ class LessonStore:
         section_body = section_match.group(1)
 
         migrated: list[Lesson] = []
+        ttl_default = int(runtime_config.get("learning.ttl_cycles", path=self.path))
         for m in _LNG_RE.finditer(section_body):
             attrs = _parse_lng_attrs(m.group("attrs"))
             name = m.group("name")
@@ -410,9 +420,9 @@ class LessonStore:
             except ValueError:
                 occurrences = 1
             try:
-                ttl_val = int(attrs.get("ttl", str(DEFAULT_TTL_CYCLES)))
+                ttl_val = int(attrs.get("ttl", str(ttl_default)))
             except ValueError:
-                ttl_val = DEFAULT_TTL_CYCLES
+                ttl_val = ttl_default
             lesson = Lesson(
                 lesson_id=name,
                 agent=self.agent,

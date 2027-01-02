@@ -314,7 +314,7 @@ def elevate_candidate(
             return {"error": "could_not_build_document"}
 
         policy_set = _load_policies(project_root)
-        candidates = detect_candidates(brain_doc)
+        candidates = detect_candidates(brain_doc, path=project_root)
 
         candidate = None
         for c in candidates:

@@ -99,8 +99,6 @@ _PARAMS: tuple[ParamSpec, ...] = (
     # -- learning ---------------------------------------------------------
     _p("learning.max_candidates", "int", 10, minimum=1, maximum=100,
        description="Max learning candidates kept per scan"),
-    _p("learning.min_sessions_for_lng", "int", 2, minimum=1, maximum=100,
-       description="Min sessions before a pattern may become a lesson"),
     _p("learning.min_occurrences", "int", 2, minimum=1, maximum=100,
        description="Min occurrences required for lesson elevation"),
     _p("learning.min_confidence", "float", 0.7, minimum=0.0, maximum=1.0,
