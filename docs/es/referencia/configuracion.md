@@ -99,11 +99,29 @@ Variables que el código de `src/arqux` lee vía `os.environ`. El prefijo es con
 
 | Parámetro | Valor | Ubicación |
 |---|---|---|
-| Ventana de skew HMAC | **300 s** (±5 min) | `security.py` — `MAX_CLOCK_SKEW_SECONDS` |
+| Ventana de skew HMAC | **300 s** (±5 min) | `config.get("security.max_clock_skew_s")` — default del esquema; `locked` |
 | Timeout de `file_lock` (OS-native: `fcntl.flock` POSIX / `msvcrt.locking` Windows) | **10 s** | `concurrency.py` |
 | `session-bridge --request-timeout` | **90.0 s** | `cli.py` |
 | Permiso de `secrets/*.key` | **0600** exigido (solo POSIX; Windows no tiene bits de permisos POSIX) | `security.py` |
 | Permiso de keypair Ed25519 | **0600** al keygen | `signing.py` — verificado en ejecución |
+
+## Configuración runtime gobernada (`config.cortex`)
+
+Los límites operativos que antes vivían como constantes en el código se resuelven ahora desde `.arqux/config.cortex` (workspace) con precedencia **archivo > entorno > default**:
+
+| Capa | Fuente | Notas |
+|---|---|---|
+| 1 | `CFG:<nombre>` con `value` en `.arqux/config.cortex` | Override explícito del workspace; gana siempre |
+| 2 | Variable de entorno declarada en el esquema (`env`) | Solo params con alias (p. ej. `ARQUX_TELEMETRY_MAX_BYTES`, `ARQUX_UI_CLIENT_GRACE`, `ARQUX_ONBOARDING_VIDEO_URL`) |
+| 3 | `default` del esquema (`config_schema.py`) | Idéntico al valor histórico de la constante migrada |
+
+- **Esquema**: 51 parámetros en 15 dominios (identity, session, learning, loops, pagination, pulse, remote, rooms, bootstrap, issues, timelog, server, portal, telemetry, onboarding) más `security.max_clock_skew_s`. Cada entrada declara tipo, rango, `editable`, `locked`, `hot_reload`, `env` y descripción.
+- **Handlers**: `config.list` (tabla con valor efectivo y origen), `config.get`, `config.validate` y `config.set` (mutante; `reset=true` vuelve al default). `config.set` sobre un parámetro `locked` exige rol gobernador **y** transporte de revisión (`review=true` → aprobación interactiva).
+- **Panel UI**: `serve-ui` sirve `/config.html` — tabla agrupada por dominio, editor para `editable`, `locked` visible pero no editable, aviso «requiere reinicio» cuando `hot_reload=false`; la escritura siempre pasa por `config.set` server-side (`/api/config_set`), nunca toca el archivo directo.
+- **Serialización**: escrituras bajo `reentrant_file_lock` + sidecar; cada `config.set` emite PULSE (`config_set`).
+- **Robustez**: valor inválido en parámetro conocido → fail-closed (`ConfigError` + PULSE `config_error`); clave desconocida → warning y se ignora (tolerancia hacia adelante); `schema_version` declarada en el archivo.
+- **Límites retroactivos**: bajar `identity.max_bytes` por debajo del tamaño de una identidad existente exige `override=true`; sin él el set se rechaza.
+- **Anti-bypass**: las escrituras atómicas directas a `.arqux/config.cortex` fuera de la vía soportada se rechazan (`AtomicWriteError`).
 
 ## Perfiles por escenario
 

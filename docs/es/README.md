@@ -107,7 +107,7 @@ verified: 2026-11-15   # fecha ISO del último check contra el código
 | `docs/es/referencia/formatos.md` | reference | Spec de artefactos de producto — seal, bundle, journal, firma, HCORTEX |
 | `docs/es/referencia/cli.md` | reference | Referencia CLI exhaustiva — toda la superficie `arqux`, flags, exit codes, ejemplos |
 | `docs/es/referencia/errores.md` | reference | Catálogo del contrato de fallos — cada código con causa, recuperación y test |
-| `docs/es/referencia/configuracion.md` | reference | Superficie configurable única — env vars, rutas, permisos, defaults, perfiles |
+| `docs/es/referencia/configuracion.md` | reference | Superficie configurable única — env vars, config.cortex gobernado, rutas, permisos, defaults, perfiles |
 | `docs/es/referencia/tiers.md` | reference | Matriz tier × handler y permisos por rol |
 | `docs/es/referencia/handler-guides.md` | reference | Mapa handler → guía GDE y cobertura del manual |
 | `docs/es/referencia/vault.md` | reference | Credenciales: política, verificación y ejecución sin exponer valores |

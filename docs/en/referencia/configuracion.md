@@ -101,11 +101,29 @@ Variables that `src/arqux` code reads via `os.environ`. The prefix is configurab
 
 | Parameter | Value | Location |
 |---|---|---|
-| HMAC skew window | **300 s** (±5 min) | `security.py` — `MAX_CLOCK_SKEW_SECONDS` |
+| HMAC skew window | **300 s** (±5 min) | `config.get("security.max_clock_skew_s")` — schema default; `locked` |
 | `file_lock` timeout (OS-native: `fcntl.flock` POSIX / `msvcrt.locking` Windows) | **10 s** | `concurrency.py` |
 | `session-bridge --request-timeout` | **90.0 s** | `cli.py` |
 | `secrets/*.key` permission | **0600** enforced (POSIX only; Windows has no POSIX permission bits) | `security.py` |
 | Ed25519 keypair permission | **0600** at keygen | `signing.py` — verified in execution |
+
+## Governed runtime configuration (`config.cortex`)
+
+Operational limits that used to live as code constants now resolve from `.arqux/config.cortex` (workspace) with **file > environment > default** precedence:
+
+| Layer | Source | Notes |
+|---|---|---|
+| 1 | `CFG:<name>` with `value` in `.arqux/config.cortex` | Explicit workspace override; always wins |
+| 2 | Environment variable declared by the schema (`env`) | Only for params with an alias (e.g. `ARQUX_TELEMETRY_MAX_BYTES`, `ARQUX_UI_CLIENT_GRACE`, `ARQUX_ONBOARDING_VIDEO_URL`) |
+| 3 | Schema `default` (`config_schema.py`) | Identical to the migrated constant's historical value |
+
+- **Schema**: 51 parameters across 15 domains (identity, session, learning, loops, pagination, pulse, remote, rooms, bootstrap, issues, timelog, server, portal, telemetry, onboarding) plus `security.max_clock_skew_s`. Each entry declares type, range, `editable`, `locked`, `hot_reload`, `env` and description.
+- **Handlers**: `config.list` (table with effective value and origin), `config.get`, `config.validate` and `config.set` (mutating; `reset=true` returns to the default). `config.set` on a `locked` parameter requires the governor role **and** the review transport (`review=true` → interactive approval).
+- **UI panel**: `serve-ui` serves `/config.html` — domain-grouped table, editor for `editable`, `locked` visible but not editable, "restart required" notice when `hot_reload=false`; writes always go through server-side `config.set` (`/api/config_set`), never touch the file directly.
+- **Serialization**: writes under `reentrant_file_lock` + sidecar; every `config.set` emits PULSE (`config_set`).
+- **Robustness**: invalid value on a known parameter → fail-closed (`ConfigError` + `config_error` PULSE); unknown key → warning and ignored (forward tolerance); `schema_version` declared in the file.
+- **Retroactive limits**: lowering `identity.max_bytes` below an existing identity's size requires `override=true`; without it the set is rejected.
+- **Anti-bypass**: direct atomic writes to `.arqux/config.cortex` outside the supported path are rejected (`AtomicWriteError`).
 
 ## Per-scenario profiles
 
