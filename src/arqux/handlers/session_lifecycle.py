@@ -279,7 +279,7 @@ def pulse_gc(
     Canonical pulse events live in the session timelog ``$5 EVENTS`` and are
     append-only — this handler only ever touches residual AUD entries still
     held in a legacy brain PULSE section, pruning those outside the window
-    (rank > PULSE_KEEP_COUNT or age > PULSE_KEEP_DAYS) into the rolling
+    (rank > pulse.keep_count or age > pulse.keep_days) into the rolling
     ``LNG:pulse_sweep`` archive. The write path never sweeps.
     """
     from ..pulse import sweep_pulse_window

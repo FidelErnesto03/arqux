@@ -13,6 +13,7 @@ import re
 import time
 from pathlib import Path
 
+from . import config as runtime_config
 from .constants import ARQUX_DIR, BRAIN_CORTEX
 from .newlines import write_text_lf
 from .state import _now_iso, crud_add, crud_read, crud_update, find_project_root
@@ -548,11 +549,8 @@ def _prune_timelog_events(
 # El brain guarda estado actual + una ventana caliente de PULSE; la traza
 # completa vive en $5 SESSIONS, evidencias BLP y .arqux/timelog/. Un AUD
 # conserva sentido mientras es retomable: la ventana se cierra por el primer
-# límite alcanzado — K eventos o T días (intersección de ambas cotas).
+# límite alcanzado — pulse.keep_count eventos o pulse.keep_days días.
 
-PULSE_KEEP_COUNT = 20  # K — newest non-exempt AUDs always retained
-PULSE_KEEP_DAYS = 5  # T — AUDs younger than T days always retained
-PULSE_SWEEP_AT = 40  # auto-sweep triggers when total AUDs exceed this
 _PULSE_SWEEP_LNG = "pulse_sweep"
 
 
@@ -588,28 +586,30 @@ def _aud_count(brain_path: Path) -> int:
         return 0
 
 
-def _sweep_candidates(entries: list[dict]) -> list[str]:
+def _sweep_candidates(entries: list[dict], path: Path | None = None) -> list[str]:
     """Event ids outside the hot window, in file order.
 
-    Retention = rank <= PULSE_KEEP_COUNT AND age <= PULSE_KEEP_DAYS —
+    Retention = rank <= pulse.keep_count AND age <= pulse.keep_days —
     whichever bound is hit first closes the window, so an entry is pruned
     when EITHER bound is exceeded. Exempt: ``kind:"session"`` anchors (the
     pulse index) and the live tail after the last anchor (the open
     session's pulses are retomable by definition).
     """
+    keep_count = int(runtime_config.get("pulse.keep_count", path=path))
+    keep_days = int(runtime_config.get("pulse.keep_days", path=path))
     n = len(entries)
     last_anchor = -1
     for i, e in enumerate(entries):
         if e.get("kind") == "session":
             last_anchor = i
-    cutoff = _days_ago_iso(PULSE_KEEP_DAYS)
+    cutoff = _days_ago_iso(keep_days)
     prune: list[str] = []
     for i, e in enumerate(entries):
         if i > last_anchor or e.get("kind") == "session":
             continue
         rank = n - i
         ts = e.get("ts") or ""
-        if rank > PULSE_KEEP_COUNT or (ts and ts < cutoff):
+        if rank > keep_count or (ts and ts < cutoff):
             prune.append(e["id"])
     return prune
 
@@ -631,7 +631,7 @@ def sweep_pulse_window(
 
     entries = _brain_pulse_entries(project_root)
     total = len(entries)
-    prune_ids = _sweep_candidates(entries)
+    prune_ids = _sweep_candidates(entries, path=project_root)
 
     if dry_run:
         return {
@@ -639,8 +639,8 @@ def sweep_pulse_window(
             "aud_total": total,
             "would_prune": len(prune_ids),
             "prune_ids": prune_ids[:50],
-            "keep_count": PULSE_KEEP_COUNT,
-            "keep_days": PULSE_KEEP_DAYS,
+            "keep_count": int(runtime_config.get("pulse.keep_count", path=project_root)),
+            "keep_days": int(runtime_config.get("pulse.keep_days", path=project_root)),
             "swept": False,
         }
     if not prune_ids:
@@ -678,13 +678,13 @@ def sweep_pulse_window(
             "sweeps": sweeps,
             "last_sweep": now,
             "last_batch": f"{len(batch)} events {date_range} kinds={kind_summary}",
-            "keep_count": PULSE_KEEP_COUNT,
-            "keep_days": PULSE_KEEP_DAYS,
+            "keep_count": int(runtime_config.get("pulse.keep_count", path=project_root)),
+            "keep_days": int(runtime_config.get("pulse.keep_days", path=project_root)),
             "agent": "system",
             "date": now,
             "cause": "PULSE hot-window policy (T1): el brain conserva solo la ventana retomable; la traza completa vive en $5 SESSIONS, evidencias BLP y timelog",
-            "lesson": f"Sweep #{sweeps}: {len(batch)} AUD fuera de ventana (rank>{PULSE_KEEP_COUNT} o age>{PULSE_KEEP_DAYS}) archivados; total historico {total_pruned}",
-            "prevention": "La retencion es automatica en el write path (PULSE_SWEEP_AT={PULSE_SWEEP_AT}); session.pulse.gc fuerza el barrido. No acumular AUDs en brain.cortex",
+            "lesson": f"Sweep #{sweeps}: {len(batch)} AUD fuera de ventana (rank>{int(runtime_config.get('pulse.keep_count', path=project_root))} o age>{int(runtime_config.get('pulse.keep_days', path=project_root))}) archivados; total historico {total_pruned}",
+            "prevention": "La retencion es automatica en el write path (pulse.sweep_at); session.pulse.gc fuerza el barrido. No acumular AUDs en brain.cortex",
         }
         if prev_entries:
             crud_update(

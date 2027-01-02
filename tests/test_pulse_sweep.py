@@ -78,7 +78,10 @@ def _fixture_closed_history(proj, n_notes: int = 45):
 
 def test_sweep_prunes_beyond_count_window(tmp_path) -> None:
     """Entries ranked beyond PULSE_KEEP_COUNT are pruned even when young."""
-    from arqux.pulse import PULSE_KEEP_COUNT, sweep_pulse_window
+    from arqux.config_schema import spec_for
+    from arqux.pulse import sweep_pulse_window
+
+    keep_count = spec_for("pulse.keep_count").default
 
     proj = _bootstrap_project(tmp_path)
     _fixture_closed_history(proj, n_notes=45)
@@ -94,18 +97,21 @@ def test_sweep_prunes_beyond_count_window(tmp_path) -> None:
     live = [i for i in remaining if i in ("E-0048", "E-0049")]
     assert len(live) == 2
     notes_left = [i for i in remaining if i.startswith("E-") and i not in anchors + live]
-    assert len(notes_left) <= PULSE_KEEP_COUNT
+    assert len(notes_left) <= keep_count
 
 
 def test_sweep_prunes_beyond_age_window(tmp_path) -> None:
     """Entries older than PULSE_KEEP_DAYS are pruned even inside rank K."""
-    from arqux.pulse import PULSE_KEEP_DAYS, sweep_pulse_window
+    from arqux.config_schema import spec_for
+    from arqux.pulse import sweep_pulse_window
+
+    keep_days = spec_for("pulse.keep_days").default
 
     proj = _bootstrap_project(tmp_path)
     _add_aud(proj, "E-0001", kind="session")
     # 10 notes: first 5 old (>T days), last 5 young — all within rank K
     for i in range(10):
-        date = _iso_days_ago(PULSE_KEEP_DAYS + 2) if i < 5 else None
+        date = _iso_days_ago(keep_days + 2) if i < 5 else None
         _add_aud(proj, f"E-{i + 2:04d}", kind="note", date=date)
     _add_aud(proj, "E-0012", kind="session")
 
@@ -305,11 +311,14 @@ def test_append_never_auto_sweeps(tmp_path) -> None:
     brain-PULSE entry intact; explicit ``session.pulse.gc`` remains the
     only sweep path.
     """
-    from arqux.pulse import PULSE_SWEEP_AT, append_pulse_to_brain
+    from arqux.config_schema import spec_for
+    from arqux.pulse import append_pulse_to_brain
+
+    sweep_at = spec_for("pulse.sweep_at").default
 
     proj = _bootstrap_project(tmp_path)
     _add_aud(proj, "E-0001", kind="session")
-    for i in range(PULSE_SWEEP_AT + 10):
+    for i in range(sweep_at + 10):
         append_pulse_to_brain(
             proj, event_id=f"E-{i + 2:04d}", task_id="-",
             kind="note", agent="test", payload=f"note {i}",
@@ -323,4 +332,4 @@ def test_append_never_auto_sweeps(tmp_path) -> None:
 
     remaining = _aud_count(_brain_cortex_path(proj))
     # Nothing pruned: all written entries survive (50 notes + 2 anchors).
-    assert remaining == PULSE_SWEEP_AT + 12
+    assert remaining == sweep_at + 12

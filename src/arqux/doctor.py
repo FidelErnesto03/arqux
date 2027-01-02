@@ -280,16 +280,18 @@ def check_pulse_density(arqux_dir: Path) -> CheckResult:
             message=f"brain.cortex unreadable: {exc}",
             context="project",
         )
-    from .pulse import PULSE_SWEEP_AT, count_aud_entries
+    from .config import get as config_get
+    from .pulse import count_aud_entries
 
     aud_count = count_aud_entries(content)
 
-    threshold = PULSE_SWEEP_AT * 2
+    sweep_at = int(config_get("pulse.sweep_at", path=arqux_dir))
+    threshold = sweep_at * 2
     if aud_count > threshold:
         return CheckResult(
             name="pulse density",
             status="warn",
-            message=(f"PULSE dense: {aud_count} AUD entries (hot window is {PULSE_SWEEP_AT})"),
+            message=(f"PULSE dense: {aud_count} AUD entries (hot window is {sweep_at})"),
             detail="Residual brain-PULSE entries only — canonical timelog events are append-only. Run session.pulse.gc to sweep the legacy residue.",
             fixable=True,
             context="project",
