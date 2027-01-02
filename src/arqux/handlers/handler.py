@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import config as runtime_config
+
 # --- TIER MAPPING -----------------------------------------------------------
 # Handlers are classified by tier.
 # FULL tier = all handlers in REGISTRY (computed lazily).
@@ -93,8 +95,6 @@ _TIER_SETS: dict[str, set[str]] = {
     "LITE": LITE_HANDLERS,
 }
 
-DEFAULT_HANDLER_LIMIT = 50
-
 
 def _tier_of(name: str) -> str:
     """Minimum tier that exposes *name* (REQ-012 tier matrix inline)."""
@@ -141,7 +141,11 @@ def list_handlers(
         raise ValueError(f"Unknown tier: {tier!r}. Valid tiers: NANO, LITE, FULL")
 
     try:
-        limit_i = DEFAULT_HANDLER_LIMIT if limit is None else int(limit)
+        limit_i = (
+            int(runtime_config.get("pagination.handler_limit"))
+            if limit is None
+            else int(limit)
+        )
         offset_i = int(offset)
     except (TypeError, ValueError):
         raise ValueError("limit and offset must be integers") from None

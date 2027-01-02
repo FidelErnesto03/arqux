@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-DEFAULT_LIMIT = 50
+from .. import config as runtime_config
 
 
 class FilterError(ValueError):
@@ -45,11 +45,14 @@ def page(
     *,
     limit: int | None = None,
     offset: int = 0,
-    default_limit: int = DEFAULT_LIMIT,
+    default_limit: int | None = None,
+    path: str | None = None,
 ) -> tuple[list[Any], dict[str, int | None]]:
     """Slice a collection and report the pagination state honestly."""
     values = list(items)
     total = len(values)
+    if default_limit is None:
+        default_limit = int(runtime_config.get("pagination.default_limit", path=path))
     try:
         limit_i = default_limit if limit is None else int(limit)
         offset_i = int(offset)

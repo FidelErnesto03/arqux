@@ -8,6 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from ... import config as runtime_config
 from ...concurrency import reentrant_file_lock as _reentrant_file_lock
 from ...core.primitives import split_top_level as _split_top_level
 
@@ -29,8 +30,6 @@ from ...state import (
     crud_update,
 )
 from .read_write import _next_number
-
-DEFAULT_LIST_LIMIT = 50
 
 
 def _file_lock(path: str):
@@ -788,7 +787,11 @@ def entry_list_handler(
             sigil = sel_sigil
 
     try:
-        limit_i = DEFAULT_LIST_LIMIT if limit is None else int(limit)
+        limit_i = (
+            int(runtime_config.get("pagination.cortex_list_limit", path=path))
+            if limit is None
+            else int(limit)
+        )
         offset_i = int(offset)
     except (TypeError, ValueError):
         return CortexOUT.error(

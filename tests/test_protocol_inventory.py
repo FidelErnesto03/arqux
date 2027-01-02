@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from arqux.core.inventory import DEFAULT_LIMIT, FilterError, page, validate_filters
+from arqux.config_schema import spec_for
+from arqux.core.inventory import FilterError, page, validate_filters
+
+DEFAULT_LIMIT = spec_for("pagination.default_limit").default
 
 
 def test_page_defaults_to_fifty_and_reports_next_offset() -> None:
