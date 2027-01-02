@@ -114,7 +114,7 @@ def _identity_reference(
             "source": source,
             "path": str(candidate),
             "contracts": _identity_summary(content),
-            **_behavior_summary(content,limit=3,situation=situation),
+            **_behavior_summary(content,limit=3,situation=situation,path=str(candidate)),
         }, source
     return {
         "agent_id": agent_id,
@@ -163,7 +163,7 @@ def _user_reference(subject: str, ws_root: Path | None, situation: str = "") -> 
         "source": "workspace",
         "path": str(candidate),
         "contracts": _identity_summary(content),
-        **_behavior_summary(content, limit=3, situation=situation),
+        **_behavior_summary(content, limit=3, situation=situation, path=str(candidate)),
     }
 
 

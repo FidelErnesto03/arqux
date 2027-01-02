@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ... import config as runtime_config
 from ... import template_store
 from ...constants import ROLE_GOVERNOR
 from ...cortex.atomic import atomic_write_text
@@ -43,8 +44,6 @@ EXPECTED_SECTIONS = [
 ]
 ALLOWED_MUTABLE_SECTIONS = {"1", "2", "5", "7"}
 ENTRY_EDITABLE_SIGILS = {"IDN", "DESC", "KNW", "PRF"}
-MAX_BYTES = 12288
-MAX_LINES = 200
 PRF_ENUMS = {
     "language": {"es", "en"},
     "verbosity": {"brief", "normal", "detailed"},
@@ -77,7 +76,7 @@ def _strip_header(text: str) -> str:
     return re.sub(r"\A# \$INTEGRITY:[^\n]*\n?", "", text)
 
 
-def _validate_identity(text: str) -> list[str]:
+def _validate_identity(text: str, path: str | Path | None = None) -> list[str]:
     errors: list[str] = []
     text = _strip_header(text)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -123,8 +122,10 @@ def _validate_identity(text: str) -> list[str]:
             m = re.search(rf'\b{key}:\s*"([^"]+)"', attrs)
             if not m or m.group(1) not in allowed:
                 errors.append(f"PRF.{key} invalid")
-    if len(text.encode("utf-8")) > MAX_BYTES or len(text.splitlines()) > MAX_LINES:
-        errors.append("identity exceeds 12288 bytes / 200 lines")
+    max_bytes = runtime_config.get("identity.max_bytes", path=path)
+    max_lines = runtime_config.get("identity.max_lines", path=path)
+    if len(text.encode("utf-8")) > max_bytes or len(text.splitlines()) > max_lines:
+        errors.append(f"identity exceeds {max_bytes} bytes / {max_lines} lines")
     if not verify_text(text).get("valid"):
         errors.append("CODEC-CORTEX validation failed")
     return errors
@@ -430,7 +431,7 @@ def edit_identity(
             )
     if create and re.search(r"^SKL:behavior_", candidate, re.M):
         return CortexOUT.error("Create guidance separately after review",code="IDENTITY_PROTECTED")
-    errors = _validate_identity(candidate)
+    errors = _validate_identity(candidate, path=str(start))
     if errors:
         return CortexOUT.error(
             "identity candidate is not IDENTITY-CORTEX conformant",

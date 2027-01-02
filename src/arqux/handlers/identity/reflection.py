@@ -207,7 +207,7 @@ def evidence(root, agent, rows, *, prefix="behavior", owner_key="agent"):
     }
 
 
-def reflect(target, agent, content, situation, interpretation, *, prefix="behavior", owner_key="agent"):
+def reflect(target, agent, content, situation, interpretation, *, prefix="behavior", owner_key="agent", path=None):
     rows = b.entries(content)
     root = target.parent.parent
     draft = b._text(interpretation, 320, "interpretation", False)
@@ -247,7 +247,7 @@ def reflect(target, agent, content, situation, interpretation, *, prefix="behavi
                     else "possible_overlap",
                 }
             )
-    space = b.capacity(content)
+    space = b.capacity(content, path=path or str(target))
     return {
         "agent_id": agent,
         "written": False,

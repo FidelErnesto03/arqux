@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ... import config as runtime_config
 from ...concurrency import reentrant_file_lock
 from ...cortex.atomic import AtomicWriteError, approved_transition, atomic_write_text
 from ...cortex_out import CortexOUT
@@ -41,7 +42,7 @@ from ..identity.behavior import (
     entries,
     owner,
 )
-from ..identity.edit import MAX_BYTES, MAX_LINES, _section_headers, _sections, _strip_header
+from ..identity.edit import _section_headers, _sections, _strip_header
 
 
 def resolve(user: str | None = None) -> str:
@@ -92,7 +93,7 @@ $6: LEARNING
     return seal_cortex_text(raw)
 
 
-def _validate_user(text: str) -> list[str]:
+def _validate_user(text: str, path: str | Path | None = None) -> list[str]:
     """Structural validation for ``usage:"user-profile"`` artifacts."""
     errors: list[str] = []
     stripped = _strip_header(text)
@@ -122,7 +123,9 @@ def _validate_user(text: str) -> list[str]:
             errors.append("USR os_user must equal the entry name")
         if not re.search(r'\bstatus:\s*"current"', attrs):
             errors.append("USR status must be current")
-    if len(text.encode("utf-8")) > MAX_BYTES or len(text.splitlines()) > MAX_LINES:
+    max_bytes = runtime_config.get("identity.max_bytes", path=path)
+    max_lines = runtime_config.get("identity.max_lines", path=path)
+    if len(text.encode("utf-8")) > max_bytes or len(text.splitlines()) > max_lines:
         errors.append("capacity exceeded")
     return errors
 
@@ -204,7 +207,7 @@ def _plan_user(ctx: PermissionContext, args: dict, event: str, issued: str = "")
     _check(before == seal_cortex_text(before), "INVALID_INTEGRITY", "Check the user profile seal first")
     sec = _sections(before)
     _check(
-        not _validate_user(before)
+        not _validate_user(before, path=str(ws))
         and re.search(rf"^USR:{re.escape(subject)}\{{", sec.get("1", ""), re.M),
         "INVALID_USER_PROFILE",
         "Expected a conforming user profile for this subject",
@@ -237,13 +240,15 @@ def _plan_user(ctx: PermissionContext, args: dict, event: str, issued: str = "")
         # $6: LEARNING is always the last section of a user profile.
         new = new.rstrip("\n") + "\n" + "\n".join(additions) + "\n"
     new = seal_cortex_text(new)
+    max_bytes = runtime_config.get("identity.max_bytes", path=str(ws))
+    max_lines = runtime_config.get("identity.max_lines", path=str(ws))
     _check(
-        len(new.encode()) <= MAX_BYTES and len(new.splitlines()) <= MAX_LINES,
+        len(new.encode()) <= max_bytes and len(new.splitlines()) <= max_lines,
         "CAPACITY_REACHED",
         "Review user.get(view=reflection). Consolidate related sources or retire guidance before adding.",
     )
     _check(
-        not _validate_user(new)
+        not _validate_user(new, path=str(ws))
         and entries(new) == updated
         and all(_sections(new)[s] == v for s, v in sec.items() if s != "6"),
         "INVALID_USER_PROFILE",
@@ -309,7 +314,7 @@ def preview(ctx: PermissionContext, args: dict) -> CortexOUT:
         agent=p.agent,
         event=p.event,
         issued=p.issued,
-        **capacity(p.after),
+        **capacity(p.after, path=args.get("path")),
         written=False,
         preview_hash=p.fingerprint,
         proposal=p.message,
@@ -452,7 +457,7 @@ def _commit_user(plan: PlanUser, args: dict) -> CortexOUT:
         identity_changed=plan.before != plan.after,
         cleanup_required=cleanup_required,
         changes=json.loads(plan.changes),
-        **capacity(plan.after),
+        **capacity(plan.after, path=args.get("path")),
         agent=plan.agent,
         subject=plan.subject,
         actor=plan.actor,

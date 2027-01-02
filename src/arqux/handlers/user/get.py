@@ -63,7 +63,7 @@ def get_handler(
                 "Check integrity before reflection",
             )
             _check(
-                not _validate_user(content),
+                not _validate_user(content, path=str(ws)),
                 "INVALID_USER_PROFILE",
                 "Check integrity before reflection",
             )
@@ -78,6 +78,7 @@ def get_handler(
                     interpretation,
                     prefix="user",
                     owner_key="subject",
+                    path=str(ws),
                 ),
             )
         except Invalid as exc:
@@ -101,7 +102,7 @@ def get_handler(
     except OSError as exc:
         return CortexOUT.error(str(exc), code="READ_ERROR")
 
-    guidance = summary(content, limit=3)
+    guidance = summary(content, limit=3, path=str(ws))
     if guidance.get("behavior_error"):
         return CortexOUT.error(
             "Unable to validate user guidance", code=guidance["behavior_error"]

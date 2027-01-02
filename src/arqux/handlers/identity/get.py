@@ -90,7 +90,7 @@ def get_handler(
             )
             return CortexOUT.work(
                 "Reflect before changing guidance",
-                **reflect(target, canonical_agent_id, content, situation, interpretation),
+                **reflect(target, canonical_agent_id, content, situation, interpretation, path=str(ws)),
             )
         except Invalid as exc:
             return CortexOUT.error(str(exc), code=exc.code)
@@ -158,7 +158,7 @@ def _emit(
 
     from .behavior import summary
 
-    guidance = summary(content)
+    guidance = summary(content, path=str(identity_path))
     if guidance.get("behavior_error"):
         return CortexOUT.error(
             "Unable to validate agent guidance", code=guidance["behavior_error"]

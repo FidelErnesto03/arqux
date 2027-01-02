@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ... import config as runtime_config
 from ...concurrency import reentrant_file_lock
 from ...cortex.atomic import AtomicWriteError, approved_transition, atomic_write_text
 from ...cortex_out import CortexOUT
@@ -26,7 +27,7 @@ from ...execution import authoritative_execution_key
 from ...permissions import PermissionContext, PermissionDenied, apply_active_identity_role
 from ...security import seal_cortex_text, verify_cortex
 from ...state import find_project_root, find_workspace_root
-from .edit import MAX_BYTES, MAX_LINES, _sections, _validate_identity
+from .edit import _sections, _validate_identity
 
 # Standby (workspace, no open project) switches belong to one MCP execution.
 # No workspace-wide context or project handoff is created by this selection.
@@ -137,13 +138,15 @@ def entries(content: str) -> dict[str, dict[str, str]]:
     return result
 
 
-def capacity(content):
-    free = MAX_BYTES - len(content.encode())
-    lines = MAX_LINES - len(content.splitlines())
+def capacity(content, path=None):
+    max_bytes = runtime_config.get("identity.max_bytes", path=path)
+    max_lines = runtime_config.get("identity.max_lines", path=path)
+    free = max_bytes - len(content.encode())
+    lines = max_lines - len(content.splitlines())
     return {"bytes_free": free, "lines_free": lines, "capacity_warning": free < 800 or lines < 3}
 
 
-def summary(content: str, limit: int | None = None, situation: str = "") -> dict[str, Any]:
+def summary(content: str, limit: int | None = None, situation: str = "", path=None) -> dict[str, Any]:
     if "\n" + _PREFIX not in content:
         return {}
     if seal_cortex_text(content) != content:
@@ -170,7 +173,7 @@ def summary(content: str, limit: int | None = None, situation: str = "") -> dict
         "guidance_total": len(rows),
         "guidance_index": [k for k, _ in ordered],
         "recall_hint": "Use identity.get(view=reflection, situation=...) for context and counterexamples",
-        **capacity(content),
+        **capacity(content, path=path),
     }
 
 
@@ -255,7 +258,7 @@ def _plan(ctx: PermissionContext, args: dict, event: str, issued: str = "") -> P
     _check(before == seal_cortex_text(before), "INVALID_INTEGRITY", "Check the identity seal first")
     sec = _sections(before)
     _check(
-        not _validate_identity(before)
+        not _validate_identity(before, path=str(ws))
         and re.search(rf"^IDN:{re.escape(agent)}\{{", sec.get("1", ""), re.M | re.I)
         and re.search(r'^ARQX:artifact\{[^}]*usage:\s*"identity"', sec["1"], re.M),
         "INVALID_IDENTITY",
@@ -293,13 +296,15 @@ def _plan(ctx: PermissionContext, args: dict, event: str, issued: str = "") -> P
         offset = re.search(r"(?m)^\$7:", new).start()
         new = new[:offset].rstrip("\n") + "\n" + "\n".join(additions) + "\n\n" + new[offset:]
     new = seal_cortex_text(new)
+    max_bytes = runtime_config.get("identity.max_bytes", path=str(ws))
+    max_lines = runtime_config.get("identity.max_lines", path=str(ws))
     _check(
-        len(new.encode()) <= MAX_BYTES and len(new.splitlines()) <= MAX_LINES,
+        len(new.encode()) <= max_bytes and len(new.splitlines()) <= max_lines,
         "CAPACITY_REACHED",
         "Review identity.get(view=reflection). Consolidate related sources or retire a criterion before adding.",
     )
     _check(
-        not _validate_identity(new)
+        not _validate_identity(new, path=str(ws))
         and entries(new) == updated
         and all(_sections(new)[s] == v for s, v in sec.items() if s != "6"),
         "INVALID_IDENTITY",
@@ -363,7 +368,7 @@ def preview(ctx: PermissionContext, args: dict) -> CortexOUT:
         agent=p.agent,
         event=p.event,
         issued=p.issued,
-        **capacity(p.after),
+        **capacity(p.after, path=args.get("path")),
         written=False,
         preview_hash=p.fingerprint,
         proposal=p.message,
@@ -559,7 +564,7 @@ def _commit(plan: Plan, args: dict) -> CortexOUT:
         identity_changed=plan.before != plan.after,
         cleanup_required=cleanup_required,
         changes=json.loads(plan.changes),
-        **capacity(plan.after),
+        **capacity(plan.after, path=args.get("path")),
         agent=plan.agent,
         actor=plan.actor,
         destination="identity",

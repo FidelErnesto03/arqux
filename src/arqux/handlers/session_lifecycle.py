@@ -492,7 +492,7 @@ def resume(
     guidance = {}
     if session is not None and str(session.get("agent","")).casefold()==active:
         identity=get_handler(agent_id=active,path=str(root),ctx=ctx)
-        guidance=summary(identity.fields.get("content",""),limit=3,situation=str(session.get("summary","")))
+        guidance=summary(identity.fields.get("content",""),limit=3,situation=str(session.get("summary","")),path=str(root))
     if session is not None:
         return CortexOUT.work(
             "session.resume ok",

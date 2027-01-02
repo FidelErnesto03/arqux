@@ -11,6 +11,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
+import arqux.config as runtime_config
 from arqux.cortex.atomic import AtomicWriteError, atomic_write_text
 from arqux.handlers.identity import behavior
 from arqux.handlers.project import init_project
@@ -266,7 +267,15 @@ def test_capacity_integrity_and_policy(ws, monkeypatch):
     opts = {**BASE, "agent_id": "alfred", "path": str(ws)}
     ctx = PermissionContext.from_env()
     with monkeypatch.context() as m:
-        m.setattr(behavior, "MAX_BYTES", 100)
+        real_get = runtime_config.get
+        ceiling = len(target(ws).read_text(encoding="utf-8").encode("utf-8"))
+
+        def tight(name, path=None):
+            if name == "identity.max_bytes":
+                return ceiling
+            return real_get(name, path=path)
+
+        m.setattr(runtime_config, "get", tight)
         assert behavior.preview(ctx, opts).fields["code"] == "CAPACITY_REACHED"
     with monkeypatch.context() as m:
         m.setattr(policy_engine, "evaluate_write_hooks", lambda *args, **kw: ["blocked"])

@@ -470,7 +470,7 @@ def switch(
         return CortexOUT.work("identity.switch standby", agent_id=canonical, from_agent=from_agent,
                               contract=contract, contract_source=contract_source,
                               available_identities=available, context_updated=False,
-                              standby=True, handoff_path="", session_rebound=False, **behavior_summary(contract,limit=3,situation=str(summary or "")))
+                              standby=True, handoff_path="", session_rebound=False, **behavior_summary(contract,limit=3,situation=str(summary or ""),path=str(start)))
 
     # Step 3 — handoff record + PULSE audit (composed, not copied).
     handoff_fields, handoff_error = _register_handoff(
@@ -509,7 +509,7 @@ def switch(
         contract=contract,
         contract_source=contract_source,
         available_identities=available,
-        **behavior_summary(contract,limit=3,situation=str(summary or "")),
+        **behavior_summary(contract,limit=3,situation=str(summary or ""),path=str(start)),
         handoff_path=handoff_fields.get("handoff_ref")
         or handoff_fields.get("handoff_path", ""),
         context_updated=context_updated,
