@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from arqux.handlers.user.profile import _validate_user
+from arqux.handlers.user.profile import resolve as resolve_user
 from arqux.handlers.workspace import init_workspace
 from arqux.onboarding_i18n import _MESSAGES, msg
 from arqux.permissions import PermissionContext
@@ -104,7 +105,7 @@ class TestStep:
         monkeypatch.setattr(builtins, "input", lambda prompt="": next(answers))
         out = _profile_step(ws, "es")
         assert out["status"] == "saved"
-        target = ws / ".arqux" / "users" / "vatrox.cortex"
+        target = ws / ".arqux" / "users" / f"{resolve_user()}.cortex"
         assert target.exists()
         content = target.read_text()
         assert _validate_user(content) == []
