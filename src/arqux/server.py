@@ -20,6 +20,7 @@ import re
 import sys
 from typing import Any
 
+from . import config as runtime_config
 from .constants import (
     INTERNAL_ERROR,
     OUT_ERROR,
@@ -118,7 +119,7 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 OUT_ERROR,
                 f"ERROR code=INVALID_ARGS handler={name} "
                 f"unknown={_clip_error_text(unknown, 120)} "
-                f"expected={_clip_error_text(expected, _MAX_ERROR_EXPECTED)}"
+                f"expected={_clip_error_text(expected, _error_cap('server.max_error_expected'))}"
                 f"{contract} hint={_error_hint(name)}",
             ).to_text()
         # F6: the effective role follows the ACTIVE identity (context pointer),
@@ -173,8 +174,8 @@ def _wrap_handler(name: str, handler: Any) -> Any:
                 return CortexOUT.profile(
                     OUT_ERROR,
                     f"ERROR code=INVALID_ARGS handler={name} "
-                    f"reason={_clip_error_text(exc, _MAX_ERROR_REASON)} "
-                    f"expected={_clip_error_text(expected, _MAX_ERROR_EXPECTED)}"
+                    f"reason={_clip_error_text(exc, _error_cap('server.max_error_reason'))} "
+                    f"expected={_clip_error_text(expected, _error_cap('server.max_error_expected'))}"
                     f"{contract} hint={_error_hint(name)}",
                 ).to_text()
             if name == "identity.record" and kwargs.get("destination") == "identity":
@@ -237,11 +238,9 @@ def _is_coro(fn: Any) -> bool:
     return inspect.iscoroutinefunction(fn)
 
 
-_MAX_ERROR_DESCRIPTION = 60
-_MAX_ERROR_HINT = 160
-_MAX_ERROR_EXPECTED = 240
-_MAX_ERROR_CONTRACT = 800
-_MAX_ERROR_REASON = 200
+def _error_cap(param: str) -> int:
+    """Error-text caps resolved at point of use (server.* config params)."""
+    return int(runtime_config.get(param))
 
 
 def _clip_error_text(value: Any, limit: int) -> str:
@@ -259,7 +258,7 @@ def _handler_spec(name: str) -> Any:
 
 
 def _error_hint(name: str) -> str:
-    return _clip_error_text(f"handler.how_to(name='{name}')", _MAX_ERROR_HINT)
+    return _clip_error_text(f"handler.how_to(name='{name}')", _error_cap("server.max_error_hint"))
 
 
 def _schema_at_path(schema: Any, path: list[Any]) -> dict[str, Any]:
@@ -294,7 +293,7 @@ def _contract_dict(schema: Any, max_chars: int | None = None) -> dict[str, Any]:
     budget = (
         max_chars
         if isinstance(max_chars, int) and max_chars > 0
-        else _MAX_ERROR_CONTRACT
+        else _error_cap("server.max_error_contract")
     )
     props = schema.get("properties") if isinstance(schema, dict) else None
     props = props if isinstance(props, dict) else {}
@@ -316,7 +315,9 @@ def _contract_dict(schema: Any, max_chars: int | None = None) -> dict[str, Any]:
             info["enum"] = meta.get("enum")
         description = meta.get("description")
         if description:
-            info["description"] = _clip_error_text(description, _MAX_ERROR_DESCRIPTION)
+            info["description"] = _clip_error_text(
+                description, _error_cap("server.max_error_description")
+            )
         properties[param] = info
     contract: dict[str, Any] = {"required": required, "properties": properties}
 
@@ -401,9 +402,10 @@ def _schema_param_contract(schema: Any) -> str:
     """Serialized ``expected_contract``: always valid JSON, always <= cap."""
     import json
 
-    contract = _contract_dict(schema, _MAX_ERROR_CONTRACT)
+    cap = _error_cap("server.max_error_contract")
+    contract = _contract_dict(schema, cap)
     encoded = json.dumps(contract, ensure_ascii=False, separators=(",", ":"))
-    if len(encoded) <= _MAX_ERROR_CONTRACT:
+    if len(encoded) <= cap:
         return encoded
     # Defensive: the pruned contract fits by construction; never emit half a token.
     return json.dumps(
@@ -417,7 +419,7 @@ def _schema_error_details(
     import json
 
     description = _clip_error_text(
-        field_schema.get("description", ""), _MAX_ERROR_DESCRIPTION
+        field_schema.get("description", ""), _error_cap("server.max_error_description")
     )
     type_value = _clip_error_text(field_schema.get("type", ""), 40)
     enum_value = field_schema.get("enum")
@@ -482,7 +484,7 @@ def _schema_invalid_args(
             f"expected={_clip_error_text(exc.validator_value, 80)}"
             f"{details}"
         )
-    reason = _clip_error_text(exc.message, _MAX_ERROR_REASON)
+    reason = _clip_error_text(exc.message, _error_cap("server.max_error_reason"))
     missing_part = f" missing={missing}" if missing else ""
     return (
         f"ERROR code=INVALID_ARGS handler={handler} field={field} "

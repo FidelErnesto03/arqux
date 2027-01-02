@@ -450,7 +450,7 @@ async def test_expected_contract_is_valid_json_with_huge_descriptions(
     text = _content(result)[0].text
 
     token, contract = _extract_expected_contract(text)
-    assert len(token) <= server_mod._MAX_ERROR_CONTRACT == 800
+    assert len(token) <= server_mod._error_cap("server.max_error_contract") == 800
     assert len(text) < 2000
     assert text.endswith("hint=handler.how_to(name='test.bulky')")
     assert "unknown=" in text and "expected=" in text
@@ -462,7 +462,7 @@ async def test_expected_contract_is_valid_json_with_huge_descriptions(
     assert status_info["enum"] == ["open", "closed"]
     for info in contract["properties"].values():
         if "description" in info:
-            assert len(info["description"]) <= server_mod._MAX_ERROR_DESCRIPTION == 60
+            assert len(info["description"]) <= server_mod._error_cap("server.max_error_description") == 60
             assert info["description"].endswith("...")
 
 
@@ -491,7 +491,7 @@ async def test_expected_contract_is_valid_json_on_signature_typeerror(
 
     assert "INVALID_ARGS" in text
     token, contract = _extract_expected_contract(text)
-    assert len(token) <= server_mod._MAX_ERROR_CONTRACT
+    assert len(token) <= server_mod._error_cap("server.max_error_contract")
     assert len(text) < 2000
     assert contract["properties"]["x"]["type"] == "integer"
 
@@ -512,7 +512,7 @@ def test_expected_contract_survives_pathological_schemas() -> None:
     schema = {"type": "object", "properties": properties, "required": required}
 
     encoded = server_mod._schema_param_contract(schema)
-    assert len(encoded) <= server_mod._MAX_ERROR_CONTRACT == 800
+    assert len(encoded) <= server_mod._error_cap("server.max_error_contract") == 800
     contract = json.loads(encoded)
     assert contract["required"]
     assert isinstance(contract["properties"], dict)
@@ -539,7 +539,7 @@ def test_expected_contract_prunes_descriptions_before_properties() -> None:
     }
     contract = server_mod._contract_dict(schema)
     encoded = json.dumps(contract, ensure_ascii=False, separators=(",", ":"))
-    assert len(encoded) <= server_mod._MAX_ERROR_CONTRACT
+    assert len(encoded) <= server_mod._error_cap("server.max_error_contract")
     assert contract["properties"]["status"]["type"] == "string"
     assert contract["properties"]["status"]["enum"] == ["open", "closed"]
     assert contract["properties"]["status"]["required"] is True
@@ -563,7 +563,7 @@ def test_expected_contract_handles_nested_schema() -> None:
     }
 
     encoded = server_mod._schema_param_contract(schema)
-    assert len(encoded) <= server_mod._MAX_ERROR_CONTRACT
+    assert len(encoded) <= server_mod._error_cap("server.max_error_contract")
     contract = json.loads(encoded)
     assert contract["required"] == ["opts"]
     assert contract["properties"]["opts"]["type"] == "object"

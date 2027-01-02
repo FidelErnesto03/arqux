@@ -29,6 +29,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from . import config as runtime_config
 from . import timelog_store
 from .session_identity import brain_lock, brain_path, get_session
 
@@ -591,11 +592,11 @@ def _now() -> str:
 
 # --- Session-start timelog hygiene gate (T-017, on-demand, no daemons) -------
 
-#: Defaults for "sin control" classification. Conservative: a block is flagged
-#: when it is open/unterminated AND belongs to another session/execution AND
-#: shows staleness/anomaly signals. Thresholds are windows, not productive time.
-HYGIENE_STALE_HOURS = 8
-HYGIENE_MAX_ELAPSED_HOURS = 12
+#: Defaults for "sin control" classification live in the config schema
+#: (timelog.hygiene_stale_hours / hygiene_max_elapsed_hours). Conservative: a
+#: block is flagged when it is open/unterminated AND belongs to another
+#: session/execution AND shows staleness/anomaly signals. Thresholds are
+#: windows, not productive time.
 
 
 def _block_is_uncontrolled(
@@ -656,8 +657,8 @@ def hygiene_scan(
     project_root: Path | str,
     *,
     exclude_session_refs: set[str] | None = None,
-    stale_hours: int = HYGIENE_STALE_HOURS,
-    max_elapsed_hours: int = HYGIENE_MAX_ELAPSED_HOURS,
+    stale_hours: int | None = None,
+    max_elapsed_hours: int | None = None,
 ) -> dict[str, Any]:
     """On-demand scan for uncontrolled open/unterminated timelog blocks.
 
@@ -668,6 +669,12 @@ def hygiene_scan(
     the current execution so a legitimate current session is not flagged.
     """
     exclude = {str(s).strip() for s in (exclude_session_refs or set()) if str(s).strip()}
+    if stale_hours is None:
+        stale_hours = int(runtime_config.get("timelog.hygiene_stale_hours", path=project_root))
+    if max_elapsed_hours is None:
+        max_elapsed_hours = int(
+            runtime_config.get("timelog.hygiene_max_elapsed_hours", path=project_root)
+        )
     now = _now_epoch()
     stale_seconds = max(0, int(stale_hours)) * 3600
     max_elapsed_seconds = max(0, int(max_elapsed_hours)) * 3600
@@ -732,5 +739,5 @@ def hygiene_scan(
 
 __all__ = [
     "query", "review", "purge", "describe_block", "union_seconds", "get_session",
-    "hygiene_scan", "HYGIENE_STALE_HOURS", "HYGIENE_MAX_ELAPSED_HOURS",
+    "hygiene_scan",
 ]
