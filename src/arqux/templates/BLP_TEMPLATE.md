@@ -164,11 +164,11 @@ _Plan de ejecución por fases con instrucciones de reversión._
 <!-- BLP:12 -->
 ## §12: Criterios de Aceptación
 
-_Cada CA debe ser objetivamente verificable._
+_Cada AC (criterio de aceptación) debe ser objetivamente verificable. El id canónico es `AC-NN`: `blueprint.ac` solo localiza ese prefijo._
 
-- [ ] **CA-01:** _Descripción — verificación: comando o procedimiento_
-- [ ] **CA-02:** _Descripción — verificación: comando o procedimiento_
-- [ ] **CA-03:** _Descripción — verificación: comando o procedimiento_
+- [ ] **AC-01:** _Descripción — verificación: comando o procedimiento_
+- [ ] **AC-02:** _Descripción — verificación: comando o procedimiento_
+- [ ] **AC-03:** _Descripción — verificación: comando o procedimiento_
 <!-- /BLP:12 -->
 
 <!-- BLP:13 -->

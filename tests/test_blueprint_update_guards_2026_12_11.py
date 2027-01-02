@@ -217,20 +217,20 @@ class TestAcItemOps:
         assert add.profile == "OUT-WORK", add
         body = _body(arqux_env)
         assert "- [ ] **AC-99:** Criterio nuevo" in body
-        assert body.count("CA-01") == before.count("CA-01")
+        assert body.count("AC-01") == before.count("AC-01")
 
-        edit = ac_blueprint(arqux_env.bp_id, "CA-01", path=p, ctx=ctx,
+        edit = ac_blueprint(arqux_env.bp_id, "AC-01", path=p, ctx=ctx,
                             op="edit", title="Criterio editado")
         assert edit.profile == "OUT-WORK", edit
         body = _body(arqux_env)
-        assert "**CA-01:** Criterio editado" in body
-        assert "**CA-02:**" in body
+        assert "**AC-01:** Criterio editado" in body
+        assert "**AC-02:**" in body
 
         remove = ac_blueprint(arqux_env.bp_id, "AC-99", path=p, ctx=ctx,
                               op="remove")
         assert remove.profile == "OUT-WORK", remove
         assert "AC-99" not in _body(arqux_env)
-        assert "**CA-01:**" in _body(arqux_env)
+        assert "**AC-01:**" in _body(arqux_env)
 
 
 class TestPreconditionOps:
@@ -287,11 +287,11 @@ class TestSectionStateLossCoverage:
     def test_rewrite_erasing_ac_state_is_refused(self, arqux_env) -> None:
         _prepare(arqux_env)
         p = str(arqux_env.proj_root)
-        verified = ac_blueprint(arqux_env.bp_id, "CA-01", "verified",
+        verified = ac_blueprint(arqux_env.bp_id, "AC-01", "verified",
                                 evidence="criterio verificado", path=p,
                                 ctx=arqux_env.gov_ctx)
         assert verified.profile == "OUT-WORK", verified
-        content = "## §12: Criterios de Aceptación\n\n- [ ] **CA-01:** cambiado"
+        content = "## §12: Criterios de Aceptación\n\n- [ ] **AC-01:** cambiado"
         refused = update_blueprint(arqux_env.bp_id, section="12", content=content,
                                    path=p, ctx=arqux_env.gov_ctx)
         assert refused.profile == "OUT-ERROR", refused
@@ -567,7 +567,7 @@ class TestAcSectionFormat:
     def test_add_ac_checkbox_section_is_unchanged(self, arqux_env) -> None:
         _set_section(
             arqux_env, "12",
-            "## §12: Criterios de Aceptación\n\n- [ ] **CA-01:** Criterio uno",
+            "## §12: Criterios de Aceptación\n\n- [ ] **AC-01:** Criterio uno",
         )
         out = ac_blueprint(
             arqux_env.bp_id, "AC-98",
@@ -579,7 +579,7 @@ class TestAcSectionFormat:
         assert "- [ ] **AC-98:** Criterio nuevo" in body
         found = _find_ac(body, "AC-98")
         assert found is not None and found[1] == "checkbox"
-        assert "**CA-01:** Criterio uno" in body
+        assert "**AC-01:** Criterio uno" in body
 
     def test_edit_and_remove_table_rows_preserve_table(self, arqux_env) -> None:
         p = str(arqux_env.proj_root)
